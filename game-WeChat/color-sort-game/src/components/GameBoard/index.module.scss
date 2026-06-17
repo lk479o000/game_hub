@@ -1,0 +1,16 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-lg;
+  padding: $spacing-md 0;
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  gap: 16rpx;
+  flex-wrap: nowrap;
+}

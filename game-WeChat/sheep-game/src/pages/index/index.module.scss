@@ -1,0 +1,108 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #FFF8E1 0%, #FFF3E0 50%, #FFE0B2 100%);
+  padding: 0 $page-padding;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 120rpx;
+  padding-bottom: 60rpx;
+}
+
+.titleEmoji {
+  font-size: 100rpx;
+  line-height: 1;
+  margin-bottom: $spacing-md;
+}
+
+.title {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: #5D4037;
+  margin-bottom: $spacing-sm;
+}
+
+.subtitle {
+  font-size: $font-size-sm;
+  color: #8D6E63;
+}
+
+.levelList {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+}
+
+.levelCard {
+  display: flex;
+  align-items: center;
+  background: #FFFFFF;
+  border-radius: $radius-lg;
+  padding: $spacing-lg $spacing-lg;
+  box-shadow: $shadow-card;
+  transition: transform $transition-fast;
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.levelInfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.levelName {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: #5D4037;
+}
+
+.levelDesc {
+  font-size: $font-size-sm;
+  color: #8D6E63;
+}
+
+.levelMeta {
+  margin-right: $spacing-md;
+}
+
+.levelMetaText {
+  font-size: $font-size-xs;
+  color: #A1887F;
+  background: #FFF3E0;
+  padding: 6rpx 16rpx;
+  border-radius: $radius-round;
+}
+
+.levelArrow {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arrowText {
+  font-size: 40rpx;
+  color: #BCAAA4;
+  font-weight: $font-weight-bold;
+}
+
+.footer {
+  display: flex;
+  justify-content: center;
+  padding: $spacing-xl 0 60rpx;
+}
+
+.footerText {
+  font-size: $font-size-xs;
+  color: #BCAAA4;
+}

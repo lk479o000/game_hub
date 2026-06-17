@@ -1,0 +1,139 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #E0F2F1 0%, #B2DFDB 50%, #80CBC4 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 $page-padding;
+}
+
+.resultCard {
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: $radius-xl;
+  padding: $spacing-xl $spacing-lg;
+  box-shadow: $shadow-popup;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.resultEmoji {
+  font-size: 120rpx;
+  line-height: 1;
+  margin-bottom: $spacing-md;
+}
+
+.resultTitle {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: #004D40;
+  margin-bottom: $spacing-sm;
+}
+
+.resultLevel {
+  font-size: $font-size-md;
+  color: #00695C;
+  margin-bottom: $spacing-lg;
+}
+
+.statsRow {
+  display: flex;
+  align-items: center;
+  gap: $spacing-lg;
+  margin-bottom: $spacing-xl;
+  padding: $spacing-md $spacing-xl;
+  background: #E0F2F1;
+  border-radius: $radius-lg;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.statItem {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.statValue {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: #00695C;
+}
+
+.statLabel {
+  font-size: $font-size-xs;
+  color: #00897B;
+}
+
+.statDivider {
+  width: 2rpx;
+  height: 60rpx;
+  background: #B2DFDB;
+}
+
+.actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+}
+
+.primaryBtn {
+  width: 100%;
+  height: $button-height-lg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #26A69A, #00897B);
+  border-radius: $radius-button;
+  box-shadow: 0 4rpx 16rpx rgba(0, 137, 123, 0.3);
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.primaryBtnText {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: #FFFFFF;
+}
+
+.secondaryBtn {
+  width: 100%;
+  height: $button-height-lg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #4DB6AC, #26A69A);
+  border-radius: $radius-button;
+  box-shadow: 0 4rpx 16rpx rgba(38, 166, 154, 0.3);
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.secondaryBtnText {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: #FFFFFF;
+}
+
+.textBtn {
+  width: 100%;
+  height: $button-height-md;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.textBtnText {
+  font-size: $font-size-md;
+  color: #00695C;
+}

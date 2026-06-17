@@ -1,0 +1,87 @@
+@use '../../styles/variables.scss' as *;
+
+.tube {
+  position: relative;
+  width: 100rpx;
+  height: 280rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform $transition-fast;
+  flex-shrink: 0;
+
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+.selected {
+  transform: translateY(-16rpx);
+}
+
+.liquidContainer {
+  position: absolute;
+  bottom: 8rpx;
+  left: 8rpx;
+  right: 8rpx;
+  height: 256rpx;
+  overflow: hidden;
+  border-radius: 0 0 16rpx 16rpx;
+}
+
+.liquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 0;
+
+  &:first-child {
+    border-radius: 0 0 12rpx 12rpx;
+  }
+}
+
+.tubeOutline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border: 4rpx solid rgba(0, 0, 0, 0.15);
+  border-top: none;
+  border-radius: 0 0 20rpx 20rpx;
+  pointer-events: none;
+}
+
+.selectedIndicator {
+  position: absolute;
+  bottom: -16rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: $color-primary;
+}
+
+.complete {
+  .tubeOutline {
+    border-color: $color-success;
+    border-width: 4rpx;
+  }
+}
+
+.completeMark {
+  position: absolute;
+  top: -8rpx;
+  right: -8rpx;
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background: $color-success;
+  color: #fff;
+  font-size: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

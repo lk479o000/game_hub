@@ -1,0 +1,56 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  width: 100%;
+  padding: 0 $page-padding;
+  margin-top: $spacing-md;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 108rpx;
+  background: #FFFFFF;
+  border-radius: $radius-lg;
+  padding: 0 12rpx;
+  box-shadow: $shadow-card;
+}
+
+.slotEmpty {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: $radius-sm;
+  background: #F5F5F5;
+  border: 2rpx dashed #E0E0E0;
+  flex-shrink: 0;
+}
+
+.slotFilled {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: $radius-sm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 2rpx solid rgba(0, 0, 0, 0.06);
+  animation: slotPop 0.2s ease-out;
+}
+
+.slotEmoji {
+  font-size: 40rpx;
+  line-height: 1;
+}
+
+@keyframes slotPop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

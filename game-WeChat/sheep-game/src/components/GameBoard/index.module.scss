@@ -1,0 +1,13 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: $spacing-md $page-padding;
+}
+
+.board {
+  position: relative;
+  flex-shrink: 0;
+}

@@ -1,0 +1,43 @@
+@use '../../styles/variables.scss' as *;
+
+.item {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $radius-md;
+  border: 2rpx solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.1);
+  transition: transform $transition-fast, opacity $transition-fast;
+}
+
+.emoji {
+  font-size: 44rpx;
+  line-height: 1;
+}
+
+.active {
+  opacity: 1;
+
+  &:active {
+    transform: scale(0.9);
+  }
+}
+
+.blocked {
+  opacity: 0.5;
+
+  .emoji {
+    filter: grayscale(30%);
+  }
+}
+
+.mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: $radius-md;
+}
