@@ -121,6 +121,26 @@ export const gameConfigs: GameConfig[] = [
     icon: '🟦',
     color: 'from-cyan-500 to-blue-700',
   },
+  {
+    id: 'tictactoe',
+    name: '井字棋',
+    category: 'strategy',
+    renderType: 'dom',
+    description: '经典三连棋，挑战 Minimax AI 对手，先连三子者获胜',
+    controls: '点击 / 触摸落子',
+    icon: '⭕',
+    color: 'from-teal-500 to-cyan-700',
+  },
+  {
+    id: 'reaction',
+    name: '反应力测试',
+    category: 'casual',
+    renderType: 'dom',
+    description: '屏幕变绿瞬间尽快点击，5轮取平均，测试你的反应速度',
+    controls: '点击 / 触摸 / 空格键',
+    icon: '⚡',
+    color: 'from-yellow-500 to-amber-700',
+  },
 ];
 
 export const gameMap = new Map(gameConfigs.map(g => [g.id, g]));

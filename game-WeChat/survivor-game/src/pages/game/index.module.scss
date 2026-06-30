@@ -1,0 +1,534 @@
+.container {
+  width: 100vw;
+  height: 100vh;
+  background: #0d0d1a;
+  position: relative;
+  overflow: hidden;
+}
+
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.hpSection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.hpIcon {
+  font-size: 14px;
+}
+
+.hpBarBg {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  overflow: hidden;
+  max-width: 120px;
+}
+
+.hpBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #e74c3c, #2ecc71);
+  border-radius: 4px;
+  transition: width 0.2s;
+}
+
+.hpText {
+  font-size: 10px;
+  color: #aaa;
+  min-width: 40px;
+}
+
+.hudCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.levelText {
+  font-size: 14px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.timeText {
+  font-size: 10px;
+  color: #aaa;
+}
+
+.hudRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.scoreLabel {
+  font-size: 10px;
+  color: #aaa;
+}
+
+.scoreValue {
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.expBarBg {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  right: 0;
+  height: 16px;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 10;
+}
+
+.expBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #8e44ad, #3498db);
+  transition: width 0.2s;
+}
+
+.expText {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  font-size: 10px;
+  color: #fff;
+}
+
+.waveInfo {
+  position: absolute;
+  top: 68px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px;
+  z-index: 10;
+}
+
+.waveText {
+  font-size: 12px;
+  color: #f39c12;
+}
+
+.challengeTag {
+  font-size: 11px;
+  color: #f1c40f;
+  background: rgba(241, 196, 15, 0.15);
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.goldText {
+  font-size: 12px;
+  color: #f1c40f;
+  font-weight: bold;
+}
+
+.killText {
+  font-size: 12px;
+  color: #e74c3c;
+}
+
+.goldPopup {
+  position: absolute;
+  top: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  animation: goldFloat 1s ease-out forwards;
+}
+
+.goldPopupText {
+  font-size: 18px;
+  font-weight: bold;
+  color: #f1c40f;
+  text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+}
+
+@keyframes goldFloat {
+  0% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-30px); }
+}
+
+.weaponHud {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+
+.weaponSlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  min-width: 60px;
+}
+
+.weaponSlotActive {
+  background: rgba(255, 255, 255, 0.15);
+  transform: scale(1.05);
+}
+
+.weaponIcon {
+  font-size: 18px;
+}
+
+.weaponName {
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.weaponLevel {
+  font-size: 9px;
+  color: #aaa;
+}
+
+.gameCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.inputLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  touch-action: none;
+}
+
+.joystickBase {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  z-index: 20;
+  pointer-events: none;
+}
+
+.joystickThumb {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.controls {
+  position: absolute;
+  top: 90px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 10;
+}
+
+.ctrlBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 16px;
+}
+
+.startBtn {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px 48px;
+  background: linear-gradient(135deg, #f39c12, #e67e22);
+  border-radius: 30px;
+  z-index: 10;
+}
+
+.startBtnText {
+  color: #fff;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.countdownOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.countdownNumber {
+  font-size: 80px;
+  font-weight: bold;
+  color: #f39c12;
+  text-shadow: 0 0 20px rgba(243, 156, 18, 0.5);
+}
+
+.countdownText {
+  font-size: 16px;
+  color: #fff;
+  margin-top: 8px;
+}
+
+.bossAlert {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: linear-gradient(90deg, transparent, rgba(192, 57, 43, 0.8), transparent);
+  z-index: 50;
+  animation: bossAlertPulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes bossAlertPulse {
+  from { opacity: 0.7; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.02); }
+}
+
+.bossAlertIcon {
+  font-size: 28px;
+}
+
+.bossAlertText {
+  font-size: 20px;
+  font-weight: bold;
+  color: #e74c3c;
+  text-shadow: 0 0 10px rgba(231, 76, 60, 0.5);
+}
+
+.powerUpNotif {
+  position: absolute;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid #f1c40f;
+  border-radius: 20px;
+  z-index: 50;
+  animation: powerUpSlide 0.3s ease-out;
+}
+
+@keyframes powerUpSlide {
+  from { transform: translateX(-50%) translateY(-20px); opacity: 0; }
+  to { transform: translateX(-50%) translateY(0); opacity: 1; }
+}
+
+.powerUpNotifIcon {
+  font-size: 20px;
+}
+
+.powerUpNotifText {
+  font-size: 14px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.levelUpPanel {
+  width: 90%;
+  max-width: 360px;
+  background: #1e1e3a;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.levelUpTitle {
+  display: block;
+  text-align: center;
+  font-size: 22px;
+  font-weight: bold;
+  color: #f1c40f;
+  margin-bottom: 8px;
+}
+
+.levelUpHint {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: #aaa;
+  margin-bottom: 16px;
+}
+
+.skillChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skillCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.skillCard:active {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.skillIcon {
+  font-size: 28px;
+}
+
+.skillInfo {
+  flex: 1;
+}
+
+.skillHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.skillName {
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+  display: block;
+}
+
+.skillLevel {
+  font-size: 12px;
+  color: #f1c40f;
+  font-weight: bold;
+}
+
+.skillDesc {
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 2px;
+  display: block;
+}
+
+.pausePanel,
+.resultPanel {
+  background: #1e1e3a;
+  border-radius: 16px;
+  padding: 32px;
+  text-align: center;
+  min-width: 220px;
+}
+
+.pauseTitle,
+.resultTitle {
+  display: block;
+  font-size: 24px;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 20px;
+}
+
+.resultEmoji {
+  display: block;
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.resultStat {
+  display: block;
+  font-size: 14px;
+  color: #aaa;
+  margin: 6px 0;
+}
+
+.resultGold {
+  display: block;
+  font-size: 16px;
+  color: #f1c40f;
+  font-weight: bold;
+  margin: 10px 0;
+}
+
+.pauseBtn,
+.resultBtn {
+  padding: 12px 32px;
+  background: #3498db;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.resultBtnPrimary {
+  background: linear-gradient(135deg, #f39c12, #e67e22);
+}
+
+.pauseBtnText,
+.resultBtnText {
+  color: #fff;
+  font-size: 16px;
+}
+
+.resultBtns {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

@@ -91,6 +91,16 @@ export class BreakoutGame implements GameBase {
   private mouseX = 0;
   private ballLaunched = false; // 球是否已发射
   private bestScore = 0;
+  private scale = 1; // 响应式缩放因子
+
+  // 基准尺寸（在 600×500 画布下的设计值）
+  private static readonly BASE_PADDLE_WIDTH = 100;
+  private static readonly BASE_PADDLE_HEIGHT = 14;
+  private static readonly BASE_PADDLE_SPEED = 8;
+  private static readonly BASE_BALL_RADIUS = 8;
+  private static readonly BASE_BRICK_HEIGHT = 22;
+  private static readonly BASE_GRID_STEP = 40;
+  private static readonly BASE_POWERUP_SIZE = 20;
 
   // 事件处理函数引用
   private boundHandleKeydown: ((e: KeyboardEvent) => void) | null = null;
@@ -215,10 +225,25 @@ export class BreakoutGame implements GameBase {
     if (this.ctx) {
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
+    // 根据画布尺寸计算缩放因子（基准 600×500）
+    this.scale = Math.max(0.5, Math.min(this.canvasWidth / 600, this.canvasHeight / 500));
+    // 更新挡板和球尺寸
+    this.paddle.baseWidth = BreakoutGame.BASE_PADDLE_WIDTH * this.scale;
+    this.paddle.width = this.paddle.baseWidth;
+    this.paddle.height = BreakoutGame.BASE_PADDLE_HEIGHT * this.scale;
+    this.paddle.speed = BreakoutGame.BASE_PADDLE_SPEED * this.scale;
     // 更新挡板位置
-    this.paddle.y = this.canvasHeight - 40;
-    if (this.paddle.x === 0) {
+    this.paddle.y = this.canvasHeight - 40 * this.scale;
+    if (this.paddle.x === 0 || this.paddle.x + this.paddle.width > this.canvasWidth) {
       this.paddle.x = this.canvasWidth / 2 - this.paddle.width / 2;
+    }
+    // 更新已有球的半径
+    for (const ball of this.balls) {
+      ball.radius = BreakoutGame.BASE_BALL_RADIUS * this.scale;
+    }
+    // 游戏进行中时重建砖块布局以适配新画布
+    if (this.bricks.length > 0 && this.gameState !== 'over') {
+      this.createLevel(this.level);
     }
   }
 
@@ -293,11 +318,11 @@ export class BreakoutGame implements GameBase {
     this.particles = [];
 
     const cols = 8;
-    const brickPadding = 4;
-    const brickOffsetTop = 60;
-    const brickOffsetLeft = 20;
+    const brickPadding = 4 * this.scale;
+    const brickOffsetTop = 60 * this.scale;
+    const brickOffsetLeft = 20 * this.scale;
     const brickWidth = (this.canvasWidth - brickOffsetLeft * 2 - brickPadding * (cols - 1)) / cols;
-    const brickHeight = 22;
+    const brickHeight = BreakoutGame.BASE_BRICK_HEIGHT * this.scale;
 
     let rows: number;
     if (level === 1) rows = 5;
@@ -356,14 +381,15 @@ export class BreakoutGame implements GameBase {
   private resetBall(): void {
     this.ballLaunched = false;
     this.balls = [];
-    const speed = 4 + (this.level - 1) * 0.5;
+    const speed = (4 + (this.level - 1) * 0.5) * this.scale;
+    const radius = BreakoutGame.BASE_BALL_RADIUS * this.scale;
 
     this.balls.push({
       x: this.paddle.x + this.paddle.width / 2,
-      y: this.paddle.y - 8,
+      y: this.paddle.y - radius,
       dx: 0,
       dy: 0,
-      radius: 8,
+      radius,
       speed,
       trail: [],
     });
@@ -730,15 +756,16 @@ export class BreakoutGame implements GameBase {
     ctx.fillRect(0, 0, w, h);
 
     // 背景网格
+    const gridStep = BreakoutGame.BASE_GRID_STEP * this.scale;
     ctx.strokeStyle = 'rgba(100, 116, 139, 0.1)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 40) {
+    for (let x = 0; x < w; x += gridStep) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-    for (let y = 0; y < h; y += 40) {
+    for (let y = 0; y < h; y += gridStep) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
@@ -790,9 +817,10 @@ export class BreakoutGame implements GameBase {
   }
 
   private drawBrick(ctx: CanvasRenderingContext2D, brick: Brick): void {
+    const s = this.scale;
     // 砖块主体
     ctx.fillStyle = brick.color;
-    const r = 3;
+    const r = 3 * s;
     ctx.beginPath();
     ctx.roundRect(brick.x, brick.y, brick.width, brick.height, r);
     ctx.fill();
@@ -808,20 +836,20 @@ export class BreakoutGame implements GameBase {
       const damageRatio = 1 - brick.hits / brick.maxHits;
       if (damageRatio > 0) {
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.5 * s;
         // 裂纹线条
         const cx = brick.x + brick.width / 2;
         const cy = brick.y + brick.height / 2;
         ctx.beginPath();
-        ctx.moveTo(cx - 8, cy - 4);
+        ctx.moveTo(cx - 8 * s, cy - 4 * s);
         ctx.lineTo(cx, cy);
-        ctx.lineTo(cx + 6, cy - 6);
+        ctx.lineTo(cx + 6 * s, cy - 6 * s);
         ctx.stroke();
         if (damageRatio > 0.5) {
           ctx.beginPath();
-          ctx.moveTo(cx - 4, cy + 4);
-          ctx.lineTo(cx + 2, cy + 2);
-          ctx.lineTo(cx + 10, cy + 6);
+          ctx.moveTo(cx - 4 * s, cy + 4 * s);
+          ctx.lineTo(cx + 2 * s, cy + 2 * s);
+          ctx.lineTo(cx + 10 * s, cy + 6 * s);
           ctx.stroke();
         }
       }
@@ -829,7 +857,7 @@ export class BreakoutGame implements GameBase {
 
     // 边框
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = s;
     ctx.beginPath();
     ctx.roundRect(brick.x, brick.y, brick.width, brick.height, r);
     ctx.stroke();
@@ -855,17 +883,19 @@ export class BreakoutGame implements GameBase {
     // 球的高光
     ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
     ctx.beginPath();
-    ctx.arc(ball.x - 2, ball.y - 2, ball.radius * 0.4, 0, Math.PI * 2);
+    ctx.arc(ball.x - 2 * this.scale, ball.y - 2 * this.scale, ball.radius * 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
   private drawPaddle(ctx: CanvasRenderingContext2D): void {
     const p = this.paddle;
+    const s = this.scale;
+    const radius = 7 * s;
 
     // 挡板阴影
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.beginPath();
-    ctx.roundRect(p.x + 2, p.y + 2, p.width, p.height, 7);
+    ctx.roundRect(p.x + 2 * s, p.y + 2 * s, p.width, p.height, radius);
     ctx.fill();
 
     // 挡板主体渐变
@@ -874,20 +904,20 @@ export class BreakoutGame implements GameBase {
     grad.addColorStop(1, '#3b82f6');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(p.x, p.y, p.width, p.height, 7);
+    ctx.roundRect(p.x, p.y, p.width, p.height, radius);
     ctx.fill();
 
     // 高光
     ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
     ctx.beginPath();
-    ctx.roundRect(p.x + 4, p.y + 2, p.width - 8, p.height / 2 - 1, 3);
+    ctx.roundRect(p.x + 4 * s, p.y + 2 * s, p.width - 8 * s, p.height / 2 - s, 3 * s);
     ctx.fill();
   }
 
   private drawPowerUp(ctx: CanvasRenderingContext2D, pu: PowerUp): void {
     const color = POWER_UP_COLORS[pu.type];
     const label = POWER_UP_LABELS[pu.type];
-    const size = 20;
+    const size = BreakoutGame.BASE_POWERUP_SIZE * this.scale;
 
     // 发光效果
     ctx.shadowColor = color;

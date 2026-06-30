@@ -126,6 +126,12 @@ export class Game2048 implements GameBase {
     }
     this.boardEl = null;
     this.tileElements = [];
+
+    // 移除注入的动画样式
+    const style = document.getElementById('g2048-animations');
+    if (style) {
+      style.remove();
+    }
   }
 
   getScore(): number {

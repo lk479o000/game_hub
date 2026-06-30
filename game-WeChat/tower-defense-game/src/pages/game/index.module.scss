@@ -1,0 +1,415 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #141c2b;
+  overflow: hidden;
+}
+
+.hud {
+  padding: 10px 14px 8px;
+  background: linear-gradient(180deg, rgba(30, 39, 64, 0.95) 0%, rgba(20, 28, 43, 0.9) 100%);
+  border-bottom: 1px solid rgba(179, 136, 255, 0.25);
+}
+
+.hudRow {
+  display: flex;
+  justify-content: space-around;
+}
+
+.hudItem {
+  display: flex;
+  align-items: center;
+}
+
+.hudIcon {
+  font-size: 18px;
+  margin-right: 4px;
+}
+
+.hudValue {
+  font-size: 15px;
+  font-weight: bold;
+  color: #e6edf3;
+}
+
+.hudSub {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.levelTag {
+  font-size: 11px;
+  color: #b388ff;
+}
+
+.scoreTag {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.canvasWrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.gameCanvas {
+  width: 100%;
+  height: 100%;
+}
+
+.controlButtons {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.controlBtn {
+  width: 42px;
+  height: 42px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.speedText {
+  font-size: 13px;
+  color: #ffd700;
+  font-weight: bold;
+}
+
+.waveBanner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(179, 136, 255, 0.85);
+  padding: 10px 24px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+
+.waveBannerText {
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.goldPopup {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffd700;
+  font-size: 14px;
+  font-weight: bold;
+  pointer-events: none;
+  animation: floatUp 0.6s ease-out;
+}
+
+@keyframes floatUp {
+  from { opacity: 1; transform: translateX(-50%) translateY(0); }
+  to { opacity: 0; transform: translateX(-50%) translateY(-30px); }
+}
+
+.skillBar {
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 10px;
+  background: rgba(20, 28, 43, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.skillBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 10px;
+  background: rgba(179, 136, 255, 0.2);
+  border: 1px solid rgba(179, 136, 255, 0.35);
+  border-radius: 10px;
+  min-width: 72px;
+  position: relative;
+}
+
+.skillCooldown {
+  opacity: 0.5;
+}
+
+.skillEmoji {
+  font-size: 22px;
+}
+
+.skillName {
+  font-size: 10px;
+  color: #c9d1d9;
+  margin-top: 2px;
+}
+
+.cdText {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.startWaveBtn {
+  position: absolute;
+  bottom: 200px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 28px;
+  background: linear-gradient(135deg, #b388ff, #7c4dff);
+  border-radius: 24px;
+  box-shadow: 0 4px 16px rgba(179, 136, 255, 0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 10;
+}
+
+.startWaveBtnText {
+  font-size: 16px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.bonusHint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 2px;
+}
+
+.towerPanel {
+  display: flex;
+  justify-content: space-around;
+  padding: 10px 8px 16px;
+  background: rgba(20, 28, 43, 0.95);
+  border-top: 1px solid rgba(179, 136, 255, 0.2);
+}
+
+.towerButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  min-width: 68px;
+
+  &.selected {
+    background: rgba(179, 136, 255, 0.3);
+    border-color: #b388ff;
+  }
+
+  &.disabled {
+    opacity: 0.45;
+  }
+}
+
+.towerEmoji {
+  font-size: 26px;
+}
+
+.towerName {
+  font-size: 11px;
+  color: #e6edf3;
+  margin-top: 2px;
+}
+
+.towerCost {
+  font-size: 10px;
+  color: #ffd700;
+  margin-top: 2px;
+}
+
+.towerInfoPanel {
+  position: absolute;
+  bottom: 190px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  background: rgba(20, 28, 43, 0.95);
+  border: 1px solid rgba(179, 136, 255, 0.4);
+  border-radius: 12px;
+  padding: 14px;
+  z-index: 20;
+}
+
+.towerInfoHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.towerInfoTitle {
+  font-size: 16px;
+  font-weight: bold;
+  color: #e6edf3;
+}
+
+.closeBtn {
+  font-size: 18px;
+  color: #8b949e;
+}
+
+.towerInfoContent {
+  margin-bottom: 12px;
+
+  Text {
+    display: block;
+    font-size: 13px;
+    color: #8b949e;
+    margin-bottom: 4px;
+  }
+}
+
+.gateBonus {
+  color: #b388ff !important;
+}
+
+.towerInfoActions {
+  display: flex;
+  gap: 10px;
+}
+
+.upgradeBtn,
+.sellBtn {
+  flex: 1;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #fff;
+}
+
+.upgradeBtn {
+  background: linear-gradient(135deg, #b388ff, #7c4dff);
+
+  &.disabled {
+    opacity: 0.5;
+  }
+}
+
+.sellBtn {
+  background: rgba(248, 81, 73, 0.8);
+}
+
+.helpBtn {
+  width: 28px;
+  height: 28px;
+  background: rgba(179, 136, 255, 0.25);
+  border: 1px solid rgba(179, 136, 255, 0.4);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.helpBtnText {
+  font-size: 14px;
+  font-weight: bold;
+  color: #b388ff;
+}
+
+.tutorialOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.tutorialCard {
+  width: 300px;
+  background: linear-gradient(135deg, #1a1f2e, #0d1117);
+  border: 1px solid rgba(179, 136, 255, 0.4);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.tutorialTitle {
+  display: block;
+  font-size: 18px;
+  font-weight: bold;
+  color: #b388ff;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.tutorialContent {
+  margin-bottom: 16px;
+}
+
+.tutorialStep {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.tutorialStepNum {
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, #b388ff, #7c4dff);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.tutorialStepText {
+  flex: 1;
+}
+
+.tutorialStepTitle {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  color: #e6edf3;
+  margin-bottom: 2px;
+}
+
+.tutorialStepDesc {
+  display: block;
+  font-size: 12px;
+  color: #8b949e;
+}
+
+.tutorialCloseBtn {
+  background: linear-gradient(135deg, #b388ff, #7c4dff);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorialCloseBtnText {
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+}

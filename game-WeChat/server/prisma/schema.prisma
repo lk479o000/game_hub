@@ -1,0 +1,1120 @@
+// 通用小游戏后端 Prisma Schema
+// 对应文档：表结构设计.md v3.0
+// 支持 arrow-game / color-sort-game / sheep-game 多租户
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户相关 ====================
+
+model User {
+  userId              String     @id @db.Char(36)
+  gameCode            String     @db.VarChar(64)
+  openid              String?    @db.VarChar(128)
+  unionid             String?    @db.VarChar(128)
+  nickname            String?    @db.VarChar(64)
+  avatarUrl           String?    @db.VarChar(255)
+  deviceId            String?    @db.VarChar(64)
+  regionCode          String?    @db.VarChar(16)
+  lastLoginTime       DateTime?  @db.DateTime(3)
+  adFreeExpireTime    DateTime?  @db.DateTime(3)
+  isGuest             Int        @default(1) @db.TinyInt
+  realnameStatus      String     @default("unverified") @db.VarChar(16)
+  isMinor             Int        @default(0) @db.TinyInt
+  ageGroup            String     @default("adult") @db.VarChar(16)
+  privacyAuthorized   Int        @default(0) @db.TinyInt
+  privacyAuthorizedAt DateTime?  @db.DateTime(3)
+  status              Int        @default(1) @db.TinyInt
+  createdAt           DateTime   @default(now()) @db.DateTime(3)
+  updatedAt           DateTime   @updatedAt @db.DateTime(3)
+
+  sessions            UserSession[]
+  levelProgress       UserLevelProgress[]
+  gameSaves           UserGameSave[]
+  items               UserItem[]
+  itemTransactions    ItemTransaction[]
+  paymentOrders       PaymentOrder[]
+  adsSessions         AdsSession[]
+  adsLogs             AdsLog[]
+  eventsLogs          EventsLog[]
+  userTasks           UserTask[]
+  userAchievements    UserAchievement[]
+  checkins            UserCheckin[]
+  shareRecords        ShareRecord[]
+  invitesAsInviter    UserInvite[]      @relation("Inviter")
+  invitesAsInvitee    UserInvite[]      @relation("Invitee")
+  dailyChallenges     UserDailyChallenge[]
+  mails               UserMail[]
+  abAssignments       UserAbAssignment[]
+  behaviorLogs        BehaviorLog[]
+  levelResultLogs     LevelResultLog[]
+  realnameRecords     RealnameRecord[]
+  antiAddictionLogs   AntiAddictionLog[]
+  contentAuditLogs    ContentAuditLog[]
+  subscribeRecords    SubscribeRecord[]
+  subscribeMessages   SubscribeMessage[]
+  customerSessions    CustomerSession[]
+  customerMessages    CustomerMessage[]
+  userLiveTasks       UserLiveTask[]
+  privacyConsents     PrivacyConsent[]
+  feedbacks           UserFeedback[]
+  cloudStorageSyncs   CloudStorageSync[]
+  rankHistory         RankHistory[]
+
+  @@unique([gameCode, openid], map: "uk_game_openid")
+  @@index([gameCode, deviceId], map: "idx_game_device")
+  @@index([gameCode, regionCode], map: "idx_game_region")
+  @@index([lastLoginTime], map: "idx_last_login")
+  @@index([gameCode, realnameStatus, isMinor], map: "idx_realname")
+  @@map("g_users")
+}
+
+model UserSession {
+  sessionId         String    @id @db.Char(36)
+  userId            String    @db.Char(36)
+  gameCode          String    @db.VarChar(64)
+  refreshTokenHash  String    @db.VarChar(64)
+  expireTime        DateTime  @db.DateTime(3)
+  deviceId          String?   @db.VarChar(64)
+  ip                String?   @db.VarChar(64)
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+
+  user              User      @relation(fields: [userId], references: [userId])
+
+  @@index([userId], map: "idx_user")
+  @@index([refreshTokenHash], map: "idx_refresh")
+  @@map("g_user_sessions")
+}
+
+// ==================== 关卡与进度 ====================
+
+model LevelConfig {
+  configId    String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  levelId     String    @db.VarChar(32)
+  levelName   String    @db.VarChar(64)
+  levelIndex  Int
+  difficulty  Int       @default(1)
+  levelData   Json
+  scoreRules  Json?
+  starRules   Json?
+  version     Int       @default(1)
+  isEnabled   Int       @default(1) @db.TinyInt
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([gameCode, levelId], map: "uk_game_level")
+  @@index([gameCode, levelIndex], map: "idx_game_index")
+  @@map("g_level_config")
+}
+
+model GameConfig {
+  configId     String    @id @db.Char(36)
+  gameCode     String    @db.VarChar(64)
+  configKey    String    @db.VarChar(64)
+  configValue  Json
+  description  String?   @db.VarChar(255)
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @db.DateTime(3)
+  updatedAt    DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([gameCode, configKey], map: "uk_game_key")
+  @@map("g_game_config")
+}
+
+model UserLevelProgress {
+  id           String     @id @db.Char(36)
+  gameCode     String     @db.VarChar(64)
+  userId       String     @db.Char(36)
+  levelId      String     @db.VarChar(32)
+  status       String     @default("locked") @db.VarChar(16)
+  stars        Int        @default(0) @db.TinyInt
+  bestScore    Int        @default(0)
+  bestMoves    Int        @default(0)
+  bestTimeMs   Int        @default(0)
+  passCount    Int        @default(0)
+  lastPlayTime DateTime?  @db.DateTime(3)
+  createdAt    DateTime   @default(now()) @db.DateTime(3)
+  updatedAt    DateTime   @updatedAt @db.DateTime(3)
+
+  user         User       @relation(fields: [userId], references: [userId])
+
+  @@unique([gameCode, userId, levelId], map: "uk_user_level")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_level_progress")
+}
+
+model UserGameSave {
+  saveId     String    @id @db.Char(36)
+  gameCode   String    @db.VarChar(64)
+  userId     String    @db.Char(36)
+  levelId    String    @db.VarChar(32)
+  saveData   Json
+  score      Int       @default(0)
+  moves      Int       @default(0)
+  timeMs     Int       @default(0)
+  version    Int       @default(0)
+  createdAt  DateTime  @default(now()) @db.DateTime(3)
+  updatedAt  DateTime  @updatedAt @db.DateTime(3)
+
+  user       User      @relation(fields: [userId], references: [userId])
+
+  @@unique([gameCode, userId], map: "uk_user_save")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_game_save")
+}
+
+// ==================== 道具与经济 ====================
+
+model Item {
+  itemId      String    @db.VarChar(64)
+  gameCode    String    @db.VarChar(64)
+  itemName    String    @db.VarChar(64)
+  itemType    String    @db.VarChar(32)
+  rarity      String?   @db.VarChar(32)
+  description String?   @db.Text
+  iconUrl     String?   @db.VarChar(255)
+  maxStack    Int       @default(999999)
+  isSellable  Int       @default(0) @db.TinyInt
+  isEnabled   Int       @default(1) @db.TinyInt
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  userItems   UserItem[]
+
+  @@id([gameCode, itemId])
+  @@index([gameCode, itemType], map: "idx_game_type")
+  @@map("g_items")
+}
+
+model ItemUpgradeRule {
+  ruleId              String    @id @db.Char(36)
+  gameCode            String    @db.VarChar(64)
+  baseItemId          String    @db.VarChar(64)
+  requiredQuantity    Int
+  requiredOtherItemId String?   @db.VarChar(64)
+  targetItemId        String    @db.VarChar(64)
+  description         String?   @db.Text
+  createdAt           DateTime  @default(now()) @db.DateTime(3)
+  updatedAt           DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([gameCode, baseItemId], map: "idx_game_base")
+  @@map("g_item_upgrade_rules")
+}
+
+model UserItem {
+  id          String     @id @db.Char(36)
+  gameCode    String     @db.VarChar(64)
+  userId      String     @db.Char(36)
+  itemId      String     @db.VarChar(64)
+  itemType    String     @db.VarChar(32)
+  quantity    Int        @default(0)
+  expireTime  DateTime?  @db.DateTime(3)
+  version     Int        @default(0)
+  createdAt   DateTime   @default(now()) @db.DateTime(3)
+  updatedAt   DateTime   @updatedAt @db.DateTime(3)
+
+  user        User       @relation(fields: [userId], references: [userId])
+  item        Item       @relation(fields: [gameCode, itemId], references: [gameCode, itemId])
+
+  @@unique([gameCode, userId, itemId], map: "uk_user_item")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_items")
+}
+
+model ItemTransaction {
+  transactionId  String    @id @db.Char(36)
+  gameCode       String    @db.VarChar(64)
+  userId         String    @db.Char(36)
+  itemId         String    @db.VarChar(64)
+  changeAmount   Int
+  balanceAfter   Int
+  sourceType     String    @db.VarChar(32)
+  sourceId       String?   @db.VarChar(64)
+  context        Json?
+  createdAt      DateTime  @default(now()) @db.DateTime(3)
+
+  user           User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([sourceType, sourceId], map: "idx_source")
+  @@map("g_item_transactions")
+}
+
+// ==================== 支付 ====================
+
+model Product {
+  productId     String    @db.VarChar(64)
+  gameCode      String    @db.VarChar(64)
+  productName   String    @db.VarChar(128)
+  productType   String    @db.VarChar(32)
+  payMode       String    @default("goods") @db.VarChar(16)
+  mpProductId   String?   @db.VarChar(128)
+  price         Decimal   @db.Decimal(10, 2)
+  amountFen     Int
+  itemRewards   Json
+  sortOrder     Int       @default(0)
+  isEnabled     Int       @default(1) @db.TinyInt
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  updatedAt     DateTime  @updatedAt @db.DateTime(3)
+
+  paymentOrders PaymentOrder[]
+
+  @@id([gameCode, productId])
+  @@index([gameCode, productType], map: "idx_game_type")
+  @@index([gameCode, payMode], map: "idx_pay_mode")
+  @@map("g_products")
+}
+
+model PaymentOrder {
+  orderId            String     @id @db.Char(36)
+  gameCode           String     @db.VarChar(64)
+  userId             String     @db.Char(36)
+  productId          String     @db.VarChar(64)
+  payMode            String     @db.VarChar(16)
+  amount             Decimal    @db.Decimal(10, 2)
+  amountFen          Int
+  status             String     @default("pending") @db.VarChar(32)
+  idempotentKey      String     @db.VarChar(64)
+  billNo             String?    @db.VarChar(128)
+  prepayId           String?    @db.VarChar(128)
+  transactionId      String?    @db.VarChar(128)
+  payChannel         Int?       @db.TinyInt
+  paidAt             DateTime?  @db.DateTime(3)
+  deliveredAt        DateTime?  @db.DateTime(3)
+  notifyResponse     String?    @db.Text
+  isMinorChecked     Int        @default(0) @db.TinyInt
+  version            Int        @default(0)
+  createdAt          DateTime   @default(now()) @db.DateTime(3)
+  updatedAt          DateTime   @updatedAt @db.DateTime(3)
+
+  user               User       @relation(fields: [userId], references: [userId])
+  product            Product    @relation(fields: [gameCode, productId], references: [gameCode, productId])
+
+  @@unique([gameCode, userId, idempotentKey], map: "uk_idempotent")
+  @@index([gameCode, userId], map: "idx_game_user")
+  @@index([status, createdAt], map: "idx_status_time")
+  @@index([billNo], map: "idx_bill_no")
+  @@index([gameCode, userId, createdAt], map: "idx_user_month")
+  @@map("g_payment_orders")
+}
+
+// ==================== 广告 ====================
+
+model AdsConfig {
+  configId          String    @id @db.Char(36)
+  gameCode          String    @db.VarChar(64)
+  adSlot            String    @db.VarChar(64)
+  adType            String    @db.VarChar(32)
+  cooldownSeconds   Int       @default(0)
+  dailyMax          Int       @default(0)
+  reward            Json?
+  weight            Int       @default(1)
+  isAdFreeDisabled  Int       @default(0) @db.TinyInt
+  isEnabled         Int       @default(1) @db.TinyInt
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+  updatedAt         DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([gameCode, adSlot], map: "uk_game_slot")
+  @@index([gameCode, adType], map: "idx_game_type")
+  @@map("g_ads_config")
+}
+
+model AdsSession {
+  sessionId   String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  userId      String    @db.Char(36)
+  adSlot      String    @db.VarChar(64)
+  status      String    @default("started") @db.VarChar(16)
+  expireTime  DateTime  @db.DateTime(3)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user        User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, adSlot, createdAt], map: "idx_user_slot")
+  @@map("g_ads_sessions")
+}
+
+model AdsLog {
+  logId              String    @id @db.Char(36)
+  gameCode           String    @db.VarChar(64)
+  userId             String    @db.Char(36)
+  adSlot             String    @db.VarChar(64)
+  sessionId          String?   @db.Char(36)
+  rewardItem         String?   @db.VarChar(64)
+  rewardQuantity     Int       @default(0)
+  platformResponse   String?   @db.Text
+  status             String    @default("success") @db.VarChar(16)
+  createdAt          DateTime  @default(now()) @db.DateTime(3)
+
+  user               User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_game_user_time")
+  @@index([sessionId], map: "idx_session")
+  @@map("g_ads_log")
+}
+
+// ==================== 事件、任务、成就 ====================
+
+model EventDefinition {
+  eventId       String    @id @db.Char(36)
+  gameCode      String    @db.VarChar(64)
+  eventType     String    @db.VarChar(64)
+  eventName     String?   @db.VarChar(128)
+  paramsSchema  Json?
+  description   String?   @db.Text
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+
+  @@unique([gameCode, eventType], map: "uk_game_event")
+  @@map("g_event_definitions")
+}
+
+model EventsLog {
+  logId       String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  userId      String    @db.Char(36)
+  eventType   String    @db.VarChar(64)
+  params      Json?
+  reward      Json?
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user        User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_game_user_time")
+  @@index([gameCode, eventType, createdAt], map: "idx_event_type")
+  @@map("g_events_log")
+}
+
+model TaskDefinition {
+  taskId          String     @id @db.Char(36)
+  gameCode        String     @db.VarChar(64)
+  taskType        String     @db.VarChar(32)
+  taskCode        String     @db.VarChar(64)
+  taskName        String     @db.VarChar(128)
+  conditionType   String     @db.VarChar(64)
+  conditionValue  Json
+  reward          Json
+  startTime       DateTime?  @db.DateTime(3)
+  endTime         DateTime?  @db.DateTime(3)
+  sortOrder       Int        @default(0)
+  isEnabled       Int        @default(1) @db.TinyInt
+  createdAt       DateTime   @default(now()) @db.DateTime(3)
+  updatedAt       DateTime   @updatedAt @db.DateTime(3)
+
+  userTasks       UserTask[]
+
+  @@unique([gameCode, taskCode], map: "uk_game_code")
+  @@map("g_task_definitions")
+}
+
+model UserTask {
+  id           String     @id @db.Char(36)
+  gameCode     String     @db.VarChar(64)
+  userId       String     @db.Char(36)
+  taskId       String     @db.Char(36)
+  progress     Int        @default(0)
+  target       Int        @default(1)
+  status       String     @default("in_progress") @db.VarChar(16)
+  cycleKey     String?    @db.VarChar(32)
+  claimedAt    DateTime?  @db.DateTime(3)
+  createdAt    DateTime   @default(now()) @db.DateTime(3)
+  updatedAt    DateTime   @updatedAt @db.DateTime(3)
+
+  user         User       @relation(fields: [userId], references: [userId])
+  task         TaskDefinition @relation(fields: [taskId], references: [taskId])
+
+  @@unique([gameCode, userId, taskId, cycleKey], map: "uk_user_task_cycle")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_tasks")
+}
+
+model AchievementDefinition {
+  achievementId   String    @id @db.Char(36)
+  gameCode        String    @db.VarChar(64)
+  achievementCode String    @db.VarChar(64)
+  achievementName String    @db.VarChar(128)
+  description     String?   @db.Text
+  conditionType   String    @db.VarChar(64)
+  conditionValue  Json
+  reward          Json
+  iconUrl         String?   @db.VarChar(255)
+  sortOrder       Int       @default(0)
+  isEnabled       Int       @default(1) @db.TinyInt
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+
+  userAchievements UserAchievement[]
+
+  @@unique([gameCode, achievementCode], map: "uk_game_code")
+  @@map("g_achievement_definitions")
+}
+
+model UserAchievement {
+  id              String     @id @db.Char(36)
+  gameCode        String     @db.VarChar(64)
+  userId          String     @db.Char(36)
+  achievementId   String     @db.Char(36)
+  progress        Int        @default(0)
+  target          Int        @default(1)
+  status          String     @default("in_progress") @db.VarChar(16)
+  claimedAt       DateTime?  @db.DateTime(3)
+  createdAt       DateTime   @default(now()) @db.DateTime(3)
+  updatedAt       DateTime   @updatedAt @db.DateTime(3)
+
+  user            User       @relation(fields: [userId], references: [userId])
+  achievement     AchievementDefinition @relation(fields: [achievementId], references: [achievementId])
+
+  @@unique([gameCode, userId, achievementId], map: "uk_user_achievement")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_achievements")
+}
+
+model UserCheckin {
+  id               String    @id @db.Char(36)
+  gameCode         String    @db.VarChar(64)
+  userId           String    @db.Char(36)
+  checkinDate      DateTime  @db.Date
+  consecutiveDays  Int       @default(1)
+  reward           Json?
+  createdAt        DateTime  @default(now()) @db.DateTime(3)
+
+  user             User      @relation(fields: [userId], references: [userId])
+
+  @@unique([gameCode, userId, checkinDate], map: "uk_user_date")
+  @@index([gameCode, userId, checkinDate], map: "idx_user")
+  @@map("g_user_checkin")
+}
+
+// ==================== 排行榜 ====================
+
+model RankHistory {
+  id          String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  rankType    String    @db.VarChar(32)
+  levelId     String?   @db.VarChar(32)
+  cycleKey    String?   @db.VarChar(32)
+  userId      String    @db.Char(36)
+  score       Int
+  rankNum     Int
+  snapshot    Json?
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user        User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, rankType, cycleKey, rankNum], map: "idx_game_type_cycle")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_rank_history")
+}
+
+// ==================== 分享与邀请 ====================
+
+model ShareConfig {
+  configId           String    @id @db.Char(36)
+  gameCode           String    @db.VarChar(64)
+  shareType          String    @db.VarChar(64)
+  title              String    @db.VarChar(255)
+  imageUrl           String?   @db.VarChar(255)
+  path               String?   @db.VarChar(255)
+  dailyRewardLimit   Int       @default(0)
+  reward             Json?
+  isEnabled          Int       @default(1) @db.TinyInt
+  createdAt          DateTime  @default(now()) @db.DateTime(3)
+  updatedAt          DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([gameCode, shareType], map: "uk_game_type")
+  @@map("g_share_configs")
+}
+
+model ShareRecord {
+  recordId     String    @id @db.Char(36)
+  gameCode     String    @db.VarChar(64)
+  userId       String    @db.Char(36)
+  shareType    String    @db.VarChar(64)
+  shareUserId  String?   @db.Char(36)
+  rewarded     Int       @default(0) @db.TinyInt
+  createdAt    DateTime  @default(now()) @db.DateTime(3)
+
+  user         User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([shareUserId], map: "idx_share_user")
+  @@map("g_share_records")
+}
+
+model UserInvite {
+  id          String     @id @db.Char(36)
+  gameCode    String     @db.VarChar(64)
+  inviterId   String     @db.Char(36)
+  inviteeId   String     @db.Char(36)
+  status      String     @default("pending") @db.VarChar(16)
+  reward      Json?
+  createdAt   DateTime   @default(now()) @db.DateTime(3)
+  updatedAt   DateTime   @updatedAt @db.DateTime(3)
+
+  inviter     User       @relation("Inviter", fields: [inviterId], references: [userId])
+  invitee     User       @relation("Invitee", fields: [inviteeId], references: [userId])
+
+  @@unique([gameCode, inviteeId], map: "uk_invitee")
+  @@index([gameCode, inviterId], map: "idx_inviter")
+  @@map("g_user_invites")
+}
+
+// ==================== 每日挑战 ====================
+
+model DailyLevel {
+  levelId        String    @id @db.Char(36)
+  gameCode       String    @db.VarChar(64)
+  challengeDate  DateTime  @db.Date
+  levelData      Json
+  reward         Json?
+  createdAt      DateTime  @default(now()) @db.DateTime(3)
+
+  @@unique([gameCode, challengeDate], map: "uk_game_date")
+  @@map("g_daily_levels")
+}
+
+model UserDailyChallenge {
+  id               String     @id @db.Char(36)
+  gameCode         String     @db.VarChar(64)
+  userId           String     @db.Char(36)
+  challengeDate    DateTime   @db.Date
+  bestScore        Int        @default(0)
+  challengeCount   Int        @default(0)
+  rewardClaimed    Int        @default(0) @db.TinyInt
+  claimedAt        DateTime?  @db.DateTime(3)
+  createdAt        DateTime   @default(now()) @db.DateTime(3)
+  updatedAt        DateTime   @updatedAt @db.DateTime(3)
+
+  user             User       @relation(fields: [userId], references: [userId])
+
+  @@unique([gameCode, userId, challengeDate], map: "uk_user_date")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_daily_challenge")
+}
+
+// ==================== 运营与系统 ====================
+
+model Announcement {
+  announcementId  String    @id @db.Char(36)
+  gameCode        String    @db.VarChar(64)
+  title           String    @db.VarChar(255)
+  content         String    @db.Text
+  imageUrl        String?   @db.VarChar(255)
+  priority        Int       @default(0)
+  startTime       DateTime  @db.DateTime(3)
+  endTime         DateTime  @db.DateTime(3)
+  isEnabled       Int       @default(1) @db.TinyInt
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([gameCode, startTime, endTime], map: "idx_game_time")
+  @@map("g_announcements")
+}
+
+model UserMail {
+  mailId      String     @id @db.Char(36)
+  gameCode    String     @db.VarChar(64)
+  userId      String     @db.Char(36)
+  title       String     @db.VarChar(255)
+  content     String?    @db.Text
+  reward      Json?
+  isRead      Int        @default(0) @db.TinyInt
+  isClaimed   Int        @default(0) @db.TinyInt
+  expireTime  DateTime?  @db.DateTime(3)
+  createdAt   DateTime   @default(now()) @db.DateTime(3)
+
+  user        User       @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, isRead], map: "idx_user")
+  @@map("g_user_mails")
+}
+
+model VersionConfig {
+  configId         String    @id @db.Char(36)
+  gameCode         String    @db.VarChar(64)
+  platform         String    @db.VarChar(32)
+  minVersion       String    @db.VarChar(32)
+  latestVersion    String    @db.VarChar(32)
+  updateTitle      String?   @db.VarChar(255)
+  updateContent    String?   @db.Text
+  forceUpdate      Int       @default(0) @db.TinyInt
+  hotUpdateUrl     String?   @db.VarChar(255)
+  isEnabled        Int       @default(1) @db.TinyInt
+  createdAt        DateTime  @default(now()) @db.DateTime(3)
+  updatedAt        DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([gameCode, platform], map: "uk_game_platform")
+  @@map("g_version_configs")
+}
+
+model AbExperiment {
+  experimentId    String    @id @db.Char(36)
+  gameCode        String    @db.VarChar(64)
+  experimentCode  String    @db.VarChar(64)
+  experimentName  String?   @db.VarChar(128)
+  groups          Json
+  startTime       DateTime  @db.DateTime(3)
+  endTime         DateTime  @db.DateTime(3)
+  isEnabled       Int       @default(1) @db.TinyInt
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+
+  abAssignments   UserAbAssignment[]
+
+  @@unique([gameCode, experimentCode], map: "uk_game_code")
+  @@map("g_ab_experiments")
+}
+
+model UserAbAssignment {
+  id            String    @id @db.Char(36)
+  gameCode      String    @db.VarChar(64)
+  userId        String    @db.Char(36)
+  experimentId  String    @db.Char(36)
+  groupName     String    @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+
+  user          User            @relation(fields: [userId], references: [userId])
+  experiment    AbExperiment    @relation(fields: [experimentId], references: [experimentId])
+
+  @@unique([gameCode, userId, experimentId], map: "uk_user_exp")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_ab_assignments")
+}
+
+// ==================== 日志与埋点 ====================
+
+model BehaviorLog {
+  logId          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  gameCode       String    @db.VarChar(64)
+  userId         String?   @db.Char(36)
+  deviceId       String?   @db.VarChar(64)
+  eventName      String    @db.VarChar(64)
+  params         Json?
+  clientVersion  String?   @db.VarChar(32)
+  ip             String?   @db.VarChar(64)
+  eventTime      DateTime  @db.DateTime(3)
+  createdAt      DateTime  @default(now()) @db.DateTime(3)
+
+  user           User?     @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, eventName, eventTime], map: "idx_event_time")
+  @@index([gameCode, userId, eventTime], map: "idx_user_time")
+  @@map("g_behavior_logs")
+}
+
+model LevelResultLog {
+  logId             String    @id @db.Char(36)
+  gameCode          String    @db.VarChar(64)
+  userId            String    @db.Char(36)
+  levelId           String    @db.VarChar(32)
+  status            String    @db.VarChar(16)
+  score             Int       @default(0)
+  moves             Int       @default(0)
+  timeMs            Int       @default(0)
+  usedItems         Json?
+  snapshot          Json?
+  isCheatSuspected  Int       @default(0) @db.TinyInt
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+
+  user              User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([gameCode, levelId, createdAt], map: "idx_level_time")
+  @@map("g_level_result_logs")
+}
+
+// ==================== 实名认证与防沉迷 ====================
+
+model RealnameRecord {
+  recordId       String     @id @db.Char(36)
+  gameCode       String     @db.VarChar(64)
+  userId         String     @db.Char(36)
+  realnameStatus String     @db.VarChar(16)
+  idCardHash     String?    @db.VarChar(64)
+  age            Int?
+  ageGroup       String?    @db.VarChar(16)
+  verifySource   String     @default("platform") @db.VarChar(32)
+  verifyTime     DateTime?  @db.DateTime(3)
+  createdAt      DateTime   @default(now()) @db.DateTime(3)
+
+  user           User       @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId], map: "idx_user")
+  @@index([verifyTime], map: "idx_verify_time")
+  @@map("g_realname_records")
+}
+
+model AntiAddictionLog {
+  logId      String    @id @db.Char(36)
+  gameCode   String    @db.VarChar(64)
+  userId     String    @db.Char(36)
+  eventType  String    @db.VarChar(32)
+  isMinor    Int       @db.TinyInt
+  detail     Json?
+  createdAt  DateTime  @default(now()) @db.DateTime(3)
+
+  user       User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([gameCode, eventType, createdAt], map: "idx_event_type")
+  @@map("g_anti_addiction_logs")
+}
+
+// ==================== 内容安全审核 ====================
+
+model ContentAuditLog {
+  logId         String     @id @db.Char(36)
+  gameCode      String     @db.VarChar(64)
+  userId        String?    @db.Char(36)
+  contentType   String     @db.VarChar(32)
+  contentHash   String?    @db.VarChar(64)
+  auditApi      String     @db.VarChar(32)
+  scene         Int?       @db.TinyInt
+  resultSuggest String?    @db.VarChar(16)
+  resultDetail  Json?
+  traceId       String?    @db.VarChar(128)
+  isSync        Int        @default(1) @db.TinyInt
+  createdAt     DateTime   @default(now()) @db.DateTime(3)
+  auditedAt     DateTime?  @db.DateTime(3)
+
+  user          User?      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([traceId], map: "idx_trace")
+  @@index([gameCode, resultSuggest], map: "idx_result")
+  @@map("g_content_audit_logs")
+}
+
+// ==================== 订阅消息与客服消息 ====================
+
+model SubscribeTemplate {
+  templateId    String    @id @db.Char(36)
+  gameCode      String    @db.VarChar(64)
+  templateCode  String    @db.VarChar(64)
+  templateName  String    @db.VarChar(128)
+  scene         String?   @db.VarChar(64)
+  isLongTerm    Int       @default(0) @db.TinyInt
+  isEnabled     Int       @default(1) @db.TinyInt
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  updatedAt     DateTime  @updatedAt @db.DateTime(3)
+
+  subscribeRecords   SubscribeRecord[]
+  subscribeMessages  SubscribeMessage[]
+
+  @@unique([gameCode, templateCode], map: "uk_game_template")
+  @@map("g_subscribe_templates")
+}
+
+model SubscribeRecord {
+  id                String     @id @db.Char(36)
+  gameCode          String     @db.VarChar(64)
+  userId            String     @db.Char(36)
+  templateId        String     @db.Char(36)
+  remainingCount    Int        @default(1)
+  totalSubscribed   Int        @default(0)
+  lastSubscribedAt  DateTime?  @db.DateTime(3)
+  createdAt         DateTime   @default(now()) @db.DateTime(3)
+  updatedAt         DateTime   @updatedAt @db.DateTime(3)
+
+  user              User                @relation(fields: [userId], references: [userId])
+  template          SubscribeTemplate   @relation(fields: [templateId], references: [templateId])
+
+  @@unique([gameCode, userId, templateId], map: "uk_user_template")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_subscribe_records")
+}
+
+model SubscribeMessage {
+  messageId    String     @id @db.Char(36)
+  gameCode     String     @db.VarChar(64)
+  userId       String     @db.Char(36)
+  templateId   String     @db.Char(36)
+  sendStatus   String     @default("pending") @db.VarChar(16)
+  content      Json?
+  page         String?    @db.VarChar(255)
+  errorMsg     String?    @db.VarChar(255)
+  sentAt       DateTime?  @db.DateTime(3)
+  createdAt    DateTime   @default(now()) @db.DateTime(3)
+
+  user         User                @relation(fields: [userId], references: [userId])
+  template     SubscribeTemplate   @relation(fields: [templateId], references: [templateId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user_time")
+  @@index([gameCode, templateId, sentAt], map: "idx_template")
+  @@map("g_subscribe_messages")
+}
+
+model CustomerSession {
+  sessionId         String     @id @db.Char(36)
+  gameCode          String     @db.VarChar(64)
+  userId            String     @db.Char(36)
+  status            String     @default("open") @db.VarChar(16)
+  windowExpireTime  DateTime?  @db.DateTime(3)
+  createdAt         DateTime   @default(now()) @db.DateTime(3)
+  updatedAt         DateTime   @updatedAt @db.DateTime(3)
+
+  user              User       @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId], map: "idx_user")
+  @@index([windowExpireTime], map: "idx_expire")
+  @@map("g_customer_sessions")
+}
+
+model CustomerMessage {
+  messageId   String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  sessionId   String    @db.Char(36)
+  userId      String    @db.Char(36)
+  direction   String    @db.VarChar(16)
+  msgType     String    @default("text") @db.VarChar(32)
+  content     String?   @db.Text
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user        User      @relation(fields: [userId], references: [userId])
+
+  @@index([sessionId, createdAt], map: "idx_session")
+  @@index([gameCode, userId, createdAt], map: "idx_user")
+  @@map("g_customer_messages")
+}
+
+// ==================== 资源版本管理 ====================
+
+model ResourceVersion {
+  versionId          String    @id @db.Char(36)
+  gameCode           String    @db.VarChar(64)
+  resourceType       String    @db.VarChar(32)
+  resourceName       String?   @db.VarChar(64)
+  version            String    @db.VarChar(32)
+  downloadUrl        String    @db.VarChar(512)
+  md5                String    @db.VarChar(64)
+  sizeBytes          BigInt?   @db.UnsignedBigInt
+  minClientVersion   String?   @db.VarChar(32)
+  isEnabled          Int       @default(1) @db.TinyInt
+  createdAt          DateTime  @default(now()) @db.DateTime(3)
+
+  @@index([gameCode, resourceType, version], map: "idx_game_type_version")
+  @@index([gameCode, resourceName], map: "idx_game_name")
+  @@map("g_resource_versions")
+}
+
+// ==================== 灰度发布 ====================
+
+model GrayRule {
+  ruleId         String     @id @db.Char(36)
+  gameCode       String     @db.VarChar(64)
+  ruleName       String     @db.VarChar(128)
+  targetType     String     @db.VarChar(32)
+  targetVersion  String?    @db.VarChar(32)
+  dimension      String     @db.VarChar(32)
+  dimensionValue Json?
+  grayPercent    Int        @default(0)
+  isEnabled      Int        @default(1) @db.TinyInt
+  startTime      DateTime?  @db.DateTime(3)
+  endTime        DateTime?  @db.DateTime(3)
+  createdAt      DateTime   @default(now()) @db.DateTime(3)
+  updatedAt      DateTime   @updatedAt @db.DateTime(3)
+
+  @@index([gameCode, isEnabled, startTime], map: "idx_game")
+  @@map("g_gray_rules")
+}
+
+// ==================== 视频号与直播 ====================
+
+model LiveTask {
+  taskId      String     @id @db.Char(36)
+  gameCode    String     @db.VarChar(64)
+  taskName    String     @db.VarChar(128)
+  taskType    String     @db.VarChar(32)
+  targetValue Int
+  reward      Json
+  startTime   DateTime   @db.DateTime(3)
+  endTime     DateTime   @db.DateTime(3)
+  isEnabled   Int        @default(1) @db.TinyInt
+  createdAt   DateTime   @default(now()) @db.DateTime(3)
+  updatedAt   DateTime   @updatedAt @db.DateTime(3)
+
+  userLiveTasks UserLiveTask[]
+
+  @@index([gameCode, startTime, endTime], map: "idx_game_time")
+  @@map("g_live_tasks")
+}
+
+model UserLiveTask {
+  id          String     @id @db.Char(36)
+  gameCode    String     @db.VarChar(64)
+  userId      String     @db.Char(36)
+  taskId      String     @db.Char(36)
+  progress    Int        @default(0)
+  status      String     @default("in_progress") @db.VarChar(16)
+  claimedAt   DateTime?  @db.DateTime(3)
+  createdAt   DateTime   @default(now()) @db.DateTime(3)
+  updatedAt   DateTime   @updatedAt @db.DateTime(3)
+
+  user        User       @relation(fields: [userId], references: [userId])
+  task        LiveTask   @relation(fields: [taskId], references: [taskId])
+
+  @@unique([gameCode, userId, taskId], map: "uk_user_task")
+  @@index([gameCode, userId], map: "idx_user")
+  @@map("g_user_live_tasks")
+}
+
+// ==================== 隐私合规 ====================
+
+model PrivacyConsent {
+  consentId       String     @id @db.Char(36)
+  gameCode        String     @db.VarChar(64)
+  userId          String     @db.Char(36)
+  privacyVersion  String     @db.VarChar(32)
+  scope           Json
+  status          String     @default("granted") @db.VarChar(16)
+  grantedAt       DateTime?  @db.DateTime(3)
+  revokedAt       DateTime?  @db.DateTime(3)
+  createdAt       DateTime   @default(now()) @db.DateTime(3)
+
+  user            User       @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, status], map: "idx_user")
+  @@index([gameCode, status], map: "idx_status")
+  @@map("g_privacy_consents")
+}
+
+// ==================== 审计日志 ====================
+
+model AuditLog {
+  logId           String    @id @db.Char(36)
+  gameCode        String?   @db.VarChar(64)
+  operatorId      String    @db.VarChar(64)
+  operatorName    String?   @db.VarChar(64)
+  operationType   String    @db.VarChar(32)
+  targetType      String    @db.VarChar(32)
+  targetId        String?   @db.VarChar(64)
+  beforeValue     Json?
+  afterValue      Json?
+  ip              String?   @db.VarChar(64)
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+
+  @@index([operatorId, createdAt], map: "idx_operator")
+  @@index([targetType, targetId], map: "idx_target")
+  @@index([gameCode, createdAt], map: "idx_game_time")
+  @@map("g_audit_logs")
+}
+
+// ==================== 用户反馈 ====================
+
+model UserFeedback {
+  feedbackId    String     @id @db.Char(36)
+  gameCode      String     @db.VarChar(64)
+  userId        String     @db.Char(36)
+  feedbackType  String     @db.VarChar(32)
+  title         String?    @db.VarChar(255)
+  content       String     @db.Text
+  images        Json?
+  contact       String?    @db.VarChar(128)
+  status        String     @default("pending") @db.VarChar(16)
+  reply         String?    @db.Text
+  repliedBy     String?    @db.VarChar(64)
+  repliedAt     DateTime?  @db.DateTime(3)
+  createdAt     DateTime   @default(now()) @db.DateTime(3)
+  updatedAt     DateTime   @updatedAt @db.DateTime(3)
+
+  user          User       @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, createdAt], map: "idx_user")
+  @@index([gameCode, status, createdAt], map: "idx_status")
+  @@map("g_user_feedback")
+}
+
+// ==================== 开放数据域托管数据映射 ====================
+
+model CloudStorageSync {
+  id          String    @id @db.Char(36)
+  gameCode    String    @db.VarChar(64)
+  userId      String    @db.Char(36)
+  kvType      String    @db.VarChar(32)
+  keyName     String    @db.VarChar(128)
+  value       String?   @db.VarChar(1024)
+  syncStatus  String    @default("pending") @db.VarChar(16)
+  syncedAt    DateTime? @db.DateTime(3)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user        User      @relation(fields: [userId], references: [userId])
+
+  @@index([gameCode, userId, kvType], map: "idx_user")
+  @@index([syncStatus, createdAt], map: "idx_sync_status")
+  @@map("g_cloud_storage_sync")
+}
+
+// ==================== 管理后台账号 ====================
+
+model AdminUser {
+  adminId     String    @id @db.Char(36)
+  username    String    @unique @db.VarChar(64)
+  password    String    @db.VarChar(255)
+  realName    String?   @db.VarChar(64)
+  email       String?   @db.VarChar(128)
+  phone       String?   @db.VarChar(32)
+  avatar      String?   @db.VarChar(255)
+  roles       Json?
+  status      Int       @default(1) @db.TinyInt
+  lastLoginAt DateTime? @db.DateTime(3)
+  lastLoginIp String?   @db.VarChar(64)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  @@map("g_admin_users")
+}
+
+model AdminRole {
+  roleId    String    @id @db.Char(36)
+  roleCode  String    @unique @db.VarChar(64)
+  roleName  String    @db.VarChar(128)
+  permissions Json?
+  remark    String?   @db.VarChar(255)
+  status    Int       @default(1) @db.TinyInt
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @db.DateTime(3)
+
+  @@map("g_admin_roles")
+}
+
+// ==================== 系统配置（全局，不区分游戏） ====================
+
+model SystemConfig {
+  configId    String    @id @db.Char(36)
+  configKey   String    @unique @db.VarChar(128)
+  configValue String?   @db.LongText
+  configType  String    @default("string") @db.VarChar(32)  // string / number / boolean / json
+  description String?   @db.VarChar(255)
+  isSensitive Int       @default(0) @db.TinyInt              // 1=敏感配置（前端不可见）
+  status      Int       @default(1) @db.TinyInt
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  @@map("g_system_config")
+}
+
+// ==================== 数据字典（支持按游戏隔离） ====================
+
+model Dict {
+  dictId      String    @id @db.Char(36)
+  dictType    String    @db.VarChar(64)                      // 字典类型编码，如 user_status
+  dictCode    String    @db.VarChar(64)                      // 字典项编码，如 1 / pending
+  dictLabel   String    @db.VarChar(128)                     // 显示名称，如 启用 / 待支付
+  gameCode    String?   @db.VarChar(64)                      // null=全局通用，有值=仅该游戏
+  sortOrder   Int       @default(0) @db.Int
+  tagType     String?   @db.VarChar(32)                      // naive-ui tag type: success / error / warning / info / default
+  remark      String?   @db.VarChar(255)
+  status      Int       @default(1) @db.TinyInt
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([dictType, dictCode, gameCode], map: "uk_dict_type_code_game")
+  @@index([dictType, status, gameCode], map: "idx_dict_type")
+  @@map("g_dict")
+}

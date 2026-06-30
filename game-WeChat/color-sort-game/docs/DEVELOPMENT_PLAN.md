@@ -27,8 +27,30 @@
 
 ## 计划中
 
+### 社交与体验（P1）
 - [ ] 好友排行榜
 - [ ] 分享成绩卡片
 - [ ] 每日挑战
-- [ ] 音效系统
+- [ ] 音效系统：添加背景音乐和音效
 - [ ] 深色模式
+- [ ] 图片资源替换：用自定义图标替换 emoji（参考 `game-WeChat/ASSETS_GUIDE.md`）
+
+### 新游戏开发路线图（基于 2026 年 6 月微信小游戏排行榜 Top100 调研）
+
+> 本项目（颜色分类/水排序）与 sheep-game（羊了个羊/堆叠消除）已完成。新游戏路线图统一在 `sheep-game/docs/DEVELOPMENT_PLAN.md` 第 6.4 节维护。按文档顺序开发下一款：
+
+| 优先级 | 游戏 | 状态 |
+|--------|------|------|
+| P1 | 箭头解谜 (arrow-game) | 📋 下一款 |
+| P2 | 拧螺丝 (screw-game) | 📋 |
+| P3 | 沙画消除 (sand-game) | 📋 |
+| P4 | 2048 (g2048-game) | 📋 |
+| P5 | 跳一跳 (jump-game) | 📋 |
+
+详见 `sheep-game/docs/DEVELOPMENT_PLAN.md` 第 6.4 节"新游戏开发路线图"。
+
+## Bug 修复与优化记录
+
+- 修复了关卡 5 试管横向溢出问题（`GameBoard` 组件 `maxPerRow` 需根据屏幕宽度动态计算）
+- 修复了 `undoMove` 在 `stuck` 状态下不可用的问题
+- 添加了资源规格文档（`game-WeChat/ASSETS_GUIDE.md`）

@@ -1,0 +1,40 @@
+@use '../../styles/variables.scss' as *;
+
+.cell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform $transition-fast;
+}
+
+.arrow {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: $radius-round;
+  background: linear-gradient(135deg, $color-primary-light, $color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 12rpx rgba(124, 77, 255, 0.35);
+  transition: all $transition-base;
+}
+
+.arrowIcon {
+  font-size: 40rpx;
+  color: #FFFFFF;
+  font-weight: $font-weight-bold;
+  line-height: 1;
+}
+
+.movable {
+  .arrow {
+    background: linear-gradient(135deg, $color-primary, $color-primary-dark);
+    box-shadow: 0 4rpx 16rpx rgba(101, 31, 255, 0.45);
+  }
+
+  &:active {
+    transform: scale(0.9);
+  }
+}

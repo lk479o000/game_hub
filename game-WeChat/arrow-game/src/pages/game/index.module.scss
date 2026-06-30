@@ -1,0 +1,200 @@
+@use '../../styles/variables.scss' as *;
+
+.container {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #F3E5F5 0%, #EDE7F6 50%, #D1C4E9 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  padding: $spacing-md $page-padding;
+  height: 88rpx;
+}
+
+.backBtn {
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: $radius-round;
+}
+
+.backText {
+  font-size: 40rpx;
+  color: #311B92;
+  font-weight: $font-weight-bold;
+}
+
+.levelInfo {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.levelName {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: #311B92;
+}
+
+.scoreBox {
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: $radius-round;
+  padding: 8rpx 24rpx;
+}
+
+.scoreText {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: #651FFF;
+}
+
+.movesRow {
+  display: flex;
+  justify-content: center;
+  padding-bottom: $spacing-sm;
+}
+
+.movesText {
+  font-size: $font-size-sm;
+  color: #9575CD;
+}
+
+.boardArea {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.toolBar {
+  display: flex;
+  justify-content: center;
+  gap: $spacing-xl;
+  padding: $spacing-md 0 $spacing-lg;
+}
+
+.toolBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  padding: $spacing-sm $spacing-md;
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: $radius-lg;
+  min-width: 140rpx;
+
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+.toolDisabled {
+  opacity: 0.4;
+}
+
+.toolEmoji {
+  font-size: 36rpx;
+}
+
+.toolLabel {
+  font-size: $font-size-xs;
+  color: #311B92;
+}
+
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(49, 27, 146, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.overlayEmoji {
+  font-size: 120rpx;
+  margin-bottom: $spacing-md;
+}
+
+.overlayText {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: #FFFFFF;
+}
+
+.stuckCard {
+  width: 560rpx;
+  background: #FFFFFF;
+  border-radius: $radius-xl;
+  padding: $spacing-xl $spacing-lg;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: $shadow-popup;
+}
+
+.stuckHint {
+  font-size: $font-size-sm;
+  color: #9575CD;
+  margin-top: $spacing-sm;
+  margin-bottom: $spacing-lg;
+  text-align: center;
+}
+
+.stuckActions {
+  width: 100%;
+  display: flex;
+  gap: $spacing-md;
+}
+
+.stuckBtn {
+  flex: 1;
+  height: $button-height-md;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #EDE7F6;
+  border-radius: $radius-button;
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.stuckBtnText {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: #5E35B1;
+}
+
+.stuckBtnPrimary {
+  flex: 1;
+  height: $button-height-md;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, $color-primary-light, $color-primary);
+  border-radius: $radius-button;
+  box-shadow: 0 4rpx 16rpx rgba(124, 77, 255, 0.3);
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.stuckBtnTextWhite {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: #FFFFFF;
+}

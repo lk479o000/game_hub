@@ -1,0 +1,173 @@
+.container {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #0a1628 0%, #122a3a 100%);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.title {
+  display: block;
+  font-size: 24px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.subtitle {
+  display: block;
+  font-size: 12px;
+  color: #7f8c8d;
+  margin-top: 4px;
+}
+
+.gold {
+  display: block;
+  font-size: 16px;
+  color: #f1c40f;
+  margin-top: 8px;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tab {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #aaa;
+  font-size: 14px;
+}
+
+.tabActive {
+  background: rgba(52, 152, 219, 0.3);
+  color: #fff;
+  border: 1px solid #3498db;
+}
+
+.levelGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.levelCard {
+  aspect-ratio: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(52, 152, 219, 0.3);
+}
+
+.locked {
+  opacity: 0.4;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.levelNum {
+  font-size: 20px;
+  font-weight: bold;
+  color: #3498db;
+}
+
+.levelName {
+  font-size: 9px;
+  color: #aaa;
+  margin-top: 2px;
+}
+
+.stars {
+  font-size: 8px;
+  margin-top: 2px;
+}
+
+.lockIcon {
+  font-size: 20px;
+}
+
+.upgradeList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bonusBar {
+  background: rgba(46, 204, 113, 0.15);
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: #2ecc71;
+}
+
+.upgradeRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.upgradeIcon {
+  font-size: 24px;
+}
+
+.upgradeInfo {
+  flex: 1;
+}
+
+.upgradeName {
+  display: block;
+  font-size: 14px;
+  color: #fff;
+}
+
+.upgradeLv {
+  display: block;
+  font-size: 11px;
+  color: #aaa;
+  margin-top: 2px;
+}
+
+.upgradeBtn {
+  background: linear-gradient(135deg, #f39c12, #e67e22);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #fff;
+}
+
+.maxed {
+  color: #2ecc71;
+  font-weight: bold;
+  font-size: 12px;
+}
+
+.tips {
+  margin-top: 20px;
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+  font-size: 11px;
+  color: #7f8c8d;
+  line-height: 1.8;
+}
+
+.tipsTitle {
+  display: block;
+  color: #3498db;
+  font-weight: bold;
+  margin-bottom: 6px;
+  font-size: 12px;
+}

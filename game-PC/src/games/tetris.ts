@@ -277,8 +277,8 @@ export class TetrisGame implements GameBase {
   }
 
   private calculateLayout(containerW: number, containerH: number): void {
-    // 侧边信息栏宽度占比
-    const sidePanelRatio = 0.28;
+    // 侧边信息栏宽度占比（窄屏时不保留侧边栏空间）
+    const sidePanelRatio = containerW < 350 ? 0 : 0.28;
     const sidePanelW = containerW * sidePanelRatio;
     const gameAreaW = containerW - sidePanelW;
     const gameAreaH = containerH;

@@ -1,0 +1,128 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: linear-gradient(160deg, #0d1117 0%, #1a1f2e 50%, #2a1520 100%);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-top: 24px;
+}
+
+.titleEmoji {
+  font-size: 64px;
+  margin-bottom: 12px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: bold;
+  color: #e6edf3;
+  margin-bottom: 6px;
+  letter-spacing: 2px;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: #b388ff;
+}
+
+.stats {
+  font-size: 12px;
+  color: #8b949e;
+  margin-top: 8px;
+}
+
+.levelList {
+  flex: 1;
+  max-height: calc(100vh - 220px);
+}
+
+.chapterBlock {
+  margin-bottom: 20px;
+}
+
+.chapterTitle {
+  font-size: 16px;
+  font-weight: bold;
+  color: #b388ff;
+  margin-bottom: 10px;
+  padding-left: 4px;
+  border-left: 3px solid #b388ff;
+}
+
+.levelCard {
+  display: flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(179, 136, 255, 0.2);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+
+  &.locked {
+    opacity: 0.5;
+  }
+
+  &:active:not(.locked) {
+    background: rgba(179, 136, 255, 0.15);
+  }
+}
+
+.levelIcon {
+  font-size: 28px;
+  margin-right: 12px;
+}
+
+.levelInfo {
+  flex: 1;
+}
+
+.levelName {
+  font-size: 16px;
+  font-weight: bold;
+  color: #e6edf3;
+  margin-bottom: 2px;
+}
+
+.levelDesc {
+  font-size: 12px;
+  color: #8b949e;
+  margin-bottom: 4px;
+}
+
+.levelMeta {
+  font-size: 11px;
+  color: #6e7681;
+}
+
+.levelStars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.starOn {
+  font-size: 14px;
+}
+
+.starOff {
+  font-size: 14px;
+  opacity: 0.3;
+}
+
+.footer {
+  text-align: center;
+  padding: 16px 0 8px;
+}
+
+.footerText {
+  font-size: 12px;
+  color: #6e7681;
+}

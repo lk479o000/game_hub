@@ -1,0 +1,415 @@
+.container {
+  min-height: 100vh;
+  background: #0d0d1a;
+  color: #fff;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.title {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.currency {
+  display: flex;
+  gap: 12px;
+}
+
+.currencyItem {
+  font-size: 14px;
+  color: #f1c40f;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tab {
+  flex: 1;
+  text-align: center;
+  padding: 12px;
+  font-size: 14px;
+  color: #888;
+}
+
+.tabActive {
+  color: #f1c40f;
+  border-bottom: 2px solid #f1c40f;
+}
+
+.content {
+  padding: 16px;
+  padding-bottom: 32px;
+}
+
+.chapterList {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chapterBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  min-width: 64px;
+}
+
+.chapterActive {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.chapterLocked {
+  opacity: 0.4;
+}
+
+.chapterEmoji {
+  font-size: 24px;
+}
+
+.chapterName {
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 4px;
+}
+
+.chapterUnlock {
+  font-size: 10px;
+  color: #f1c40f;
+  margin-top: 2px;
+}
+
+.stageGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.stageCard {
+  width: calc(20% - 8px);
+  aspect-ratio: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.stageCard:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.stageLocked {
+  background: rgba(255, 255, 255, 0.02);
+  opacity: 0.5;
+}
+
+.stageLockIcon {
+  font-size: 20px;
+}
+
+.stageNum {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.stageStars {
+  font-size: 8px;
+  color: #f1c40f;
+  margin-top: 2px;
+}
+
+.skinList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.skinCard {
+  width: calc(33.3% - 8px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid #333;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.skinEquipped {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.skinEmoji {
+  font-size: 36px;
+}
+
+.skinName {
+  font-size: 12px;
+  color: #fff;
+  margin-top: 8px;
+}
+
+.skinQuality {
+  font-size: 10px;
+  font-weight: bold;
+  margin-top: 2px;
+}
+
+.equippedBadge {
+  font-size: 10px;
+  color: #2ecc71;
+  margin-top: 4px;
+}
+
+.lockedBadge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 14px;
+}
+
+.upgradeRow {
+  display: flex;
+  align-items: center;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.upgradeIcon {
+  font-size: 28px;
+  margin-right: 12px;
+}
+
+.upgradeInfo {
+  flex: 1;
+}
+
+.upgradeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.upgradeName {
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.upgradeLevel {
+  font-size: 12px;
+  color: #f1c40f;
+}
+
+.upgradeDesc {
+  font-size: 12px;
+  color: #888;
+  margin-top: 2px;
+}
+
+.upgradeProgressBar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.upgradeProgressFill {
+  height: 100%;
+  background: linear-gradient(90deg, #f39c12, #f1c40f);
+  border-radius: 2px;
+  transition: width 0.3s;
+}
+
+.upgradeBtn {
+  padding: 8px 16px;
+  background: #f39c12;
+  border-radius: 8px;
+}
+
+.upgradeBtnDisabled {
+  opacity: 0.4;
+}
+
+.upgradeBtnMaxed {
+  padding: 8px 16px;
+  background: #27ae60;
+  border-radius: 8px;
+}
+
+.upgradeBtnText {
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.upgradeCategories {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.categoryBtn {
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  font-size: 13px;
+  color: #aaa;
+}
+
+.categoryActive {
+  background: rgba(241, 196, 15, 0.2);
+  border-color: #f1c40f;
+  color: #f1c40f;
+}
+
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.dailyPopup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 30px 40px;
+  background: linear-gradient(135deg, #1a1a2e, #16213e);
+  border: 2px solid #f1c40f;
+  border-radius: 16px;
+}
+
+.dailyEmoji {
+  font-size: 48px;
+}
+
+.dailyTitle {
+  font-size: 20px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.dailyDay {
+  font-size: 14px;
+  color: #aaa;
+}
+
+.dailyGold {
+  font-size: 24px;
+  font-weight: bold;
+  color: #2ecc71;
+}
+
+.challengeList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.challengeCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.challengeIcon {
+  font-size: 32px;
+}
+
+.challengeInfo {
+  flex: 1;
+}
+
+.challengeName {
+  font-size: 16px;
+  font-weight: bold;
+  color: #fff;
+  display: block;
+}
+
+.challengeDesc {
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 2px;
+  display: block;
+}
+
+.challengeRewards {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.challengeReward {
+  font-size: 12px;
+  color: #f1c40f;
+}
+
+.challengeLock {
+  font-size: 11px;
+  color: #888;
+}
+
+.statSummary {
+  margin-top: 20px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 12px;
+}
+
+.statSummaryTitle {
+  font-size: 14px;
+  color: #aaa;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.statRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.statLabel {
+  font-size: 13px;
+  color: #888;
+}
+
+.statValue {
+  font-size: 13px;
+  color: #2ecc71;
+  font-weight: bold;
+}

@@ -41,6 +41,20 @@ export class FlappyGame implements GameBase {
   private canvasHeight = 0;
   private dpr = 1;
   private groundHeight = 60;
+  private scale = 1; // 响应式缩放因子
+
+  // 基准尺寸（在 400×500 画布下的设计值）
+  private static readonly BASE_BIRD_WIDTH = 34;
+  private static readonly BASE_BIRD_HEIGHT = 24;
+  private static readonly BASE_BIRD_X = 80;
+  private static readonly BASE_GROUND_HEIGHT = 60;
+  private static readonly BASE_PIPE_WIDTH = 52;
+  private static readonly BASE_PIPE_CAP_HEIGHT = 26;
+  private static readonly BASE_PIPE_GAP = 150;
+  private static readonly BASE_PIPE_SPACING = 200;
+  private static readonly BASE_GRAVITY = 0.5;
+  private static readonly BASE_JUMP_VELOCITY = -8;
+  private static readonly BASE_PIPE_SPEED = 2;
 
   // 事件处理函数引用（用于移除监听）
   private boundHandleClick: (() => void) | null = null;
@@ -78,7 +92,7 @@ export class FlappyGame implements GameBase {
     // 重置游戏状态
     this.score = 0;
     this.pipes = [];
-    this.bird = { x: 80, y: this.canvasHeight / 2 - this.bird.height / 2, velocity: 0, rotation: 0, width: 34, height: 24 };
+    this.bird = { x: Math.min(FlappyGame.BASE_BIRD_X * this.scale, this.canvasWidth * 0.25), y: this.canvasHeight / 2 - this.bird.height / 2, velocity: 0, rotation: 0, width: FlappyGame.BASE_BIRD_WIDTH * this.scale, height: FlappyGame.BASE_BIRD_HEIGHT * this.scale };
     this.groundX = 0;
     this.cloudX = 0;
     this.wingFrame = 0;
@@ -166,6 +180,18 @@ export class FlappyGame implements GameBase {
     if (this.ctx) {
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
+    // 根据画布高度计算缩放因子（基准高度 500）
+    this.scale = Math.max(0.5, this.canvasHeight / 500);
+    this.groundHeight = FlappyGame.BASE_GROUND_HEIGHT * this.scale;
+    this.bird.width = FlappyGame.BASE_BIRD_WIDTH * this.scale;
+    this.bird.height = FlappyGame.BASE_BIRD_HEIGHT * this.scale;
+    this.bird.x = Math.min(FlappyGame.BASE_BIRD_X * this.scale, this.canvasWidth * 0.25);
+    // resize 时重置小鸟 y 坐标，防止越界
+    if (this.gameState === 'ready') {
+      this.bird.y = this.canvasHeight / 2 - this.bird.height / 2;
+    } else {
+      this.bird.y = Math.max(0, Math.min(this.bird.y, this.canvasHeight - this.groundHeight - this.bird.height));
+    }
   }
 
   private initClouds(): void {
@@ -220,7 +246,7 @@ export class FlappyGame implements GameBase {
       this.isPlaying = true;
     }
 
-    this.bird.velocity = -8; // 跳跃力
+    this.bird.velocity = FlappyGame.BASE_JUMP_VELOCITY * this.scale; // 跳跃力
   }
 
   private update(): void {
@@ -229,7 +255,7 @@ export class FlappyGame implements GameBase {
       this.bird.y = this.canvasHeight / 2 - this.bird.height / 2 + Math.sin(Date.now() / 300) * 10;
       this.wingFrame = (this.wingFrame + 0.1) % 2;
       // 地面滚动
-      this.groundX = (this.groundX - 1) % 24;
+      this.groundX = (this.groundX - 1 * this.scale) % (24 * this.scale);
       // 云朵移动
       this.updateClouds(0.5);
       return;
@@ -238,7 +264,7 @@ export class FlappyGame implements GameBase {
     if (this.gameState !== 'playing') return;
 
     // 重力
-    this.bird.velocity += 0.5;
+    this.bird.velocity += FlappyGame.BASE_GRAVITY * this.scale;
     this.bird.y += this.bird.velocity;
 
     // 小鸟旋转
@@ -248,15 +274,15 @@ export class FlappyGame implements GameBase {
     this.wingFrame = (this.wingFrame + 0.15) % 2;
 
     // 地面滚动
-    this.groundX = (this.groundX - 2) % 24;
+    this.groundX = (this.groundX - 2 * this.scale) % (24 * this.scale);
 
     // 云朵移动
     this.updateClouds(1);
 
     // 管道移动和生成
-    const pipeSpeed = 2;
-    const pipeWidth = 52;
-    const gap = Math.max(100, 150 - Math.floor(this.score / 5));
+    const pipeSpeed = FlappyGame.BASE_PIPE_SPEED * this.scale;
+    const pipeWidth = FlappyGame.BASE_PIPE_WIDTH * this.scale;
+    const gap = Math.max(100 * this.scale, FlappyGame.BASE_PIPE_GAP * this.scale - Math.floor(this.score / 5) * this.scale);
 
     // 移动管道
     for (const pipe of this.pipes) {
@@ -274,8 +300,8 @@ export class FlappyGame implements GameBase {
 
     // 生成新管道
     const lastPipe = this.pipes[this.pipes.length - 1];
-    if (!lastPipe || lastPipe.x < this.canvasWidth - 200) {
-      const topHeight = 50 + Math.random() * (this.canvasHeight - this.groundHeight - gap - 100);
+    if (!lastPipe || lastPipe.x < this.canvasWidth - FlappyGame.BASE_PIPE_SPACING * this.scale) {
+      const topHeight = 50 * this.scale + Math.random() * (this.canvasHeight - this.groundHeight - gap - 100 * this.scale);
       this.pipes.push({
         x: this.canvasWidth,
         topHeight,
@@ -320,7 +346,7 @@ export class FlappyGame implements GameBase {
 
     for (const pipe of this.pipes) {
       const pipeLeft = pipe.x;
-      const pipeRight = pipe.x + 52;
+      const pipeRight = pipe.x + FlappyGame.BASE_PIPE_WIDTH * this.scale;
       const gapTop = pipe.topHeight;
       const gapBottom = pipe.topHeight + pipe.gap;
 
@@ -429,30 +455,34 @@ export class FlappyGame implements GameBase {
 
   private drawGround(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const groundY = h - this.groundHeight;
+    const s = this.scale;
+    const grassH = 8 * s;
 
     // 草地
     ctx.fillStyle = '#4a7c2e';
-    ctx.fillRect(0, groundY, w, 8);
+    ctx.fillRect(0, groundY, w, grassH);
 
     // 泥土
     ctx.fillStyle = '#d2a056';
-    ctx.fillRect(0, groundY + 8, w, this.groundHeight - 8);
+    ctx.fillRect(0, groundY + grassH, w, this.groundHeight - grassH);
 
     // 草地纹理条纹
+    const stripeW = 24 * s;
     ctx.fillStyle = '#5a9c3a';
-    for (let x = this.groundX; x < w; x += 24) {
-      ctx.fillRect(x, groundY, 12, 8);
+    for (let x = this.groundX; x < w; x += stripeW) {
+      ctx.fillRect(x, groundY, 12 * s, grassH);
     }
 
     // 泥土纹理
     ctx.fillStyle = '#c29048';
-    for (let x = this.groundX + 12; x < w; x += 48) {
-      ctx.fillRect(x, groundY + 20, 20, 3);
+    for (let x = this.groundX + 12 * s; x < w; x += 48 * s) {
+      ctx.fillRect(x, groundY + 20 * s, 20 * s, 3 * s);
     }
   }
 
   private drawBird(ctx: CanvasRenderingContext2D): void {
     const bird = this.bird;
+    const s = this.scale;
     ctx.save();
     ctx.translate(bird.x + bird.width / 2, bird.y + bird.height / 2);
     ctx.rotate((bird.rotation * Math.PI) / 180);
@@ -463,37 +493,37 @@ export class FlappyGame implements GameBase {
     ctx.ellipse(0, 0, bird.width / 2, bird.height / 2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#d4a017';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = s;
     ctx.stroke();
 
     // 翅膀
-    const wingOffset = Math.sin(this.wingFrame * Math.PI) * 4;
+    const wingOffset = Math.sin(this.wingFrame * Math.PI) * 4 * s;
     ctx.fillStyle = '#f0c040';
     ctx.beginPath();
-    ctx.ellipse(-4, wingOffset - 2, 10, 6, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(-4 * s, wingOffset - 2 * s, 10 * s, 6 * s, -0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#d4a017';
-    ctx.lineWidth = 0.5;
+    ctx.lineWidth = 0.5 * s;
     ctx.stroke();
 
     // 眼睛（白色）
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(8, -4, 5, 0, Math.PI * 2);
+    ctx.arc(8 * s, -4 * s, 5 * s, 0, Math.PI * 2);
     ctx.fill();
 
     // 瞳孔（黑色）
     ctx.fillStyle = '#000000';
     ctx.beginPath();
-    ctx.arc(9, -4, 2.5, 0, Math.PI * 2);
+    ctx.arc(9 * s, -4 * s, 2.5 * s, 0, Math.PI * 2);
     ctx.fill();
 
     // 嘴巴（橙色三角形）
     ctx.fillStyle = '#e67e22';
     ctx.beginPath();
-    ctx.moveTo(bird.width / 2 - 2, -2);
-    ctx.lineTo(bird.width / 2 + 8, 1);
-    ctx.lineTo(bird.width / 2 - 2, 4);
+    ctx.moveTo(bird.width / 2 - 2 * s, -2 * s);
+    ctx.lineTo(bird.width / 2 + 8 * s, s);
+    ctx.lineTo(bird.width / 2 - 2 * s, 4 * s);
     ctx.closePath();
     ctx.fill();
 
@@ -501,9 +531,9 @@ export class FlappyGame implements GameBase {
   }
 
   private drawPipe(ctx: CanvasRenderingContext2D, pipe: Pipe): void {
-    const pipeWidth = 52;
-    const capHeight = 26;
-    const capExtra = 4; // 帽子比管道宽出的部分
+    const pipeWidth = FlappyGame.BASE_PIPE_WIDTH * this.scale;
+    const capHeight = FlappyGame.BASE_PIPE_CAP_HEIGHT * this.scale;
+    const capExtra = 4 * this.scale; // 帽子比管道宽出的部分
 
     // 上管道
     // 管道主体
@@ -521,7 +551,7 @@ export class FlappyGame implements GameBase {
     ctx.strokeRect(pipe.x - capExtra, pipe.topHeight - capHeight, pipeWidth + capExtra * 2, capHeight);
     // 管道高光
     ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-    ctx.fillRect(pipe.x + 4, 0, 8, pipe.topHeight - capHeight);
+    ctx.fillRect(pipe.x + 4 * this.scale, 0, 8 * this.scale, pipe.topHeight - capHeight);
 
     // 下管道
     const bottomY = pipe.topHeight + pipe.gap;
@@ -540,7 +570,7 @@ export class FlappyGame implements GameBase {
     ctx.strokeRect(pipe.x, bottomY + capHeight, pipeWidth, bottomHeight - capHeight);
     // 管道高光
     ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-    ctx.fillRect(pipe.x + 4, bottomY + capHeight, 8, bottomHeight - capHeight);
+    ctx.fillRect(pipe.x + 4 * this.scale, bottomY + capHeight, 8 * this.scale, bottomHeight - capHeight);
   }
 
   private drawScore(ctx: CanvasRenderingContext2D, w: number): void {

@@ -68,6 +68,17 @@ export class PongGame implements GameBase {
   private useMouseControl = false;
   private rallyCount = 0; // 回合数，用于加速球
   private winScore = 7;
+  private scale = 1; // 响应式缩放因子
+
+  // 基准尺寸（在 800×500 画布下的设计值）
+  private static readonly BASE_BALL_RADIUS = 8;
+  private static readonly BASE_PADDLE_WIDTH = 12;
+  private static readonly BASE_PADDLE_HEIGHT = 80;
+  private static readonly BASE_BALL_SPEED = 5;
+  private static readonly BASE_PADDLE_SPEED = 6;
+  private static readonly BASE_AI_SPEED = 3.5;
+  private static readonly BASE_GRID_STEP = 40;
+  private static readonly BASE_CENTER_RADIUS = 50;
 
   // 事件处理函数引用
   private boundHandleKeydown: ((e: KeyboardEvent) => void) | null = null;
@@ -188,17 +199,33 @@ export class PongGame implements GameBase {
     if (this.ctx) {
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
+    // 根据画布尺寸计算缩放因子（基准 800×500）
+    this.scale = Math.max(0.5, Math.min(this.canvasWidth / 800, this.canvasHeight / 500));
+    this.updateDimensions();
     this.resetPositions();
+  }
+
+  private updateDimensions(): void {
+    const s = this.scale;
+    this.ball.radius = PongGame.BASE_BALL_RADIUS * s;
+    this.ball.baseSpeed = PongGame.BASE_BALL_SPEED * s;
+    this.playerPaddle.width = PongGame.BASE_PADDLE_WIDTH * s;
+    this.playerPaddle.height = PongGame.BASE_PADDLE_HEIGHT * s;
+    this.playerPaddle.speed = PongGame.BASE_PADDLE_SPEED * s;
+    this.aiPaddle.width = PongGame.BASE_PADDLE_WIDTH * s;
+    this.aiPaddle.height = PongGame.BASE_PADDLE_HEIGHT * s;
+    this.aiPaddle.speed = PongGame.BASE_AI_SPEED * s;
   }
 
   private resetPositions(): void {
     const w = this.canvasWidth;
     const h = this.canvasHeight;
+    const offset = 20 * this.scale;
 
-    this.playerPaddle.x = 20;
+    this.playerPaddle.x = offset;
     this.playerPaddle.y = h / 2 - this.playerPaddle.height / 2;
 
-    this.aiPaddle.x = w - 20 - this.aiPaddle.width;
+    this.aiPaddle.x = w - offset - this.aiPaddle.width;
     this.aiPaddle.y = h / 2 - this.aiPaddle.height / 2;
   }
 
@@ -543,15 +570,16 @@ export class PongGame implements GameBase {
     ctx.fillRect(0, 0, w, h);
 
     // 背景网格
+    const gridStep = PongGame.BASE_GRID_STEP * this.scale;
     ctx.strokeStyle = 'rgba(100, 116, 139, 0.08)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 40) {
+    for (let x = 0; x < w; x += gridStep) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
-    for (let y = 0; y < h; y += 40) {
+    for (let y = 0; y < h; y += gridStep) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
@@ -609,7 +637,7 @@ export class PongGame implements GameBase {
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 50, 0, Math.PI * 2);
+    ctx.arc(w / 2, h / 2, PongGame.BASE_CENTER_RADIUS * this.scale, 0, Math.PI * 2);
     ctx.stroke();
   }
 

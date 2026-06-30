@@ -1,0 +1,272 @@
+.container {
+  width: 100vw;
+  height: 100vh;
+  background: #0a1628;
+  position: relative;
+  overflow: hidden;
+}
+
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 40px 12px 8px;
+  z-index: 10;
+  background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%);
+  gap: 8px;
+}
+
+.hpBar {
+  flex: 1;
+  height: 18px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 9px;
+  overflow: hidden;
+  position: relative;
+}
+
+.hpFill {
+  height: 100%;
+  background: linear-gradient(90deg, #e74c3c, #2ecc71);
+  border-radius: 9px;
+  transition: width 0.2s;
+}
+
+.hpText {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: #fff;
+}
+
+.hudCenter {
+  text-align: center;
+}
+
+.levelLabel {
+  display: block;
+  font-size: 12px;
+  color: #e74c3c;
+  font-weight: bold;
+}
+
+.statLine {
+  display: block;
+  font-size: 9px;
+  color: #aaa;
+}
+
+.hudRight {
+  text-align: right;
+}
+
+.score {
+  display: block;
+  font-size: 16px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.combo {
+  display: block;
+  font-size: 10px;
+  color: #e67e22;
+}
+
+.progressBar {
+  position: absolute;
+  top: 72px;
+  left: 12px;
+  right: 12px;
+  height: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  z-index: 10;
+}
+
+.progressFill {
+  height: 100%;
+  background: #3498db;
+  border-radius: 2px;
+  transition: width 0.3s;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.inputLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.controls {
+  position: absolute;
+  top: 40px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  z-index: 15;
+}
+
+.ctrlBtn {
+  width: 36px;
+  height: 36px;
+  background: rgba(0,0,0,0.5);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 14px;
+}
+
+.gateNotif {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: bold;
+  z-index: 20;
+  animation: fadeUp 1.2s ease-out forwards;
+}
+
+.gateGood {
+  background: rgba(46,204,113,0.85);
+  color: #fff;
+}
+
+.gateBad {
+  background: rgba(231,76,60,0.85);
+  color: #fff;
+}
+
+@keyframes fadeUp {
+  0% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-30px); }
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
+.lootPanel {
+  background: #1a2a3a;
+  border-radius: 16px;
+  padding: 20px;
+  width: 85%;
+  border: 1px solid #3498db;
+}
+
+.lootTitle {
+  display: block;
+  text-align: center;
+  font-size: 18px;
+  font-weight: bold;
+  color: #f1c40f;
+  margin-bottom: 16px;
+}
+
+.lootCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 10px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(52,152,219,0.3);
+}
+
+.lootIcon {
+  font-size: 28px;
+}
+
+.lootName {
+  display: block;
+  font-size: 15px;
+  color: #fff;
+  font-weight: bold;
+}
+
+.lootDesc {
+  display: block;
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 2px;
+}
+
+.pausePanel, .resultPanel {
+  background: #1a2a3a;
+  border-radius: 16px;
+  padding: 24px;
+  text-align: center;
+  width: 80%;
+}
+
+.pauseTitle, .resultTitle {
+  display: block;
+  font-size: 22px;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 16px;
+}
+
+.pauseBtn {
+  background: rgba(52,152,219,0.3);
+  padding: 12px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  color: #fff;
+}
+
+.resultEmoji {
+  display: block;
+  font-size: 48px;
+}
+
+.resultStat {
+  display: block;
+  color: #aaa;
+  font-size: 14px;
+  margin: 6px 0;
+}
+
+.resultBtns {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.resultBtn, .resultBtnPrimary {
+  flex: 1;
+  padding: 12px;
+  border-radius: 10px;
+  text-align: center;
+  color: #fff;
+}
+
+.resultBtn {
+  background: rgba(255,255,255,0.1);
+}
+
+.resultBtnPrimary {
+  background: linear-gradient(135deg, #3498db, #2980b9);
+}

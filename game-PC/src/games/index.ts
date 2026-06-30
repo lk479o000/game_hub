@@ -15,6 +15,8 @@ const gameLoaders: Record<string, () => Promise<{ default: new () => GameBase }>
   tetris: () => import('./tetris').then(m => ({ default: m.TetrisGame })),
   pong: () => import('./pong').then(m => ({ default: m.PongGame })),
   whack: () => import('./whack').then(m => ({ default: m.WhackGame })),
+  tictactoe: () => import('./tictactoe').then(m => ({ default: m.TicTacToeGame })),
+  reaction: () => import('./reaction').then(m => ({ default: m.ReactionGame })),
 };
 
 // 动态加载游戏实例
