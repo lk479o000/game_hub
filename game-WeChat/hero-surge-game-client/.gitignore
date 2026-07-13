@@ -1,0 +1,39 @@
+
+#///////////////////////////
+# Cocos Creator 3D Project
+#///////////////////////////
+library/
+temp/
+local/
+build/
+profiles/
+native/
+.creator/
+settings/local/
+
+# 注意：以下目录和 .meta 文件必须提交！
+# Cocos Creator 通过 UUID 引用资源，
+# 缺少 .meta 会导致资源引用全部丢失。
+
+#//////////////////////////
+# NPM
+#//////////////////////////
+node_modules/
+
+#//////////////////////////
+# VSCode
+#//////////////////////////
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+#//////////////////////////
+# WebStorm
+#//////////////////////////
+.idea/
+
+#//////////////////////////
+# 系统文件
+#//////////////////////////
+.DS_Store
+Thumbs.db

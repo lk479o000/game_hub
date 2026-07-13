@@ -1,0 +1,10 @@
+{
+  "name": "hero-surge-game-client",
+  "uuid": "dac657e7-5bd8-408e-b5c9-ab34f12b6de4",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "dependencies": {
+    "typescript": "^6.0.3"
+  }
+}
