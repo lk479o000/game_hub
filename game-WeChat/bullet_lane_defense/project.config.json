@@ -1,0 +1,10 @@
+{
+    "engine": "cocos-creator-js",
+    "packages": "packages",
+    "version": "3.8.0",
+    "id": "bullet-lane-defense",
+    "name": "弹道通道防御",
+    "creator": {
+        "version": "3.8.0"
+    }
+}

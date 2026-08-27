@@ -1,0 +1,15 @@
+{
+    "name": "bullet-lane-defense",
+    "version": "1.0.0",
+    "description": "弹道通道防御 - 微信小游戏",
+    "main": "./packages/builder/dist/server.js",
+    "author": "",
+    "license": "MIT",
+    "dependencies": {
+        "cocos-creator": "^3.8.0"
+    },
+    "devDependencies": {
+        "@types/cc": "latest",
+        "typescript": "^4.9.0"
+    }
+}
