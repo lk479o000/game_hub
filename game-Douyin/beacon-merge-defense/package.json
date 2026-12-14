@@ -9,6 +9,7 @@
     "test:core": "node tests/core.test.js",
     "test:tt": "node tests/tt-smoke.test.js",
     "test:e2e": "node tests/e2e/browser.e2e.js",
+    "test:audit": "node tests/audit/run.js --seeds=32 --ban",
     "media": "node tests/e2e/capture.media.js"
   },
   "devDependencies": {

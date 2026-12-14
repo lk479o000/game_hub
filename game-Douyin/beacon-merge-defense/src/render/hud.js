@@ -35,23 +35,23 @@
     // 顶部
     function drawTop(ctx, game, touch) {
       var top = 20;
-      // 暂停
-      rects.pause = { x: 20, y: top, w: 62, h: 58 };
-      buttonBase(ctx, 20, top, 62, 58, { pressed: touch.pause, r: 10 });
+      // 暂停：审计发现原热区 62x58 设计px（360pt 宽机型上约 31x29pt），低于 44pt 推荐值，已放大
+      rects.pause = { x: 16, y: top - 8, w: 96, h: 88 };
+      buttonBase(ctx, 16, top - 8, 96, 88, { pressed: touch.pause, r: 10 });
       ctx.fillStyle = 'rgba(250,240,214,0.92)';
-      ctx.fillRect(38, top + 18, 8, 22);
-      ctx.fillRect(56, top + 18, 8, 22);
+      ctx.fillRect(52, top + 17, 10, 28);
+      ctx.fillRect(70, top + 17, 10, 28);
 
       // 馒头（局内货币）
-      rects.gold = { x: 92, y: top + 2, w: 160, h: 54 };
-      A.roundRect(ctx, 92, top + 2, 160, 54, 12);
+      rects.gold = { x: 124, y: top + 2, w: 158, h: 54 };
+      A.roundRect(ctx, 124, top + 2, 158, 54, 12);
       ctx.fillStyle = 'rgba(43,33,24,0.8)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(240,220,180,0.35)';
       ctx.lineWidth = 2;
       ctx.stroke();
       // 馒头图标
-      var bx = 122, by = top + 29;
+      var bx = 152, by = top + 29;
       var bg = ctx.createRadialGradient(bx - 4, by - 5, 2, bx, by, 18);
       bg.addColorStop(0, '#fffdf4');
       bg.addColorStop(1, '#d9c9a6');
@@ -65,7 +65,7 @@
       ctx.moveTo(bx - 6, by - 6);
       ctx.lineTo(bx + 4, by + 2);
       ctx.stroke();
-      A.text(ctx, String(game.gold), 156, by + 1, 28, '#f7ecd2', { align: 'left' });
+      A.text(ctx, String(game.gold), 182, by + 1, 28, '#f7ecd2', { align: 'left' });
 
       // 波次
       A.text(ctx, '第 ' + game.wave.id + ' 波', 372, top + 22, 28, '#3b2a1a', { weight: '700' });

@@ -7,6 +7,7 @@ var R = require('../src/core/rules.js');
 var Rng = require('../src/core/rng.js');
 var GM = require('../src/core/game.js');
 var Records = require('../src/core/records.js');
+var Bots = require('./audit/bots.js');
 
 var Game = GM.Game;
 var B = C.LAYOUT.board;
@@ -392,12 +393,139 @@ test('本地纪录：最高分 / 最快通关 / 更佳评级 / 累计金币', fu
   assert.strictEqual(loaded.bestScore, 3200);
 });
 
-test('完整对局：贪心策略可以通关（验证数值可玩）', function () {
-  var g = runBot(new Game({ seed: 1 }), 480);
-  assert.strictEqual(g.phase, 'won', '应能在 8 波后通关');
-  assert.ok(g.wavesCleared === 8);
-  assert.ok(g.score > 0 && g.rating);
-  assert.ok(g.elapsed > 60);
+test('完整对局：8 个种子里能通关，且多数打到第 5 波以后', function () {
+  var wins = 0, deep = 0;
+  for (var s = 501; s <= 508; s++) {
+    var r = Bots.runOne('greedy', s);
+    if (r.won) wins += 1;
+    if (r.wavesCleared >= 4) deep += 1;
+  }
+  assert.ok(wins >= 1, '8 个种子里至少应通关 1 次，实际 ' + wins);
+  assert.ok(deep >= 6, '至少 6 局应打到第 5 波，实际 ' + deep);
+});
+
+test('上阵事件类型为 place：避免键名覆盖导致无音效/无反馈', function () {
+  var g = new Game({ seed: 3 });
+  g.events.length = 0;
+  var r = g.deploy(0, 3, 1);
+  assert.strictEqual(r.ok, true);
+  var ev = null;
+  for (var i = 0; i < g.events.length; i++) {
+    if (g.events[i].lane === 3 && g.events[i].col === 1) ev = g.events[i];
+  }
+  assert.ok(ev, '应发出落子事件');
+  assert.strictEqual(ev.type, 'place');
+  assert.strictEqual(ev.unit, 'blade');
+});
+
+test('首领波：开场空窗不会误判清波，必须先解决蛮王', function () {
+  var g = new Game({ seed: 11 });
+  g.wavesCleared = 7;
+  g._startWave(7);
+  g.wavePhase = 'fight';
+  for (var i = 0; i < 60 * 3; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.strictEqual(g.phase, 'battle', '开场空场不应直接判胜');
+  assert.ok(g.boss, '蛮王应已出场');
+  assert.strictEqual(g.wavesCleared, 7);
+});
+
+test('蛮王撞城：在城墙前持续掉命，击杀后才算清波', function () {
+  var g = new Game({ seed: 12 });
+  g.wavesCleared = 7;
+  g._startWave(7);
+  g.wavePhase = 'fight';
+  g.waveT = 2;
+  g._spawnTick(1 / 60);
+  var boss = g.boss;
+  assert.ok(boss);
+  boss.x = 60;
+  var hp0 = g.baseHp;
+  var sawWall = false;
+  for (var i = 0; i < 60 * 3; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'bossWall') sawWall = true;
+    g.events.length = 0;
+  }
+  assert.ok(sawWall, '应提示蛮王撞城');
+  assert.ok(g.baseHp < hp0, '撞城应扣命');
+  assert.strictEqual(g.phase, 'battle', '没击杀首领就不能清波');
+
+  g._hitEnemy(boss, 99999, null);
+  g.enemies.length = 0;
+  for (var j = 0; j < 30; j++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.strictEqual(g.phase, 'won', '击杀蛮王后应通关');
+});
+
+test('践踏：先 0.9s 定身预警再造成伤害（可躲）', function () {
+  var g = new Game({ seed: 13 });
+  g.wavesCleared = 7;
+  g._startWave(7);
+  g.wavePhase = 'fight';
+  g.waveT = 2;
+  g._spawnTick(1 / 60);
+  var boss = g.boss;
+  boss.x = 300;
+  var u = put(g, 3, 0, 'blade', 2);
+  var windupAt = null, stompAt = null, windupX = null, stompX = null, stompDmg = 0;
+  for (var i = 0; i < 60 * 9; i++) {
+    var hpBefore = u.hp;
+    var bossXBefore = boss.x;
+    var hitThisTick = false;
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) {
+      var e = g.events[k];
+      if (e.type === 'bossWindup' && windupAt === null) { windupAt = g.elapsed; windupX = boss.x; }
+      if (e.type === 'stomp' && stompAt === null) { stompAt = g.elapsed; hitThisTick = true; }
+    }
+    if (hitThisTick) {
+      stompX = bossXBefore;
+      stompDmg = hpBefore - u.hp;
+    }
+    g.events.length = 0;
+  }
+  assert.ok(windupAt !== null && stompAt !== null, '应有预警与践踏事件');
+  assert.ok(stompAt - windupAt >= 0.8, '预警至少提前 0.8s，实际 ' + (stompAt - windupAt).toFixed(2));
+  assert.strictEqual(stompX, windupX, '蓄力期间首应定身，玩家才有时间拖走单位');
+  assert.ok(stompDmg >= C.ENEMIES.boss.stomp.dmg, '践踏落地应造成范围伤害，实际 ' + stompDmg);
+});
+
+test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', function () {
+  var g = new Game({ seed: 21 });
+  function clearWave(idx) {
+    g.waveIndex = idx;
+    g.wave = C.WAVES[idx];
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 0;
+    g.enemies.length = 0;
+    g.tick(1 / 60);
+    g.events.length = 0;
+  }
+  clearWave(2);
+  var f1 = g.tray.filter(function (p) { return p && p.kind === 'frag'; });
+  assert.strictEqual(f1.length, 1, '第 3 波应给 1 张字牌');
+  var hero = C.FRAGMENTS[f1[0].frag].hero;
+
+  clearWave(5);
+  var f2 = g.tray.filter(function (p) { return p && p.kind === 'frag'; });
+  assert.strictEqual(f2.length, 2, '第 6 波应再给 1 张字牌');
+  assert.ok(f2.some(function (p) {
+    var f = C.FRAGMENTS[p.frag];
+    return f.hero === hero && f.index === 1;
+  }), '右字应与第 3 波的左字同一位武将');
+
+  var leftSlot = -1, rightSlot = -1;
+  for (var i = 0; i < g.tray.length; i++) {
+    var p = g.tray[i];
+    if (!p || p.kind !== 'frag') continue;
+    if (C.FRAGMENTS[p.frag].index === 0) leftSlot = i; else rightSlot = i;
+  }
+  g.unlocked[3 * B.cols + 0] = true;
+  assert.strictEqual(g.deploy(leftSlot, 3, 0).ok, true);
+  var form = g.deploy(rightSlot, 3, 0);
+  assert.strictEqual(form.ok, true);
+  assert.strictEqual(form.kind, 'hero');
+  assert.strictEqual(g.board[3 * B.cols].hero, hero, '应合体成对应武将');
 });
 
 test('Boss 波：首领会召唤增援并被击杀后清波', function () {

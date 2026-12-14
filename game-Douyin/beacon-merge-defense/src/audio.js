@@ -133,6 +133,11 @@
           case 'stomp':
             tone({ name: 'stomp', type: 'sine', freq: 80, freq2: 32, dur: 0.4, gain: 0.3 });
             break;
+          case 'warn':
+            // 践踏预警：短促上滑，提醒玩家拖兵
+            tone({ name: 'warn', type: 'square', freq: 300, freq2: 520, dur: 0.16, gain: 0.09 });
+            tone({ name: 'warn2', type: 'square', freq: 420, freq2: 700, dur: 0.14, gain: 0.07, delay: 0.16 });
+            break;
           case 'hero':
             tone({ name: 'hero', type: 'triangle', freq: 440, freq2: 880, dur: 0.35, gain: 0.16 });
             noise({ name: 'hero', freq: 900, freq2: 2400, dur: 0.3, gain: 0.08 });

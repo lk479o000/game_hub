@@ -167,14 +167,23 @@
           case 'waveClear':
             audio.play('waveClear');
             fx.showBanner('第 ' + ev.wave + ' 波 肃清',
-              '+' + ev.gold + ' 馒头   +' + ev.merit + ' 军功', P.jade);
+              '+' + ev.gold + ' 馒头   +' + ev.merit + ' 军功' + (ev.frag ? '   字牌「' + ev.frag + '」' : ''), P.jade);
             break;
           case 'waveEnd':
             break;
           case 'bossSpawn':
             audio.play('boss');
             fx.shake(8);
-            fx.showBanner('蛮王亲征', '躲开践踏，集火首领', '#7a1f16');
+            fx.showBanner('蛮王亲征', '红圈亮起就拖兵让开，再集火中路', '#7a1f16');
+            break;
+          case 'bossWindup':
+            audio.play('warn');
+            fx.ring(ev.x, ev.y, 'rgba(196,44,30,0.75)', C.ENEMIES.boss.stomp.radius * C.LAYOUT.board.cell, 6);
+            break;
+          case 'bossWall':
+            audio.play('boss');
+            fx.shake(12);
+            fx.showBanner('蛮王撞城', '每 2.5 秒掉 1 命，快集火', '#7a1f16');
             break;
           case 'bossDown':
             audio.play('waveClear');
@@ -240,8 +249,17 @@
     }
 
     function finishRun(won) {
+      var cause = null;
+      if (!won) {
+        if (game.lostCause === 'boss') {
+          cause = '第 ' + game.wave.id + ' 波 · 蛮王破城';
+        } else {
+          cause = '第 ' + game.wave.id + ' 波 · ' + game.breaches + ' 兵破墙';
+        }
+      }
       var res = {
         won: won,
+        cause: cause,
         score: game.score,
         elapsed: game.elapsed,
         baseHp: game.baseHp,
@@ -385,7 +403,14 @@
       var cell = null;
       var p = toDesign(x, y);
       cell = cellAt(p.x, p.y);
-      if (!cell) return;
+      if (!cell) {
+        // 拖到格子外松手：兵牌不会消耗，但要告诉玩家为什么没生效
+        if (d.fromTray !== undefined && !tutorial.dropHint) {
+          tutorial.dropHint = true;
+          toast('要松手在战场方格内才会生效');
+        }
+        return;
+      }
       if (d.fromTray !== undefined) {
         var r = game.deploy(d.fromTray, cell.lane, cell.col);
         if (r.ok) {
@@ -832,10 +857,13 @@
         ['余命', result.res.baseHp + '/' + game.baseMax],
         ['击杀', result.res.kills]
       ];
+      // 失败时补一行死因，避免玩家「不知道自己怎么死的」
+      if (!won && result.res.cause) rows.push(['死因', result.res.cause]);
+      var rowGap = rows.length > 5 ? 34 : 38;
       rows.forEach(function (row, i) {
-        var y = 512 + i * 38;
+        var y = 512 + i * rowGap;
         A.text(ctx, row[0], 190, y, 17, 'rgba(59,42,26,0.62)', { align: 'left', weight: '400' });
-        A.text(ctx, String(row[1]), 530, y, 19, '#2b2118', { align: 'right' });
+        A.text(ctx, String(row[1]), 530, y, i === rows.length - 1 && rows.length > 5 ? 15 : 19, '#2b2118', { align: 'right' });
         ctx.strokeStyle = 'rgba(43,33,24,0.1)';
         ctx.lineWidth = 1;
         ctx.beginPath();

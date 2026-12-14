@@ -57,7 +57,11 @@
     this.adSupplyUsed = false;
     this.revives = 0;
     this.boss = null;
+    this.bossResolved = false;
     this.bossAddT = 0;
+    this.heroPair = null;
+    this.lostCause = null;
+    this.breaches = 0;
     this.totalDamage = 0;
     this.score = 0;
     this.rating = null;
@@ -107,6 +111,7 @@
     this.queue = R.buildWaveQueue(this.wave, this.rng);
     this.spawned = 0;
     this.bossAddT = 0;
+    this.bossResolved = false;
     this._emit({ type: 'waveStart', wave: this.wave.id, title: this.wave.title, boss: !!this.wave.boss });
   };
 
@@ -138,6 +143,7 @@
     if (e.boss) {
       e.stompCd = base.stomp.cd;
       e.summonCd = base.summon.cd;
+      e.stompWarn = false;
       this.boss = e;
       this._emit({ type: 'bossSpawn', lane: lane });
     }
@@ -158,6 +164,8 @@
     if (this.phase !== 'battle') return;
     this.phase = won ? 'won' : 'lost';
     this.won = won;
+    if (!won && !this.lostCause) this.lostCause = this.breaches > 0 ? 'leak' : 'wipe';
+    if (!won && this.baseHp < 0) this.baseHp = 0;
     this.score = R.computeScore({
       elapsed: this.elapsed,
       wavesCleared: this.wavesCleared,
@@ -265,18 +273,29 @@
       }
       if (e.stun > 0) { e.stun -= dt; continue; }
 
-      // 首领：践踏 + 召唤
+      // 首领：践踏（0.9s 定身预警）+ 召唤
       if (e.boss) {
+        var stompDef = C.ENEMIES.boss.stomp;
         e.stompCd -= dt;
         e.summonCd -= dt;
+        if (!e.stompWarn && e.stompCd <= stompDef.windup) {
+          e.stompWarn = true;
+          this._emit({
+            type: 'bossWindup', lane: e.lane, x: e.x, y: cy(e.lane),
+            radius: stompDef.radius, windup: stompDef.windup
+          });
+        }
         if (e.stompCd <= 0) {
-          e.stompCd = C.ENEMIES.boss.stomp.cd;
+          e.stompCd = stompDef.cd;
+          e.stompWarn = false;
           this._bossStomp(e);
         }
         if (e.summonCd <= 0) {
           e.summonCd = C.ENEMIES.boss.summon.cd;
-          this._spawnEnemy(Math.max(0, e.lane - 1), 'foot');
-          this._spawnEnemy(Math.min(B.lanes - 1, e.lane + 1), 'foot');
+          this._spawnEnemy(Math.max(0, e.lane - 1), C.ENEMIES.boss.summon.kind);
+          if (C.ENEMIES.boss.summon.count > 1) {
+            this._spawnEnemy(Math.min(B.lanes - 1, e.lane + 1), C.ENEMIES.boss.summon.kind);
+          }
           this._emit({ type: 'summon', x: e.x, y: cy(e.lane) });
         }
       }
@@ -296,13 +315,31 @@
             x: target._x, y: target._y, boss: e.boss, ranged: e.ranged
           });
         }
-      } else {
+      } else if (!e.stompWarn) {
         e.x -= e.speed * dt;
       }
 
       if (e.x <= C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6) {
-        var hearts = e.boss ? 3 : 1;
+        if (e.boss) {
+          // 蛮王撞城：停在城墙前持续砸墙（每 2.5s 掉 1 命），逼玩家在掉光前集火
+          e.x = C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6;
+          if (!e.atWall) {
+            e.atWall = true;
+            this._emit({ type: 'bossWall', lane: e.lane });
+          }
+          e.wallT = (e.wallT || 0) + dt;
+          if (e.wallT >= 2.5) {
+            e.wallT -= 2.5;
+            this.baseHp -= 1;
+            this.breaches += 1;
+            this._emit({ type: 'baseHit', hearts: 1, lane: e.lane, boss: true });
+            if (this.baseHp <= 0) this.lostCause = 'boss';
+          }
+          continue;
+        }
+        var hearts = 1;
         this.baseHp -= hearts;
+        this.breaches += hearts;
         this._emit({ type: 'baseHit', hearts: hearts, lane: e.lane });
         this._removeEnemyAt(i);
       }
@@ -339,10 +376,11 @@
   };
 
   Game.prototype._killEnemy = function (e, idx) {
+    var wasBoss = !!e.boss;
     this._removeEnemyAt(idx);
     this.kills += 1;
     this.gold += e.bounty;
-    if (this.boss === e) { this.boss = null; this._emit({ type: 'bossDown', x: e.x, y: cy(e.lane) }); }
+    if (wasBoss) this._emit({ type: 'bossDown', x: e.x, y: cy(e.lane) });
     this._emit({ type: 'enemyDead', x: e.x, y: cy(e.lane), kind: e.kind, bounty: e.bounty, boss: e.boss });
   };
 
@@ -350,7 +388,7 @@
     var e = this.enemies[i];
     if (!e) return;
     this.enemies.splice(i, 1);
-    if (this.boss === e) this.boss = null;
+    if (this.boss === e) { this.boss = null; this.bossResolved = true; }
   };
 
   // ---------- 我方 ----------
@@ -454,17 +492,30 @@
   Game.prototype._checkWaveClear = function () {
     if (this.phase !== 'battle') return;
     if (this.wavePhase !== 'fight') return;
+    if (this.baseHp <= 0) return;
     var pending = this.spawned < this.queue.length;
     if (pending) return;
     if (this.enemies.length > 0) return;
-    if (this.wave.boss && this.boss) return;
+    // 首领波必须先把蛮王打退（击杀或突破城墙），否则开场空窗会被误判为清波
+    if (this.wave.boss && !this.bossResolved) return;
 
     this.wavesCleared += 1;
     var reward = this.wave.reward || {};
     if (reward.gold) this.gold += reward.gold;
     if (reward.merit) this.merit += reward.merit;
     if (reward.shovel) this._grantPiece('shovel');
-    this._emit({ type: 'waveClear', wave: this.wave.id, gold: reward.gold || 0, merit: reward.merit || 0 });
+    var fragGot = null;
+    if (reward.fragLeft) {
+      // 固定一位武将，第 3 波给左字、第 6 波给右字：保证一局至少能合出 1 名将
+      this.heroPair = this.rng.pick(Object.keys(C.HEROES));
+      this._grantFrag(this.heroPair, 0);
+      fragGot = C.HEROES[this.heroPair].chars[0];
+    }
+    if (reward.fragRight && this.heroPair) {
+      this._grantFrag(this.heroPair, 1);
+      fragGot = C.HEROES[this.heroPair].chars[1];
+    }
+    this._emit({ type: 'waveClear', wave: this.wave.id, gold: reward.gold || 0, merit: reward.merit || 0, frag: fragGot });
     if (this.waveIndex + 1 >= C.WAVES.length) {
       this._finish(true);
       return;
@@ -517,7 +568,7 @@
     var lvl = 1;
     if (this.rng.chance(C.DRAW.level3Chance)) lvl = 3;
     else if (this.rng.chance(C.DRAW.level2Chance)) lvl = 2;
-    if (this.wavesCleared >= 5 && lvl === 1 && this.rng.chance(0.18)) lvl = 2;
+    if (this.wavesCleared >= 5 && lvl === 1 && this.rng.chance(C.DRAW.lateLevelUp)) lvl = 2;
     return this._piece('unit', type, lvl);
   };
 
@@ -525,6 +576,13 @@
     var slot = this.freeSlot();
     if (slot < 0) { this.gold += 12; return -1; }
     this.tray[slot] = this._piece(kind);
+    return slot;
+  };
+
+  Game.prototype._grantFrag = function (hero, index) {
+    var slot = this.freeSlot();
+    if (slot < 0) { this.gold += 12; return -1; }
+    this.tray[slot] = this._piece('frag', null, 1, 'f_' + hero + '_' + index);
     return slot;
   };
 
@@ -613,7 +671,7 @@
       var u = this._makeUnit(piece.type, piece.level, undefined, null);
       this._place(u, lane, col);
       this.tray[slotIndex] = null;
-      this._emit({ type: 'place', lane: lane, col: col, type: piece.type, level: piece.level });
+      this._emit({ type: 'place', lane: lane, col: col, unit: piece.type, level: piece.level });
       return { ok: true, kind: 'place' };
     }
     if (cell.frag !== undefined) return this._reject('字牌格不能放兵');
@@ -776,7 +834,11 @@
       tray: this.tray.map(function (p) { return p ? { kind: p.kind, type: p.type, level: p.level, frag: p.frag } : null; }),
       progress: this.waveProgress(),
       revives: this.revives,
-      adSupplyUsed: this.adSupplyUsed
+      adSupplyUsed: this.adSupplyUsed,
+      lostCause: this.lostCause,
+      breaches: this.breaches,
+      bossHp: this.boss ? Math.round(this.boss.hp) : 0,
+      bossMaxHp: this.boss ? this.boss.maxHp : 0
     };
   };
 

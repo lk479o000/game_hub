@@ -31,8 +31,8 @@
     footer: { y: 1124, h: 120 }
   };
 
-  // 阿斗命条：参考为 3~9
-  var BASE = { hp: 5, maxHp: 9 };
+  // 阿斗命条：参考为 3~9；开局 5 → 6（审计：42% 的对局在第 8 波前就被零散突破磨死）
+  var BASE = { hp: 6, maxHp: 9 };
 
   // 已解锁格：开局只有最左两列，靠铲子向右扩张
   var UNLOCK = { startCols: 2 };
@@ -56,7 +56,7 @@
     },
     rider: {
       key: 'rider', glyph: '骑', name: '轻骑', family: 'rider',
-      dmg: 10.5, rate: 0.62, range: 1.05, hp: 76, blocks: true, anim: 'charge',
+      dmg: 12.5, rate: 0.66, range: 1.05, hp: 76, blocks: true, anim: 'charge',
       color: '#2f2a24', accent: '#7a4b1f', desc: '首击冲锋，高攻高血'
     }
   };
@@ -101,30 +101,33 @@
   });
 
   // ---- 敌人 ----
+  // 速度：审计发现原先步卒 30px/s 要 22 秒横穿棋盘，第 1 波近战要 27 秒才交火，
+  // 前 20 秒几乎空场。整体上调约 20%，把「等待」压回 12~15 秒。
   var ENEMIES = {
     foot: {
-      key: 'foot', glyph: '卒', name: '步卒', hp: 46, speed: 30, dmg: 9, rate: 1.0,
+      key: 'foot', glyph: '卒', name: '步卒', hp: 46, speed: 33, dmg: 9, rate: 1.0,
       range: 1.0, bounty: 2, color: '#5b2b22', tone: '#8d3a2b'
     },
     raider: {
-      key: 'raider', glyph: '骑', name: '游骑', hp: 34, speed: 58, dmg: 7, rate: 0.75,
+      key: 'raider', glyph: '骑', name: '游骑', hp: 34, speed: 60, dmg: 7, rate: 0.75,
       range: 1.0, bounty: 2, color: '#5b2b22', tone: '#9a4a22'
     },
     archer: {
-      key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 22, dmg: 7, rate: 1.25,
+      key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 30, dmg: 7, rate: 1.25,
       range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true
     },
     boss: {
-      key: 'boss', glyph: '王', name: '蛮王', hp: 1500, speed: 16, dmg: 26, rate: 1.15,
+      key: 'boss', glyph: '王', name: '蛮王', hp: 1100, speed: 20, dmg: 26, rate: 1.15,
       range: 1.15, bounty: 40, boss: true, color: '#3d1a14', tone: '#a8342a',
-      stomp: { cd: 6.5, dmg: 22, radius: 1.6 }, summon: { cd: 8.5, kind: 'foot', count: 2 }
+      // windup：践踏前 0.9 秒定身并显示红圈，玩家可以拖走单位闪避
+      stomp: { cd: 6.5, dmg: 18, radius: 1.6, windup: 0.9 }, summon: { cd: 9, kind: 'foot', count: 2 }
     }
   };
 
   // ---- 8 波：难度刻意起伏（3/6 为喘息波，5/7 为压力波，8 为首领） ----
   var WAVES = [
     {
-      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 3.0, gap: [2.3, 2.9],
+      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.6, gap: [1.8, 2.4],
       lanes: [3], plan: [{ kind: 'foot', count: 6 }],
       reward: { gold: 20, merit: 1 }, tip: '拖动底部兵牌，拖到战场方格布阵'
     },
@@ -136,10 +139,10 @@
     {
       id: 3, title: '暂且休整', scale: 1.0, firstDelay: 4.0, gap: [3.0, 3.6],
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 5 }],
-      reward: { gold: 42, merit: 2, shovel: 1 }, tip: '喘息之机：补给丰厚，可从容扩张'
+      reward: { gold: 42, merit: 2, shovel: 1, fragLeft: true }, tip: '喘息之机：补给丰厚，可从容扩张'
     },
     {
-      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.4, gap: [1.8, 2.3],
+      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.5, 2.0],
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 5 }, { kind: 'archer', count: 4 }],
       reward: { gold: 24, merit: 1 }, tip: '敌弓手在远处放箭，用我方弓/枪抢先输出'
     },
@@ -151,7 +154,7 @@
     {
       id: 6, title: '喘息之机', scale: 1.1, firstDelay: 4.2, gap: [2.8, 3.4],
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 6 }],
-      reward: { gold: 44, merit: 2 }, tip: '喘息之机：升级三条方向，蓄力迎战'
+      reward: { gold: 44, merit: 2, fragRight: true }, tip: '喘息之机：升级三条方向，蓄力迎战'
     },
     {
       id: 7, title: '倾巢而出', scale: 1.25, firstDelay: 1.8, gap: [1.3, 1.8],
@@ -160,8 +163,8 @@
     },
     {
       id: 8, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],
-      lanes: [3], plan: [], boss: true, bossAdds: { interval: 5.5, kind: 'foot', count: 2 },
-      reward: { gold: 60, merit: 4 }, tip: '首领战：躲开践踏，集火蛮王'
+      lanes: [3], plan: [], boss: true,
+      reward: { gold: 60, merit: 4 }, tip: '首领战：红圈亮起时把兵拖开，躲过践踏再集火'
     }
   ];
 
@@ -196,12 +199,16 @@
   };
 
   // 抽卡权重：基础兵为主，铲子/碎片稀有
+  // 审计：铲子 10% 但整局只挖 1.9 格（14 格开局都填不满），把权重还给兵牌；
+  // 字牌 6% 时整局只出 0.9 张、0 次合体，上调到 8% 并配合第 3/6 波的成对奖励。
   var DRAW = {
     base: 84,
-    shovel: 10,
-    fragment: 6,
-    level2Chance: 0.1,
-    level3Chance: 0.03,
+    shovel: 6,
+    fragment: 8,
+    // 审计：32 局里机器人最高只合到 3 阶（校尉/虎将从未出现），把高阶牌的出率抬一点
+    level2Chance: 0.16,
+    level3Chance: 0.05,
+    lateLevelUp: 0.25,
     fragmentFromWave: 2
   };
 

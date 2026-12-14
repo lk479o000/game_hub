@@ -164,9 +164,9 @@ function serve(port) {
   check('主动技能进入冷却', cd > 0, 'cd=' + cd);
   await page.screenshot({ path: path.join(OUT, '03-skill.png') });
 
-  // 暂停 / 继续
+  // 暂停 / 继续（热区已放大到 96x78 设计px，点右下角也应命中）
   await page.evaluate(() => window.__BMD_DEBUG__.step(1 / 60));
-  const pauseBtn = await page.evaluate(() => window.__S(51, 49));
+  const pauseBtn = await page.evaluate(() => window.__S(64, 55));
   await page.mouse.click(pauseBtn.x, pauseBtn.y);
   await page.waitForTimeout(200);
   check('暂停按钮进入暂停', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'pause'));
@@ -176,9 +176,107 @@ function serve(port) {
   await page.waitForTimeout(200);
   check('继续按钮回到战斗', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'battle'));
 
+  // 暂停热区边缘：右上角 (108, 88) 仍应命中
+  const edgePause = await page.evaluate(() => window.__S(108, 88));
+  await page.mouse.click(edgePause.x, edgePause.y);
+  await page.waitForTimeout(150);
+  check('暂停热区覆盖整个按钮（边缘点击可命中）', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'pause'));
+  await page.mouse.click(resumeBtn.x, resumeBtn.y);
+  await page.waitForTimeout(150);
+
+  // 首领战：出场 / 践踏预警先于践踏 / 可被打伤
+  const boss = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.wavesCleared = 7;
+    g._startWave(7);
+    g.wavePhase = 'fight';
+    g.waveT = 2;
+    for (let lane = 2; lane <= 4; lane++) {
+      for (let col = 0; col < 2; col++) {
+        if (!g.board[lane * 7 + col]) {
+          g.unlocked[lane * 7 + col] = true;
+          g._place(g._makeUnit('bow', 1), lane, col);
+        }
+      }
+    }
+    g.events.length = 0;
+    let sawWindup = false, sawStomp = false, windupBeforeStomp = false, bossHpStart = 0;
+    for (let i = 0; i < 60 * 14; i++) {
+      g.tick(1 / 60);
+      for (const e of g.events) {
+        if (e.type === 'bossSpawn') bossHpStart = g.boss ? g.boss.maxHp : 0;
+        if (e.type === 'bossWindup') sawWindup = true;
+        if (e.type === 'stomp') { sawStomp = true; if (sawWindup) windupBeforeStomp = true; }
+      }
+      g.events.length = 0;
+    }
+    // 停在「红圈已亮起」的瞬间用于截图
+    for (let i = 0; i < 60 * 10 && g.boss && !g.boss.stompWarn; i++) { g.tick(1 / 60); g.events.length = 0; }
+    d.render();
+    return {
+      spawned: !!g.boss || bossHpStart > 0,
+      maxHp: bossHpStart,
+      hp: g.boss ? g.boss.hp : 0,
+      warn: !!(g.boss && g.boss.stompWarn),
+      sawWindup, sawStomp, windupBeforeStomp
+    };
+  });
+  check('第 8 波首领真的出场（不再自动判胜）', boss.spawned && boss.maxHp > 0, JSON.stringify(boss));
+  check('践踏先有 0.9s 预警再有伤害', boss.sawWindup && boss.sawStomp && boss.windupBeforeStomp, JSON.stringify(boss));
+  check('首领可被集火打伤', boss.maxHp === 0 || boss.hp < boss.maxHp, 'hp=' + boss.hp + '/' + boss.maxHp);
+  check('预警状态可截图（红圈渲染）', boss.warn, JSON.stringify({ warn: boss.warn }));
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(OUT, '07-boss.png') });
+
+  // 失败结算：显示死因
+  await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.app.startRun();
+    d.game.breaches = 3;
+    d.game.baseHp = 0;
+    d.game._finish(false);
+    d.step(1 / 60);
+    d.render();
+  });
+  await page.waitForTimeout(250);
+  const loseInfo = await page.evaluate(() => ({
+    screen: window.__BMD_DEBUG__.app.screen,
+    cause: window.__BMD_DEBUG__.app.result && window.__BMD_DEBUG__.app.result.res.cause
+  }));
+  check('失败结算给出死因', loseInfo.screen === 'result' && !!loseInfo.cause, JSON.stringify(loseInfo));
+  await page.screenshot({ path: path.join(OUT, '05b-result-lose.png') });
+
+  // 帧耗时探针（桌面 Chrome，仅作相对参考；低端机需要实测）
+  const perf = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.app.startRun();
+    const times = [];
+    for (let i = 0; i < 150; i++) {
+      const t0 = performance.now();
+      d.step(1 / 60);
+      d.render();
+      const dt = performance.now() - t0;
+      if (i >= 30) times.push(dt);   // 丢掉 JIT 预热帧
+    }
+    times.sort((a, b) => a - b);
+    return {
+      avg: times.reduce((a, b) => a + b, 0) / times.length,
+      p50: times[Math.floor(times.length * 0.5)],
+      p95: times[Math.floor(times.length * 0.95)],
+      units: d.game.board.filter(Boolean).length
+    };
+  });
+  console.log('    · 帧耗时 p50=' + perf.p50.toFixed(2) + 'ms p95=' + perf.p95.toFixed(2) +
+    'ms（场上 ' + perf.units + ' 兵）');
+  check('单帧 step+render：中位 < 4ms、p95 < 16ms（桌面 Chrome，60fps 预算）',
+    perf.p50 < 4 && perf.p95 < 16,
+    'p50=' + perf.p50.toFixed(2) + 'ms p95=' + perf.p95.toFixed(2) + 'ms');
+
   // 结算
   await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;
+    d.app.startRun();
     d.game.baseHp = 2;
     d.game._finish(true);
     d.step(1 / 60);

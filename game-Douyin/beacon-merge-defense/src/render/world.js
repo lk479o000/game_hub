@@ -295,7 +295,36 @@
     }
 
     // ---- 敌人 ----
+    // 蛮王践踏预警：定身蓄力期间在地面画红圈，玩家有 0.9 秒把兵拖出圈外
+    function drawStompWarn(ctx, e, time) {
+      var def = C.ENEMIES.boss.stomp;
+      var r = def.radius * B.cell;
+      var pulse = 0.5 + Math.abs(Math.sin(time * 9)) * 0.5;
+      ctx.save();
+      ctx.translate(e.x, B.y + e.lane * B.cell + B.cell / 2);
+      var g = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
+      g.addColorStop(0, 'rgba(200,48,32,' + (0.05 + pulse * 0.06).toFixed(2) + ')');
+      g.addColorStop(0.72, 'rgba(200,48,32,' + (0.18 + pulse * 0.12).toFixed(2) + ')');
+      g.addColorStop(1, 'rgba(168,32,24,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(196,44,30,' + (0.55 + pulse * 0.4).toFixed(2) + ')';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * 0.82, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      A.text(ctx, '践踏', 0, -r * 0.82 - 6, 15, '#8a1f14', {
+        stroke: 'rgba(250,240,220,0.9)', strokeWidth: 4
+      });
+      ctx.restore();
+    }
+
     function drawEnemy(ctx, e, time) {
+      if (e.boss && e.stompWarn) drawStompWarn(ctx, e, time);
       var r = cellRect(e.lane, 0);
       var y = r.y + r.h / 2;
       var x = e.x;
