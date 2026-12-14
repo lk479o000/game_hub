@@ -1,5 +1,5 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
-index b720e1d..9d3cb22 100644
+index b720e1d..96afd17 100644
 --- a/game-Douyin/ember-watch/README.md
 +++ b/game-Douyin/ember-watch/README.md
 @@ -1,87 +1,139 @@
@@ -378,7 +378,7 @@ index b720e1d..9d3cb22 100644
  node test/run-tests.js
  
  # 抖音入口 + 适配层冒烟测试（假 tt / 假 canvas / 假 innerAudioContext）
-@@ -234,22 +322,28 @@ node test/tt-smoke.js
+@@ -234,22 +322,29 @@ node test/tt-smoke.js
  node test/simulate.js --level 0
  node test/simulate.js --level 5 1 42 --idle
  
@@ -410,22 +410,23 @@ index b720e1d..9d3cb22 100644
 +开始 → 玩法说明 → 关卡选择（含未解锁拦截）→ 关前携带 → **准备阶段（空棋盘 + 30 秒倒计时 + 商店）** →
 +**引导期间倒计时暂停** → **商店选符印 → 点空格放置** → 新符印引导（暂停验证）→ **再买一枚 → 点选合成** →
 +**出售返还 → 重新买回** → **准备阶段满充** → **点「立即开战」** → **商店关闭后不能再买** → 战斗开火 →
++**没有引导的关卡：倒计时到点自动开第 1 波** →
 +**四面出怪（≥3 个方向 + 出生点 ≥ 2 格）** → **波间 2.5 秒自动开波** →
 +**mock 广告 3 秒倒计时与到账** → **关卡页 mock 月卡开通** → 十字阵 / 林障布局截图 →
 +空场失败 → **mock 广告复活** → 第一关通关 → 关卡进度 → 暂停 → 高强度战斗截图 + 录制 8–10 秒片段。
  
  ```bash
  # 终端 A
-@@ -265,7 +359,7 @@ python3 -m http.server 8123
+@@ -265,7 +360,7 @@ python3 -m http.server 8123
  node tools/capture-screens.js
  ```
  
 -输出到 `screenshots/`，本次验证结果：`49 passed, 0 failed`。
-+输出到 `screenshots/`，本次验证结果：`72 passed, 0 failed`。
++输出到 `screenshots/`，本次验证结果：`75 passed, 0 failed`。
  
  ## 目录结构
  
-@@ -277,77 +371,88 @@ ember-watch/
+@@ -277,77 +372,88 @@ ember-watch/
  ├── package.json             # 测试 / 预览 / 音频生成脚本
  ├── src/
  │   ├── main.js              # 创建适配器并启动 App（抖音路径）
@@ -499,7 +500,7 @@ index b720e1d..9d3cb22 100644
 +- **核心规则测试**：61/61 通过（`node test/run-tests.js`）。
 +- **抖音入口冒烟**：通过。假 `tt` 环境下走完开始 → 引导 → 选关 → 携带 → **准备阶段买/放/合/卖/开波** →
 +  新符印引导卡片 → 暂停 → 号角 → 战斗；验证 `tt.createInnerAudioContext` 被创建、WAV 路径正确、静音后不再播放。
-+- **浏览器端到端**：72/72 通过，帧率 59 fps（p50 16.7ms / p95 16.8ms，逻辑 1.15ms），截图 25 张 + 战斗片段 + 巡逻片段：
++- **浏览器端到端**：75/75 通过，帧率 59 fps（p50 16.7ms / p95 16.8ms，逻辑 1.15ms），截图 25 张 + 战斗片段 + 巡逻片段：
  
  | 文件 | 内容 |
  | --- | --- |
@@ -550,7 +551,7 @@ index b720e1d..9d3cb22 100644
  | `screenshots/hero-lap.mp4` | 6 秒连续巡逻片段（证明不是一格一停） |
  
  - **音频加载**：浏览器端 23/23 WAV 全部 `decodeAudioData` 成功；抖音端路径为 `assets/audio/*.wav`。
-@@ -356,13 +461,18 @@ ember-watch/
+@@ -356,13 +462,18 @@ ember-watch/
  
  - **未在真实抖音开发者工具 / 真机运行**：当前环境没有抖音开发者工具，使用浏览器 Canvas + 假 `tt` 适配层做等价验证。
    抖音侧仍需确认主画布尺寸、`tt.onTouch*` 坐标、`tt.createInnerAudioContext` 对本地 WAV 的加载行为与音量。
@@ -873,20 +874,20 @@ index 4638950..34aad15 100644
    <script src="../src/audio/bank.js"></script>
    <script src="../src/render/effects.js"></script>
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
-index 8c9fa5a..c902146 100644
+index 8c9fa5a..7c34e15 100644
 Binary files a/game-Douyin/ember-watch/screenshots/01-start.png and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
-index fe68777..3cabeac 100644
+index fe68777..7140766 100644
 Binary files a/game-Douyin/ember-watch/screenshots/02-guide.png and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
-index 8d12621..7fcf188 100644
+index 8d12621..a75fbbe 100644
 Binary files a/game-Douyin/ember-watch/screenshots/03-levels.png and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
-index fc92af1..c920be8 100644
+index fc92af1..fd23f87 100644
 Binary files a/game-Douyin/ember-watch/screenshots/04-loadout.png and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..0e72353
+index 0000000..32464d9
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-sigil-intro.png b/game-Douyin/ember-watch/screenshots/05-sigil-intro.png
 deleted file mode 100644
@@ -898,11 +899,11 @@ index 4f9d9d2..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/06-charge-full.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..7388009
+index 0000000..5f80c73
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..6588729
+index 0000000..49a198b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-wave.png b/game-Douyin/ember-watch/screenshots/07-wave.png
 deleted file mode 100644
@@ -914,7 +915,7 @@ index a7a0f7d..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/08-before-merge.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..f2dff3c
+index 0000000..f795475
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-merged.png b/game-Douyin/ember-watch/screenshots/09-merged.png
 deleted file mode 100644
@@ -922,11 +923,11 @@ index 26892a6..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/09-merged.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..d78e60e
+index 0000000..bd41671
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..9de2e0c
+index 0000000..e4eb490
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-victory.png b/game-Douyin/ember-watch/screenshots/10-victory.png
 deleted file mode 100644
@@ -934,7 +935,7 @@ index 509cdff..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/10-victory.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..c7f9d99
+index 0000000..44e1756
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-loadout-level2.png b/game-Douyin/ember-watch/screenshots/11-loadout-level2.png
 deleted file mode 100644
@@ -946,11 +947,11 @@ index 38c2f4b..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/12-defeat.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..8cabfa9
+index 0000000..a6b24ee
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..8cf81dc
+index 0000000..9b23439
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-pause.png b/game-Douyin/ember-watch/screenshots/13-pause.png
 deleted file mode 100644
@@ -962,7 +963,7 @@ index 4bd855e..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/14-combat.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..198a695
+index 0000000..787c8d9
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-projectile.png b/game-Douyin/ember-watch/screenshots/15-projectile.png
 deleted file mode 100644
@@ -970,7 +971,7 @@ index df4bf7a..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/15-projectile.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..94f2326
+index 0000000..cb9cf3e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-campfire-hit.png b/game-Douyin/ember-watch/screenshots/16-campfire-hit.png
 deleted file mode 100644
@@ -978,7 +979,7 @@ index 2faf057..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/16-campfire-hit.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..1758bcf
+index 0000000..1f32971
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-approach-path.png b/game-Douyin/ember-watch/screenshots/17-approach-path.png
 deleted file mode 100644
@@ -986,7 +987,7 @@ index 05ed441..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/17-approach-path.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..0d0fc0b
+index 0000000..14a816b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-levels-progress.png b/game-Douyin/ember-watch/screenshots/18-levels-progress.png
 deleted file mode 100644
@@ -994,11 +995,11 @@ index 7a26ec5..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/18-levels-progress.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..fcec760
+index 0000000..77c93ba
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..3014fae
+index 0000000..13a06dc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-victory-level6.png b/game-Douyin/ember-watch/screenshots/19-victory-level6.png
 deleted file mode 100644
@@ -1006,36 +1007,36 @@ index fc2ce67..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/19-victory-level6.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..2a705cf
+index 0000000..61b25a9
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..894dbed
+index 0000000..1210ee9
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..8db82df
+index 0000000..6636cdf
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..7d0c111
+index 0000000..d830813
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..dfbc781
+index 0000000..1647dce
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..19664b5
+index 0000000..f4eb0fc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
-index 8de3b5e..d20662c 100644
+index 8de3b5e..ba8418e 100644
 Binary files a/game-Douyin/ember-watch/screenshots/combat-clip.gif and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
-index 48f93dc..c8f6491 100644
+index 48f93dc..81cd3c4 100644
 Binary files a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
-index 7db9cbe..dcf7d26 100644
+index 7db9cbe..e7b259e 100644
 Binary files a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 index 3eeae89..a666979 100644
@@ -5852,7 +5853,7 @@ index 385d0b3..12cc0d6 100644
  assert(app.battle.fires > 0, '符印充满后开火，实际=' + app.battle.fires);
  assert(app.battle.kills > 0, '战斗中有击杀');
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
-index bf3c5b8..8e76b7e 100644
+index bf3c5b8..dbe4647 100644
 --- a/game-Douyin/ember-watch/tools/capture-screens.js
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
 @@ -171,6 +171,21 @@ async function main() {
@@ -5877,7 +5878,7 @@ index bf3c5b8..8e76b7e 100644
    console.log('开始浏览器端到端验证…');
    await send('Page.navigate', { url: URL });
    await sleep(1200);
-@@ -209,140 +224,220 @@ async function main() {
+@@ -209,140 +224,228 @@ async function main() {
    check('未解锁关卡被拦住', s.screen === 'levels', s.screen);
  
    // 进入第一关的携带界面
@@ -6108,13 +6109,22 @@ index bf3c5b8..8e76b7e 100644
 +  await click(240, 690, 700);
    s = await state();
 -  check('可以从关卡页再次进入第二关', s.screen === 'loadout' && s.level === 2, s.screen);
+-
+-  // 第二关开始后清空棋盘并挂机 → 失败
+-  await click(240, 690, 800);
 +  check('第三关使用十字阵布局', s.layout === 'cross' && s.screen === 'playing', s.layout);
 +  var crossCells = await evaluate('window.__QA__.app.battle.layout.placeable.length');
 +  check('十字阵只有 4 个可放置格', crossCells === 4, crossCells);
 +  await screenshot('12-layout-cross.png');
- 
--  // 第二关开始后清空棋盘并挂机 → 失败
--  await click(240, 690, 800);
++
++  // 没有引导时：准备倒计时到点自动开第 1 波（把倒计时缩短到 0.8s 验证自动开战）
++  check('第三关没有引导，倒计时正常走', s.prepPaused === false, s.prepPaused);
++  await evaluate('(function(){window.__QA__.app.battle.prepTimer = 0.8;})()');
++  s = await waitFor(function (st) { return st.battleState === 'fighting'; }, 5000, '倒计时自动开战');
++  check('准备倒计时结束自动开第 1 波', s.battleState === 'fighting' && s.wave === 1,
++    { state: s.battleState, wave: s.wave });
++  check('自动开战后商店关闭', s.shopOpen === false && s.shopClosed === true, s.shopOpen);
++
 +  await evaluate('window.__QA__.openLoadout(3)');
 +  await sleep(300);
 +  await click(240, 690, 700);
@@ -6181,7 +6191,7 @@ index bf3c5b8..8e76b7e 100644
    await click(240, 401, 300);
    s = await state();
    check('继续按钮恢复游戏', s.paused === false, s);
-@@ -409,7 +504,7 @@ async function main() {
+@@ -409,7 +512,7 @@ async function main() {
      if (summary && summary.victory) {
        check('第 6 关通关后结算页显示胜利', s.screen === 'result' && s.summary
          && s.summary.victory, s.screen);
@@ -6190,7 +6200,7 @@ index bf3c5b8..8e76b7e 100644
      }
    }
  
-@@ -422,11 +517,11 @@ async function main() {
+@@ -422,11 +525,11 @@ async function main() {
    check('主角在棋盘内圈巡逻', !!s.hero && s.hero.entries >= 1, s.hero);
    check('场景带加速 buff', s.heroBuff > 0, s.heroBuff);
    check('场景处于霜冻状态', s.frost > 0, s.frost);
@@ -6204,7 +6214,7 @@ index bf3c5b8..8e76b7e 100644
  
    // 先清空帧时间采样，避免把 autoplay/截图的长帧算进来
    await evaluate('window.__QA__.resetPerf()');
-@@ -444,8 +539,8 @@ async function main() {
+@@ -444,8 +547,8 @@ async function main() {
    check('游戏逻辑单帧耗时 < 4ms（模拟+绘制）', perf.simMs + perf.drawMs < 4,
      +(perf.simMs + perf.drawMs).toFixed(2));
    check('p95 帧时间 <= 34ms（headless 软件光栅的下限）', perf.p95 <= 34, perf.p95);
@@ -6215,7 +6225,7 @@ index bf3c5b8..8e76b7e 100644
  
    // 连续移动采样：逐帧记录守夜人位置，统计最长静止时间
    var move = await evaluate('new Promise(function(resolve){' +
-@@ -468,12 +563,12 @@ async function main() {
+@@ -468,12 +571,12 @@ async function main() {
    var hitsBefore = s.campfireHits;
    s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 12000, '篝火受击');
    check('篝火被怪物冲撞（耐久跳字/震屏）', s.campfireHits > hitsBefore, s.campfireHits);
