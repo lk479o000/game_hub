@@ -1,16 +1,75 @@
 /**
- * 抖音小游戏适配器：tt.createCanvas / 触摸事件 / 本地存储 / 震动。
- * 声音暂不使用外部音频资源；如需音效可在此接入 tt.createInnerAudioContext。
+ * 抖音小游戏适配器：tt.createCanvas / 触摸事件 / 本地存储 / 震动 / 音频。
+ * 音频全部使用 assets/audio 下程序化合成的 WAV，通过 tt.createInnerAudioContext 播放，
+ * 不依赖 DOM，也不使用 WebAudio。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(
+      require('../audio/bank'), require('../audio/manifest')
+    );
   } else {
     root.EmberWatch = root.EmberWatch || {};
-    root.EmberWatch.TTAdapter = factory();
+    root.EmberWatch.TTAdapter = factory(
+      root.EmberWatch.AudioBank, root.EmberWatch.AudioManifest
+    );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (AudioBank, Manifest) {
   'use strict';
+
+  function TTAudioBackend(basePath) {
+    this.basePath = basePath || 'assets/audio/';
+    this.volume = Manifest.volume;
+    this.contexts = {};
+    this.failed = {};
+  }
+
+  TTAudioBackend.prototype.setVolume = function (volume) {
+    this.volume = volume;
+    for (var name in this.contexts) {
+      if (Object.prototype.hasOwnProperty.call(this.contexts, name)) {
+        try { this.contexts[name].volume = volume; } catch (error) { /* ignore */ }
+      }
+    }
+  };
+
+  TTAudioBackend.prototype.unlock = function () {
+    // 抖音小游戏不需要浏览器式手势解锁
+  };
+
+  TTAudioBackend.prototype.contextFor = function (name) {
+    if (this.failed[name]) return null;
+    var context = this.contexts[name];
+    if (context) return context;
+    if (typeof tt === 'undefined' || !tt.createInnerAudioContext) {
+      this.failed[name] = true;
+      return null;
+    }
+    try {
+      context = tt.createInnerAudioContext();
+      context.src = this.basePath + name + '.wav';
+      context.loop = false;
+      context.volume = this.volume;
+      if ('obeyMuteSwitch' in context) context.obeyMuteSwitch = false;
+      var self = this;
+      if (context.onError) {
+        context.onError(function () { self.failed[name] = true; });
+      }
+      this.contexts[name] = context;
+      return context;
+    } catch (error) {
+      this.failed[name] = true;
+      return null;
+    }
+  };
+
+  TTAudioBackend.prototype.play = function (name) {
+    var context = this.contextFor(name);
+    if (!context) return;
+    try { context.stop(); } catch (error) { /* 首次播放时 stop 可能失败 */ }
+    try { context.seek(0); } catch (error) { /* ignore */ }
+    try { context.play(); } catch (error) { /* ignore */ }
+  };
 
   function TTAdapter() {
     var info = tt.getSystemInfoSync();
@@ -20,11 +79,7 @@
     this.width = info.windowWidth || 375;
     this.height = info.windowHeight || 667;
     this.resizeCanvas(this.width, this.height);
-    this.sound = {
-      play: function () {},
-      setMuted: function () {},
-      unlock: function () {}
-    };
+    this.sound = new AudioBank(new TTAudioBackend('assets/audio/'));
     this.storage = {
       get: function (key) {
         try {

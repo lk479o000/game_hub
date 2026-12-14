@@ -98,11 +98,81 @@
         wave: battle ? battle.wave : null,
         battleState: battle ? battle.state : null,
         enemies: battle ? battle.enemies.length : 0,
+        tiers: battle ? battle.enemies.map(function (e) { return e.tier; }) : [],
+        projectiles: battle ? battle.projectiles.length : 0,
+        campfireHits: battle ? battle.campfireHits : 0,
+        hero: battle ? {
+          x: battle.hero.x, y: battle.hero.y, index: battle.hero.index,
+          reaction: battle.hero.reaction, entries: battle.hero.entries
+        } : null,
         items: battle ? battle.board.items().map(function (entry) {
           return { index: entry.index, type: entry.item.type, level: entry.item.level };
         }) : [],
         summary: app.lastSummary
       };
+    },
+    /** 构造一个用于截图/录屏的高强度战斗场景（不改规则，只摆状态） */
+    scenario: function () {
+      app.startBattle(987654321);
+      var battle = app.battle;
+      battle.wave = 6;
+      battle.waveCleared = 5;
+      battle.waveTotal = 60;
+      battle.state = 'fighting';
+      battle.phaseTimer = 0;
+      battle.spawnQueue = [];
+      battle.spawnInterval = 1.2;
+      battle.coins = 140;
+      battle.baseHp = 100;
+      battle.kills = 41;
+      battle.eliteKills = 5;
+
+      var setup = [
+        [0, 'spear', 3], [1, 'bow', 3], [2, 'flame', 3],
+        [3, 'spear', 2], [5, 'bow', 2], [6, 'flame', 2],
+        [7, 'herb', 2], [8, 'herb', 1]
+      ];
+      setup.forEach(function (row) {
+        var item = battle.board.createItem(row[1], row[2]);
+        item.cd = 0.08 + Math.random() * 0.25;
+        battle.board.place(row[0], item);
+      });
+
+      // 场上摆出三档怪物：首领 + 精英 + 普通，部分已在冲撞、部分还在赶路
+      var squad = [
+        ['treant', 0, -1.66, 6],
+        ['brute', 1.62, 0.3, 4],
+        ['brute', -2.1, -1.25, 4],
+        ['shaman', 0, 1.79, 4],
+        ['runner', -1.62, 1.05, 3],
+        ['runner', 2.35, -1.95, 3],
+        ['mite', -2.25, 2.1, 3],
+        ['spore', 0.85, -2.65, 3],
+        ['mite', 2.2, 2.3, 3]
+      ];
+      battle.enemies = [];
+      squad.forEach(function (row) {
+        var enemy = battle.spawnEnemy(row[0]);
+        enemy.x = row[1];
+        enemy.y = row[2];
+        enemy.maxHp = Math.round(enemy.maxHp * row[3]);
+        enemy.hp = enemy.maxHp;
+        // 展示场景把冲撞伤害减半，保证 10 秒录屏里篝火不会被推平
+        enemy.damage = Math.max(1, Math.round(enemy.damage * 0.5));
+      });
+
+      // 留一批待出场敌人，保证画面持续有战斗、不会提前结算
+      var queue = [
+        'mite', 'runner', 'spore', 'mite', 'runner', 'mite', 'spore', 'mite',
+        'runner', 'mite', 'spore', 'mite', 'runner', 'spore', 'mite', 'runner',
+        'mite', 'spore', 'mite', 'runner', 'mite', 'spore', 'runner', 'mite',
+        'spore', 'mite', 'runner', 'mite', 'spore', 'mite'
+      ];
+      queue.forEach(function (type) { battle.spawnQueue.push(type); });
+
+      battle.drainEvents();
+      app.toast = { text: '第 6 波 · 首领来袭', tone: 'info', life: 2.4 };
+      return battle.getSummary();
     },
     resetBest: function () {
       try { window.localStorage.removeItem('ember:best'); } catch (error) { /* ignore */ }

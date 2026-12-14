@@ -81,10 +81,46 @@
     }
   };
 
-  Effects.prototype.death = function (x, y, color) {
-    this.sparks(x, y, color, 10, 150);
-    this.puff(x, y, 'rgba(90,110,60,0.8)', 5, 40);
-    this.ring(x, y, 26, color || '#b9d070', 0.35, 2);
+  Effects.prototype.death = function (x, y, color, scale) {
+    var k = scale || 1;
+    this.sparks(x, y, color, Math.round(10 * k), 150 * k);
+    this.puff(x, y, 'rgba(90,110,60,0.8)', Math.round(5 * k), 40 * k);
+    this.ring(x, y, 26 * k, color || '#b9d070', 0.35 + 0.1 * k, 2);
+    if (k >= 1.5) {
+      for (var i = 0; i < Math.round(4 * k); i++) {
+        var angle = Math.random() * Math.PI * 2;
+        this.addParticle({
+          x: x, y: y,
+          vx: Math.cos(angle) * (40 + Math.random() * 60),
+          vy: Math.sin(angle) * (30 + Math.random() * 50) - 40,
+          life: 0.5 + Math.random() * 0.4,
+          maxLife: 0.9,
+          size: 2.5 + Math.random() * 3,
+          color: color,
+          gravity: 120,
+          additive: true
+        });
+      }
+    }
+  };
+
+  /** 篝火余烬：缓慢上升的橙色火星 */
+  Effects.prototype.embers = function (x, y, count) {
+    var n = count || 5;
+    for (var i = 0; i < n; i++) {
+      this.addParticle({
+        x: x + (Math.random() - 0.5) * 26,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: (Math.random() - 0.5) * 26,
+        vy: -30 - Math.random() * 55,
+        life: 0.5 + Math.random() * 0.55,
+        maxLife: 1.05,
+        size: 1.2 + Math.random() * 2,
+        color: Math.random() < 0.5 ? '#ffb04a' : '#ffd98a',
+        gravity: -14,
+        additive: true
+      });
+    }
   };
 
   Effects.prototype.heal = function (x, y) {
@@ -102,7 +138,6 @@
         additive: true
       });
     }
-    this.text(x, y - 40, '篝火 +', '#a8f0a0', 12);
   };
 
   Effects.prototype.ring = function (x, y, maxR, color, duration, width) {

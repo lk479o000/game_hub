@@ -1,5 +1,5 @@
 /**
- * 浏览器端到端验证 + 截图（无第三方依赖，直接走 Chrome DevTools Protocol）。
+ * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
  *
  * 前置：预览服务已在 http://127.0.0.1:8123 运行，
  *       Chrome 以 --remote-debugging-port=9222 启动。
@@ -9,8 +9,10 @@
 
 var fs = require('fs');
 var path = require('path');
+var childProcess = require('child_process');
 
 var OUT_DIR = path.join(__dirname, '../screenshots');
+var FRAME_DIR = path.join(OUT_DIR, '.frames');
 var URL = process.env.PREVIEW_URL || 'http://127.0.0.1:8123/preview/index.html';
 var CDP = process.env.CDP_URL || 'http://127.0.0.1:9222';
 
@@ -76,6 +78,7 @@ function check(name, condition, detail) {
 
 async function main() {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
+  if (!fs.existsSync(FRAME_DIR)) fs.mkdirSync(FRAME_DIR, { recursive: true });
 
   var target = await waitForEndpoint();
   var client = await connect(target.webSocketDebuggerUrl);
@@ -99,9 +102,13 @@ async function main() {
     return result.result.value;
   }
 
-  async function screenshot(name) {
-    await sleep(220);
-    var shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+  async function screenshot(name, format, quality) {
+    await sleep(60);
+    var shot = await send('Page.captureScreenshot', {
+      format: format || 'png',
+      quality: quality,
+      fromSurface: true
+    });
     var file = path.join(OUT_DIR, name);
     fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
     console.log('  · 截图 ' + name);
@@ -144,16 +151,39 @@ async function main() {
     return evaluate('window.__QA__.state()');
   }
 
+  async function waitFor(predicate, timeoutMs, label) {
+    var waited = 0;
+    var step = 200;
+    while (waited < timeoutMs) {
+      var s = await state();
+      if (predicate(s)) return s;
+      await sleep(step);
+      waited += step;
+    }
+    console.log('  ! 等待超时: ' + (label || ''));
+    return state();
+  }
+
   console.log('开始浏览器端到端验证…');
   await send('Page.navigate', { url: URL });
   await sleep(1200);
   await evaluate('localStorage.clear(); location.reload();');
-  await sleep(1600);
+  await sleep(1800);
 
   var s = await state();
   check('启动进入开始页', s.screen === 'start', s);
-
   await screenshot('01-start.png');
+
+  // 音频：等待 WAV 预加载完成
+  var audio = { loaded: 0, total: 0 };
+  for (var attempt = 0; attempt < 30; attempt++) {
+    audio = await evaluate('(function(){var b=window.__EMBER__.adapter.sound.backend;' +
+      'return {loaded:Object.keys(b.buffers||{}).length,' +
+      'total:window.EmberWatch.AudioManifest.files.length};})()');
+    if (audio.total > 0 && audio.loaded >= audio.total) break;
+    await sleep(200);
+  }
+  check('全部 WAV 音效可被浏览器解码', audio.loaded === audio.total && audio.total > 0, audio);
 
   await click(240, 672, 500);
   s = await state();
@@ -198,10 +228,10 @@ async function main() {
   check('夜袭中出现敌人', s.enemies > 0, s);
   await screenshot('06-wave.png');
 
-  // 继续推进到第五波附近，验证三类敌人与高阶段符印
+  // 继续推进到后段波次，验证多档怪物与高阶段符印
   var lateElapsed = 0;
   s = await state();
-  while (s.screen === 'playing' && lateElapsed < 200 && !(s.wave >= 5 && s.enemies >= 2)) {
+  while (s.screen === 'playing' && lateElapsed < 220 && !(s.wave >= 5 && s.enemies >= 2)) {
     await evaluate('window.__QA__.autoplay(4)');
     lateElapsed += 4;
     s = await state();
@@ -246,6 +276,102 @@ async function main() {
   await click(240, 401, 300);
   s = await state();
   check('继续按钮恢复游戏', s.paused === false, s);
+
+  /* ---------------------- 高强度战斗场景：截图 + 录屏 ---------------------- */
+
+  console.log('构造战斗场景…');
+  await evaluate('window.__QA__.scenario()');
+  await sleep(900);
+  s = await state();
+  check('战斗场景包含普通/精英/首领', s.tiers.indexOf('normal') >= 0
+    && s.tiers.indexOf('elite') >= 0 && s.tiers.indexOf('boss') >= 0, s.tiers);
+  check('主角已在外圈巡逻', !!s.hero && s.hero.entries >= 1, s.hero);
+  await screenshot('12-combat.png');
+
+  s = await waitFor(function (st) { return st.projectiles > 0; }, 4000, '弹道出现');
+  check('战斗中可见弹道', s.projectiles > 0, s.projectiles);
+  await screenshot('13-projectile.png');
+
+  var fps = await evaluate('new Promise(function(resolve){var n=0;var t0=performance.now();' +
+    'function step(){n++;var now=performance.now();if(now-t0<1500){requestAnimationFrame(step);}' +
+    'else{resolve(Math.round(n/((now-t0)/1000)));}}requestAnimationFrame(step);})');
+  console.log('  · 场景帧率 ' + fps + ' fps');
+  check('战斗场景帧率达标（浏览器）', fps >= 30, fps);
+
+  var hitsBefore = s.campfireHits;
+  s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 9000, '篝火受击');
+  check('篝火被怪物冲撞（耐久跳字/震屏）', s.campfireHits > hitsBefore, s.campfireHits);
+  await screenshot('14-campfire-hit.png');
+
+  s = await waitFor(function (st) { return st.hero && st.hero.reaction === 'monster'; },
+    12000, '主角靠近怪物');
+  check('主角进入怪物相邻格触发反应', !!s.hero && s.hero.reaction === 'monster', s.hero);
+  await screenshot('15-hero-reaction.png');
+
+  // 录屏：约 9 秒战斗片段（10fps 截图序列 → ffmpeg）
+  await evaluate('window.__QA__.scenario()');
+  await sleep(400);
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 480, height: 854, deviceScaleFactor: 1, mobile: true
+  });
+  var frameCount = 0;
+  var started = Date.now();
+  while (Date.now() - started < 14800 && frameCount < 100) {
+    var shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, fromSurface: true });
+    fs.writeFileSync(path.join(FRAME_DIR, 'frame_' + String(frameCount).padStart(3, '0') + '.jpg'),
+      Buffer.from(shot.data, 'base64'));
+    frameCount++;
+    await sleep(55);
+  }
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 480, height: 854, deviceScaleFactor: 2, mobile: true
+  });
+  console.log('  · 录制帧数 ' + frameCount);
+
+  var ffmpegOk = false;
+  try {
+    childProcess.execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    ffmpegOk = true;
+  } catch (error) {
+    ffmpegOk = false;
+  }
+  if (ffmpegOk) {
+    var gifPath = path.join(OUT_DIR, 'combat-clip.gif');
+    var mp4Path = path.join(OUT_DIR, 'combat-clip.mp4');
+    var palette = path.join(FRAME_DIR, 'palette.png');
+    try {
+      childProcess.execFileSync('ffmpeg', [
+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-vf', 'fps=10,scale=360:-1:flags=lanczos,palettegen=stats_mode=diff',
+        palette
+      ], { stdio: 'ignore' });
+      childProcess.execFileSync('ffmpeg', [
+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-i', palette,
+        '-lavfi', 'fps=10,scale=360:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',
+        gifPath
+      ], { stdio: 'ignore' });
+      childProcess.execFileSync('ffmpeg', [
+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-movflags', '+faststart',
+        mp4Path
+      ], { stdio: 'ignore' });
+      check('生成战斗 GIF', fs.existsSync(gifPath) && fs.statSync(gifPath).size > 20000,
+        fs.existsSync(gifPath) ? fs.statSync(gifPath).size : 0);
+      check('生成战斗 MP4', fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 20000,
+        fs.existsSync(mp4Path) ? fs.statSync(mp4Path).size : 0);
+    } catch (error) {
+      console.log('  ! ffmpeg 编码失败: ' + error.message);
+      failed++;
+    }
+    // 清理中间帧
+    fs.readdirSync(FRAME_DIR).forEach(function (name) {
+      fs.unlinkSync(path.join(FRAME_DIR, name));
+    });
+    fs.rmdirSync(FRAME_DIR);
+  } else {
+    console.log('  ! 未找到 ffmpeg，跳过录屏编码');
+  }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   client.close();

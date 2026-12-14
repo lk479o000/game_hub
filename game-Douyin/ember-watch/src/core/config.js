@@ -12,7 +12,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -33,9 +33,16 @@
   var HORN_SLOW_TIME = 3.5;
   var HORN_SLOW_FACTOR = 0.42;
 
-  var LEAK_RADIUS = 1.6;   // 敌人抵达结界（棋盘外圈方环）的距离
+  var LEAK_RADIUS = 1.75;  // 敌人抵达结界（棋盘外圈方环）的距离
   var SPAWN_RX = 2.6;
   var SPAWN_RY = 3.85;
+
+  // 击退：命中时沿远离篝火方向推开的距离（世界单位），再乘怪物抗性
+  var KNOCKBACK = { spear: 0.52, bow: 0.24, flame: 0.12, ember: 0 };
+
+  // 贴着篝火的怪物会被火焰反灼，避免远程怪站在塔的射程外永久僵持
+  var CAMPFIRE_BURN_DAMAGE = 2;
+  var CAMPFIRE_BURN_INTERVAL = 0.55;
 
   /**
    * 守夜符：棋盘上可合成的四类单位。
@@ -44,58 +51,110 @@
   var ITEMS = {
     spear: {
       id: 'spear', name: '守夜矛', tag: '单体穿刺',
-      kind: 'projectile', damage: 12, growth: 1.68, cooldown: 0.95,
-      range: 2.55, projectileSpeed: 8.2, multiShot: false,
+      kind: 'projectile', damage: 14, growth: 1.66, cooldown: 0.95,
+      range: 2.55, projectileSpeed: 8.6, multiShot: false,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff'
     },
     bow: {
       id: 'bow', name: '月牙弓', tag: '快速连射',
-      kind: 'projectile', damage: 6, growth: 1.6, cooldown: 0.52,
-      range: 2.7, projectileSpeed: 10, multiShot: true,
+      kind: 'projectile', damage: 7, growth: 1.58, cooldown: 0.5,
+      range: 2.75, projectileSpeed: 10.5, multiShot: true,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4'
     },
     flame: {
       id: 'flame', name: '不灭火种', tag: '范围灼烧',
-      kind: 'aoe', damage: 8, growth: 1.62, cooldown: 1.85,
-      radius: 2.15,
+      kind: 'aoe', damage: 10, growth: 1.6, cooldown: 1.75,
+      radius: 2.5,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4'
     },
     herb: {
       id: 'herb', name: '月光草', tag: '修复篝火',
-      kind: 'heal', heal: 4, growth: 1.55, cooldown: 3.4,
+      kind: 'heal', heal: 5, growth: 1.55, cooldown: 3.2,
       color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc'
     }
   };
 
   var ITEM_ORDER = ['spear', 'bow', 'flame', 'herb'];
 
+  /**
+   * 怪物分三档：normal（普通）/ elite（精英）/ boss（首领）。
+   * attackInterval = 抵达结界后每隔多少秒冲撞一次篝火。
+   * standoff = 在结界外多远停下（远程怪可以站得稍远）。
+   * knockResist = 击退抗性 0..1。
+   */
+  var TIERS = {
+    normal: { id: 'normal', name: '普通', aura: 0, barWidth: 1, color: '#a8c47a' },
+    elite: { id: 'elite', name: '精英', aura: 1, barWidth: 1.18, color: '#e0a94f' },
+    boss: { id: 'boss', name: '首领', aura: 2, barWidth: 1.4, color: '#d4573f' }
+  };
+
   var ENEMIES = {
     mite: {
-      id: 'mite', name: '苔团', hp: 30, speed: 0.34, damage: 5,
-      radius: 0.16, reward: 2
+      id: 'mite', name: '苔团', tier: 'normal',
+      hp: 32, speed: 0.55, damage: 4, attackInterval: 1.9,
+      radius: 0.16, reward: 2, standoff: 0, knockResist: 0,
+      color: '#b7d47a'
     },
     runner: {
-      id: 'runner', name: '迅狸', hp: 20, speed: 0.62, damage: 4,
-      radius: 0.13, reward: 2
+      id: 'runner', name: '迅狸', tier: 'normal',
+      hp: 22, speed: 0.95, damage: 3, attackInterval: 1.25,
+      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1,
+      color: '#e3a05c'
+    },
+    spore: {
+      id: 'spore', name: '孢子蛾', tier: 'normal',
+      hp: 26, speed: 0.68, damage: 4, attackInterval: 2.1,
+      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05,
+      color: '#cfa8e0'
     },
     brute: {
-      id: 'brute', name: '石背獾', hp: 86, speed: 0.25, damage: 11,
-      radius: 0.2, reward: 5
+      id: 'brute', name: '石背獾', tier: 'elite',
+      hp: 180, speed: 0.4, damage: 8, attackInterval: 1.7,
+      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5,
+      color: '#c9c0a8'
+    },
+    shaman: {
+      id: 'shaman', name: '枯枝巫', tier: 'elite',
+      hp: 140, speed: 0.5, damage: 6, attackInterval: 2.2,
+      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38,
+      color: '#9b7fd4'
+    },
+    treant: {
+      id: 'treant', name: '古树守卫', tier: 'boss',
+      hp: 900, speed: 0.28, damage: 15, attackInterval: 2.0,
+      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
+      color: '#7fae5b'
     }
   };
 
+  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'brute', 'shaman', 'treant'];
+
   // 每波敌人构成；波次内会被打乱顺序
   var WAVES = [
-    { mite: 6 },
-    { mite: 7, runner: 2 },
-    { mite: 6, runner: 4 },
-    { mite: 6, runner: 4, brute: 2 },
-    { mite: 9, runner: 6, brute: 3 },
-    { mite: 11, runner: 8, brute: 6 }
+    { mite: 7 },
+    { mite: 8, runner: 4 },
+    { mite: 7, runner: 5, spore: 3 },
+    { mite: 6, runner: 5, spore: 3, brute: 2 },
+    { mite: 7, runner: 4, spore: 4, brute: 3, shaman: 2 },
+    { mite: 8, runner: 6, spore: 4, brute: 3, shaman: 3, treant: 1 }
   ];
 
-  var HP_SCALE_PER_WAVE = 0.18;
-  var SPEED_SCALE_PER_WAVE = 0.035;
+  var HP_SCALE_PER_WAVE = 0.34;
+  var SPEED_SCALE_PER_WAVE = 0.045;
+
+  /**
+   * 守夜人巡逻：沿 3×3 棋盘外圈（8 个外格，顺时针）走动。
+   * offset = 从格子中心向外偏移，让主角走在棋盘边缘而不是压住符印。
+   */
+  var HERO = {
+    path: [0, 1, 2, 5, 8, 7, 6, 3],
+    speed: 1.12,        // 世界单位 / 秒
+    margin: 0.3,        // 巡逻线在结界外多远（避免和敌人重叠）
+    pause: 0.34,        // 进入格子后的反应停顿（秒）
+    stepEvery: 0.54,    // 每走多少世界单位触发一次脚步
+    reactRange: 1.5,    // 与怪物的相邻判定距离
+    startIndex: 0
+  };
 
   function clamp(value, min, max) {
     return value < min ? min : (value > max ? max : value);
@@ -142,11 +201,16 @@
     return {
       type: type,
       name: def.name,
+      tier: def.tier,
       hp: Math.round(def.hp * hpScale),
       speed: def.speed * speedScale,
       damage: def.damage,
+      attackInterval: def.attackInterval,
+      standoff: def.standoff,
+      knockResist: def.knockResist,
       radius: def.radius,
-      reward: def.reward
+      reward: def.reward,
+      color: def.color
     };
   }
 
@@ -206,7 +270,9 @@
     healthDark: '#3f7a34',
     danger: '#e25a4c',
     dangerDark: '#7c241c',
-    ink: '#1a140e'
+    ink: '#1a140e',
+    elite: '#e0a94f',
+    boss: '#d4573f'
   };
 
   return {
@@ -228,10 +294,16 @@
     LEAK_RADIUS: LEAK_RADIUS,
     SPAWN_RX: SPAWN_RX,
     SPAWN_RY: SPAWN_RY,
+    KNOCKBACK: KNOCKBACK,
+    CAMPFIRE_BURN_DAMAGE: CAMPFIRE_BURN_DAMAGE,
+    CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,
     ITEMS: ITEMS,
     ITEM_ORDER: ITEM_ORDER,
+    TIERS: TIERS,
     ENEMIES: ENEMIES,
+    ENEMY_ORDER: ENEMY_ORDER,
     WAVES: WAVES,
+    HERO: HERO,
     COLORS: COLORS,
     clamp: clamp,
     itemStats: itemStats,

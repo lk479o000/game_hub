@@ -59,6 +59,8 @@
     this.isNewBest = false;
     this.tipStage = 0;
     this.hitFlashes = {};
+    this.attackAnims = {};
+    this.heroPulse = null;
     this.view = { scale: 1, offsetX: 0, offsetY: 0 };
     this.lastTimestamp = 0;
     this.running = false;
@@ -113,6 +115,17 @@
 
     for (var id in this.hitFlashes) {
       if (this.hitFlashes[id] < this.time) delete this.hitFlashes[id];
+    }
+
+    for (var cell in this.attackAnims) {
+      var anim = this.attackAnims[cell];
+      anim.life -= dt;
+      if (anim.life <= 0) delete this.attackAnims[cell];
+    }
+
+    if (this.heroPulse) {
+      this.heroPulse.life -= dt;
+      if (this.heroPulse.life <= 0) this.heroPulse = null;
     }
 
     if (this.screen === 'playing' && !this.paused) {
@@ -376,6 +389,8 @@
     this.isNewBest = false;
     this.tipStage = 0;
     this.hitFlashes = {};
+    this.attackAnims = {};
+    this.heroPulse = null;
     this.effects.clear();
     this.toast = null;
   };
@@ -388,6 +403,8 @@
     this.drag = null;
     this.press = null;
     this.endTimer = 0;
+    this.attackAnims = {};
+    this.heroPulse = null;
     this.effects.clear();
     this.toast = null;
   };
@@ -445,12 +462,6 @@
 
   /* ------------------------------ 事件反馈 ------------------------------ */
 
-  var ENEMY_COLORS = {
-    mite: '#b7d47a',
-    runner: '#e3a05c',
-    brute: '#c9c0a8'
-  };
-
   App.prototype.consumeEvents = function () {
     if (!this.battle) return;
     var events = this.battle.drainEvents();
@@ -485,44 +496,90 @@
         }
         case 'hit': {
           if (e.id !== undefined) this.hitFlashes[e.id] = this.time + 0.1;
-          this.effects.sparks(pos.x, pos.y, '#ffe3a0', 2, 60);
-          if (e.amount >= 7 || Math.random() < 0.28) {
-            this.effects.text(pos.x, pos.y - 14, String(e.amount), '#fff4cc', 10.5, -34);
+          var hitColor = e.kind === 'flame' ? '#ffb35c'
+            : (e.kind === 'ember' ? '#ff9a5a' : (e.kind === 'bow' ? '#ffe3a0' : '#d7efff'));
+          this.effects.sparks(pos.x, pos.y, hitColor, e.kind === 'ember' ? 1 : 2, 64);
+          if (e.amount >= 7 || e.kind === 'ember' || Math.random() < 0.3) {
+            this.effects.text(pos.x, pos.y - 14, String(e.amount),
+              e.kind === 'ember' ? '#ffb07a' : '#fff4cc', e.kind === 'ember' ? 9 : 10.5, -34);
           }
+          this.playSound('hit');
           break;
         }
         case 'kill': {
-          this.effects.death(pos.x, pos.y, ENEMY_COLORS[e.type] || '#ffd98a');
+          var tier = e.tier || 'normal';
+          var enemyColor = (C.ENEMIES[e.type] && C.ENEMIES[e.type].color) || '#ffd98a';
+          var scale = tier === 'boss' ? 2.3 : (tier === 'elite' ? 1.5 : 1);
+          this.effects.death(pos.x, pos.y, enemyColor, scale);
+          if (tier !== 'normal') {
+            this.effects.ring(pos.x, pos.y, tier === 'boss' ? 82 : 48,
+              tier === 'boss' ? '#ff8a5a' : '#ffd27a', 0.5, 3);
+            this.effects.shakeBy(tier === 'boss' ? 7 : 2);
+          }
           this.effects.text(pos.x, pos.y - 22, '+' + e.reward, '#ffd76e', 12.5, -44);
-          this.playSound('kill');
+          this.playSound(tier === 'boss' ? 'campfire' : 'kill');
           break;
         }
-        case 'leak': {
+        case 'campfireHit': {
           var center = UI.worldToScreen(0, 0);
-          this.effects.ring(center.x, center.y, 120, '#ff9a6a', 0.6, 4);
-          this.effects.sparks(pos.x, pos.y, '#ff9a6a', 10, 140);
+          this.effects.ring(center.x, center.y, 122, '#ff9a6a', 0.6, 4);
+          this.effects.ring(center.x, center.y, 54, '#ffd0a0', 0.3, 3);
+          this.effects.sparks(pos.x, pos.y, '#ffb06a', 12, 150);
+          this.effects.embers(pos.x, pos.y, 8);
           this.effects.text(center.x, center.y - 66, '-' + e.damage, '#ff9a86', 15, -40);
-          this.effects.shakeBy(8);
-          this.effects.flash(0.22, '226,80,60');
-          this.playSound('hurt');
+          this.effects.shakeBy(5 + Math.min(7, e.damage * 0.35));
+          this.effects.flash(0.16, '226,80,60');
+          this.playSound('campfire');
           this.adapter.vibrate('heavy');
           break;
         }
         case 'heal': {
           var c = UI.worldToScreen(0, 0);
+          this.attackAnims[e.index] = { type: 'herb', life: 0.5, maxLife: 0.5, angle: 0 };
           this.effects.heal(c.x + 10, c.y - 10);
           this.effects.text(c.x + 40, c.y - 54, '+' + e.amount, '#a8f0a0', 12, -36);
-          this.playSound('heal');
+          this.playSound('herb');
           break;
         }
         case 'flame': {
           var fc = UI.worldToScreen(0, 0);
-          this.effects.ring(fc.x, fc.y, e.radius * UI.worldScale, '#ffb35c', 0.45, 5);
+          this.attackAnims[e.index] = { type: 'flame', life: 0.45, maxLife: 0.45, angle: 0 };
+          this.effects.ring(fc.x, fc.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
+          this.effects.embers(fc.x, fc.y, 6);
+          this.playSound('flame');
           break;
         }
         case 'shoot': {
           var sc = UI.cellCenter(e.index);
-          this.effects.sparks(sc.x, sc.y, '#ffe6b0', 2, 40);
+          this.attackAnims[e.index] = {
+            type: e.kind, life: e.kind === 'bow' ? 0.18 : 0.26,
+            maxLife: e.kind === 'bow' ? 0.18 : 0.26, angle: e.angle || 0
+          };
+          this.effects.sparks(sc.x, sc.y, e.kind === 'bow' ? '#ffe3a0' : '#d7efff', 2, 46);
+          this.playSound(e.kind);
+          break;
+        }
+        case 'heroStep': {
+          this.playSound('step');
+          break;
+        }
+        case 'heroEnter': {
+          if (e.reaction === 'monster') {
+            this.effects.sparks(pos.x, pos.y, '#ffd08a', 4, 84);
+            this.playSound('hero_monster');
+          } else if (e.reaction === 'sigil') {
+            var sigilCell = UI.cellCenter(e.index);
+            var def = C.ITEMS[(e.reactionInfo || {}).type];
+            this.effects.ring(sigilCell.x, sigilCell.y, 34,
+              (def && def.accent) || '#ffe6a0', 0.4, 2);
+            this.playSound('hero_sigil');
+          } else {
+            this.effects.embers(pos.x, pos.y, 3);
+            this.playSound('hero_campfire');
+          }
+          this.heroPulse = {
+            x: pos.x, y: pos.y, kind: e.reaction, life: 0.45, maxLife: 0.45
+          };
           break;
         }
         case 'waveStart': {

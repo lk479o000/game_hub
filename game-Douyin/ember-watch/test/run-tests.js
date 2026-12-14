@@ -208,15 +208,49 @@ test('波次：一支守夜矛可以击杀苔团', function () {
   assert(battle.coins > 0, '获得金币');
 });
 
-test('敌人抵达结界会扣篝火血量，归零判负', function () {
+test('怪物驻留结界，按攻击间隔反复冲撞篝火', function () {
   var battle = new Battle({ seed: 8 });
-  battle.baseHp = 3;
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
   var enemy = battle.spawnEnemy('mite');
-  enemy.x = 0.2;
-  enemy.y = 0.2;
+  enemy.x = 1.6;
+  enemy.y = 0;
   battle.update(1 / 60);
+  assertEqual(enemy.state, 'attack', '抵达结界后停下');
+  assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
+  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
+  assert(battle.baseHp < 100, '按间隔造成伤害');
+  var hits = battle.campfireHits;
+  advance(battle, Config.ENEMIES.mite.attackInterval);
+  assert(battle.campfireHits > hits, '会持续多次冲撞');
+  assertEqual(battle.enemies.length, 1, '冲撞后怪物仍留在场上');
+});
+
+test('篝火耐久归零判负', function () {
+  var battle = new Battle({ seed: 8 });
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  battle.baseHp = 2;
+  var enemy = battle.spawnEnemy('mite');
+  enemy.x = 1.6;
+  enemy.y = 0;
+  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
   assertEqual(battle.state, 'defeat', '篝火熄灭');
   assertEqual(battle.baseHp, 0, '血量归零');
+});
+
+test('贴脸怪物会被篝火反灼（防止永久僵持）', function () {
+  var battle = new Battle({ seed: 15 });
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  var enemy = battle.spawnEnemy('mite');
+  enemy.x = 1.6;
+  enemy.y = 0;
+  var hp0 = enemy.hp;
+  advance(battle, 1.2);
+  assert(enemy.hp < hp0, '站在环上的怪物持续掉血');
+  advance(battle, 12);
+  assert(!enemy.alive, '最终被篝火反灼击杀');
 });
 
 test('治疗：月光草修复篝火且不超过上限', function () {
@@ -275,7 +309,7 @@ test('整局模拟：完全不操作必定失败', function () {
   var battle = new Battle({ seed: 1 });
   advance(battle, 180);
   assert(battle.state === 'defeat', '不操作会失败');
-  assertEqual(battle.kills, 0, '没有击杀');
+  assert(battle.kills <= 3, '没有防御塔时击杀只来自篝火反灼，实际=' + battle.kills);
 });
 
 test('得分：击杀 / 波次 / 剩余篝火累加', function () {
@@ -285,6 +319,139 @@ test('得分：击杀 / 波次 / 剩余篝火累加', function () {
   battle.baseHp = 50;
   battle.state = 'fighting';
   assertEqual(battle.getScore(), 10 * 10 + 2 * 150 + 200, '公式正确');
+});
+
+
+/* ------------------------------ 怪物 / 巡逻 / 音频 ------------------------------ */
+
+test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', function () {
+  assert(Config.ENEMY_ORDER.length >= 5, '至少 5 种怪物');
+  var tiers = {};
+  var seenHp = {};
+  var seenSpeed = {};
+  var seenDamage = {};
+  var seenInterval = {};
+  Config.ENEMY_ORDER.forEach(function (type) {
+    var def = Config.ENEMIES[type];
+    assert(def, type + ' 有定义');
+    tiers[def.tier] = (tiers[def.tier] || 0) + 1;
+    seenHp[def.hp] = true;
+    seenSpeed[def.speed] = true;
+    seenDamage[def.damage] = true;
+    seenInterval[def.attackInterval] = true;
+    assert(def.attackInterval > 0, type + ' 有攻击间隔');
+    var stats = Config.enemyStats(type, 1);
+    assert(stats.hp > 0 && stats.speed > 0 && stats.damage > 0, type + ' 基础属性有效');
+  });
+  assert(tiers.normal >= 2, '普通怪至少 2 种');
+  assert(tiers.elite >= 2, '精英怪至少 2 种');
+  assert(tiers.boss >= 1, '至少 1 个首领');
+  assert(Object.keys(seenHp).length >= 5, '血量各不相同');
+  assert(Object.keys(seenSpeed).length >= 5, '速度各不相同');
+  assert(Object.keys(seenDamage).length >= 3, '对篝火伤害有区分');
+  assert(Object.keys(seenInterval).length >= 4, '攻击间隔有区分');
+});
+
+test('怪物：波次包含组合与档位升级，最后一波有首领', function () {
+  Config.WAVES.forEach(function (comp, index) {
+    var total = 0;
+    var kinds = 0;
+    for (var type in comp) {
+      assert(Config.ENEMIES[type], '第 ' + (index + 1) + ' 波类型合法');
+      total += comp[type];
+      kinds++;
+    }
+    assert(total > 0, '第 ' + (index + 1) + ' 波非空');
+    if (index >= 3) assert(kinds >= 4, '后段波次有组合');
+  });
+  var last = Config.WAVES[Config.WAVES.length - 1];
+  assert(last.treant >= 1, '最后一波有首领');
+  var eliteWaves = 0;
+  Config.WAVES.forEach(function (comp) {
+    if (comp.brute || comp.shaman) eliteWaves++;
+  });
+  assert(eliteWaves >= 2, '精英在后段波次登场');
+  var scaled = Config.enemyStats('mite', 6);
+  assert(scaled.hp > Config.ENEMIES.mite.hp, '波次提升怪物血量');
+});
+
+test('击退：普通怪被推开，首领抗性更高', function () {
+  var battle = new Battle({ seed: 12 });
+  var mite = battle.spawnEnemy('mite');
+  mite.x = 1.5;
+  mite.y = 0;
+  var miteBefore = Math.sqrt(mite.x * mite.x + mite.y * mite.y);
+  battle.hitEnemy(mite, 1, 'spear');
+  var mitePush = Math.sqrt(mite.x * mite.x + mite.y * mite.y) - miteBefore;
+
+  var boss = battle.spawnEnemy('treant');
+  boss.x = 1.5;
+  boss.y = 0;
+  var bossBefore = Math.sqrt(boss.x * boss.x + boss.y * boss.y);
+  battle.hitEnemy(boss, 1, 'spear');
+  var bossPush = Math.sqrt(boss.x * boss.x + boss.y * boss.y) - bossBefore;
+
+  assert(mitePush > 0.3, '普通怪被明显推开');
+  assert(bossPush < mitePush * 0.5, '首领击退抗性更高');
+});
+
+test('巡逻：主角沿外圈进入格子并产出进入事件', function () {
+  var battle = new Battle({ seed: 21 });
+  battle.phaseTimer = 999;
+  advance(battle, 6);
+  assert(battle.hero.entries >= 2, '至少进入 2 个格子');
+  var events = battle.drainEvents();
+  var enters = events.filter(function (e) { return e.t === 'heroEnter'; });
+  var steps = events.filter(function (e) { return e.t === 'heroStep'; });
+  assert(enters.length >= 2, '有进入格子事件');
+  assert(steps.length >= 1, '有脚步事件');
+  assert(enters.length <= 12, '进入事件不是逐帧触发，实际=' + enters.length);
+  enters.forEach(function (e) {
+    assert(Config.HERO.path.indexOf(e.index) >= 0, '进入的是外圈格子');
+    assert(e.reaction === 'monster' || e.reaction === 'sigil' || e.reaction === 'campfire',
+      '反应类型合法');
+  });
+  assert(Math.abs(battle.hero.x) > 1.2 || Math.abs(battle.hero.y) > 1.2,
+    '主角走在棋盘外圈而不是格子里');
+});
+
+test('巡逻：反应优先级 怪物 > 符印 > 篝火', function () {
+  var battle = new Battle({ seed: 22 });
+  var hero = battle.hero;
+  hero.x = 1.46;
+  hero.y = 0;
+  hero.index = 5;
+  var empty = hero.resolveReaction({ enemies: [], board: battle.board });
+  assertEqual(empty.kind, 'campfire', '空格反应为篝火');
+
+  battle.board.place(5, battle.board.createItem('spear', 1));
+  var sigil = hero.resolveReaction({ enemies: [], board: battle.board });
+  assertEqual(sigil.kind, 'sigil', '有符印时反应为符印');
+  assertEqual(sigil.type, 'spear', '记录符印类型');
+
+  var enemy = { alive: true, id: 99, x: 1.6, y: 0, type: 'mite', tier: 'normal' };
+  var monster = hero.resolveReaction({ enemies: [enemy], board: battle.board });
+  assertEqual(monster.kind, 'monster', '怪物相邻优先级最高');
+  assertEqual(monster.enemyId, 99, '记录怪物 id');
+});
+
+test('音频：清单内 WAV 均存在且格式合法', function () {
+  var fs = require('fs');
+  var manifest = require(path.join(__dirname, '../src/audio/manifest.js'));
+  assert(manifest.files.length >= 12, '音效数量足够');
+  manifest.files.forEach(function (name) {
+    var file = path.join(__dirname, '../assets/audio/' + name + '.wav');
+    assert(fs.existsSync(file), '存在 ' + name + '.wav');
+    var buf = fs.readFileSync(file);
+    assertEqual(buf.toString('ascii', 0, 4), 'RIFF', name + ' RIFF 头');
+    assertEqual(buf.toString('ascii', 8, 12), 'WAVE', name + ' WAVE 头');
+    assertEqual(buf.readUInt16LE(20), 1, name + ' PCM');
+    assertEqual(buf.readUInt16LE(22), 1, name + ' 单声道');
+    assertEqual(buf.readUInt32LE(24), manifest.sampleRate, name + ' 采样率');
+    assertEqual(buf.readUInt16LE(34), 16, name + ' 16bit');
+    var samples = buf.readUInt32LE(40) / 2;
+    assert(samples > 400, name + ' 时长足够');
+  });
 });
 
 /* -------------------------------- 执行 -------------------------------- */

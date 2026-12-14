@@ -39,6 +39,19 @@ function FakeCanvas() {
 
 var touchHandlers = {};
 var rafCallback = null;
+var audioContexts = [];
+
+function FakeAudioContext() {
+  this.src = '';
+  this.volume = 1;
+  this.loop = false;
+  this.playCount = 0;
+  this.stopCount = 0;
+}
+FakeAudioContext.prototype.play = function () { this.playCount++; };
+FakeAudioContext.prototype.stop = function () { this.stopCount++; };
+FakeAudioContext.prototype.seek = function () {};
+FakeAudioContext.prototype.onError = function () {};
 
 global.requestAnimationFrame = function (callback) {
   rafCallback = callback;
@@ -64,8 +77,17 @@ global.tt = {
   onTouchEnd: function (cb) { touchHandlers.end = cb; },
   onTouchCancel: function (cb) { touchHandlers.cancel = cb; },
   onHide: function (cb) { touchHandlers.hide = cb; },
-  vibrateShort: function () {}
+  vibrateShort: function () {},
+  createInnerAudioContext: function () {
+    var context = new FakeAudioContext();
+    audioContexts.push(context);
+    return context;
+  }
 };
+
+function assertEqual(actual, expected, message) {
+  assert.strictEqual(actual, expected, message);
+}
 
 var app = require(path.join(__dirname, '../game.js'));
 assert(app, 'game.js 应导出 app');
@@ -131,6 +153,22 @@ tapLogical(54, 776);
 assert(app.battle.hornCooldown > 0, '号角应进入冷却');
 assert(hornBefore === 0, '号角初始应可用');
 
+// 音频：点击 UI 后应通过 tt.createInnerAudioContext 播放本地 WAV
+assert(audioContexts.length > 0, '应创建 tt.createInnerAudioContext');
+var played = audioContexts.filter(function (ctx) { return ctx.playCount > 0; });
+assert(played.length > 0, '应有音效被播放');
+played.forEach(function (ctx) {
+  assert(/\.wav$/.test(ctx.src), '音效来源应是本地 WAV: ' + ctx.src);
+});
+app.muted = true;
+app.playSound('click');
+var beforeMuted = audioContexts.reduce(function (sum, ctx) { return sum + ctx.playCount; }, 0);
+app.playSound('click');
+var afterMuted = audioContexts.reduce(function (sum, ctx) { return sum + ctx.playCount; }, 0);
+assertEqual(afterMuted, beforeMuted, '静音后不应继续播放');
+assert(audioContexts.length <= 32, '音频上下文数量受控，实际=' + audioContexts.length);
+
 console.log('  ✓ 抖音入口冒烟测试通过（假 tt 运行时）');
+console.log('    音效上下文=' + audioContexts.length + ' 已播放=' + played.length);
 console.log('    screen=' + app.screen + ' wave=' + app.battle.wave
   + ' enemies=' + app.battle.enemies.length + ' coins=' + app.battle.coins);
