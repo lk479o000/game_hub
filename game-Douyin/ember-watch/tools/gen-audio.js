@@ -312,8 +312,39 @@ var RECIPES = {
     ], 0.6, 'triangle');
   },
 
-  hero_monster: function () {
-    var out = pad(0.2);
+  /** 踩格充能：短促上扬的两声提示音 */
+  charge: function () {
+    return notes([
+      { at: 0, dur: 0.1, f0: 620, f1: 780, tau: 0.04, gain: 0.55 },
+      { at: 0.05, dur: 0.12, f0: 940, tau: 0.05, gain: 0.4 }
+    ], 0.24, 'triangle');
+  },
+
+  /** 疾行铃：明亮的铃铛上行三音 */
+  haste: function () {
+    var out = notes([
+      { at: 0, dur: 0.14, f0: 784, tau: 0.06 },
+      { at: 0.07, dur: 0.16, f0: 1046.5, tau: 0.07 },
+      { at: 0.14, dur: 0.24, f0: 1318.5, tau: 0.1, gain: 0.85 }
+    ], 0.5, 'triangle');
+    mix(out, highpass(noise(0.2, 71), 0.72), 0.02, 0.16);
+    return out;
+  },
+
+  /** 霜纹符：高频冰晶 + 低频冻结闷响 */
+  frost: function () {
+    var out = pad(0.52);
+    mix(out, highpass(noise(0.34, 133), 0.5), 0, 0.34);
+    mix(out, render(0.4, function (t) {
+      return (sine(t, 1568) * 0.5 + sine(t, 2093) * 0.3) * decay(t, 0.12) * attack(t, 0.01);
+    }), 0, 0.4);
+    mix(out, render(0.32, function (t) {
+      return Math.sin(sweepPhase(t, 220, 88, 0.32)) * decay(t, 0.09);
+    }), 0.01, 0.5);
+    return out;
+  },
+
+  hero_monster: function () {    var out = pad(0.2);
     mix(out, highpass(noise(0.14, 91), 0.55), 0, 0.55);
     mix(out, render(0.16, function (t) {
       return Math.sin(sweepPhase(t, 1250, 800, 0.16)) * decay(t, 0.04);

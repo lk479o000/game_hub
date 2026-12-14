@@ -25,6 +25,9 @@
     hero_monster: 0.3,
     hero_sigil: 0.3,
     hero_campfire: 0.35,
+    charge: 0.05,
+    haste: 0.2,
+    frost: 0.2,
     click: 0.03
   };
 

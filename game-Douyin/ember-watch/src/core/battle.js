@@ -2,24 +2,32 @@
  * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
  * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
  *
+ * 核心循环：
+ *   守夜人在棋盘内圈巡逻 → 进入符印格 +1 充能 → 充满后符印攻击/生效 → 清空重新充能。
+ * 疾行符充满后给守夜人加速，踩格变快，所有符印的充能一起加速（连锁）。
+ *
  * 怪物抵达结界后不再消失，而是停在环上按 attackInterval 反复冲撞篝火；
  * 被命中会被击退（精英/首领抗性更高），击退后需要重新走近。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
-      require('./config'), require('./rng'), require('./board'), require('./hero')
+      require('./config'), require('./rng'), require('./board'), require('./hero'), require('./sigils')
     );
   } else {
     root.EmberWatch = root.EmberWatch || {};
     root.EmberWatch.Battle = factory(
-      root.EmberWatch.Config, root.EmberWatch.Rng, root.EmberWatch.Board, root.EmberWatch.Hero
+      root.EmberWatch.Config, root.EmberWatch.Rng,
+      root.EmberWatch.Board, root.EmberWatch.Hero, root.EmberWatch.Sigils
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, Board, Hero) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, Board, Hero, Sigils) {
   'use strict';
 
   var STEP = 1 / 60;
+
+  // 携带符印的上场顺序：先四角再十字，视觉更对称
+  var PLACE_ORDER = [0, 2, 6, 8, 1, 3, 5, 7];
 
   function cellWorldPos(index) {
     var col = index % C.GRID;
@@ -36,13 +44,24 @@
     this.board = new Board();
     this.hero = new Hero();
     this.events = [];
-    this.reset();
+    this.levelIndex = C.clamp(options.levelIndex || 0, 0, C.LEVELS.length - 1);
+    this.loadout = options.loadout ? options.loadout.slice() : null;
+    this.reset(this.levelIndex, this.loadout);
   }
 
-  Battle.prototype.reset = function () {
+  Battle.prototype.reset = function (levelIndex, loadout) {
+    this.levelIndex = C.clamp(
+      levelIndex === undefined ? this.levelIndex : levelIndex, 0, C.LEVELS.length - 1
+    );
+    this.level = C.LEVELS[this.levelIndex];
+    this.totalWaves = this.level.waves.length;
+    this.loadout = loadout && loadout.length
+      ? loadout.slice()
+      : Sigils.defaultLoadout(this.level);
+
     this.board.reset();
     this.hero.reset();
-    this.coins = C.START_COINS;
+    this.coins = this.level.startCoins;
     this.baseHp = C.BASE_HP;
     this.maxHp = C.BASE_HP;
     this.wave = 1;
@@ -51,7 +70,7 @@
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnInterval = C.SPAWN_INTERVAL;
-    this.waveTotal = C.waveSize(1);
+    this.waveTotal = C.waveSize(this.levelIndex, 1);
     this.enemies = [];
     this.projectiles = [];
     this.kills = 0;
@@ -63,12 +82,40 @@
     this.acc = 0;
     this.slowTimer = 0;
     this.hornCooldown = 0;
+    this.frostTimer = 0;
+    this.frostFactor = 1;
+    this.heroBuffTimer = 0;
+    this.heroBuffScale = 1;
+    this.charges = 0;              // 守夜人踩符印的总次数（统计/测试用）
+    this.fires = 0;                // 符印充满开火的总次数
     this.damageDealt = 0;
     this.healed = 0;
     this.leaks = 0;
     this.campfireHits = 0;
     this.nextEnemyId = 1;
+    this.introShown = {};
     this.events.length = 0;
+
+    this.placeLoadout();
+  };
+
+  /** 把本关携带的符印摆上棋盘，并为本局首次出现的符印产出引导事件 */
+  Battle.prototype.placeLoadout = function () {
+    for (var i = 0; i < this.loadout.length && i < PLACE_ORDER.length; i++) {
+      var type = this.loadout[i];
+      if (!Sigils.isSigil(type)) continue;
+      var index = PLACE_ORDER[i];
+      if (!this.board.isEmpty(index)) continue;
+      var item = this.board.createItem(type, 1);
+      this.board.place(index, item);
+      this.noteSigilIntro(type, index);
+    }
+  };
+
+  Battle.prototype.noteSigilIntro = function (type, index) {
+    if (this.introShown[type]) return;
+    this.introShown[type] = true;
+    this.events.push({ t: 'sigilIntro', type: type, index: index });
   };
 
   Battle.prototype.isTerminal = function () {
@@ -88,6 +135,27 @@
     return C.clamp(1 - this.waveRemaining() / this.waveTotal, 0, 1);
   };
 
+  Battle.prototype.typesOnBoard = function () {
+    var items = this.board.items();
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < items.length; i++) {
+      if (seen[items[i].item.type]) continue;
+      seen[items[i].item.type] = true;
+      out.push(items[i].item.type);
+    }
+    return out;
+  };
+
+  /** 本关的携带上限是否还允许再放一枚 type */
+  Battle.prototype.buyBlockReason = function (type) {
+    var items = this.board.items();
+    if (items.length >= this.level.countLimit) return 'limitCount';
+    var types = this.typesOnBoard();
+    if (types.indexOf(type) < 0 && types.length >= this.level.typeLimit) return 'limitType';
+    return null;
+  };
+
   Battle.prototype.update = function (dt) {
     if (this.isTerminal()) return;
     if (!(dt > 0)) return;
@@ -105,6 +173,12 @@
     this.elapsed += dt;
     if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
     if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+    if (this.frostTimer > 0) this.frostTimer = Math.max(0, this.frostTimer - dt);
+    if (this.heroBuffTimer > 0) {
+      this.heroBuffTimer = Math.max(0, this.heroBuffTimer - dt);
+      if (this.heroBuffTimer === 0) this.heroBuffScale = 1;
+    }
+    this.hero.speedScale = this.heroBuffTimer > 0 ? this.heroBuffScale : 1;
 
     if (this.state === 'prep') {
       this.phaseTimer -= dt;
@@ -126,22 +200,132 @@
 
     this.updateEnemies(dt);
     if (this.isTerminal()) return;
-    this.updateTowers(dt);
-    this.updateProjectiles(dt);
+
+    // 守夜人巡逻：进入格子时结算充能（本轮的核心循环）
+    var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
+    for (var h = 0; h < heroEvents.length; h++) {
+      this.events.push(heroEvents[h]);
+      if (heroEvents[h].t === 'heroEnter') this.onHeroEnter(heroEvents[h]);
+    }
     if (this.isTerminal()) return;
 
-    // 守夜人巡逻（纯表现，不改变战斗数值），进入格子时产出事件
-    var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
-    for (var h = 0; h < heroEvents.length; h++) this.events.push(heroEvents[h]);
+    this.updateProjectiles(dt);
 
     if (this.state === 'fighting' && this.spawnQueue.length === 0 && this.enemies.length === 0) {
       this.clearWave();
     }
   };
 
+  /** 守夜人踩上格子：有符印就 +1 充能，充满则开火并清空 */
+  Battle.prototype.onHeroEnter = function (event) {
+    var item = this.board.at(event.index);
+    if (!item || this.board.isCampfire(event.index)) return;
+    var stats = C.sigilStats(item.type, item.level);
+    if (!stats) return;
+
+    item.charge = Math.min(stats.need, (item.charge || 0) + 1);
+    this.charges++;
+    var full = item.charge >= stats.need;
+    this.events.push({
+      t: 'sigilCharge',
+      index: event.index,
+      type: item.type,
+      charge: item.charge,
+      need: stats.need,
+      full: full
+    });
+    if (full) this.fireSigil(event.index, item, stats);
+  };
+
+  /** 充满后开火；没有有效目标时保持满充待命，不浪费充能 */
+  Battle.prototype.fireSigil = function (index, item, stats) {
+    var origin = cellWorldPos(index);
+    var targets;
+    if (stats.kind === 'pierce' || stats.kind === 'volley') {
+      targets = this.findTargets(origin.x, origin.y, stats.range, stats.shots, false);
+      if (!targets.length) return false;
+    } else if (stats.kind === 'aoe' || stats.kind === 'frost') {
+      targets = this.enemiesInRadius(stats.radius);
+      if (!targets.length) return false;
+    } else if (stats.kind === 'heal') {
+      if (this.baseHp >= this.maxHp) return false;
+    }
+
+    item.charge = 0;
+    this.fires++;
+
+    if (stats.kind === 'pierce' || stats.kind === 'volley') {
+      for (var i = 0; i < targets.length; i++) {
+        var target = targets[i];
+        this.projectiles.push({
+          x: origin.x,
+          y: origin.y,
+          target: target,
+          tx: target.x,
+          ty: target.y,
+          speed: C.SIGILS[item.type].projectileSpeed,
+          damage: stats.damage,
+          kind: item.type,
+          life: 3
+        });
+      }
+      this.events.push({
+        t: 'sigilFire', index: index, type: item.type, kind: stats.kind,
+        x: origin.x, y: origin.y,
+        angle: Math.atan2(targets[0].y - origin.y, targets[0].x - origin.x),
+        shots: targets.length, targets: targets.map(function (e) { return e.id; })
+      });
+    } else if (stats.kind === 'aoe') {
+      for (var k = 0; k < targets.length; k++) this.hitEnemy(targets[k], stats.damage, 'flame');
+      this.events.push({
+        t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
+        x: 0, y: 0, radius: stats.radius, hits: targets.length
+      });
+    } else if (stats.kind === 'heal') {
+      var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
+      this.baseHp += amount;
+      this.healed += amount;
+      this.events.push({
+        t: 'sigilFire', index: index, type: item.type, kind: 'heal',
+        x: origin.x, y: origin.y, amount: amount
+      });
+    } else if (stats.kind === 'haste') {
+      this.heroBuffTimer = stats.buffTime;
+      this.heroBuffScale = stats.buffScale;
+      this.hero.speedScale = stats.buffScale;
+      this.events.push({
+        t: 'sigilFire', index: index, type: item.type, kind: 'haste',
+        x: origin.x, y: origin.y, seconds: stats.buffTime, scale: stats.buffScale
+      });
+    } else if (stats.kind === 'frost') {
+      this.frostTimer = stats.slowTime;
+      this.frostFactor = stats.slowFactor;
+      for (var f = 0; f < targets.length; f++) {
+        targets[f].frozen = stats.slowTime;
+        this.hitEnemy(targets[f], stats.damage, 'frost');
+      }
+      this.events.push({
+        t: 'sigilFire', index: index, type: item.type, kind: 'frost',
+        x: 0, y: 0, radius: stats.radius, seconds: stats.slowTime,
+        factor: stats.slowFactor, hits: targets.length
+      });
+    }
+    return true;
+  };
+
+  Battle.prototype.enemiesInRadius = function (radius) {
+    var out = [];
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (!e.alive) continue;
+      if (Math.sqrt(e.x * e.x + e.y * e.y) <= radius) out.push(e);
+    }
+    return out;
+  };
+
   Battle.prototype.startWave = function () {
     this.state = 'fighting';
-    this.spawnQueue = C.buildWave(this.wave, this.rng);
+    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
     this.waveTotal = this.spawnQueue.length;
     this.spawnTimer = 0;
     this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
@@ -149,8 +333,8 @@
   };
 
   Battle.prototype.spawnEnemy = function (type) {
-    var stats = C.enemyStats(type, this.wave);
-    var angle = this.rng.range(0, Math.PI * 2);
+    var stats = C.enemyStats(type, this.wave, this.level.hpScale);
+    var angle = this.rng.range(C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
     var x = Math.cos(angle) * C.SPAWN_RX;
     var y = Math.sin(angle) * C.SPAWN_RY;
     var enemy = {
@@ -174,6 +358,7 @@
       atkTimer: 0,
       atkAnim: 0,
       knockAnim: 0,
+      frozen: 0,
       burnTimer: C.CAMPFIRE_BURN_INTERVAL,
       walk: 0,
       alive: true
@@ -186,7 +371,9 @@
   };
 
   Battle.prototype.updateEnemies = function (dt) {
-    var slowFactor = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
+    var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
+    var frostSlow = this.frostTimer > 0 ? this.frostFactor : 1;
+    var slowFactor = Math.min(hornSlow, frostSlow);
     for (var i = this.enemies.length - 1; i >= 0; i--) {
       var e = this.enemies[i];
       if (!e.alive) {
@@ -195,6 +382,7 @@
       }
       if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
       if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
+      if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
 
       var stopRadius = C.LEAK_RADIUS + (e.standoff || 0);
       var ringDist = Math.max(Math.abs(e.x), Math.abs(e.y));
@@ -256,69 +444,7 @@
     }
   };
 
-  Battle.prototype.updateTowers = function (dt) {
-    var list = this.board.items();
-    for (var i = 0; i < list.length; i++) {
-      var item = list[i].item;
-      var index = list[i].index;
-      var stats = C.itemStats(item.type, item.level);
-      item.cd = Math.max(0, (item.cd || 0) - dt);
-      if (item.cd > 0) continue;
-
-      if (stats.kind === 'heal') {
-        if (this.baseHp < this.maxHp) {
-          var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
-          this.baseHp += amount;
-          this.healed += amount;
-          item.cd = stats.cooldown;
-          this.events.push({ t: 'heal', x: 0, y: 0, amount: amount, index: index });
-        }
-        continue;
-      }
-
-      if (stats.kind === 'aoe') {
-        var inRange = [];
-        for (var k = 0; k < this.enemies.length; k++) {
-          var e = this.enemies[k];
-          if (!e.alive) continue;
-          if (Math.sqrt(e.x * e.x + e.y * e.y) <= stats.radius) inRange.push(e);
-        }
-        if (inRange.length > 0) {
-          for (var m = 0; m < inRange.length; m++) this.hitEnemy(inRange[m], stats.damage, 'flame');
-          item.cd = stats.cooldown;
-          this.events.push({ t: 'flame', x: 0, y: 0, radius: stats.radius, index: index });
-        }
-        continue;
-      }
-
-      var origin = cellWorldPos(index);
-      var targets = this.findTargets(origin.x, origin.y, stats.range, stats.shots);
-      if (targets.length > 0) {
-        for (var s = 0; s < targets.length; s++) {
-          var target = targets[s];
-          this.projectiles.push({
-            x: origin.x,
-            y: origin.y,
-            target: target,
-            tx: target.x,
-            ty: target.y,
-            speed: stats.projectileSpeed,
-            damage: stats.damage,
-            kind: item.type,
-            life: 3
-          });
-        }
-        item.cd = stats.cooldown;
-        this.events.push({
-          t: 'shoot', x: origin.x, y: origin.y, kind: item.type, index: index,
-          angle: Math.atan2(targets[0].y - origin.y, targets[0].x - origin.x),
-          shots: targets.length
-        });
-      }
-    }
-  };
-
-  Battle.prototype.findTargets = function (x, y, range, count) {
+  Battle.prototype.findTargets = function (x, y, range, count, pad) {
     var candidates = [];
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
@@ -331,8 +457,9 @@
     for (var j = 0; j < candidates.length && result.length < Math.max(1, count); j++) {
       result.push(candidates[j].enemy);
     }
-    if (result.length === 0) return result;
-    while (result.length < Math.max(1, count)) result.push(result[0]);
+    if (pad && result.length > 0) {
+      while (result.length < Math.max(1, count)) result.push(result[0]);
+    }
     return result;
   };
 
@@ -397,7 +524,7 @@
     this.coins += bonus;
     this.waveCleared = this.wave;
     this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
-    if (this.wave >= C.TOTAL_WAVES) {
+    if (this.wave >= this.totalWaves) {
       this.state = 'victory';
       this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
       return;
@@ -405,7 +532,7 @@
     this.wave += 1;
     this.state = 'prep';
     this.phaseTimer = C.PREP_TIME;
-    this.waveTotal = C.waveSize(this.wave);
+    this.waveTotal = C.waveSize(this.levelIndex, this.wave);
     this.events.push({ t: 'prep', wave: this.wave, seconds: C.PREP_TIME });
   };
 
@@ -419,16 +546,44 @@
       this.events.push({ t: 'reject', reason: 'coins', cost: cost });
       return { ok: false, reason: 'coins', cost: cost };
     }
-    var type = C.ITEM_ORDER[this.rng.int(C.ITEM_ORDER.length)];
-    var item = this.board.createItem(type, 1);
-    item.cd = 0.25;
+
+    // 只能召唤本关携带、且没超过种类/数量上限的符印
+    var candidates = [];
+    for (var i = 0; i < this.loadout.length; i++) {
+      var type = this.loadout[i];
+      if (this.buyBlockReason(type)) continue;
+      candidates.push(type);
+    }
+    if (!candidates.length) {
+      var reason = this.board.items().length >= this.level.countLimit ? 'limitCount' : 'limitType';
+      this.events.push({ t: 'reject', reason: reason, limit: this.level.countLimit });
+      return { ok: false, reason: reason };
+    }
+
+    // 优先给棋盘上「已有 1 阶同类」的符印补一枚，让合成能持续滚起来
+    var mergeFriendly = [];
+    var items = this.board.items();
+    for (var m = 0; m < candidates.length; m++) {
+      for (var n = 0; n < items.length; n++) {
+        if (items[n].item.type === candidates[m] && items[n].item.level === 1
+          && items[n].item.level < C.MAX_LEVEL) {
+          mergeFriendly.push(candidates[m]);
+          break;
+        }
+      }
+    }
+    var picked = (mergeFriendly.length ? mergeFriendly : candidates)[
+      this.rng.int((mergeFriendly.length ? mergeFriendly : candidates).length)
+    ];
+    var item = this.board.createItem(picked, 1);
     this.board.place(index, item);
+    this.noteSigilIntro(picked, index);
     this.coins -= cost;
     this.buyCount += 1;
     this.events.push({
-      t: 'buy', index: index, type: type, level: 1, cost: cost
+      t: 'buy', index: index, type: picked, level: 1, cost: cost
     });
-    return { ok: true, item: item, cost: cost, type: type };
+    return { ok: true, item: item, cost: cost, type: picked };
   };
 
   Battle.prototype.merge = function (from, to) {
@@ -439,7 +594,8 @@
       return result;
     }
     this.events.push({
-      t: 'merge', from: from, to: to, type: result.type, level: result.level
+      t: 'merge', from: from, to: to, type: result.type, level: result.level,
+      charge: result.charge, chargeFrom: result.chargeFrom
     });
     return result;
   };
@@ -492,7 +648,11 @@
       score: this.getScore(),
       victory: this.state === 'victory',
       defeat: this.state === 'defeat',
+      levelIndex: this.levelIndex,
+      levelId: this.level.id,
+      levelName: this.level.name,
       waveReached: this.wave,
+      totalWaves: this.totalWaves,
       wavesCleared: this.waveCleared,
       kills: this.kills,
       eliteKills: this.eliteKills,
@@ -500,6 +660,8 @@
       baseHp: this.baseHp,
       maxHp: this.maxHp,
       campfireHits: this.campfireHits,
+      charges: this.charges,
+      fires: this.fires,
       elapsed: this.elapsed,
       seed: this.seed
     };
@@ -512,6 +674,7 @@
   };
 
   Battle.STEP = STEP;
+  Battle.PLACE_ORDER = PLACE_ORDER;
   Battle.cellWorldPos = cellWorldPos;
   return Battle;
 }));

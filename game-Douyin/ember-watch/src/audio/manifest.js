@@ -26,6 +26,9 @@
     'campfire',     // 篝火被撞
     'wave',         // 波次开始
     'clear',        // 波次守住
+    'charge',       // 守夜人踩格充能
+    'haste',        // 疾行铃：加速
+    'frost',        // 霜纹符：冻结
     'horn',         // 号角
     'win',          // 胜利
     'lose',         // 失败

@@ -1,5 +1,6 @@
 /**
  * 逻辑坐标下的 UI 布局（480×854）。渲染与点击命中共用同一份矩形，避免错位。
+ * 本轮棋盘缩小、整体下移，把上方留给怪物从森林走到结界的长路径。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -11,7 +12,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
   'use strict';
 
-  var BOARD = { x: 98, y: 266, cell: 88, gap: 10 };
+  var BOARD = { x: 139, y: 300, cell: 62, gap: 8 };
   BOARD.size = BOARD.cell * C.GRID + BOARD.gap * (C.GRID - 1);
   var CENTER = {
     x: BOARD.x + BOARD.size / 2,
@@ -65,7 +66,7 @@
     hud: {
       title: { x: 18, y: 30 },
       best: { x: 462, y: 29 },
-      waveTrack: { x: 42, y: 60, spacing: 79.2 },
+      waveTrack: { x: 50, y: 60, spacing: 76 },
       coin: { x: 16, y: 82, w: 118, h: 38 },
       pause: { x: 330, y: 83, w: 40, h: 38 },
       speed: { x: 376, y: 83, w: 80, h: 38 },
@@ -87,6 +88,25 @@
       back: { x: 190, y: 742, w: 100, h: 30 }
     },
 
+    levels: {
+      panel: { x: 34, y: 112, w: 412, h: 660 },
+      title: { x: 240, y: 150 },
+      row: { x: 56, y: 190, w: 368, h: 82, spacing: 94 },
+      back: { x: 180, y: 796, w: 120, h: 36 }
+    },
+
+    loadout: {
+      panel: { x: 28, y: 96, w: 424, h: 700 },
+      card: { x: 52, y: 232, w: 184, h: 88, gapX: 12, gapY: 12 },
+      start: { x: 74, y: 662, w: 332, h: 56 },
+      back: { x: 186, y: 742, w: 108, h: 32 }
+    },
+
+    intro: {
+      panel: { x: 48, y: 178, w: 384, h: 478 },
+      ok: { x: 92, y: 566, w: 296, h: 54 }
+    },
+
     pause: {
       panel: { x: 70, y: 250, w: 340, h: 336 },
       resume: { x: 104, y: 374, w: 272, h: 54 },
@@ -95,9 +115,10 @@
     },
 
     result: {
-      panel: { x: 44, y: 154, w: 392, h: 520 },
-      again: { x: 68, y: 574, w: 164, h: 58 },
-      home: { x: 248, y: 574, w: 164, h: 58 }
+      panel: { x: 44, y: 146, w: 392, h: 534 },
+      again: { x: 68, y: 548, w: 164, h: 56 },
+      next: { x: 248, y: 548, w: 164, h: 56 },
+      home: { x: 160, y: 630, w: 160, h: 34 }
     },
 
     hero: { x: 352, y: 608 }

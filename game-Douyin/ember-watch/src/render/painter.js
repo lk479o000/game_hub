@@ -1170,7 +1170,7 @@
     var items = battle.board.items();
     for (var f = 0; f < items.length; f++) {
       if (items[f].item.type !== 'flame') continue;
-      var flameStats = C.itemStats('flame', items[f].item.level);
+      var flameStats = C.sigilStats('flame', items[f].item.level);
       var fc = UI.worldToScreen(0, 0);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -1180,6 +1180,34 @@
       ctx.lineDashOffset = -app.time * 20;
       ctx.beginPath();
       ctx.arc(fc.x, fc.y, flameStats.radius * UI.worldScale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 霜纹符：冻结期间的外围霜雾
+    if (battle.frostTimer > 0) {
+      var frostItem = null;
+      for (var z = 0; z < items.length; z++) {
+        if (items[z].item.type !== 'frost') continue;
+        if (!frostItem || items[z].item.level > frostItem.level) frostItem = items[z].item;
+      }
+      var frostStats = C.sigilStats('frost', frostItem ? frostItem.level : 1);
+      var zc = UI.worldToScreen(0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.1 + 0.04 * Math.sin(app.time * 4);
+      ctx.fillStyle = '#a8c8ff';
+      ctx.beginPath();
+      ctx.arc(zc.x, zc.y, frostStats.radius * UI.worldScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = 'rgba(200,224,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 9]);
+      ctx.lineDashOffset = -app.time * 26;
+      ctx.beginPath();
+      ctx.arc(zc.x, zc.y, frostStats.radius * UI.worldScale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -1210,8 +1238,8 @@
       return;
     }
 
-    var def = C.ITEMS[item.type];
-    var stats = C.itemStats(item.type, item.level);
+    var def = C.SIGILS[item.type];
+    var stats = C.sigilStats(item.type, item.level);
     var grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
     grad.addColorStop(0, def.color);
     grad.addColorStop(0.65, def.dark);
@@ -1236,22 +1264,58 @@
       mergeable[index] ? 'rgba(255,226,150,0.9)' : alphaColor(def.accent, 0.4), 1.6);
 
     // 图标
-    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 3, 44, false);
+    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 4, 34, false);
 
-    // 攻击动作（突刺 / 拉弓 / 火环 / 治疗脉冲）
+    // 攻击动作（突刺 / 连射 / 火环 / 治疗脉冲 / 疾行 / 冻结）
     var anim = app.attackAnims && app.attackAnims[index];
     if (anim) drawAttackAnim(ctx, rect, anim);
 
     // 等级
-    fillRoundRect(ctx, rect.x + 6, rect.y + 6, 29, 16, 8, 'rgba(20,15,9,0.82)');
-    txt(ctx, item.level + '阶', rect.x + 20.5, rect.y + 14.5, 9.5, def.accent, 'center', '700');
+    fillRoundRect(ctx, rect.x + 4, rect.y + 4, 25, 14, 7, 'rgba(20,15,9,0.82)');
+    txt(ctx, item.level + '阶', rect.x + 16.5, rect.y + 11.5, 8.5, def.accent, 'center', '700');
 
-    // 冷却条
-    if (item.cd > 0 && stats.cooldown > 0) {
-      var ratio = C.clamp(item.cd / stats.cooldown, 0, 1);
-      fillRoundRect(ctx, rect.x + 6, rect.y + rect.h - 8, rect.w - 12, 4, 2, 'rgba(16,12,8,0.55)');
-      fillRoundRect(ctx, rect.x + 6, rect.y + rect.h - 8, (rect.w - 12) * (1 - ratio), 4, 2,
-        alphaColor(def.accent, 0.85));
+    // 充能进度：need 段小格 + 右上角 x/need
+    var need = stats.need;
+    var charge = C.clamp(item.charge || 0, 0, need);
+    var full = charge >= need;
+    var barX = rect.x + 6;
+    var barW = rect.w - 12;
+    var barY = rect.y + rect.h - 9;
+    var gap = 2;
+    var segW = (barW - (need - 1) * gap) / need;
+    fillRoundRect(ctx, barX - 1, barY - 1, barW + 2, 7, 3.5, 'rgba(10,8,6,0.6)');
+    for (var s = 0; s < need; s++) {
+      var filled = s < charge;
+      fillRoundRect(ctx, barX + s * (segW + gap), barY, segW, 5, 2.5,
+        filled ? (full ? '#ffe27a' : def.accent) : 'rgba(64,58,44,0.75)');
+    }
+    fillRoundRect(ctx, rect.x + rect.w - 29, rect.y + 4, 24, 14, 7, 'rgba(20,15,9,0.8)');
+    txt(ctx, charge + '/' + need, rect.x + rect.w - 17, rect.y + 11.5, 8.5,
+      full ? '#ffe9a8' : 'rgba(198,232,246,0.92)', 'center', '700');
+
+    // 满充待发：整格描边呼吸
+    if (full) {
+      ctx.save();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(255,226,120,' + (0.35 + 0.3 * Math.sin(t * 6)) + ')';
+      roundRectPath(ctx, rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, 12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 踩格瞬间的充能脉冲
+    var cp = app.chargePulse && app.chargePulse[index];
+    if (cp) {
+      var k = 1 - cp.life / cp.maxLife;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (1 - k) * (cp.full ? 0.85 : 0.5);
+      ctx.strokeStyle = cp.full ? '#ffe27a' : def.accent;
+      ctx.lineWidth = cp.full ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, 10 + k * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -1388,6 +1452,56 @@
       ctx.beginPath();
       ctx.arc(0, -11, 2.4, 0, Math.PI * 2);
       ctx.fill();
+    } else if (type === 'haste') {
+      // 疾行铃：铃身 + 速度线
+      ctx.fillStyle = '#cfeeea';
+      ctx.strokeStyle = '#2b5b5e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9, 6);
+      ctx.quadraticCurveTo(-7, -4, 0, -12);
+      ctx.quadraticCurveTo(7, -4, 9, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#8fd8d0';
+      ctx.beginPath();
+      ctx.arc(0, 9, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#8fd8d0';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 5, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(214,255,251,0.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-19, -6);
+      ctx.lineTo(-11, -6);
+      ctx.moveTo(-21, 1);
+      ctx.lineTo(-12, 1);
+      ctx.stroke();
+    } else if (type === 'frost') {
+      // 霜纹符：六角雪花
+      ctx.strokeStyle = '#cfe0ff';
+      ctx.lineWidth = 2.2;
+      for (var f = 0; f < 6; f++) {
+        ctx.save();
+        ctx.rotate(f * Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -15);
+        ctx.moveTo(0, -9);
+        ctx.lineTo(-4, -13);
+        ctx.moveTo(0, -9);
+        ctx.lineTo(4, -13);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#8fb2ef';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -1504,7 +1618,68 @@
       ctx.beginPath();
       ctx.arc(cx, cy, 20 + k * 22, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (anim.type === 'haste') {
+      ctx.strokeStyle = 'rgba(214,255,251,' + (0.7 * (1 - k)) + ')';
+      ctx.lineWidth = 2.2;
+      for (var hw = 0; hw < 3; hw++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14 + k * 26 + hw * 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (anim.type === 'frost') {
+      ctx.strokeStyle = 'rgba(200,224,255,' + (0.78 * (1 - k)) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18 + k * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(k * 1.6);
+      ctx.lineWidth = 1.6;
+      for (var fz = 0; fz < 6; fz++) {
+        ctx.save();
+        ctx.rotate(fz * Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -(10 + k * 12));
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
     }
+    ctx.restore();
+  }
+
+  /** 森林边缘的雾气与出生弧：让「从森林走到结界」的路径一眼能看清 */
+  function drawApproachMist(ctx, t) {
+    var b = UI.worldToScreen(0, 0);
+    var rx = C.SPAWN_RX * UI.worldScale;
+    var ry = C.SPAWN_RY * UI.worldScale;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < 4; i++) {
+      var ph = t * (0.16 + i * 0.05) + i * 1.7;
+      var x = b.x + Math.sin(ph) * rx * 0.5;
+      var y = b.y - ry * (0.7 + 0.07 * Math.cos(ph * 0.7));
+      var g = ctx.createRadialGradient(x, y, 4, x, y, 70);
+      g.addColorStop(0, 'rgba(126,186,126,0.06)');
+      g.addColorStop(1, 'rgba(90,150,90,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 70, 38, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(158,214,146,0.13)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 12]);
+    ctx.lineDashOffset = -t * 16;
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y, rx, ry, 0, C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -1512,7 +1687,17 @@
     var battle = app.battle;
     if (!battle) return;
     drawBarrier(ctx, app.time);
+    drawApproachMist(ctx, app.time);
     drawBoard(ctx, app);
+
+    // 守夜人身上的加速 buff 同时用一条状态条提示（不遮挡符印）
+    if (battle.heroBuffTimer > 0) {
+      var chipW = 108;
+      fillRoundRect(ctx, 240 - chipW / 2, 508, chipW, 20, 10, 'rgba(18,52,56,0.9)');
+      strokeRoundRect(ctx, 240 - chipW / 2, 508, chipW, 20, 10, 'rgba(150,240,235,0.8)', 1.2);
+      txt(ctx, '疾行加速 ' + battle.heroBuffTimer.toFixed(1) + 's', 240, 518.5, 10,
+        '#c8fff8', 'center', '700');
+    }
 
     // 敌人按纵坐标排序，靠下的在前面
     var list = battle.enemies.slice().sort(function (a, b) { return a.y - b.y; });
@@ -1527,23 +1712,61 @@
       var heroPos = UI.worldToScreen(hero.x, hero.y);
       var reactionT = hero.reactionTimer > 0
         ? C.clamp(hero.reactionTimer / (C.HERO.pause + 0.24), 0, 1) : 0;
-      drawHero(ctx, heroPos.x, heroPos.y, 0.96, app.time, {
+      var buffed = battle.heroBuffTimer > 0;
+
+      // 站在格子外角一侧，避免把符印图标和充能条完全挡住
+      var hlen = Math.sqrt(hero.x * hero.x + hero.y * hero.y) || 1;
+      var buffOffset = { x: hero.x / hlen * 11, y: hero.y / hlen * 11 };
+
+      // 加速 buff：脚下青色光环 + 拖影速度线
+      if (buffed) {
+        var bk = C.clamp(battle.heroBuffTimer / 1.5, 0, 1);
+        var hx = heroPos.x + buffOffset.x;
+        var hy = heroPos.y + buffOffset.y - 4;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var bg = ctx.createRadialGradient(hx, hy - 6, 3, hx, hy - 6, 36);
+        bg.addColorStop(0, 'rgba(140,255,244,' + (0.24 + 0.12 * Math.sin(app.time * 8)) + ')');
+        bg.addColorStop(1, 'rgba(120,220,220,0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(hx, hy - 6, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(190,255,250,' + (0.35 + 0.25 * bk) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(hx, hy + 13, 17, 7, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        for (var sl = 0; sl < 3; sl++) {
+          ctx.strokeStyle = 'rgba(190,255,250,' + (0.4 - sl * 0.1) + ')';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(hx - 20 - sl * 6, hy + sl * 4 - 6);
+          ctx.lineTo(hx - 8 - sl * 4, hy + sl * 4 - 6);
+          ctx.stroke();
+        }
+      }
+
+      drawHero(ctx, heroPos.x + buffOffset.x, heroPos.y + buffOffset.y - 4, 0.52, app.time, {
         facing: hero.facing,
         walk: hero.walk,
         moving: hero.moving,
         reaction: hero.reaction,
         reactionT: reactionT
       });
+
       if (app.heroPulse) {
         var pk = app.heroPulse.life / app.heroPulse.maxLife;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = pk * 0.5;
         ctx.strokeStyle = app.heroPulse.kind === 'monster' ? '#ffd08a'
-          : (app.heroPulse.kind === 'sigil' ? '#cfe8ff' : '#ffb06a');
+          : (app.heroPulse.kind === 'sigil' ? '#cfe8ff'
+            : (app.heroPulse.kind === 'haste' ? '#c8fff8' : '#ffb06a'));
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(app.heroPulse.x, app.heroPulse.y - 6, 22 + (1 - pk) * 16, 0, Math.PI * 2);
+        ctx.arc(app.heroPulse.x, app.heroPulse.y - 6, 18 + (1 - pk) * 16, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1563,7 +1786,7 @@
         ctx.shadowColor = 'rgba(0,0,0,0.5)';
         ctx.shadowBlur = 12;
         ctx.shadowOffsetY = 6;
-        var def = C.ITEMS[item.type];
+        var def = C.SIGILS[item.type];
         fillRoundRect(ctx, app.drag.x - 36, app.drag.y - 36, 72, 72, 14, alphaColor(def.dark, 0.92));
         ctx.restore();
         drawItemIcon(ctx, item.type, app.drag.x, app.drag.y - 3, 48, false);
@@ -1655,16 +1878,20 @@
     ctx.fillRect(0, 0, W, 148);
 
     // 标题
-    txt(ctx, '第 1 夜 · 林间篝火', 18, 30, 15, '#f4e6c6', 'left', '700', 'rgba(12,10,6,0.7)');
-    txt(ctx, '最高波次 ' + battle.waveCleared + '/' + C.TOTAL_WAVES, 462, 30, 12, '#e6c479', 'right', '600');
-    txt(ctx, '击杀 ' + battle.kills, 164, 30, 9.5, 'rgba(226,212,180,0.55)', 'left', '600');
+    txt(ctx, '第 ' + (battle.levelIndex + 1) + ' 关 · ' + battle.level.name,
+      18, 30, 15, '#f4e6c6', 'left', '700', 'rgba(12,10,6,0.7)');
+    txt(ctx, '守下 ' + battle.waveCleared + '/' + battle.totalWaves, 462, 30, 12, '#e6c479', 'right', '600');
+    txt(ctx, '击杀 ' + battle.kills, 168, 30, 9.5, 'rgba(226,212,180,0.55)', 'left', '600');
 
     // 波次节点
     var track = UI.hud.waveTrack;
-    for (var i = 0; i < C.TOTAL_WAVES; i++) {
-      var cx = track.x + i * track.spacing;
+    var totalWaves = battle.totalWaves;
+    var trackSpacing = Math.min(76, 340 / Math.max(1, totalWaves - 1));
+    var trackStart = 240 - (totalWaves - 1) * trackSpacing / 2;
+    for (var i = 0; i < totalWaves; i++) {
+      var cx = trackStart + i * trackSpacing;
       if (i > 0) {
-        var prevX = track.x + (i - 1) * track.spacing;
+        var prevX = trackStart + (i - 1) * trackSpacing;
         ctx.strokeStyle = i <= battle.waveCleared ? 'rgba(140,196,96,0.75)' : 'rgba(72,66,48,0.8)';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -1673,7 +1900,7 @@
         ctx.stroke();
       }
       var done = i < battle.waveCleared;
-      var current = !done && i === Math.min(battle.wave, C.TOTAL_WAVES) - 1
+      var current = !done && i === Math.min(battle.wave, totalWaves) - 1
         && battle.state !== 'victory';
       ctx.beginPath();
       ctx.arc(cx, track.y, current ? 12.5 : 11, 0, Math.PI * 2);
@@ -1844,7 +2071,7 @@
     var status = battle.state === 'prep'
       ? Math.max(0, Math.ceil(battle.phaseTimer)) + ' 秒后进攻'
       : '剩余 ' + battle.waveRemaining();
-    var text = '第 ' + battle.wave + '/' + C.TOTAL_WAVES + ' 波 · ' + status;
+    var text = '第 ' + battle.wave + '/' + battle.totalWaves + ' 波 · ' + status;
     txt(ctx, text, w.x, w.y, 10.5,
       battle.state === 'prep' ? '#e8c77f' : 'rgba(232,220,190,0.88)',
       'center', '600', 'rgba(10,8,5,0.7)');
@@ -1859,9 +2086,9 @@
 
   function drawHint(ctx, app) {
     var tips = [
-      '点空格子 ＋ 召唤守夜符（消耗余烬币）',
-      '拖动两个同种同阶符印，合成为更高阶',
-      '守住六波夜袭 · 危急时吹响号角减速敌人'
+      '守夜人踩上符印格 +1 充能，充满才会开火',
+      '拖动两个同种同阶符印合成（充能按比例合并）',
+      '守住本关波次 · 危急时吹响号角减速敌人'
     ];
     var text = tips[C.clamp(app.tipStage, 0, 2)];
     var y = UI.hint.y;
@@ -1994,13 +2221,14 @@
     ctx.shadowBlur = 26;
     txt(ctx, '篝火守夜人', 240, titleY, 46, '#ffe9b0', 'center', '700', 'rgba(40,22,10,0.9)');
     ctx.restore();
-    txt(ctx, '合成符印 · 守住六波长夜', 240, 226, 13.5, 'rgba(226,212,176,0.82)', 'center', '600');
+    txt(ctx, '踩格充能 · 合成符印 · 守住长夜', 240, 226, 13.5, 'rgba(226,212,176,0.82)', 'center', '600');
 
     // 最高分
     fillRoundRect(ctx, 130, 266, 220, 38, 19, 'rgba(24,20,13,0.72)');
     strokeRoundRect(ctx, 130, 266, 220, 38, 19, 'rgba(200,160,86,0.4)', 1.2);
-    var bestText = app.best > 0 ? '最佳守夜 ' + app.best : '还没有守夜记录';
-    txt(ctx, bestText, 240, 285, 13, app.best > 0 ? '#f0d08a' : 'rgba(206,190,158,0.7)', 'center', '600');
+    var totalBest = app.totalBest ? app.totalBest() : 0;
+    var bestText = totalBest > 0 ? '最佳守夜 ' + totalBest : '还没有守夜记录';
+    txt(ctx, bestText, 240, 285, 13, totalBest > 0 ? '#f0d08a' : 'rgba(206,190,158,0.7)', 'center', '600');
 
     // 按钮
     drawButton(ctx, UI.start.play, '开始守夜', 'primary');
@@ -2057,71 +2285,245 @@
     drawPanel(ctx, panel);
 
     txt(ctx, '守夜指南', 240, 142, 25, '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
-    txt(ctx, '三步学会在篝火旁活下去', 240, 172, 11.5, 'rgba(214,194,154,0.7)', 'center', '600');
+    txt(ctx, '踩格充能 · 合成升阶 · 守住长夜', 240, 172, 11.5, 'rgba(214,194,154,0.7)', 'center', '600');
 
     var steps = [
       {
         num: '1',
-        title: '点空格子，召唤守夜符',
-        desc: '消耗余烬币，随机获得矛 / 弓 / 火种 / 月光草'
+        title: '守夜人在棋盘内圈巡逻',
+        desc: '每踏上一格就触发一次事件：踩到符印格 +1 充能'
       },
       {
         num: '2',
-        title: '拖动同种同阶，合成升阶',
-        desc: '两枚相同符印叠在一起，威力大幅提升（最高 5 阶）'
+        title: '充满才开火，然后清空',
+        desc: '每种符印需求不同，充满自动攻击/生效，再重新充能'
       },
       {
         num: '3',
-        title: '守住六波夜袭',
-        desc: '敌人冲撞结界会灼伤篝火；危急时按号角减速全场'
+        title: '同种同阶合成升阶',
+        desc: '合成时充能按比例合并（平均后取整，上限为需求−1）'
       }
     ];
 
     for (var i = 0; i < steps.length; i++) {
-      var y = 214 + i * 64;
+      var y = 210 + i * 58;
       ctx.fillStyle = 'rgba(20,16,10,0.6)';
       ctx.beginPath();
-      ctx.arc(78, y + 6, 18, 0, Math.PI * 2);
+      ctx.arc(78, y + 5, 16, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = 'rgba(232,185,85,0.55)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      txt(ctx, steps[i].num, 78, y + 7, 16, '#f0cf8b', 'center', '700');
-      txt(ctx, steps[i].title, 108, y, 14.5, '#f1e3c4', 'left', '700');
-      txt(ctx, steps[i].desc, 108, y + 20, 10.5, 'rgba(200,184,150,0.78)', 'left', '500');
+      txt(ctx, steps[i].num, 78, y + 6, 15, '#f0cf8b', 'center', '700');
+      txt(ctx, steps[i].title, 104, y, 13.5, '#f1e3c4', 'left', '700');
+      txt(ctx, steps[i].desc, 104, y + 19, 10, 'rgba(200,184,150,0.78)', 'left', '500');
     }
 
-    drawSectionTitle(ctx, '四类守夜符', 396);
+    drawSectionTitle(ctx, '守夜符池（随关卡解锁）', 388);
 
-    var cards = [
-      { type: 'spear', name: '守夜矛', tag: '单体穿刺', x: 56, y: 416 },
-      { type: 'bow', name: '月牙弓', tag: '快速连射', x: 240, y: 416 },
-      { type: 'flame', name: '不灭火种', tag: '范围灼烧', x: 56, y: 490 },
-      { type: 'herb', name: '月光草', tag: '修复篝火', x: 240, y: 490 }
-    ];
-    for (i = 0; i < cards.length; i++) {
-      var c = cards[i];
-      fillRoundRect(ctx, c.x, c.y, 184, 62, 12, 'rgba(28,23,15,0.82)');
-      strokeRoundRect(ctx, c.x, c.y, 184, 62, 12, 'rgba(130,104,60,0.4)', 1);
-      var def = C.ITEMS[c.type];
-      fillRoundRect(ctx, c.x + 8, c.y + 8, 46, 46, 10, alphaColor(def.dark, 0.9));
-      drawItemIcon(ctx, c.type, c.x + 31, c.y + 31, 36, false);
-      txt(ctx, c.name, c.x + 64, c.y + 22, 13, def.accent, 'left', '700');
-      txt(ctx, c.tag, c.x + 64, c.y + 42, 10, 'rgba(202,186,150,0.7)', 'left', '500');
+    var cols = [56, 240];
+    for (i = 0; i < C.SIGIL_ORDER.length; i++) {
+      var type = C.SIGIL_ORDER[i];
+      var def = C.SIGILS[type];
+      var cx = cols[i % 2];
+      var cy = 408 + Math.floor(i / 2) * 62;
+      fillRoundRect(ctx, cx, cy, 184, 54, 12, 'rgba(28,23,15,0.82)');
+      strokeRoundRect(ctx, cx, cy, 184, 54, 12, 'rgba(130,104,60,0.4)', 1);
+      fillRoundRect(ctx, cx + 7, cy + 7, 40, 40, 10, alphaColor(def.dark, 0.9));
+      drawItemIcon(ctx, type, cx + 27, cy + 27, 30, false);
+      txt(ctx, def.name, cx + 54, cy + 18, 12, def.accent, 'left', '700');
+      txt(ctx, def.tag + ' · 充能 ' + def.need, cx + 54, cy + 36, 9.5,
+        'rgba(202,186,150,0.7)', 'left', '500');
     }
 
-    txt(ctx, '合成会消耗材料，规划好 8 个格子的空间', 240, 590, 10.5,
+    txt(ctx, '关卡前可携带符印，受种类与数量上限限制', 240, 610, 10.5,
       'rgba(226,196,138,0.75)', 'center', '600');
 
-    drawButton(ctx, UI.guide.start, '知道了，开始守夜', 'primary');
+    drawButton(ctx, UI.guide.start, '知道了，去选关', 'primary');
     txt(ctx, '返回', UI.guide.back.x + UI.guide.back.w / 2, UI.guide.back.y + 15,
       13, 'rgba(214,194,154,0.7)', 'center', '600');
+  }
+
+  /* ------------------------------ 关卡选择 / 携带符印 ------------------------------ */
+
+  function drawLevelSelect(ctx, app) {
+    ctx.fillStyle = 'rgba(5,9,4,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    drawPanel(ctx, UI.levels.panel);
+
+    txt(ctx, '选择关卡', 240, 150, 24, '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
+    txt(ctx, '已解锁 ' + (app.unlocked + 1) + '/' + C.LEVELS.length + ' · 通关解锁下一关',
+      240, 174, 10.5, 'rgba(214,194,154,0.7)', 'center', '600');
+
+    for (var i = 0; i < C.LEVELS.length; i++) {
+      var level = C.LEVELS[i];
+      var row = app.levelRow(i);
+      var unlocked = app.isUnlocked(i);
+      var best = app.levelBestOf(level);
+      var cleared = best > 0;
+
+      fillRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
+        unlocked ? 'rgba(36,29,19,0.92)' : 'rgba(24,20,15,0.72)');
+      strokeRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
+        unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
+          : 'rgba(80,70,54,0.42)', 1.4);
+
+      txt(ctx, String(i + 1), row.x + 26, row.y + row.h / 2, 20,
+        unlocked ? '#f0cf8b' : 'rgba(150,140,120,0.45)', 'center', '700');
+      txt(ctx, level.name, row.x + 48, row.y + 22, 15,
+        unlocked ? '#f1e3c4' : 'rgba(160,150,130,0.55)', 'left', '700');
+      txt(ctx, level.subtitle + ' · ' + level.waves.length + ' 波 · ' + level.flow,
+        row.x + 48, row.y + 42, 9.5,
+        unlocked ? 'rgba(200,184,150,0.7)' : 'rgba(150,140,120,0.4)', 'left', '500');
+
+      for (var k = 0; k < level.pool.length; k++) {
+        var type = level.pool[k];
+        var def = C.SIGILS[type];
+        var ix = row.x + 48 + k * 22;
+        fillRoundRect(ctx, ix, row.y + 54, 18, 18, 6,
+          unlocked ? alphaColor(def.dark, 0.9) : 'rgba(40,36,28,0.7)');
+        drawItemIcon(ctx, type, ix + 9, row.y + 63, 14, !unlocked);
+      }
+
+      txt(ctx, '种类≤' + level.typeLimit + ' · 数量≤' + level.countLimit,
+        row.x + row.w - 14, row.y + 64, 9, 'rgba(196,180,148,0.6)', 'right', '500');
+      txt(ctx, cleared ? '最佳 ' + best : (unlocked ? '未通关' : '未解锁'),
+        row.x + row.w - 14, row.y + 22, 11,
+        cleared ? '#e6c479' : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)'),
+        'right', '600');
+
+      if (!unlocked) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(170,158,132,0.6)';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(row.x + row.w - 34, row.y + 44, 12, 10);
+        ctx.beginPath();
+        ctx.arc(row.x + row.w - 28, row.y + 44, 4.2, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    txt(ctx, '返回', UI.levels.back.x + UI.levels.back.w / 2,
+      UI.levels.back.y + 16, 13, 'rgba(214,194,154,0.7)', 'center', '600');
+  }
+
+  function drawLoadout(ctx, app) {
+    ctx.fillStyle = 'rgba(5,9,4,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    var level = C.LEVELS[app.levelIndex];
+    drawPanel(ctx, UI.loadout.panel);
+
+    txt(ctx, '第 ' + (app.levelIndex + 1) + ' 关 · ' + level.name, 240, 140, 22,
+      '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
+    txt(ctx, level.tip, 240, 168, 10.5, 'rgba(214,194,154,0.72)', 'center', '600');
+
+    var typeCount = {};
+    for (var i = 0; i < app.loadout.length; i++) typeCount[app.loadout[i]] = true;
+    var kinds = Object.keys(typeCount).length;
+    var over = app.loadout.length >= level.countLimit;
+    txt(ctx, '种类 ' + kinds + '/' + level.typeLimit + '　·　数量 ' +
+      app.loadout.length + '/' + level.countLimit, 240, 202, 12,
+      over ? '#f0c07a' : 'rgba(226,212,180,0.9)', 'center', '700');
+
+    for (var k = 0; k < level.pool.length; k++) {
+      var type = level.pool[k];
+      var def = C.SIGILS[type];
+      var rect = app.loadoutCard(k);
+      var picked = app.loadout.indexOf(type) >= 0;
+      var count = 0;
+      for (var c = 0; c < app.loadout.length; c++) if (app.loadout[c] === type) count++;
+
+      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14,
+        picked ? alphaColor(def.color, 0.24) : 'rgba(28,23,15,0.86)');
+      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14,
+        picked ? alphaColor(def.accent, 0.85) : 'rgba(130,104,60,0.42)', picked ? 2 : 1);
+
+      fillRoundRect(ctx, rect.x + 8, rect.y + 10, 42, 42, 11, alphaColor(def.dark, 0.92));
+      drawItemIcon(ctx, type, rect.x + 29, rect.y + 31, 32, false);
+      txt(ctx, def.name, rect.x + 58, rect.y + 20, 13, def.accent, 'left', '700');
+      txt(ctx, def.tag, rect.x + 58, rect.y + 38, 9.5, 'rgba(202,186,150,0.72)', 'left', '500');
+      txt(ctx, '充能 ' + def.need + ' 次', rect.x + 58, rect.y + 54, 9,
+        'rgba(196,182,150,0.62)', 'left', '500');
+      txt(ctx, def.effect.slice(0, 10), rect.x + 10, rect.y + 74, 9,
+        'rgba(196,182,150,0.55)', 'left', '500');
+
+      if (count > 0) {
+        fillRoundRect(ctx, rect.x + rect.w - 34, rect.y + 4, 30, 24, 12, 'rgba(232,185,85,0.92)');
+        txt(ctx, '−' + count, rect.x + rect.w - 19, rect.y + 16, 12, '#2c1e09', 'center', '700');
+      }
+    }
+
+    // 本关夜袭预览：让玩家在开打前知道会遇到什么
+    var rows = Math.ceil(level.pool.length / 2);
+    var listY = UI.loadout.card.y + rows * (UI.loadout.card.h + UI.loadout.card.gapY) + 10;
+    txt(ctx, '本关夜袭 · 共 ' + level.waves.length + ' 波', 240, listY, 11, '#e6c479',
+      'center', '700');
+    for (var w = 0; w < level.waves.length; w++) {
+      var comp = level.waves[w];
+      var parts = [];
+      for (var key in comp) {
+        if (!Object.prototype.hasOwnProperty.call(comp, key)) continue;
+        var def2 = C.ENEMIES[key];
+        parts.push((def2 ? def2.name : key) + '×' + comp[key]);
+      }
+      txt(ctx, '第 ' + (w + 1) + ' 波　' + parts.join(' · '), 240, listY + 16 + w * 15,
+        9.5, 'rgba(206,190,158,0.72)', 'center', '500');
+    }
+
+    txt(ctx, '点卡片 +1 · 点右上角 − 减一 · 至少携带 1 枚', 240, 630, 10,
+      'rgba(200,184,150,0.6)', 'center', '500');
+    txt(ctx, '本关符印池：' + level.pool.map(function (type) {
+      return C.SIGILS[type].name;
+    }).join(' / '), 240, 646, 9.5, 'rgba(200,184,150,0.55)', 'center', '500');
+
+    drawButton(ctx, UI.loadout.start, '开始守夜', 'primary');
+    txt(ctx, '返回', UI.loadout.back.x + UI.loadout.back.w / 2,
+      UI.loadout.back.y + 16, 13, 'rgba(214,194,154,0.7)', 'center', '600');
+  }
+
+  function drawSigilIntro(ctx, app) {
+    var card = app.introCard;
+    if (!card) return;
+    var def = C.SIGILS[card.type];
+    if (!def) return;
+
+    ctx.fillStyle = 'rgba(4,8,4,0.8)';
+    ctx.fillRect(0, 0, W, H);
+    drawPanel(ctx, UI.intro.panel);
+
+    txt(ctx, '新符印 · 首次出现', 240, 214, 12, '#e6c479', 'center', '700');
+    fillRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.dark, 0.95));
+    strokeRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.accent, 0.6), 1.6);
+    drawItemIcon(ctx, card.type, 240, 288, 74, false);
+
+    txt(ctx, def.name, 240, 366, 23, def.accent, 'center', '700', 'rgba(24,18,10,0.85)');
+    txt(ctx, def.tag + ' · 充能需求 ' + def.need + ' 次', 240, 392, 11.5,
+      '#f0dda8', 'center', '600');
+
+    // 充能分段条
+    var pipW = Math.min(34, 220 / def.need);
+    var totalW = pipW * def.need + (def.need - 1) * 4;
+    var startX = 240 - totalW / 2;
+    for (var s = 0; s < def.need; s++) {
+      fillRoundRect(ctx, startX + s * (pipW + 4), 412, pipW, 9, 4.5, alphaColor(def.accent, 0.85));
+    }
+
+    txt(ctx, '充能方式', 240, 446, 10, 'rgba(226,196,138,0.8)', 'center', '700');
+    txt(ctx, def.chargeTip, 240, 464, 10.8, 'rgba(226,212,180,0.9)', 'center', '600');
+    txt(ctx, '符印效果', 240, 492, 10, 'rgba(226,196,138,0.8)', 'center', '700');
+    txt(ctx, def.effect, 240, 510, 10.8, 'rgba(226,212,180,0.9)', 'center', '600');
+    txt(ctx, '充满后自动生效并清空充能，引导只出现这一次', 240, 542, 9,
+      'rgba(198,184,152,0.6)', 'center', '500');
+
+    drawButton(ctx, UI.intro.ok, '知道了', 'primary');
   }
 
   /* ------------------------------ 结算 / 暂停 ------------------------------ */
 
   function drawResult(ctx, app) {
-    var summary = app.lastSummary || { score: 0, kills: 0, wavesCleared: 0, baseHp: 0, maxHp: 100 };
+    var summary = app.lastSummary
+      || { score: 0, kills: 0, wavesCleared: 0, baseHp: 0, maxHp: 100, totalWaves: 0 };
     ctx.fillStyle = 'rgba(5,9,4,0.7)';
     ctx.fillRect(0, 0, W, H);
 
@@ -2130,64 +2532,80 @@
 
     var victory = summary.victory;
     var titleColor = victory ? '#a8e07a' : '#e08a70';
+    txt(ctx, '第 ' + (app.levelIndex + 1) + ' 关 · ' + (summary.levelName || ''), 240, 178,
+      12, '#e6c479', 'center', '600');
     if (victory) {
       ctx.save();
       ctx.shadowColor = 'rgba(150,220,110,0.45)';
       ctx.shadowBlur = 22;
-      txt(ctx, '守夜成功', 240, 214, 32, titleColor, 'center', '700', 'rgba(20,30,10,0.85)');
+      txt(ctx, '守夜成功', 240, 218, 32, titleColor, 'center', '700', 'rgba(20,30,10,0.85)');
       ctx.restore();
-      txt(ctx, '六波夜袭被你和篝火一起熬过去了', 240, 248, 11.5,
+      txt(ctx, '这一夜被你和篝火一起熬过去了', 240, 250, 11.5,
         'rgba(214,226,186,0.75)', 'center', '600');
     } else {
       ctx.save();
       ctx.shadowColor = 'rgba(220,90,60,0.4)';
       ctx.shadowBlur = 22;
-      txt(ctx, '篝火熄灭', 240, 214, 32, titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
+      txt(ctx, '篝火熄灭', 240, 218, 32, titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
       ctx.restore();
-      txt(ctx, '夜袭还没结束，下一次守得更久一点', 240, 248, 11.5,
+      txt(ctx, '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
         'rgba(220,196,178,0.72)', 'center', '600');
     }
 
     if (app.isNewBest) {
-      fillRoundRect(ctx, 178, 266, 124, 24, 12, 'rgba(210,160,60,0.22)');
-      strokeRoundRect(ctx, 178, 266, 124, 24, 12, 'rgba(232,185,85,0.6)', 1);
-      txt(ctx, '新纪录！', 240, 279, 12, '#ffdc8f', 'center', '700');
+      fillRoundRect(ctx, 178, 268, 124, 24, 12, 'rgba(210,160,60,0.22)');
+      strokeRoundRect(ctx, 178, 268, 124, 24, 12, 'rgba(232,185,85,0.6)', 1);
+      txt(ctx, '新纪录！', 240, 281, 12, '#ffdc8f', 'center', '700');
+    }
+    if (victory && app.newlyUnlocked) {
+      fillRoundRect(ctx, 158, 296, 164, 24, 12, 'rgba(120,200,110,0.18)');
+      strokeRoundRect(ctx, 158, 296, 164, 24, 12, 'rgba(150,220,130,0.55)', 1);
+      txt(ctx, '解锁第 ' + (app.levelIndex + 2) + ' 关', 240, 309, 11.5, '#c8f0a8', 'center', '700');
     }
 
-    txt(ctx, '本局得分', 240, 308, 11, 'rgba(200,184,150,0.7)', 'center', '600');
+    txt(ctx, '本局得分', 240, 330, 11, 'rgba(200,184,150,0.7)', 'center', '600');
     ctx.save();
     ctx.shadowColor = 'rgba(255,190,90,0.35)';
     ctx.shadowBlur = 16;
-    txt(ctx, String(summary.score), 240, 344, 38, '#ffe6a8', 'center', '700');
+    txt(ctx, String(summary.score), 240, 364, 36, '#ffe6a8', 'center', '700');
     ctx.restore();
 
     // 分隔线
     ctx.strokeStyle = 'rgba(190,156,90,0.25)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(90, 378);
-    ctx.lineTo(390, 378);
+    ctx.moveTo(90, 394);
+    ctx.lineTo(390, 394);
     ctx.stroke();
 
     var stats = [
-      { label: '抵达波次', value: summary.waveReached + ' / ' + C.TOTAL_WAVES },
+      { label: '抵达波次', value: summary.waveReached + ' / ' + (summary.totalWaves || 0) },
       { label: '击杀', value: String(summary.kills) },
       { label: '剩余篝火', value: Math.ceil(summary.baseHp) + ' / ' + summary.maxHp }
     ];
     for (var i = 0; i < stats.length; i++) {
       var cx = 118 + i * 122;
-      txt(ctx, stats[i].value, cx, 414, 18, '#f2e2bc', 'center', '700');
-      txt(ctx, stats[i].label, cx, 438, 10, 'rgba(196,180,148,0.66)', 'center', '500');
+      txt(ctx, stats[i].value, cx, 424, 18, '#f2e2bc', 'center', '700');
+      txt(ctx, stats[i].label, cx, 448, 10, 'rgba(196,180,148,0.66)', 'center', '500');
     }
 
-    txt(ctx, '最佳守夜 ' + app.best, 240, 482, 11.5, '#dfbd7a', 'center', '600');
-    if (app.best > 0 && summary.score < app.best) {
-      txt(ctx, '还差 ' + (app.best - summary.score) + ' 分追平纪录', 240, 504, 9.5,
+    var level = C.LEVELS[app.levelIndex];
+    var best = app.levelBestOf(level);
+    txt(ctx, '本关最佳 ' + best + '　·　充能 ' + (summary.charges || 0) + ' 次',
+      240, 486, 11, '#dfbd7a', 'center', '600');
+    if (best > 0 && summary.score < best) {
+      txt(ctx, '还差 ' + (best - summary.score) + ' 分追平纪录', 240, 508, 9.5,
         'rgba(200,184,150,0.55)', 'center', '500');
     }
 
-    drawButton(ctx, UI.result.again, '再来一局', 'primary');
-    drawButton(ctx, UI.result.home, '返回首页', 'ghost');
+    drawButton(ctx, UI.result.again, '重玩本关', 'ghost');
+    if (app.canNextLevel()) {
+      drawButton(ctx, UI.result.next, '下一关', 'primary');
+    } else {
+      drawButton(ctx, UI.result.next, victory ? '已全部通关' : '继续挑战', 'primary');
+    }
+    txt(ctx, '返回关卡', UI.result.home.x + UI.result.home.w / 2,
+      UI.result.home.y + 17, 12.5, 'rgba(214,194,154,0.75)', 'center', '600');
   }
 
   function drawPause(ctx, app) {
@@ -2217,12 +2635,19 @@
     } else if (app.screen === 'guide') {
       drawStartScene(ctx, app);
       drawGuide(ctx, app);
+    } else if (app.screen === 'levels') {
+      drawLevelSelect(ctx, app);
+    } else if (app.screen === 'loadout') {
+      drawLoadout(ctx, app);
     } else {
       drawBattleScene(ctx, app);
       ctx.restore();
       app.effects.draw(ctx);
       if (app.screen === 'playing') {
         drawHud(ctx, app);
+      }
+      if (app.screen === 'playing' && app.introCard) {
+        drawSigilIntro(ctx, app);
       }
       if (app.paused && app.screen === 'playing') {
         drawPause(ctx, app);

@@ -1,7 +1,7 @@
 /**
- * 守夜人巡逻（纯逻辑）：沿 3×3 棋盘外圈顺时针走动。
- * 进入某个外格的瞬间判定反应：怪物相邻 > 该格有符印 > 篝火取暖。
- * 只在「进入格子」时产出事件，不做逐帧触发；渲染层读取公开状态做动画。
+ * 守夜人巡逻（纯逻辑）：沿 3×3 棋盘内圈（8 个外格）顺时针走动。
+ * 走的是格子中心，因此会「踏上」符印格；只有进入格子的事件会触发反应与充能。
+ * 渲染层读取公开状态做动画，充能由 battle 在消费事件时结算。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -23,16 +23,11 @@
   }
 
   /**
-   * 巡逻点 = 结界（棋盘外方环）外侧的一圈，按格子的方向投影。
-   * 这样主角走在敌人外围的巡逻线上，不会压住棋盘里的符印。
+   * 巡逻点 = 格子中心（棋盘内圈）。
+   * 守夜人因此在棋盘里穿行，踩到哪一格就给那一格的符印充能。
    */
   function patrolPoint(index) {
-    var c = cellCenter(index);
-    var out = C.LEAK_RADIUS + (C.HERO.margin || 0.3);
-    return {
-      x: c.x === 0 ? 0 : (c.x > 0 ? out : -out),
-      y: c.y === 0 ? 0 : (c.y > 0 ? out : -out)
-    };
+    return cellCenter(index);
   }
 
   function Hero() {
@@ -62,6 +57,7 @@
     this.entries = 0;
     this.lastEnter = -1;
     this.startPending = true;
+    this.speedScale = 1;                    // 疾行咒（被 battle 设置）
   };
 
   Hero.prototype.dirTo = function (x, y) {
@@ -166,7 +162,7 @@
     var dx = this.to.x - this.x;
     var dy = this.to.y - this.y;
     var dist = Math.sqrt(dx * dx + dy * dy);
-    var move = C.HERO.speed * dt;
+    var move = C.HERO.speed * (this.speedScale || 1) * dt;
 
     if (dist <= move || dist < 0.0001) {
       this.x = this.to.x;

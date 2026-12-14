@@ -1,6 +1,6 @@
 /**
  * 数值模拟：用简单机器人跑完整局，观察波次、金币与胜负。
- * 用法：node test/simulate.js [seed] [--idle]
+ * 用法：node test/simulate.js [--level N] [seed...] [--idle]
  */
 'use strict';
 
@@ -32,11 +32,10 @@ function botTick(battle) {
   if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
 }
 
-function run(seed, idle) {
-  var battle = new Battle({ seed: seed });
+function run(seed, idle, levelIndex) {
+  var battle = new Battle({ seed: seed, levelIndex: levelIndex || 0 });
   var maxSeconds = 300;
   var stepDt = 1 / 30;
-  var acc = 0;
   var botAcc = 0;
   var log = [];
   var lastWave = 0;
@@ -46,11 +45,11 @@ function run(seed, idle) {
       if (botAcc >= 0.35) { botAcc = 0; botTick(battle); }
     }
     battle.update(stepDt);
-    acc += stepDt;
     if (battle.wave !== lastWave) {
       lastWave = battle.wave;
       log.push('  wave ' + battle.wave + ' @' + battle.elapsed.toFixed(1) + 's hp=' + battle.baseHp
-        + ' coins=' + battle.coins + ' items=' + battle.board.items().length);
+        + ' coins=' + battle.coins + ' items=' + battle.board.items().length
+        + ' charges=' + battle.charges + ' fires=' + battle.fires);
     }
   }
   var summary = battle.getSummary();
@@ -64,16 +63,20 @@ function main() {
   var args = process.argv.slice(2);
   var seeds = [];
   var idle = args.indexOf('--idle') >= 0;
-  args.forEach(function (arg) {
-    if (/^\d+$/.test(arg)) seeds.push(parseInt(arg, 10));
+  var levelIndex = 0;
+  args.forEach(function (arg, i) {
+    if (arg === '--level') levelIndex = parseInt(args[i + 1], 10) || 0;
+    else if (/^\d+$/.test(arg) && args[i - 1] !== '--level') seeds.push(parseInt(arg, 10));
   });
   if (!seeds.length) seeds = [1, 7, 42, 1234, 9001];
   seeds.forEach(function (seed) {
-    var result = run(seed, idle);
+    var result = run(seed, idle, levelIndex);
     var s = result.summary;
-    console.log('[seed ' + seed + '] ' + (s.victory ? 'VICTORY' : (s.defeat ? 'DEFEAT' : 'TIMEOUT'))
+    console.log('[L' + (levelIndex + 1) + ' seed ' + seed + '] '
+      + (s.victory ? 'VICTORY' : (s.defeat ? 'DEFEAT' : 'TIMEOUT'))
       + ' wave=' + s.waveReached + ' cleared=' + s.wavesCleared
       + ' kills=' + s.kills + ' hp=' + s.baseHp + ' score=' + s.score
+      + ' charges=' + s.charges + ' fires=' + s.fires
       + ' time=' + s.elapsed.toFixed(1) + 's');
     console.log('  items: ' + (s.items.join(', ') || '(none)'));
     result.log.forEach(function (line) { console.log(line); });

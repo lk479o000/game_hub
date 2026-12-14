@@ -1,5 +1,7 @@
 /**
  * 核心规则 headless 测试（无浏览器、无抖音运行时）。
+ * 覆盖：充能循环、不同充能需求、满充攻击、加速 buff、关卡携带限制、
+ * 新符印引导只出现一次、合成充能规则、怪物三档与进场路径。
  * 用法：node test/run-tests.js
  */
 'use strict';
@@ -8,6 +10,7 @@ var path = require('path');
 var Config = require(path.join(__dirname, '../src/core/config.js'));
 var Rng = require(path.join(__dirname, '../src/core/rng.js'));
 var Board = require(path.join(__dirname, '../src/core/board.js'));
+var Sigils = require(path.join(__dirname, '../src/core/sigils.js'));
 var Battle = require(path.join(__dirname, '../src/core/battle.js'));
 
 var passed = 0;
@@ -70,19 +73,86 @@ function playBot(battle, maxSeconds) {
   return battle.getSummary();
 }
 
-/* ------------------------------ 配置 / 随机 ------------------------------ */
+/** 清空棋盘后只放一枚指定符印在 0 号格，方便做充能断言 */
+function soloSigil(type, levelIndex) {
+  var battle = new Battle({ seed: 3, levelIndex: levelIndex || 0, loadout: [type] });
+  battle.board.reset();
+  battle.baseHp = 50;
+  var item = battle.board.createItem(type, 1);
+  battle.board.place(0, item);
+  battle.projectiles.length = 0;
+  battle.fires = 0;
+  return { battle: battle, item: item };
+}
 
-test('配置：四类守夜符与六波敌人', function () {
-  assertEqual(Config.ITEM_ORDER.length, 4, '四种守夜符');
-  assertEqual(Config.WAVES.length, Config.TOTAL_WAVES, '六波');
-  Config.ITEM_ORDER.forEach(function (type) {
-    var l1 = Config.itemStats(type, 1);
-    var l2 = Config.itemStats(type, 2);
-    assert(l1 && l2, type + ' 有 1/2 级属性');
-    var power1 = l1.kind === 'heal' ? l1.heal : l1.damage;
-    var power2 = l2.kind === 'heal' ? l2.heal : l2.damage;
+function target(battle, x, y) {
+  var e = battle.spawnEnemy('mite');
+  e.x = x === undefined ? 0.2 : x;
+  e.y = y === undefined ? -1.1 : y;
+  e.hp = 999999;
+  e.maxHp = 999999;
+  return e;
+}
+
+/* ------------------------------ 配置 / 守夜符池 ------------------------------ */
+
+test('配置：守夜符池数据驱动（6 种，充能需求有区分）', function () {
+  assert(Config.SIGIL_ORDER.length >= 6, '至少 6 种守夜符，实际=' + Config.SIGIL_ORDER.length);
+  var needs = {};
+  Config.SIGIL_ORDER.forEach(function (type) {
+    var def = Config.SIGILS[type];
+    assert(def, type + ' 有定义');
+    assert(def.need >= 2, type + ' 有充能需求');
+    assert(def.name && def.kind && def.tag, type + ' 名称/类型/标签齐全');
+    assert(def.effect && def.chargeTip, type + ' 有效果与充能说明');
+    needs[def.need] = true;
+    var l1 = Config.sigilStats(type, 1);
+    var l2 = Config.sigilStats(type, 2);
+    assert(l1.need === def.need, type + ' stats 带需求');
+    var power1 = l1.kind === 'heal' ? l1.heal : (l1.damage || l1.buffScale || 1);
+    var power2 = l2.kind === 'heal' ? l2.heal : (l2.damage || l2.buffScale || 1);
     assert(power2 > power1, type + ' 升级后强度提升');
   });
+  assert(Object.keys(needs).length >= 3, '充能需求至少 3 种不同数值');
+  Config.SIGIL_ORDER.forEach(function (type) {
+    var def = Config.SIGILS[type];
+    assert(def.chargeTip.indexOf(String(def.need)) >= 0,
+      type + ' 的引导文案与充能需求一致: ' + def.chargeTip);
+  });
+});
+
+test('关卡：6 关、符印池逐步解锁、每关波数与上限明确', function () {
+  assert(Config.LEVELS.length >= 5, '至少 5 关');
+  var lastPoolSize = 0;
+  Config.LEVELS.forEach(function (level, index) {
+    assert(level.waves.length >= 3, '第 ' + (index + 1) + ' 关至少 3 波');
+    assert(level.pool.length >= 1, '有符印池');
+    assert(level.typeLimit >= 1 && level.countLimit >= level.typeLimit,
+      '种类/数量上限合法');
+    assert(level.startCoins > 0 && level.hpScale > 0, '有初始金币与血量系数');
+    level.pool.forEach(function (type) {
+      assert(Config.SIGILS[type], '池内符印合法: ' + type);
+    });
+    assert(level.pool.length >= lastPoolSize, '符印池只增不减');
+    lastPoolSize = level.pool.length;
+  });
+  assertEqual(Config.LEVELS[0].pool.length, 1, '第一关只有 1 种符印');
+  assertEqual(Config.LEVELS[0].typeLimit, 1, '第一关种类上限 1');
+  assert(Config.LEVELS[Config.LEVELS.length - 1].pool.length >= 6, '最后一关解锁全部符印');
+});
+
+test('关卡：难度按心流曲线（前段短、后段长，后段有精英/首领）', function () {
+  var waveCounts = Config.LEVELS.map(function (level) { return level.waves.length; });
+  assert(waveCounts[0] <= waveCounts[waveCounts.length - 1], '首关波数不多于末关');
+  assert(waveCounts[waveCounts.length - 1] >= 5, '末关至少 5 波');
+  var last = Config.LEVELS[Config.LEVELS.length - 1].waves.slice(-1)[0];
+  assert(last.treant >= 1, '最后一波有首领');
+  var eliteLevels = 0;
+  Config.LEVELS.forEach(function (level) {
+    var has = level.waves.some(function (comp) { return comp.brute || comp.shaman; });
+    if (has) eliteLevels++;
+  });
+  assert(eliteLevels >= 3, '精英在后段关卡登场');
 });
 
 test('随机：同种子序列一致，不同种子不同', function () {
@@ -151,178 +221,201 @@ test('棋盘：拖到空格移动，拖到道具交换', function () {
   assertEqual(board.at(8).type, 'herb', '8 格是月光草');
 });
 
+/* ------------------------------ 合成充能规则 ------------------------------ */
+
+test('合成充能：按比例合并（平均取整），上限 need-1，绝不溢出', function () {
+  assertEqual(Config.MERGE_CHARGE_RULE, 'proportional', '规则写死为按比例');
+  assertEqual(Sigils.mergeCharge('spear', 0, 1), 0, '0+1 平均向下取整为 0');
+  assertEqual(Sigils.mergeCharge('spear', 1, 1), 1, '1+1 → 1');
+  assertEqual(Sigils.mergeCharge('flame', 2, 2), 2, '2+2 → 2（不超过 need-1）');
+  assertEqual(Sigils.mergeCharge('flame', 1, 2), 1, '1+2 → 1');
+  assertEqual(Sigils.mergeCharge('flame', 2, 1), 1, '顺序无关');
+  assertEqual(Sigils.mergeCharge('flame', 3, 3), 2, '满充合并也被限制在 need-1');
+
+  Config.SIGIL_ORDER.forEach(function (type) {
+    var need = Config.SIGILS[type].need;
+    for (var a = 0; a <= need; a++) {
+      for (var b = 0; b <= need; b++) {
+        var merged = Sigils.mergeCharge(type, a, b);
+        assert(merged >= 0 && merged <= need - 1, type + ' 充能不会溢出或为负');
+      }
+    }
+  });
+});
+
+test('合成充能：棋盘合成会写入合并后的充能', function () {
+  var board = new Board();
+  var a = board.createItem('flame', 1);
+  var b = board.createItem('flame', 1);
+  a.charge = 2;
+  b.charge = 2;
+  board.place(0, a);
+  board.place(1, b);
+  var result = board.merge(0, 1);
+  assert(result.ok, '合成成功');
+  assertEqual(result.charge, 2, '合成后充能 = 2');
+  assert(board.at(1).charge < Config.SIGILS.flame.need, '不会直接满充');
+  assertEqual(board.at(1).charge, result.charge, '棋盘状态与结果一致');
+});
+
 /* --------------------------------- 战斗 --------------------------------- */
 
-test('购买：扣费、随机类型、空格限制与余额限制', function () {
-  var battle = new Battle({ seed: 99 });
-  var before = battle.coins;
-  var result = battle.buy(0);
-  assert(result.ok, '购买成功');
-  assertEqual(battle.coins, before - result.cost, '扣除金币');
-  assertEqual(battle.board.at(0).level, 1, '初始 1 级');
-  assert(Config.ITEM_ORDER.indexOf(result.type) >= 0, '类型合法');
-  assertEqual(battle.buy(0).reason, 'occupied', '已占用拒绝');
-  assertEqual(battle.buy(Config.CAMPFIRE_INDEX).reason, 'campfire', '篝火格拒绝');
-  battle.coins = 0;
-  assertEqual(battle.buy(1).reason, 'coins', '金币不足拒绝');
-});
-
-test('购买：价格随次数上涨且有上限', function () {
-  assertEqual(Config.buyCost(0), 6, '首购 6');
-  assertEqual(Config.buyCost(3), 8, '第四次 8');
-  assert(Config.buyCost(100) <= 16, '价格有上限');
-});
-
-test('合成事件与等级上限', function () {
-  var battle = new Battle({ seed: 5 });
-  battle.board.place(0, battle.board.createItem('bow', 1));
-  battle.board.place(1, battle.board.createItem('bow', 1));
-  var result = battle.merge(0, 1);
-  assert(result.ok && result.level === 2, '合成到 2 级');
+test('开局：按关卡携带符印上场，并产出一次引导事件', function () {
+  var battle = new Battle({ seed: 9, levelIndex: 1, loadout: ['spear', 'bow'] });
+  assertEqual(battle.levelIndex, 1, '关卡索引');
+  assertEqual(battle.totalWaves, Config.LEVELS[1].waves.length, '波数来自关卡');
+  assertEqual(battle.board.items().length, 2, '携带的符印已上场');
+  assertEqual(battle.coins, Config.LEVELS[1].startCoins, '初始金币来自关卡');
   var events = battle.drainEvents();
-  assert(events.some(function (e) { return e.t === 'merge' && e.level === 2; }), '产生 merge 事件');
-  assertEqual(battle.drainEvents().length, 0, '事件被清空');
+  var intros = events.filter(function (e) { return e.t === 'sigilIntro'; });
+  assertEqual(intros.length, 2, '每种符印一次引导');
+  assertEqual(intros[0].type, 'spear', '按携带顺序');
 });
 
-test('波次：准备结束后开战，敌人出场', function () {
-  var battle = new Battle({ seed: 3 });
-  assertEqual(battle.state, 'prep', '初始准备');
-  battle.phaseTimer = 0;
-  battle.update(1 / 60);
-  assertEqual(battle.state, 'fighting', '进入战斗');
-  assertEqual(battle.waveTotal, Config.waveSize(1), '本波总数正确');
-  advance(battle, 1.2);
-  assert(battle.enemies.length > 0, '已有敌人出场');
+test('购买：只用本关携带的符印，受数量/种类上限限制', function () {
+  var battle = new Battle({ seed: 99, levelIndex: 0 });
+  assertEqual(battle.buyCost(), 6, '首购 6');
+  assertEqual(battle.buy(1).reason, 'limitCount', '数量上限拦截');
+
+  var level2 = new Battle({ seed: 99, levelIndex: 1, loadout: ['spear', 'bow'] });
+  level2.coins = 200;
+  level2.board.remove(0);
+  level2.board.remove(2);
+  var result = level2.buy(0);
+  assert(result.ok, '空格可召唤');
+  assertEqual(level2.coins, 200 - result.cost, '扣除金币');
+  assert(['spear', 'bow'].indexOf(result.type) >= 0, '类型来自携带池');
+  level2.buy(1);
+  level2.buy(3);
+  assertEqual(level2.buy(5).reason, 'limitCount', '数量上限 3');
 });
 
-test('波次：一支守夜矛可以击杀苔团', function () {
-  var battle = new Battle({ seed: 11 });
-  battle.coins = 100;
-  battle.buy(0);
-  battle.board.at(0).type = 'spear';
-  battle.board.at(0).cd = 0;
-  battle.phaseTimer = 0;
-  battle.update(1 / 60);
-  advance(battle, 12);
-  assert(battle.kills > 0, '至少击杀 1 个');
-  assert(battle.coins > 0, '获得金币');
+test('购买：种类上限只统计不同种类', function () {
+  var battle = new Battle({ seed: 4, levelIndex: 2, loadout: ['spear', 'bow', 'herb'] });
+  battle.board.reset();
+  battle.board.place(0, battle.board.createItem('spear', 1));
+  battle.board.place(1, battle.board.createItem('bow', 1));
+  assertEqual(battle.buyBlockReason('herb'), 'limitType', '第三种被种类上限拦住');
+  assertEqual(battle.buyBlockReason('spear'), null, '已有种类仍可继续召唤');
+  battle.coins = 500;
+  assertEqual(battle.buy(3).ok, true, '同种仍可召唤');
+  battle.board.place(5, battle.board.createItem('herb', 1));
+  battle.board.place(6, battle.board.createItem('herb', 1));
+  assertEqual(battle.buyBlockReason('spear'), 'limitCount', '数量上限优先拦截');
 });
 
-test('怪物驻留结界，按攻击间隔反复冲撞篝火', function () {
-  var battle = new Battle({ seed: 8 });
-  battle.state = 'fighting';
-  battle.spawnQueue = [];
-  var enemy = battle.spawnEnemy('mite');
-  enemy.x = 1.6;
-  enemy.y = 0;
-  battle.update(1 / 60);
-  assertEqual(enemy.state, 'attack', '抵达结界后停下');
-  assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
-  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
-  assert(battle.baseHp < 100, '按间隔造成伤害');
-  var hits = battle.campfireHits;
-  advance(battle, Config.ENEMIES.mite.attackInterval);
-  assert(battle.campfireHits > hits, '会持续多次冲撞');
-  assertEqual(battle.enemies.length, 1, '冲撞后怪物仍留在场上');
+test('充能：踩上符印格 +1，充满即开火并清空', function () {
+  var setup = soloSigil('spear');
+  var battle = setup.battle;
+  var item = setup.item;
+  var need = Config.SIGILS.spear.need;
+
+  battle.onHeroEnter({ index: 0 });
+  assertEqual(item.charge, 1, '踩一次 +1');
+  assertEqual(battle.projectiles.length, 0, '没充满不开火');
+
+  target(battle);
+  battle.onHeroEnter({ index: 0 });
+  assertEqual(item.charge, 0, '充满后清空');
+  assertEqual(battle.fires, 1, '只开火一次');
+  assert(battle.projectiles.length > 0, '产生弹道');
 });
 
-test('篝火耐久归零判负', function () {
-  var battle = new Battle({ seed: 8 });
-  battle.state = 'fighting';
-  battle.spawnQueue = [];
-  battle.baseHp = 2;
-  var enemy = battle.spawnEnemy('mite');
-  enemy.x = 1.6;
-  enemy.y = 0;
-  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
-  assertEqual(battle.state, 'defeat', '篝火熄灭');
-  assertEqual(battle.baseHp, 0, '血量归零');
+test('充能：空格不充能、不产生开火', function () {
+  var battle = new Battle({ seed: 5, levelIndex: 2, loadout: ['spear'] });
+  battle.board.remove(0);
+  var before = battle.charges;
+  battle.onHeroEnter({ index: 0 });
+  battle.onHeroEnter({ index: 1 });
+  assertEqual(battle.charges, before, '空格不计充能');
+  assertEqual(battle.fires, 0, '没有开火');
 });
 
-test('贴脸怪物会被篝火反灼（防止永久僵持）', function () {
-  var battle = new Battle({ seed: 15 });
-  battle.state = 'fighting';
-  battle.spawnQueue = [];
-  var enemy = battle.spawnEnemy('mite');
-  enemy.x = 1.6;
-  enemy.y = 0;
-  var hp0 = enemy.hp;
-  advance(battle, 1.2);
-  assert(enemy.hp < hp0, '站在环上的怪物持续掉血');
-  advance(battle, 12);
-  assert(!enemy.alive, '最终被篝火反灼击杀');
+test('充能：不同符印需求不同，恰好第 need 次开火', function () {
+  var needs = {};
+  Config.SIGIL_ORDER.forEach(function (type) {
+    var setup = soloSigil(type);
+    var battle = setup.battle;
+    var item = setup.item;
+    var need = Config.SIGILS[type].need;
+    needs[need] = true;
+    target(battle, 0.3, -1.1);
+
+    for (var i = 0; i < need - 1; i++) battle.onHeroEnter({ index: 0 });
+    assertEqual(item.charge, need - 1, type + ' 差一次充满');
+    assertEqual(battle.fires, 0, type + ' 未充满不开火');
+    battle.onHeroEnter({ index: 0 });
+    assertEqual(battle.fires, 1, type + ' 第 ' + need + ' 次开火');
+    assertEqual(item.charge, 0, type + ' 开火后清空');
+  });
+  assert(Object.keys(needs).length >= 3, '需求数值有区分');
 });
 
-test('治疗：月光草修复篝火且不超过上限', function () {
-  var battle = new Battle({ seed: 2 });
-  battle.board.place(0, battle.board.createItem('herb', 1));
-  battle.board.at(0).cd = 0;
-  battle.baseHp = battle.maxHp - 2;
-  battle.update(1 / 60);
-  assert(battle.baseHp > battle.maxHp - 2, '已治疗');
+test('充能：满充但没目标时待命，出现目标后立即开火', function () {
+  var setup = soloSigil('bow');
+  var battle = setup.battle;
+  var item = setup.item;
+  for (var i = 0; i < Config.SIGILS.bow.need + 3; i++) battle.onHeroEnter({ index: 0 });
+  assertEqual(item.charge, Config.SIGILS.bow.need, '保持满充');
+  assertEqual(battle.fires, 0, '没有目标不开火');
+  target(battle);
+  battle.onHeroEnter({ index: 0 });
+  assertEqual(battle.fires, 1, '出现目标即开火');
+});
+
+test('治疗符：充满后修复篝火，满耐久时待命', function () {
+  var setup = soloSigil('herb');
+  var battle = setup.battle;
+  battle.baseHp = battle.maxHp;
+  for (var i = 0; i < Config.SIGILS.herb.need; i++) battle.onHeroEnter({ index: 0 });
+  assertEqual(battle.fires, 0, '满耐久不浪费充能');
+  battle.baseHp = 40;
+  battle.onHeroEnter({ index: 0 });
+  assert(battle.baseHp > 40, '修复篝火');
   assert(battle.baseHp <= battle.maxHp, '不超过上限');
 });
 
-test('号角：减速敌人并进入冷却', function () {
-  var battle = new Battle({ seed: 4 });
-  var first = battle.useHorn();
-  assert(first.ok, '首次可用');
-  assertClose(battle.hornCooldown, Config.HORN_COOLDOWN, 0.01, '进入冷却');
-  assertClose(battle.slowTimer, Config.HORN_SLOW_TIME, 0.01, '产生减速');
-  assertEqual(battle.useHorn().reason, 'cooldown', '冷却中拒绝');
-  advance(battle, Config.HORN_COOLDOWN + 0.5);
-  assertEqual(battle.useHorn().ok, true, '冷却结束可再用');
+test('疾行符：充满后给守夜人加速，到时恢复', function () {
+  var setup = soloSigil('haste');
+  var battle = setup.battle;
+  var stats = Config.sigilStats('haste', 1);
+  for (var i = 0; i < stats.need; i++) battle.onHeroEnter({ index: 0 });
+  assert(battle.heroBuffTimer > 0, '获得加速 buff');
+  assertClose(battle.hero.speedScale, stats.buffScale, 0.001, '移速提升');
+  battle.state = 'prep';
+  battle.phaseTimer = 999;
+  advance(battle, stats.buffTime + 0.3);
+  assertEqual(battle.heroBuffTimer, 0, 'buff 到点结束');
+  assertClose(battle.hero.speedScale, 1, 0.001, '移速恢复');
 });
 
-test('通关：清空第六波后判定胜利', function () {
-  var battle = new Battle({ seed: 6 });
-  battle.wave = Config.TOTAL_WAVES;
-  battle.waveCleared = Config.TOTAL_WAVES - 1;
-  battle.state = 'fighting';
-  battle.spawnQueue = [];
-  battle.enemies = [];
-  battle.waveTotal = 1;
-  battle.step(1 / 60);
-  assertEqual(battle.state, 'victory', '胜利');
-  assert(battle.getScore() >= 600, '含通关奖励');
+test('疾行符：加速期间踩格更快（连锁）', function () {
+  function entriesIn(seconds, buffed) {
+    var battle = new Battle({ seed: 8, levelIndex: 5, loadout: ['spear'] });
+    battle.state = 'prep';
+    battle.phaseTimer = 999;
+    if (buffed) {
+      battle.heroBuffTimer = seconds;
+      battle.heroBuffScale = Config.sigilStats('haste', 1).buffScale;
+    }
+    advance(battle, seconds);
+    return battle.hero.entries;
+  }
+  var normal = entriesIn(2.4, false);
+  var fast = entriesIn(2.4, true);
+  assert(fast > normal, '加速时进入格子更多：' + fast + ' vs ' + normal);
 });
 
-test('确定性：同种子 + 同操作 = 同结果', function () {
-  var a = new Battle({ seed: 2024 });
-  var b = new Battle({ seed: 2024 });
-  var summaryA = playBot(a, 200);
-  var summaryB = playBot(b, 200);
-  assertEqual(summaryA.score, summaryB.score, '分数一致');
-  assertEqual(summaryA.baseHp, summaryB.baseHp, '血量一致');
-  assertEqual(summaryA.kills, summaryB.kills, '击杀一致');
-  assertEqual(summaryA.waveReached, summaryB.waveReached, '波次一致');
+test('霜纹符：冻结范围内敌人并造成伤害', function () {
+  var setup = soloSigil('frost');
+  var battle = setup.battle;
+  var enemy = target(battle, 0.4, -1.2);
+  var hpBefore = enemy.hp;
+  for (var i = 0; i < Config.SIGILS.frost.need; i++) battle.onHeroEnter({ index: 0 });
+  assert(battle.frostTimer > 0, '进入霜冻状态');
+  assert(hpBefore - enemy.hp > 0, '造成伤害');
+  assert(enemy.frozen > 0, '敌人被标记冻结');
 });
-
-test('整局模拟：主动购买+合成可以通关', function () {
-  var battle = new Battle({ seed: 1 });
-  var summary = playBot(battle, 300);
-  assert(summary.victory, '机器人通关，实际=' + JSON.stringify(summary));
-  assert(summary.kills > 20, '有击杀');
-});
-
-test('整局模拟：完全不操作必定失败', function () {
-  var battle = new Battle({ seed: 1 });
-  advance(battle, 180);
-  assert(battle.state === 'defeat', '不操作会失败');
-  assert(battle.kills <= 3, '没有防御塔时击杀只来自篝火反灼，实际=' + battle.kills);
-});
-
-test('得分：击杀 / 波次 / 剩余篝火累加', function () {
-  var battle = new Battle({ seed: 1 });
-  battle.kills = 10;
-  battle.waveCleared = 2;
-  battle.baseHp = 50;
-  battle.state = 'fighting';
-  assertEqual(battle.getScore(), 10 * 10 + 2 * 150 + 200, '公式正确');
-});
-
-
-/* ------------------------------ 怪物 / 巡逻 / 音频 ------------------------------ */
 
 test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', function () {
   assert(Config.ENEMY_ORDER.length >= 5, '至少 5 种怪物');
@@ -340,7 +433,7 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', 
     seenDamage[def.damage] = true;
     seenInterval[def.attackInterval] = true;
     assert(def.attackInterval > 0, type + ' 有攻击间隔');
-    var stats = Config.enemyStats(type, 1);
+    var stats = Config.enemyStats(type, 1, 1);
     assert(stats.hp > 0 && stats.speed > 0 && stats.damage > 0, type + ' 基础属性有效');
   });
   assert(tiers.normal >= 2, '普通怪至少 2 种');
@@ -352,31 +445,71 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', 
   assert(Object.keys(seenInterval).length >= 4, '攻击间隔有区分');
 });
 
-test('怪物：波次包含组合与档位升级，最后一波有首领', function () {
-  Config.WAVES.forEach(function (comp, index) {
-    var total = 0;
-    var kinds = 0;
-    for (var type in comp) {
-      assert(Config.ENEMIES[type], '第 ' + (index + 1) + ' 波类型合法');
-      total += comp[type];
-      kinds++;
-    }
-    assert(total > 0, '第 ' + (index + 1) + ' 波非空');
-    if (index >= 3) assert(kinds >= 4, '后段波次有组合');
-  });
-  var last = Config.WAVES[Config.WAVES.length - 1];
-  assert(last.treant >= 1, '最后一波有首领');
-  var eliteWaves = 0;
-  Config.WAVES.forEach(function (comp) {
-    if (comp.brute || comp.shaman) eliteWaves++;
-  });
-  assert(eliteWaves >= 2, '精英在后段波次登场');
-  var scaled = Config.enemyStats('mite', 6);
-  assert(scaled.hp > Config.ENEMIES.mite.hp, '波次提升怪物血量');
+test('怪物：进场路径明显变长（从森林边缘到结界）', function () {
+  var battle = new Battle({ seed: 5, levelIndex: 0 });
+  var minPath = 999;
+  for (var i = 0; i < 40; i++) {
+    var e = battle.spawnEnemy('mite');
+    battle.enemies.pop();
+    var dist = Math.sqrt(e.x * e.x + e.y * e.y);
+    assertEqual(e.y < 0, true, '从森林边缘（上半圈）出场');
+    minPath = Math.min(minPath, dist - Config.LEAK_RADIUS);
+  }
+  // 棋盘缩小后，直线进场距离至少 2 个世界单位（≈ 2 个格子边长）
+  assert(minPath >= 2, '进场路径足够长，最短=' + minPath.toFixed(2));
+  assert(Config.SPAWN_RY > Config.LEAK_RADIUS * 2.5, '出生点远离结界');
+});
+
+test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function () {
+  var battle = new Battle({ seed: 8, levelIndex: 0 });
+  battle.board.reset();                 // 排除携带符印的干扰，只看驻环行为
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  var enemy = battle.spawnEnemy('mite');
+  enemy.x = 1.6;
+  enemy.y = 0;
+  battle.update(1 / 60);
+  assertEqual(enemy.state, 'attack', '抵达结界后停下');
+  assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
+  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
+  assert(battle.baseHp < 100, '按间隔造成伤害');
+  var hits = battle.campfireHits;
+  advance(battle, Config.ENEMIES.mite.attackInterval);
+  assert(battle.campfireHits > hits, '会持续多次冲撞');
+  assertEqual(battle.enemies.length, 1, '冲撞后怪物仍留在场上');
+});
+
+test('篝火耐久归零判负', function () {
+  var battle = new Battle({ seed: 8, levelIndex: 0 });
+  battle.board.reset();
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  battle.baseHp = 2;
+  var enemy = battle.spawnEnemy('mite');
+  enemy.x = 1.6;
+  enemy.y = 0;
+  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
+  assertEqual(battle.state, 'defeat', '篝火熄灭');
+  assertEqual(battle.baseHp, 0, '血量归零');
+});
+
+test('贴脸怪物会被篝火反灼（防止永久僵持）', function () {
+  var battle = new Battle({ seed: 15, levelIndex: 0 });
+  battle.board.reset();
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  var enemy = battle.spawnEnemy('mite');
+  enemy.x = 1.6;
+  enemy.y = 0;
+  var hp0 = enemy.hp;
+  advance(battle, 1.2);
+  assert(enemy.hp < hp0, '站在环上的怪物持续掉血');
+  advance(battle, 26);
+  assert(!enemy.alive, '最终被篝火反灼击杀');
 });
 
 test('击退：普通怪被推开，首领抗性更高', function () {
-  var battle = new Battle({ seed: 12 });
+  var battle = new Battle({ seed: 12, levelIndex: 0 });
   var mite = battle.spawnEnemy('mite');
   mite.x = 1.5;
   mite.y = 0;
@@ -395,30 +528,82 @@ test('击退：普通怪被推开，首领抗性更高', function () {
   assert(bossPush < mitePush * 0.5, '首领击退抗性更高');
 });
 
-test('巡逻：主角沿外圈进入格子并产出进入事件', function () {
-  var battle = new Battle({ seed: 21 });
+test('号角：减速敌人并进入冷却', function () {
+  var battle = new Battle({ seed: 4, levelIndex: 0 });
+  var first = battle.useHorn();
+  assert(first.ok, '首次可用');
+  assertClose(battle.hornCooldown, Config.HORN_COOLDOWN, 0.01, '进入冷却');
+  assertClose(battle.slowTimer, Config.HORN_SLOW_TIME, 0.01, '产生减速');
+  assertEqual(battle.useHorn().reason, 'cooldown', '冷却中拒绝');
+  advance(battle, Config.HORN_COOLDOWN + 0.5);
+  assertEqual(battle.useHorn().ok, true, '冷却结束可再用');
+});
+
+test('通关：清空本关最后一波后判定胜利', function () {
+  var battle = new Battle({ seed: 6, levelIndex: 2 });
+  battle.wave = battle.totalWaves;
+  battle.waveCleared = battle.totalWaves - 1;
+  battle.state = 'fighting';
+  battle.spawnQueue = [];
+  battle.enemies = [];
+  battle.waveTotal = 1;
+  battle.step(1 / 60);
+  assertEqual(battle.state, 'victory', '胜利');
+  assert(battle.getScore() >= 600, '含通关奖励');
+});
+
+test('确定性：同种子 + 同操作 = 同结果', function () {
+  var a = new Battle({ seed: 2024, levelIndex: 2 });
+  var b = new Battle({ seed: 2024, levelIndex: 2 });
+  var summaryA = playBot(a, 200);
+  var summaryB = playBot(b, 200);
+  assertEqual(summaryA.score, summaryB.score, '分数一致');
+  assertEqual(summaryA.baseHp, summaryB.baseHp, '血量一致');
+  assertEqual(summaryA.kills, summaryB.kills, '击杀一致');
+  assertEqual(summaryA.waveReached, summaryB.waveReached, '波次一致');
+});
+
+test('整局模拟：第一关机器人可以通关', function () {
+  var battle = new Battle({ seed: 1, levelIndex: 0 });
+  var summary = playBot(battle, 300);
+  assert(summary.victory, '机器人通关，实际=' + JSON.stringify(summary));
+  assert(summary.charges > 10, '充能循环在跑，实际=' + summary.charges);
+  assert(summary.fires > 5, '符印有开火，实际=' + summary.fires);
+});
+
+test('整局模拟：场上一枚符印都没有时必定失败', function () {
+  var battle = new Battle({ seed: 1, levelIndex: 0 });
+  battle.board.reset();                 // 空场：只靠篝火反灼撑不住
+  advance(battle, 240);
+  assert(battle.state === 'defeat', '没有符印会失败，实际=' + battle.state);
+});
+
+/* --------------------------- 巡逻 / 引导 / 存档辅助 --------------------------- */
+
+test('巡逻：主角在棋盘内圈走动，只按进入格子触发', function () {
+  var battle = new Battle({ seed: 21, levelIndex: 2 });
   battle.phaseTimer = 999;
-  advance(battle, 6);
-  assert(battle.hero.entries >= 2, '至少进入 2 个格子');
+  advance(battle, 8);
+  assert(battle.hero.entries >= 3, '至少进入 3 个格子，实际=' + battle.hero.entries);
+  assert(Math.abs(battle.hero.x) <= 1.001 && Math.abs(battle.hero.y) <= 1.001,
+    '主角在棋盘内圈（格心）而不是棋盘外');
   var events = battle.drainEvents();
   var enters = events.filter(function (e) { return e.t === 'heroEnter'; });
   var steps = events.filter(function (e) { return e.t === 'heroStep'; });
-  assert(enters.length >= 2, '有进入格子事件');
+  assert(enters.length >= 3, '有进入格子事件');
   assert(steps.length >= 1, '有脚步事件');
-  assert(enters.length <= 12, '进入事件不是逐帧触发，实际=' + enters.length);
+  assert(enters.length <= 20, '进入事件不是逐帧触发，实际=' + enters.length);
   enters.forEach(function (e) {
-    assert(Config.HERO.path.indexOf(e.index) >= 0, '进入的是外圈格子');
+    assert(Config.HERO.path.indexOf(e.index) >= 0, '进入的是内圈格子');
     assert(e.reaction === 'monster' || e.reaction === 'sigil' || e.reaction === 'campfire',
       '反应类型合法');
   });
-  assert(Math.abs(battle.hero.x) > 1.2 || Math.abs(battle.hero.y) > 1.2,
-    '主角走在棋盘外圈而不是格子里');
 });
 
 test('巡逻：反应优先级 怪物 > 符印 > 篝火', function () {
-  var battle = new Battle({ seed: 22 });
+  var battle = new Battle({ seed: 22, levelIndex: 0 });
   var hero = battle.hero;
-  hero.x = 1.46;
+  hero.x = 1;
   hero.y = 0;
   hero.index = 5;
   var empty = hero.resolveReaction({ enemies: [], board: battle.board });
@@ -429,16 +614,52 @@ test('巡逻：反应优先级 怪物 > 符印 > 篝火', function () {
   assertEqual(sigil.kind, 'sigil', '有符印时反应为符印');
   assertEqual(sigil.type, 'spear', '记录符印类型');
 
-  var enemy = { alive: true, id: 99, x: 1.6, y: 0, type: 'mite', tier: 'normal' };
+  var enemy = { alive: true, id: 99, x: 1.4, y: 0, type: 'mite', tier: 'normal' };
   var monster = hero.resolveReaction({ enemies: [enemy], board: battle.board });
   assertEqual(monster.kind, 'monster', '怪物相邻优先级最高');
   assertEqual(monster.enemyId, 99, '记录怪物 id');
 });
 
+test('引导：新符印只弹一次（已看过的类型不再入队）', function () {
+  var battle = new Battle({
+    seed: 2, levelIndex: 5, loadout: ['spear', 'bow', 'flame', 'herb']
+  });
+  var intros = battle.drainEvents().filter(function (e) { return e.t === 'sigilIntro'; });
+  assertEqual(intros.length, 4, '携带 4 种 → 4 次引导');
+  var seen = [];
+  intros.forEach(function (e) { seen.push(e.type); });
+  assertEqual(Sigils.pendingIntros(seen, ['spear', 'bow']).length, 0, '看过的类型不再引导');
+  assertEqual(Sigils.pendingIntros(seen, ['haste']).length, 1, '新类型会入队');
+  assertEqual(Sigils.pendingIntros([], ['spear', 'spear']).length, 1, '同类型去重');
+  assertEqual(Sigils.pendingIntros([], ['bogus']).length, 1, '非法类型不会崩溃');
+  assertEqual(Sigils.parseSeen('spear,bow,bogus').length, 2, '解析时过滤非法值');
+  assertEqual(Sigils.serializeSeen(['spear', 'spear', 'frost']), 'spear,frost', '序列化去重');
+});
+
+test('携带：关卡池 / 种类 / 数量校验与默认携带', function () {
+  var L1 = Config.LEVELS[0];
+  var ok = Sigils.validateLoadout(L1, ['spear', 'spear']);
+  assert(ok.ok && ok.count === 2 && ok.types === 1, '合法携带');
+  assertEqual(Sigils.validateLoadout(L1, ['spear', 'spear', 'spear']).reason, 'count',
+    '超过数量上限');
+  assertEqual(Sigils.validateLoadout(L1, ['bow']).reason, 'pool', '不在本关池内');
+  assertEqual(Sigils.validateLoadout(L1, []).reason, 'empty', '不能空手');
+
+  var L2 = Config.LEVELS[1];
+  assert(Sigils.validateLoadout(L2, ['spear', 'bow', 'spear']).ok, '两种三枚合法');
+  assertEqual(Sigils.validateLoadout(L2, ['spear', 'bow', 'flame']).reason, 'pool',
+    '火焰不在第二关池内');
+  Config.LEVELS.forEach(function (level) {
+    var loadout = Sigils.defaultLoadout(level);
+    assert(Sigils.validateLoadout(level, loadout).ok,
+      level.name + ' 默认携带合法: ' + loadout.join(','));
+  });
+});
+
 test('音频：清单内 WAV 均存在且格式合法', function () {
   var fs = require('fs');
   var manifest = require(path.join(__dirname, '../src/audio/manifest.js'));
-  assert(manifest.files.length >= 12, '音效数量足够');
+  assert(manifest.files.length >= 15, '音效数量足够');
   manifest.files.forEach(function (name) {
     var file = path.join(__dirname, '../assets/audio/' + name + '.wav');
     assert(fs.existsSync(file), '存在 ' + name + '.wav');

@@ -1,6 +1,10 @@
 /**
  * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
  *
+ * 覆盖：开始页 → 玩法说明 → 关卡选择（含未解锁）→ 携带符印（含上限）→ 新符印引导
+ *       → 踩格充能 / 满充 / 开火 → 拖拽合成（充能合并）→ 通关 → 下一关 → 失败 → 暂停
+ *       → 高强度场景截图（长路径 / 加速 buff / 霜冻 / 篝火受击）→ 10 秒录屏
+ *
  * 前置：预览服务已在 http://127.0.0.1:8123 运行，
  *       Chrome 以 --remote-debugging-port=9222 启动。
  * 用法：node tools/capture-screens.js
@@ -148,12 +152,12 @@ async function main() {
   }
 
   async function state() {
-    return evaluate('window.__QA__.state()');
+    return evaluate('JSON.parse(JSON.stringify(window.__QA__.state()))');
   }
 
   async function waitFor(predicate, timeoutMs, label) {
     var waited = 0;
-    var step = 200;
+    var step = 150;
     while (waited < timeoutMs) {
       var s = await state();
       if (predicate(s)) return s;
@@ -192,87 +196,150 @@ async function main() {
 
   await click(240, 702, 700);
   s = await state();
-  check('引导页开始按钮进入游玩', s.screen === 'playing', s);
+  check('引导页进入关卡选择', s.screen === 'levels', s);
+  check('初始只解锁第一关', s.unlocked === 0, s.unlocked);
+  await screenshot('03-levels.png');
 
-  // 买 4 个守夜符
-  var cells = [[142, 310], [240, 310], [338, 310], [142, 408]];
-  for (var i = 0; i < cells.length; i++) {
-    await click(cells[i][0], cells[i][1], 280);
-  }
+  // 未解锁关卡不可进入
+  await click(240, 325, 400);
   s = await state();
-  check('点击空格购买守夜符（4 个）', s.items.length === 4, s.items);
-  check('购买消耗余烬币', s.coins === 2, s.coins);
-  await screenshot('03-play-bought.png');
+  check('未解锁关卡被拦住', s.screen === 'levels', s.screen);
 
-  // 制造一对同种同阶，验证拖拽合成
-  await evaluate("window.__QA__.seedPair('spear', 1, [0, 1])");
+  // 进入第一关的携带界面
+  await click(240, 231, 500);
+  s = await state();
+  check('选择第一关进入携带界面', s.screen === 'loadout' && s.level === 1, s);
+  check('默认携带来自本关池且不超上限', s.loadout.length === 2
+    && s.loadout.every(function (type) { return type === 'spear'; }), s.loadout);
+  await screenshot('04-loadout.png');
+
+  // 增删符印 + 数量上限（点卡片 +1，点右上角 − 减一）
+  await click(144, 280, 420);
+  s = await state();
+  check('数量已满时不会超过上限', s.loadout.length === 2, s.loadout);
+  await click(217, 249, 420);
+  s = await state();
+  check('点右上角可以减掉一枚', s.loadout.length === 1, s.loadout);
+  await click(217, 249, 420);
+  s = await state();
+  check('可以清空携带', s.loadout.length === 0, s.loadout);
+  await click(240, 690, 450);
+  s = await state();
+  check('空手不能开始', s.screen === 'loadout', s.screen);
+  await click(144, 280, 420);
+  await click(144, 280, 420);
+  s = await state();
+  check('可以带满数量上限', s.loadout.length === 2, s.loadout);
+
+  // 开始战斗
+  await click(240, 690, 800);
+  s = await state();
+  check('进入第一关战斗', s.screen === 'playing' && s.level === 1, s);
+  check('携带符印已上棋盘', s.items.length === 2, s.items);
+  check('新符印首次出现弹出引导', s.introCard === 'spear', s.introCard);
+  var elapsedBefore = await evaluate('window.__QA__.app.battle.elapsed');
+  await sleep(500);
+  var elapsedAfter = await evaluate('window.__QA__.app.battle.elapsed');
+  check('引导卡片会暂停战斗', Math.abs(elapsedAfter - elapsedBefore) < 0.001,
+    { before: elapsedBefore, after: elapsedAfter });
+  await screenshot('05-sigil-intro.png');
+  await click(240, 593, 400);
+  s = await state();
+  check('关闭引导卡片后继续', s.introCard === null && s.screen === 'playing', s.introCard);
+  check('看过的符印记入存档', s.seen.indexOf('spear') >= 0, s.seen);
+
+  // 等待主角踩格充能
+  s = await waitFor(function (st) { return st.charges > 0; }, 6000, '踩格充能');
+  check('主角在棋盘内圈踩格充能', s.charges > 0, s.charges);
+  check('主角位置在棋盘内圈', !!s.hero && Math.abs(s.hero.x) <= 1.001
+    && Math.abs(s.hero.y) <= 1.001, s.hero);
+
+  // 等待某个符印满充（能看到满充进度条）
+  s = await waitFor(function (st) {
+    return st.items.some(function (item) { return item.charge >= item.need; });
+  }, 9000, '符印满充');
+  check('符印可以充满', s.items.some(function (item) {
+    return item.charge >= item.need;
+  }), s.items);
+  await screenshot('06-charge-full.png');
+
+  // 推进到夜袭，检查怪物从森林边缘走过来的长路径
+  await evaluate('window.__QA__.autoplay(14)');
+  await sleep(200);
+  s = await state();
+  check('战斗中出现敌人', s.enemies > 0, s);
+  check('符印充满后开火', s.fires > 0, s.fires);
+  await screenshot('07-wave.png');
+
+  // 合成：两枚各 1 点充能的守夜矛 → 2 阶、充能按比例合并为 1
+  await evaluate("window.__QA__.seedPair('spear', 1, [1, 3], [1, 1]); window.__QA__.holdHero(6);");
+  await sleep(150);
+  await screenshot('08-before-merge.png');
+  await drag(240, 331, 170, 401);
+  s = await state();
+  var mergedItem = s.items.filter(function (item) {
+    return item.index === 3 && item.type === 'spear';
+  })[0];
+  check('拖拽同种同阶完成合成', !!mergedItem && mergedItem.level === 2, s.items);
+  check('合成后充能按比例合并（1+1 → 1）', !!mergedItem && mergedItem.charge === 1,
+    mergedItem && mergedItem.charge);
+  await screenshot('09-merged.png');
+
+  // 快进到通关
+  await evaluate('window.__QA__.autoplay(240)');
+  await sleep(400);
+  s = await state();
+  check('第一关可以通关', s.screen === 'result' && s.summary && s.summary.victory === true,
+    s.summary);
+  check('通关解锁第二关', s.unlocked >= 1, s.unlocked);
+  await screenshot('10-victory.png');
+
+  // 下一关 → 携带界面
+  await click(330, 576, 700);
+  s = await state();
+  check('结算页可以进入下一关携带', s.screen === 'loadout' && s.level === 2, s);
+  check('第二关解锁两种符印', s.loadout.length === 3, s.loadout);
+  await screenshot('11-loadout-level2.png');
+
+  // 关卡选择页应体现进度与最佳分
+  await evaluate('window.__QA__.openLevels()');
   await sleep(300);
-  await screenshot('04-before-merge.png');
-  await drag(142, 310, 240, 310);
   s = await state();
-  var merged = s.items.filter(function (item) { return item.index === 1 && item.type === 'spear'; })[0];
-  check('拖拽同种同阶完成合成', !!merged && merged.level === 2, s.items);
-  check('合成后道具总数减少', s.items.length === 3, s.items);
-  await screenshot('05-merged.png');
-
-  // 快进到夜袭中段，截图战斗画面
-  var elapsed = 0;
-  s = await state();
-  while (elapsed < 90) {
-    await evaluate('window.__QA__.autoplay(6)');
-    elapsed += 6;
-    s = await state();
-    if (s.screen !== 'playing') break;
-    if (s.enemies >= 3 && s.battleState === 'fighting') break;
-  }
-  check('夜袭中出现敌人', s.enemies > 0, s);
-  await screenshot('06-wave.png');
-
-  // 继续推进到后段波次，验证多档怪物与高阶段符印
-  var lateElapsed = 0;
-  s = await state();
-  while (s.screen === 'playing' && lateElapsed < 220 && !(s.wave >= 5 && s.enemies >= 2)) {
-    await evaluate('window.__QA__.autoplay(4)');
-    lateElapsed += 4;
-    s = await state();
-  }
-  check('可推进到后段波次', s.wave >= 5 || (s.summary && s.summary.victory), s);
-  await screenshot('07-late-wave.png');
-
-  // 继续快进直至通关
-  s = await state();
-  if (s.screen === 'playing') {
-    await evaluate('window.__QA__.autoplay(240)');
-    await sleep(300);
-  }
-  s = await state();
-  check('完整模拟可以通关', s.screen === 'result' && s.summary && s.summary.victory === true, s.summary);
-  await screenshot('08-victory.png');
-
-  // 返回首页 -> 开始 -> 挂机失败
-  await click(330, 603, 500);
-  s = await state();
-  check('结算页返回首页', s.screen === 'start', s);
-  await click(240, 598, 500);
-  s = await state();
-  check('再次开始进入游玩', s.screen === 'playing', s);
-  await evaluate('window.__QA__.idle(150)');
+  check('关卡选择显示已解锁进度', s.unlocked >= 1, s.unlocked);
+  check('已通关关卡有最佳分', s.summary && s.summary.score > 0, s.summary && s.summary.score);
+  await screenshot('18-levels-progress.png');
+  await evaluate('window.__QA__.openLoadout(1)');
   await sleep(300);
   s = await state();
-  check('完全不操作会失败', s.screen === 'result' && s.summary && s.summary.defeat === true, s.summary);
-  await screenshot('09-defeat.png');
+  check('可以从关卡页再次进入第二关', s.screen === 'loadout' && s.level === 2, s.screen);
 
-  // 再来一局
-  await click(150, 603, 500);
+  // 第二关开始后清空棋盘并挂机 → 失败
+  await click(240, 690, 800);
   s = await state();
-  check('「再来一局」重置到新一局', s.screen === 'playing' && s.coins === 28 && s.baseHp === 100 && s.wave === 1 && s.items.length === 0, s);
-  await screenshot('10-restart.png');
+  check('第二关进入战斗', s.screen === 'playing' && s.level === 2, s);
+  await evaluate('window.__QA__.bareBattle(4242)');
+  await evaluate('window.__QA__.idle(220)');
+  await sleep(400);
+  s = await state();
+  check('没有符印时必定失败', s.screen === 'result' && s.summary
+    && s.summary.defeat === true, s.summary);
+  await screenshot('12-defeat.png');
+
+  // 重玩本关
+  await click(150, 576, 700);
+  s = await state();
+  check('重玩本关重置到第二关', s.screen === 'playing' && s.level === 2
+    && s.baseHp === 100 && s.wave === 1 && s.items.length === 3, s);
+  check('第二关首次出现月牙弓也有引导', s.introCard === 'bow', s.introCard);
+  await click(240, 593, 500);
+  s = await state();
+  check('关闭第二关引导', s.introCard === null && s.seen.indexOf('bow') >= 0, s.seen);
 
   // 暂停 / 继续
   await click(350, 102, 300);
   s = await state();
   check('暂停按钮生效', s.paused === true, s);
-  await screenshot('11-pause.png');
+  await screenshot('13-pause.png');
   await click(240, 401, 300);
   s = await state();
   check('继续按钮恢复游戏', s.paused === false, s);
@@ -281,16 +348,18 @@ async function main() {
 
   console.log('构造战斗场景…');
   await evaluate('window.__QA__.scenario()');
-  await sleep(900);
+  await sleep(700);
   s = await state();
-  check('战斗场景包含普通/精英/首领', s.tiers.indexOf('normal') >= 0
+  check('场景同时出现普通/精英/首领', s.tiers.indexOf('normal') >= 0
     && s.tiers.indexOf('elite') >= 0 && s.tiers.indexOf('boss') >= 0, s.tiers);
-  check('主角已在外圈巡逻', !!s.hero && s.hero.entries >= 1, s.hero);
-  await screenshot('12-combat.png');
+  check('主角在棋盘内圈巡逻', !!s.hero && s.hero.entries >= 1, s.hero);
+  check('场景带加速 buff', s.heroBuff > 0, s.heroBuff);
+  check('场景处于霜冻状态', s.frost > 0, s.frost);
+  await screenshot('14-combat.png');
 
-  s = await waitFor(function (st) { return st.projectiles > 0; }, 4000, '弹道出现');
+  s = await waitFor(function (st) { return st.projectiles > 0; }, 5000, '弹道出现');
   check('战斗中可见弹道', s.projectiles > 0, s.projectiles);
-  await screenshot('13-projectile.png');
+  await screenshot('15-projectile.png');
 
   var fps = await evaluate('new Promise(function(resolve){var n=0;var t0=performance.now();' +
     'function step(){n++;var now=performance.now();if(now-t0<1500){requestAnimationFrame(step);}' +
@@ -299,16 +368,16 @@ async function main() {
   check('战斗场景帧率达标（浏览器）', fps >= 30, fps);
 
   var hitsBefore = s.campfireHits;
-  s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 9000, '篝火受击');
+  s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 12000, '篝火受击');
   check('篝火被怪物冲撞（耐久跳字/震屏）', s.campfireHits > hitsBefore, s.campfireHits);
-  await screenshot('14-campfire-hit.png');
+  await screenshot('16-campfire-hit.png');
 
-  s = await waitFor(function (st) { return st.hero && st.hero.reaction === 'monster'; },
-    12000, '主角靠近怪物');
-  check('主角进入怪物相邻格触发反应', !!s.hero && s.hero.reaction === 'monster', s.hero);
-  await screenshot('15-hero-reaction.png');
+  // 怪物排成长队走向结界（长路径）
+  await evaluate('window.__QA__.scenario()');
+  await sleep(500);
+  await screenshot('17-approach-path.png');
 
-  // 录屏：约 9 秒战斗片段（10fps 截图序列 → ffmpeg）
+  // 录屏：约 10 秒战斗片段（10fps 截图序列 → ffmpeg）
   await evaluate('window.__QA__.scenario()');
   await sleep(400);
   await send('Emulation.setDeviceMetricsOverride', {

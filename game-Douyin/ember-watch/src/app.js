@@ -1,11 +1,12 @@
 /**
- * 应用状态机：开始页 / 引导 / 游玩 / 暂停 / 结算，输入与事件反馈。
+ * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
  * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
       require('./core/config'),
+      require('./core/sigils'),
       require('./core/battle'),
       require('./render/layout'),
       require('./render/effects'),
@@ -15,18 +16,25 @@
     root.EmberWatch = root.EmberWatch || {};
     root.EmberWatch.App = factory(
       root.EmberWatch.Config,
+      root.EmberWatch.Sigils,
       root.EmberWatch.Battle,
       root.EmberWatch.Layout,
       root.EmberWatch.Effects,
       root.EmberWatch.Painter
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Battle, UI, Effects, Painter) {
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+function (C, Sigils, Battle, UI, Effects, Painter) {
   'use strict';
 
-  var STORAGE_BEST = 'ember:best';
   var STORAGE_MUTED = 'ember:muted';
   var STORAGE_GUIDE = 'ember:guide';
+  var STORAGE_SEEN = 'ember:sigilSeen';
+  var STORAGE_PROGRESS = 'ember:progress';
+
+  function bestKey(levelId) {
+    return 'ember:best:' + levelId;
+  }
 
   var REJECT_TEXT = {
     coins: '余烬币不足',
@@ -37,7 +45,9 @@
     max: '已经是最高阶了',
     horn: '号角还在冷却',
     invalid: '这里放不了',
-    ended: '这一局已经结束了'
+    ended: '这一局已经结束了',
+    limitCount: '已达到本关的符印数量上限',
+    limitType: '已达到本关的符印种类上限'
   };
 
   function App(adapter) {
@@ -57,15 +67,24 @@
     this.endTimer = 0;
     this.lastSummary = null;
     this.isNewBest = false;
+    this.newlyUnlocked = false;
     this.tipStage = 0;
     this.hitFlashes = {};
     this.attackAnims = {};
+    this.chargePulse = {};
     this.heroPulse = null;
     this.view = { scale: 1, offsetX: 0, offsetY: 0 };
     this.lastTimestamp = 0;
     this.running = false;
 
-    this.best = this.readNumber(STORAGE_BEST, 0);
+    this.levelIndex = 0;
+    this.loadout = [];
+    this.introCard = null;
+    this.introQueue = [];
+    this.unlocked = C.clamp(this.readNumber(STORAGE_PROGRESS, 0), 0, C.LEVELS.length - 1);
+    this.seenSigils = Sigils.parseSeen(this.adapter.storage.get(STORAGE_SEEN));
+    this.levelBest = {};
+
     this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
     this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
     if (this.adapter.sound && this.adapter.sound.setMuted) {
@@ -123,12 +142,18 @@
       if (anim.life <= 0) delete this.attackAnims[cell];
     }
 
+    for (var c in this.chargePulse) {
+      this.chargePulse[c].life -= dt;
+      if (this.chargePulse[c].life <= 0) delete this.chargePulse[c];
+    }
+
     if (this.heroPulse) {
       this.heroPulse.life -= dt;
       if (this.heroPulse.life <= 0) this.heroPulse = null;
     }
 
-    if (this.screen === 'playing' && !this.paused) {
+    // 引导卡片会暂停战斗，讲完再继续
+    if (this.screen === 'playing' && !this.paused && !this.introCard) {
       this.battle.update(dt * this.speed);
       this.consumeEvents();
       if (this.endTimer > 0) {
@@ -170,6 +195,41 @@
     };
   };
 
+  /* ------------------------------ 进度 / 存档 ------------------------------ */
+
+  App.prototype.levelBestOf = function (level) {
+    var id = typeof level === 'string' ? level : level.id;
+    if (this.levelBest[id] === undefined) {
+      this.levelBest[id] = this.readNumber(bestKey(id), 0);
+    }
+    return this.levelBest[id];
+  };
+
+  App.prototype.totalBest = function () {
+    var best = 0;
+    for (var i = 0; i < C.LEVELS.length; i++) {
+      best = Math.max(best, this.levelBestOf(C.LEVELS[i]));
+    }
+    return best;
+  };
+
+  App.prototype.isUnlocked = function (index) {
+    return index >= 0 && index <= this.unlocked && index < C.LEVELS.length;
+  };
+
+  App.prototype.markSeen = function (type) {
+    if (this.seenSigils.indexOf(type) >= 0) return;
+    this.seenSigils.push(type);
+    this.adapter.storage.set(STORAGE_SEEN, Sigils.serializeSeen(this.seenSigils));
+  };
+
+  App.prototype.markAllSeen = function () {
+    for (var i = 0; i < C.SIGIL_ORDER.length; i++) {
+      if (this.seenSigils.indexOf(C.SIGIL_ORDER[i]) < 0) this.seenSigils.push(C.SIGIL_ORDER[i]);
+    }
+    this.adapter.storage.set(STORAGE_SEEN, Sigils.serializeSeen(this.seenSigils));
+  };
+
   /* ------------------------------ 输入 ------------------------------ */
 
   App.prototype.onDown = function (px, py) {
@@ -183,7 +243,7 @@
       }
       if (UI.pointInRect(p.x, p.y, UI.start.play)) {
         this.playSound('click');
-        if (this.guideSeen) this.startBattle();
+        if (this.guideSeen) this.openLevels();
         else this.screen = 'guide';
         return;
       }
@@ -200,7 +260,7 @@
         this.playSound('click');
         this.guideSeen = true;
         this.adapter.storage.set(STORAGE_GUIDE, '1');
-        this.startBattle();
+        this.openLevels();
         return;
       }
       if (UI.pointInRect(p.x, p.y, UI.guide.back)) {
@@ -211,21 +271,82 @@
       return;
     }
 
+    if (this.screen === 'levels') {
+      for (var i = 0; i < C.LEVELS.length; i++) {
+        if (!UI.pointInRect(p.x, p.y, this.levelRow(i))) continue;
+        this.playSound('click');
+        if (this.isUnlocked(i)) this.openLoadout(i);
+        else this.showToast('先通过上一关再解锁', 'warn');
+        return;
+      }
+      if (UI.pointInRect(p.x, p.y, UI.levels.back)) {
+        this.playSound('click');
+        this.screen = 'start';
+        return;
+      }
+      return;
+    }
+
+    if (this.screen === 'loadout') {
+      var level = C.LEVELS[this.levelIndex];
+      // 右上角的「−」先把选中的符印减一
+      for (var m = 0; m < level.pool.length; m++) {
+        if (!UI.pointInRect(p.x, p.y, this.loadoutMinusRect(m))) continue;
+        this.removeLoadout(level.pool[m]);
+        return;
+      }
+      for (var k = 0; k < level.pool.length; k++) {
+        if (!UI.pointInRect(p.x, p.y, this.loadoutCard(k))) continue;
+        this.toggleLoadout(level.pool[k]);
+        return;
+      }
+      if (UI.pointInRect(p.x, p.y, UI.loadout.start)) {
+        var check = Sigils.validateLoadout(level, this.loadout);
+        if (!check.ok) {
+          this.playSound('error');
+          this.showToast(check.reason === 'empty' ? '至少携带一枚守夜符' : '携带组合超出本关限制', 'warn');
+          return;
+        }
+        this.playSound('click');
+        this.startBattle(this.levelIndex, this.loadout);
+        return;
+      }
+      if (UI.pointInRect(p.x, p.y, UI.loadout.back)) {
+        this.playSound('click');
+        this.openLevels();
+        return;
+      }
+      return;
+    }
+
     if (this.screen === 'result') {
       if (UI.pointInRect(p.x, p.y, UI.result.again)) {
         this.playSound('click');
-        this.startBattle();
+        this.startBattle(this.levelIndex, this.loadout);
+        return;
+      }
+      if (this.canNextLevel() && UI.pointInRect(p.x, p.y, UI.result.next)) {
+        this.playSound('click');
+        this.openLoadout(this.levelIndex + 1);
         return;
       }
       if (UI.pointInRect(p.x, p.y, UI.result.home)) {
         this.playSound('click');
-        this.goHome();
+        this.openLevels();
         return;
       }
       return;
     }
 
     if (this.screen !== 'playing') return;
+
+    if (this.introCard) {
+      if (UI.pointInRect(p.x, p.y, UI.intro.ok)) {
+        this.playSound('click');
+        this.dismissIntro();
+      }
+      return;
+    }
 
     if (this.paused) {
       if (UI.pointInRect(p.x, p.y, UI.pause.resume)) {
@@ -235,12 +356,12 @@
       }
       if (UI.pointInRect(p.x, p.y, UI.pause.restart)) {
         this.playSound('click');
-        this.startBattle();
+        this.startBattle(this.levelIndex, this.loadout);
         return;
       }
       if (UI.pointInRect(p.x, p.y, UI.pause.home)) {
         this.playSound('click');
-        this.goHome();
+        this.openLevels();
         return;
       }
       return;
@@ -273,8 +394,6 @@
         startY: p.y,
         moved: false
       };
-    } else if (cell === C.CAMPFIRE_INDEX) {
-      this.selection = null;
     } else {
       this.selection = null;
     }
@@ -311,8 +430,6 @@
     if (target >= 0 && target !== from && target !== C.CAMPFIRE_INDEX) {
       if (this.battle.board.canMerge(from, target)) {
         this.battle.merge(from, target);
-      } else if (this.battle.board.at(target)) {
-        this.battle.move(from, target);
       } else {
         this.battle.move(from, target);
       }
@@ -371,11 +488,103 @@
     return -1;
   };
 
+  App.prototype.levelRow = function (index) {
+    var row = UI.levels.row;
+    return { x: row.x, y: row.y + index * row.spacing, w: row.w, h: row.h };
+  };
+
+  App.prototype.loadoutCard = function (index) {
+    var card = UI.loadout.card;
+    var col = index % 2;
+    var row = Math.floor(index / 2);
+    return {
+      x: card.x + col * (card.w + card.gapX),
+      y: card.y + row * (card.h + card.gapY),
+      w: card.w,
+      h: card.h
+    };
+  };
+
+  /** 已选卡片右上角的「−」按钮命中区 */
+  App.prototype.loadoutMinusRect = function (index) {
+    var rect = this.loadoutCard(index);
+    return { x: rect.x + rect.w - 36, y: rect.y + 2, w: 34, h: 28 };
+  };
+
   /* ------------------------------ 流程 ------------------------------ */
 
-  App.prototype.startBattle = function (seed) {
+  App.prototype.openLevels = function () {
+    this.screen = 'levels';
+    this.battle = null;
+    this.paused = false;
+    this.selection = null;
+    this.drag = null;
+    this.press = null;
+    this.introCard = null;
+    this.introQueue.length = 0;
+    this.endTimer = 0;
+    this.attackAnims = {};
+    this.chargePulse = {};
+    this.heroPulse = null;
+    this.effects.clear();
+    this.toast = null;
+  };
+
+  App.prototype.openLoadout = function (index) {
+    this.levelIndex = C.clamp(index, 0, C.LEVELS.length - 1);
+    this.screen = 'loadout';
+    this.battle = null;
+    this.paused = false;
+    this.introCard = null;
+    this.introQueue.length = 0;
+    this.loadout = Sigils.defaultLoadout(C.LEVELS[this.levelIndex]);
+    this.effects.clear();
+    this.toast = null;
+  };
+
+  App.prototype.toggleLoadout = function (type) {
+    this.addLoadout(type);
+  };
+
+  App.prototype.addLoadout = function (type) {
+    var level = C.LEVELS[this.levelIndex];
+    if (this.loadout.length >= level.countLimit) {
+      this.playSound('error');
+      this.showToast('数量上限 ' + level.countLimit + ' 枚', 'warn');
+      return;
+    }
+    var types = {};
+    for (var i = 0; i < this.loadout.length; i++) types[this.loadout[i]] = true;
+    if (!types[type] && Object.keys(types).length >= level.typeLimit) {
+      this.playSound('error');
+      this.showToast('种类上限 ' + level.typeLimit + ' 种', 'warn');
+      return;
+    }
+    this.loadout.push(type);
+    this.playSound('click');
+  };
+
+  App.prototype.removeLoadout = function (type) {
+    var at = this.loadout.indexOf(type);
+    if (at < 0) return;
+    this.loadout.splice(at, 1);
+    this.playSound('click');
+  };
+
+  App.prototype.startBattle = function (levelIndex, loadout, seed) {
+    this.levelIndex = levelIndex === undefined ? this.levelIndex : levelIndex;
+    var level = C.LEVELS[this.levelIndex];
+    var used = loadout && loadout.length ? loadout.slice() : Sigils.defaultLoadout(level);
+    var check = Sigils.validateLoadout(level, used);
+    if (!check.ok) used = Sigils.defaultLoadout(level);
+    this.loadout = used.slice();
+
     this.battle = new Battle({
-      seed: seed === undefined ? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) : seed
+      seed: seed === undefined
+        ? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0)
+        : (seed >>> 0),
+      levelIndex: this.levelIndex,
+      loadout: this.loadout
     });
     this.screen = 'playing';
     this.paused = false;
@@ -387,39 +596,47 @@
     this.endTimer = 0;
     this.lastSummary = null;
     this.isNewBest = false;
+    this.newlyUnlocked = false;
     this.tipStage = 0;
     this.hitFlashes = {};
     this.attackAnims = {};
+    this.chargePulse = {};
     this.heroPulse = null;
+    this.introCard = null;
+    this.introQueue.length = 0;
     this.effects.clear();
     this.toast = null;
+    this.consumeEvents();
   };
 
-  App.prototype.goHome = function () {
-    this.screen = 'start';
-    this.battle = null;
-    this.paused = false;
-    this.selection = null;
-    this.drag = null;
-    this.press = null;
-    this.endTimer = 0;
-    this.attackAnims = {};
-    this.heroPulse = null;
-    this.effects.clear();
-    this.toast = null;
+  App.prototype.canNextLevel = function () {
+    return this.lastSummary && this.lastSummary.victory
+      && this.levelIndex + 1 < C.LEVELS.length;
   };
 
   App.prototype.finish = function () {
     if (!this.battle || this.screen !== 'playing') return;
     var summary = this.battle.getSummary();
     this.lastSummary = summary;
-    this.isNewBest = summary.score > this.best;
+    var level = C.LEVELS[summary.levelIndex];
+    var best = this.levelBestOf(level);
+    this.isNewBest = summary.score > best;
     if (this.isNewBest) {
-      this.best = summary.score;
-      this.adapter.storage.set(STORAGE_BEST, String(this.best));
+      this.levelBest[level.id] = summary.score;
+      this.adapter.storage.set(bestKey(level.id), String(summary.score));
+    }
+    this.newlyUnlocked = false;
+    if (summary.victory) {
+      var next = summary.levelIndex + 1;
+      if (next < C.LEVELS.length && next > this.unlocked) {
+        this.unlocked = next;
+        this.newlyUnlocked = true;
+        this.adapter.storage.set(STORAGE_PROGRESS, String(next));
+      }
     }
     this.screen = 'result';
     this.paused = false;
+    this.introCard = null;
     this.selection = null;
     this.drag = null;
     this.press = null;
@@ -460,6 +677,26 @@
     this.toast = { text: text, tone: tone || 'info', life: 1.9 };
   };
 
+  /* ------------------------------ 新符印引导 ------------------------------ */
+
+  App.prototype.showNextIntro = function () {
+    while (this.introQueue.length > 0) {
+      var type = this.introQueue.shift();
+      if (this.seenSigils.indexOf(type) >= 0) continue;
+      this.introCard = { type: type };
+      this.playSound('clear');
+      return;
+    }
+    this.introCard = null;
+  };
+
+  App.prototype.dismissIntro = function () {
+    if (!this.introCard) return;
+    this.markSeen(this.introCard.type);
+    this.introCard = null;
+    this.showNextIntro();
+  };
+
   /* ------------------------------ 事件反馈 ------------------------------ */
 
   App.prototype.consumeEvents = function () {
@@ -471,8 +708,8 @@
       switch (e.t) {
         case 'buy': {
           var cell = UI.cellCenter(e.index);
-          var def = C.ITEMS[e.type];
-          this.effects.ring(cell.x, cell.y, 46, def.accent, 0.4, 2);
+          var def = C.SIGILS[e.type];
+          this.effects.ring(cell.x, cell.y, 40, def.accent, 0.4, 2);
           this.effects.sparks(cell.x, cell.y, def.accent, 5, 70);
           this.playSound('buy');
           this.tipStage = Math.max(this.tipStage, 1);
@@ -480,10 +717,10 @@
         }
         case 'merge': {
           var target = UI.cellCenter(e.to);
-          var itemDef = C.ITEMS[e.type];
-          this.effects.ring(target.x, target.y, 52, '#ffe6a0', 0.5, 3);
+          var itemDef = C.SIGILS[e.type];
+          this.effects.ring(target.x, target.y, 46, '#ffe6a0', 0.5, 3);
           this.effects.sparks(target.x, target.y, itemDef.accent, 10, 120);
-          this.effects.text(target.x, target.y - 44, e.level + ' 阶！', '#ffe8a8', 14);
+          this.effects.text(target.x, target.y - 40, e.level + ' 阶！', '#ffe8a8', 13);
           this.playSound('merge');
           this.adapter.vibrate('light');
           this.tipStage = Math.max(this.tipStage, 2);
@@ -492,6 +729,23 @@
         case 'reject': {
           this.showToast(REJECT_TEXT[e.reason] || '操作失败', 'warn');
           this.playSound('error');
+          break;
+        }
+        case 'sigilIntro': {
+          if (this.seenSigils.indexOf(e.type) >= 0) break;
+          this.introQueue.push(e.type);
+          if (!this.introCard) this.showNextIntro();
+          break;
+        }
+        case 'sigilCharge': {
+          var cc = UI.cellCenter(e.index);
+          var cdef = C.SIGILS[e.type];
+          this.chargePulse[e.index] = {
+            life: e.full ? 0.5 : 0.28, maxLife: e.full ? 0.5 : 0.28, full: !!e.full
+          };
+          this.effects.sparks(cc.x, cc.y, e.full ? '#ffe27a' : cdef.accent, e.full ? 6 : 2, 52);
+          if (e.full) this.effects.text(cc.x, cc.y - 34, '充能完成', '#ffe9a8', 11);
+          this.playSound('charge');
           break;
         }
         case 'hit': {
@@ -522,41 +776,52 @@
         }
         case 'campfireHit': {
           var center = UI.worldToScreen(0, 0);
-          this.effects.ring(center.x, center.y, 122, '#ff9a6a', 0.6, 4);
-          this.effects.ring(center.x, center.y, 54, '#ffd0a0', 0.3, 3);
+          this.effects.ring(center.x, center.y, 96, '#ff9a6a', 0.6, 4);
+          this.effects.ring(center.x, center.y, 46, '#ffd0a0', 0.3, 3);
           this.effects.sparks(pos.x, pos.y, '#ffb06a', 12, 150);
           this.effects.embers(pos.x, pos.y, 8);
-          this.effects.text(center.x, center.y - 66, '-' + e.damage, '#ff9a86', 15, -40);
+          this.effects.text(center.x, center.y - 62, '-' + e.damage, '#ff9a86', 15, -40);
           this.effects.shakeBy(5 + Math.min(7, e.damage * 0.35));
           this.effects.flash(0.16, '226,80,60');
           this.playSound('campfire');
           this.adapter.vibrate('heavy');
           break;
         }
-        case 'heal': {
-          var c = UI.worldToScreen(0, 0);
-          this.attackAnims[e.index] = { type: 'herb', life: 0.5, maxLife: 0.5, angle: 0 };
-          this.effects.heal(c.x + 10, c.y - 10);
-          this.effects.text(c.x + 40, c.y - 54, '+' + e.amount, '#a8f0a0', 12, -36);
-          this.playSound('herb');
-          break;
-        }
-        case 'flame': {
-          var fc = UI.worldToScreen(0, 0);
-          this.attackAnims[e.index] = { type: 'flame', life: 0.45, maxLife: 0.45, angle: 0 };
-          this.effects.ring(fc.x, fc.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
-          this.effects.embers(fc.x, fc.y, 6);
-          this.playSound('flame');
-          break;
-        }
-        case 'shoot': {
-          var sc = UI.cellCenter(e.index);
+        case 'sigilFire': {
+          var fc = UI.cellCenter(e.index);
+          var life = e.kind === 'volley' ? 0.2 : 0.28;
           this.attackAnims[e.index] = {
-            type: e.kind, life: e.kind === 'bow' ? 0.18 : 0.26,
-            maxLife: e.kind === 'bow' ? 0.18 : 0.26, angle: e.angle || 0
+            type: e.type, kind: e.kind, life: life, maxLife: life, angle: e.angle || 0
           };
-          this.effects.sparks(sc.x, sc.y, e.kind === 'bow' ? '#ffe3a0' : '#d7efff', 2, 46);
-          this.playSound(e.kind);
+          if (e.kind === 'heal') {
+            var hc = UI.worldToScreen(0, 0);
+            this.effects.heal(hc.x + 8, hc.y - 8);
+            this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
+            this.playSound('herb');
+          } else if (e.kind === 'aoe') {
+            var ac = UI.worldToScreen(0, 0);
+            this.effects.ring(ac.x, ac.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
+            this.effects.embers(ac.x, ac.y, 6);
+            this.effects.shakeBy(2);
+            this.playSound('flame');
+          } else if (e.kind === 'frost') {
+            var zc = UI.worldToScreen(0, 0);
+            this.effects.ring(zc.x, zc.y, e.radius * UI.worldScale, '#a8c8ff', 0.65, 5);
+            this.effects.ring(zc.x, zc.y, e.radius * UI.worldScale * 0.6, '#dce8ff', 0.45, 2);
+            this.playSound('frost');
+          } else if (e.kind === 'haste') {
+            this.heroPulse = {
+              x: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).x,
+              y: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).y,
+              kind: 'haste', life: 0.7, maxLife: 0.7
+            };
+            this.effects.ring(fc.x, fc.y, 40, '#d6fffb', 0.5, 3);
+            this.playSound('haste');
+            this.showToast('疾行！守夜人加速 ' + e.seconds.toFixed(1) + 's');
+          } else {
+            this.effects.sparks(fc.x, fc.y, e.kind === 'volley' ? '#ffe3a0' : '#d7efff', 3, 54);
+            this.playSound(e.kind === 'volley' ? 'bow' : 'spear');
+          }
           break;
         }
         case 'heroStep': {
@@ -568,17 +833,13 @@
             this.effects.sparks(pos.x, pos.y, '#ffd08a', 4, 84);
             this.playSound('hero_monster');
           } else if (e.reaction === 'sigil') {
-            var sigilCell = UI.cellCenter(e.index);
-            var def = C.ITEMS[(e.reactionInfo || {}).type];
-            this.effects.ring(sigilCell.x, sigilCell.y, 34,
-              (def && def.accent) || '#ffe6a0', 0.4, 2);
             this.playSound('hero_sigil');
           } else {
             this.effects.embers(pos.x, pos.y, 3);
             this.playSound('hero_campfire');
           }
           this.heroPulse = {
-            x: pos.x, y: pos.y, kind: e.reaction, life: 0.45, maxLife: 0.45
+            x: pos.x, y: pos.y, kind: e.reaction, life: 0.42, maxLife: 0.42
           };
           break;
         }
@@ -593,8 +854,8 @@
           break;
         }
         case 'horn': {
-          var hc = UI.worldToScreen(0, 0);
-          this.effects.ring(hc.x, hc.y, 150, '#e8b955', 0.8, 4);
+          var hornCenter = UI.worldToScreen(0, 0);
+          this.effects.ring(hornCenter.x, hornCenter.y, 132, '#e8b955', 0.8, 4);
           this.playSound('horn');
           this.adapter.vibrate('light');
           this.showToast('号角吹响 · 敌人减速');

@@ -4,12 +4,12 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./config'));
+    module.exports = factory(require('./config'), require('./sigils'));
   } else {
     root.EmberWatch = root.EmberWatch || {};
-    root.EmberWatch.Board = factory(root.EmberWatch.Config);
+    root.EmberWatch.Board = factory(root.EmberWatch.Config, root.EmberWatch.Sigils);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Sigils) {
   'use strict';
 
   function Board() {
@@ -44,7 +44,8 @@
     return {
       uid: this.nextUid++,
       type: type,
-      level: C.clamp(level || 1, 1, C.MAX_LEVEL)
+      level: C.clamp(level || 1, 1, C.MAX_LEVEL),
+      charge: 0
     };
   };
 
@@ -87,13 +88,20 @@
       else if (a.level >= C.MAX_LEVEL) reason = 'max';
       return { ok: false, reason: reason };
     }
+    var source = this.slots[from];
     var target = this.slots[to];
+    // 合成充能规则：按比例合并，上限 need-1（不会合成立刻开火，也不会无限叠加）
+    var chargeFrom = [source.charge || 0, target.charge || 0];
+    var mergedCharge = Sigils.mergeCharge(target.type, chargeFrom[0], chargeFrom[1]);
     target.level += 1;
+    target.charge = mergedCharge;
     this.slots[from] = null;
     return {
       ok: true,
       type: target.type,
       level: target.level,
+      charge: target.charge,
+      chargeFrom: chargeFrom,
       from: from,
       to: to
     };
