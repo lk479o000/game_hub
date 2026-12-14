@@ -1510,7 +1510,7 @@
     ctx.fillText('赵 云 · 阿 斗 · 突 围', 360, 330);
     ctx.fillStyle = 'rgba(90,66,44,0.75)';
     ctx.font = '15px ' + FONT;
-    ctx.fillText('原创竖屏动作护幼切片', 360, 368);
+    ctx.fillText('原创竖屏棋盘护幼切片', 360, 368);
     ctx.restore();
 
     // 印章
@@ -1535,194 +1535,60 @@
 
   Renderer.prototype.drawHeroIllustration = function (cx, cy) {
     var ctx = this.ctx;
+    var size = 336;
+    var x0 = cx - size / 2;
+    var y0 = cy - size / 2;
+    var b = 12;
+    var inner = size - b * 2;
+    var cell = inner / 3;
+
+    // 木框
     ctx.save();
-    ctx.translate(cx, cy);
-
-    // 地面墨迹
-    ctx.fillStyle = 'rgba(60,44,30,0.08)';
-    ctx.beginPath();
-    ctx.ellipse(0, 168, 180, 34, 0, 0, TAU);
-    ctx.fill();
-
-    // 赵云大剪影（背面持枪，白袍翻卷）
-    ctx.save();
-    ctx.translate(-16, 4);
-    ctx.scale(2.3, 2.3);
-    ctx.rotate(0.04);
-
-    // 翻卷白袍
-    ctx.fillStyle = '#f7f0dd';
-    ctx.beginPath();
-    ctx.moveTo(-13, -8);
-    ctx.quadraticCurveTo(-36, 16, -40, 52);
-    ctx.quadraticCurveTo(-36, 78, -16, 76);
-    ctx.quadraticCurveTo(-20, 54, -6, 30);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(13, -8);
-    ctx.quadraticCurveTo(32, 20, 34, 54);
-    ctx.quadraticCurveTo(30, 72, 14, 72);
-    ctx.quadraticCurveTo(16, 46, 6, 26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(120,94,60,0.45)';
-    ctx.lineWidth = 0.9;
+    var wg = ctx.createLinearGradient(x0, y0, x0 + size, y0 + size);
+    wg.addColorStop(0, '#7a5236');
+    wg.addColorStop(0.5, '#5d3c26');
+    wg.addColorStop(1, '#43291a');
+    fillRound(ctx, x0, y0, size, size, 14, wg);
+    ctx.strokeStyle = 'rgba(32,20,12,0.9)';
+    ctx.lineWidth = 5;
+    roundRect(ctx, x0, y0, size, size, 14);
     ctx.stroke();
-
-    // 战靴
-    ctx.fillStyle = '#2b3944';
-    ctx.beginPath();
-    ctx.ellipse(-9, 74, 6, 10, 0.1, 0, TAU);
-    ctx.ellipse(9, 74, 6, 10, -0.1, 0, TAU);
-    ctx.fill();
-
-    // 战甲
-    var armor = ctx.createLinearGradient(0, -10, 0, 52);
-    armor.addColorStop(0, '#5d8299');
-    armor.addColorStop(1, '#33566c');
-    ctx.fillStyle = armor;
-    ctx.beginPath();
-    ctx.moveTo(-14, -8);
-    ctx.quadraticCurveTo(0, -16, 14, -8);
-    ctx.lineTo(11, 50);
-    ctx.quadraticCurveTo(0, 56, -11, 50);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(214,190,150,0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // 肩甲
-    ctx.fillStyle = '#2d4b60';
-    ctx.beginPath();
-    ctx.arc(-16, 0, 8, 0, TAU);
-    ctx.arc(16, 0, 8, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(220,198,158,0.6)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(-16, 0, 8, -0.6, 2.4);
-    ctx.arc(16, 0, 8, 0.8, 3.8);
-    ctx.stroke();
-
-    // 腰带
-    ctx.fillStyle = '#c6973f';
-    ctx.fillRect(-12, 34, 24, 5);
-    ctx.fillStyle = '#7d5b24';
-    ctx.fillRect(-3, 34, 6, 5);
-
-    // 头盔
-    ctx.fillStyle = '#d8c3a0';
-    ctx.beginPath();
-    ctx.arc(0, -24, 10, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#4d6f86';
-    ctx.beginPath();
-    ctx.arc(0, -27, 11, Math.PI, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#c9a25c';
-    ctx.fillRect(-11, -26, 22, 2.2);
-    ctx.fillStyle = '#3d5d72';
-    ctx.fillRect(-11, -24, 3.4, 8);
-    ctx.fillRect(7.6, -24, 3.4, 8);
-
-    // 白缨
-    ctx.strokeStyle = '#fbf6e8';
-    ctx.lineWidth = 2.6;
-    for (var i = -1; i <= 1; i++) {
+    // 纸面
+    var pg = ctx.createLinearGradient(0, y0 + b, 0, y0 + size - b);
+    pg.addColorStop(0, '#f7ecd4');
+    pg.addColorStop(1, '#e7d0a9');
+    fillRound(ctx, x0 + b, y0 + b, inner, inner, 6, pg);
+    // 网格
+    ctx.strokeStyle = 'rgba(92,68,44,0.24)';
+    ctx.lineWidth = 1.5;
+    for (var i = 1; i < 3; i++) {
       ctx.beginPath();
-      ctx.moveTo(i * 4, -36);
-      ctx.quadraticCurveTo(i * 12, -58, i * 20, -48);
+      ctx.moveTo(x0 + b + i * cell, y0 + b);
+      ctx.lineTo(x0 + b + i * cell, y0 + b + inner);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0 + b, y0 + b + i * cell);
+      ctx.lineTo(x0 + b + inner, y0 + b + i * cell);
       ctx.stroke();
     }
-
-    // 长枪
-    ctx.strokeStyle = '#6b4a2c';
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    ctx.moveTo(20, 66);
-    ctx.lineTo(13, -56);
-    ctx.stroke();
-    ctx.fillStyle = '#8a6236';
-    ctx.fillRect(11.4, -56, 3.2, 8);
-    ctx.fillStyle = '#dc8743';
-    ctx.beginPath();
-    ctx.moveTo(13, -78);
-    ctx.lineTo(19, -56);
-    ctx.lineTo(7, -56);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#a3342a';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(13, -54);
-    ctx.quadraticCurveTo(2, -46, 5, -34);
-    ctx.stroke();
-    ctx.restore();
-
-    // 阿斗光团
-    ctx.save();
-    ctx.translate(96, 76);
-    var glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
-    glow.addColorStop(0, 'rgba(232,196,110,0.55)');
-    glow.addColorStop(1, 'rgba(232,196,110,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 70, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#f4e3bc';
-    ctx.strokeStyle = '#b98c46';
+    ctx.strokeStyle = 'rgba(74,54,38,0.5)';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 30, 36, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#efcea1';
-    ctx.beginPath();
-    ctx.arc(0, -10, 14, 0, TAU);
-    ctx.fill();
-    // 襁褓布纹
-    ctx.strokeStyle = 'rgba(185,140,70,0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-22, 6);
-    ctx.quadraticCurveTo(0, 14, 22, 6);
-    ctx.moveTo(-19, 18);
-    ctx.quadraticCurveTo(0, 25, 19, 18);
-    ctx.stroke();
-    // 小手
-    ctx.fillStyle = '#efcea1';
-    ctx.beginPath();
-    ctx.arc(-24, -2, 5, 0, TAU);
-    ctx.arc(24, -2, 5, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#4a3124';
-    ctx.beginPath();
-    ctx.arc(-5, -12, 2.2, 0, TAU);
-    ctx.arc(5, -12, 2.2, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = '#9c5f42';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, -6, 5, 0.2, Math.PI - 0.2);
-    ctx.stroke();
-    // 冲天小辫
-    ctx.strokeStyle = '#5a3a26';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.quadraticCurveTo(4, -32, 0, -36);
-    ctx.stroke();
-    ctx.strokeStyle = '#a3342a';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-26, 8);
-    ctx.quadraticCurveTo(0, 16, 26, 8);
+    roundRect(ctx, x0 + b, y0 + b, inner, inner, 6);
     ctx.stroke();
     ctx.restore();
 
-    ctx.restore();
+    var at = function (col, row) {
+      return { x: x0 + b + cell * (col + 0.5), y: y0 + b + cell * (row + 0.5) };
+    };
+    var p1 = at(0, 0), p2 = at(2, 0), p3 = at(0, 2), pc = at(1, 1), pa = at(1, 2);
+
+    this.drawUnitTile(p1.x, p1.y, 64, '枪', { fill: '#f1ddc4', border: '#8d3a2f', glyphColor: '#7d2a1e' });
+    this.drawUnitTile(p2.x, p2.y, 64, '弓', { fill: '#f1ddc4', border: '#9b6a35', glyphColor: '#7a5220' });
+    this.drawUnitTile(p3.x, p3.y, 64, '骑', { fill: '#f1ddc4', border: '#3d6484', glyphColor: '#2f4f68' });
+    this.drawUnitTile(pa.x, pa.y, 64, '斗', { fill: '#f8ecd0', border: '#a3342a', glyphColor: '#7d2119', seal: '幼' });
+    this.drawUnitTile(pc.x, pc.y, 78, '云', {
+      fill: '#f7e6be', border: '#8a6a20', glyphColor: '#5a3a12', thick: 4, seal: '赵'
+    });
   };
 
   Renderer.prototype.drawMenuInfo = function (app) {
