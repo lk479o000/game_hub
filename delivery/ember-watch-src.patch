@@ -1,0 +1,5241 @@
+diff --git a/README.md b/README.md
+index e79f182..6800cb2 100644
+--- a/README.md
++++ b/README.md
+@@ -15,6 +15,8 @@ game_hub/
+ ├── game-WeChat/          # 微信小程序游戏
+ │   ├── color-sort-game/  # 颜色分类游戏
+ │   └── sheep-game/       # 羊了个羊游戏
++├── game-Douyin/          # 抖音小游戏
++│   └── ember-watch/      # 篝火守夜人（3×3 合成守夜塔防）
+ └── .gitignore
+ ```
+ 
+@@ -38,6 +40,9 @@ game_hub/
+ - 颜色分类游戏 (Color Sort)
+ - 羊了个羊 (Sheep Game)
+ 
++### 抖音小游戏
++- 篝火守夜人 (Ember Watch)：竖屏 3×3 合成守夜塔防，六波夜袭，程序化绘制美术
++
+ ## 开发
+ 
+ ### PC 端
+@@ -52,6 +57,16 @@ npm run dev
+ 
+ 使用微信开发者工具打开对应项目文件夹。
+ 
++### 抖音小游戏
++
++使用抖音开发者工具以「小游戏」项目导入 `game-Douyin/ember-watch`（详见该目录 README）。本地浏览器预览：
++
++```bash
++cd game-Douyin/ember-watch
++python3 -m http.server 8123
++# http://127.0.0.1:8123/preview/index.html
++```
++
+ ## 技术栈
+ 
+ - **PC端**: React + TypeScript + Vite + TailwindCSS
+diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
+new file mode 100644
+index 0000000..fe56a60
+--- /dev/null
++++ b/game-Douyin/ember-watch/README.md
+@@ -0,0 +1,164 @@
++# 篝火守夜人 · Ember Watch
++
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防
++>
++> 在森林深处的篝火旁布置守夜符，合成升阶，守住六波夜袭。全部美术由 Canvas 程序化绘制，无外部素材、无品牌借用。
++
++| 开始页 | 游玩 | 通关 |
++| --- | --- | --- |
++| ![开始页](screenshots/01-start.png) | ![游玩](screenshots/06-wave.png) | ![通关](screenshots/07-victory.png) |
++
++## 玩法
++
++- **棋盘**：屏幕中央是 3×3 符阵，中心格是篝火（基地，100 点耐久），周围 8 格用来放置守夜符。
++- **召唤**：点击空格子，消耗「余烬币」随机获得一枚 1 阶守夜符；价格随购买次数缓慢上涨（6 → 8 → 10 …，上限 16）。
++- **合成**：拖动（或先点选再点目标）两枚**同种同阶**符印叠在一起，升为更高阶；最高 5 阶。同种不同阶会提示，不会误合成。
++- **四类符印**：
++  | 符印 | 作用 |
++  | --- | --- |
++  | 守夜矛 | 单体穿刺弹道，伤害高、射速慢 |
++  | 月牙弓 | 快速连射，3 阶起多目标 |
++  | 不灭火种 | 以篝火为中心的范围灼烧 |
++  | 月光草 | 周期修复篝火耐久 |
++- **夜袭**：共 6 波，敌人从森林边缘冲向符阵结界，撞上结界会灼伤篝火。波次之间有数秒备战时间。
++- **号角**：危急时点击左下角号角，全场敌人减速 3.5 秒，冷却 20 秒。
++- **胜负**：篝火耐久归零即失败；清空第 6 波即通关。
++- **得分**：击杀 ×10 + 已守波次 ×150 + 剩余耐久 ×4 + 通关奖励 600。最高分本地保存。
++- **操作**：竖屏单指触控；点空格召唤、拖动合成、点 HUD 切换 1×/2× 速度或暂停。
++
++### 引导与容错
++
++- 首次开始会进入「守夜指南」，之后可从开始页随时查看。
++- 底部提示会随进度从「召唤」→「合成」→「守住六波」变化。
++- 可合成的符印会有金色呼吸描边，拖拽时目标格显示绿/红反馈。
++
++## 运行
++
++### 1. 抖音开发者工具（正式运行方式）
++
++1. 安装并打开「抖音开发者工具」，选择 **小游戏** 项目。
++2. 导入本目录（即包含 `game.json` 的 `game-Douyin/ember-watch`）。
++3. `project.config.json` 中的 `appid` 是占位值 `tt0000000000000000`，请替换为自己的小游戏 AppID（或使用工具提供的测试号）。
++4. 直接预览：入口为根目录 `game.js`，竖屏由 `game.json` 的 `deviceOrientation: "portrait"` 指定。
++
++工程不使用构建步骤：运行时代码是 CommonJS，抖音运行时可直接 `require`；`preview/` 只用于浏览器验证。
++
++### 2. 浏览器 Canvas 预览（等价验证）
++
++```bash
++cd game-Douyin/ember-watch
++python3 -m http.server 8123
++# 打开 http://127.0.0.1:8123/preview/index.html
++```
++
++也可以使用任意静态服务器（如 `npx serve`）。浏览器预览与抖音运行时的差异见「已知限制」。
++
++### 3. 测试与模拟
++
++```bash
++# 核心规则 headless 测试（19 项）
++node test/run-tests.js
++
++# 抖音入口 + 适配层冒烟测试（假 tt / 假 canvas）
++node test/tt-smoke.js
++
++# 数值模拟：机器人通关 / 不操作失败 / 每波状态
++node test/simulate.js
++node test/simulate.js 1 42 --idle
++```
++
++### 4. 浏览器端到端验证与截图
++
++需要本机 Chrome。脚本通过 Chrome DevTools Protocol 发送真实鼠标事件，覆盖开始、引导、购买、拖拽合成、夜袭、通关、失败、重开、暂停。
++
++```bash
++# 终端 A
++python3 -m http.server 8123
++
++# 终端 B
++/opt/google/chrome/chrome \
++  --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
++  --remote-debugging-port=9222 --user-data-dir=/tmp/ember-chrome \
++  --window-size=480,854 about:blank
++
++# 终端 C
++node tools/capture-screens.js
++```
++
++截图输出到 `screenshots/`，本次验证结果：
++
++```
++16 passed, 0 failed
++```
++
++## 目录结构
++
++```
++ember-watch/
++├── game.js                  # 抖音入口
++├── game.json                # 竖屏 / 状态栏配置
++├── project.config.json      # 抖音小游戏项目配置（appid 占位）
++├── package.json             # 测试与预览脚本
++├── src/
++│   ├── main.js              # 创建适配器并启动 App（抖音路径）
++│   ├── app.js               # 状态机：开始/引导/游玩/暂停/结算 + 输入 + 事件反馈
++│   ├── core/                # 纯规则层，无 canvas / tt 依赖
++│   │   ├── config.js        # 数值、波次、商店价格、配色
++│   │   ├── rng.js           # 确定性随机（mulberry32）
++│   │   ├── board.js         # 3×3 棋盘与合成/移动规则
++│   │   └── battle.js        # 敌人、弹道、波次、经济、胜负
++│   ├── render/
++│   │   ├── layout.js        # 逻辑坐标 UI 布局（渲染与命中共用）
++│   │   ├── effects.js       # 粒子、飘字、光环、震屏
++│   │   └── painter.js       # 程序化美术与全部界面
++│   └── platform/
++│       ├── tt-adapter.js    # 抖音 canvas / 触摸 / 存储 / 震动
++│       └── web-adapter.js   # 浏览器预览 + WebAudio 合成音效
++├── preview/
++│   ├── index.html           # 浏览器预览页
++│   └── boot.js              # 预览启动 + 自动化验证钩子
++├── test/
++│   ├── run-tests.js         # 核心规则断言测试
++│   ├── simulate.js          # 整局数值模拟
++│   └── tt-smoke.js          # 假 tt 运行时冒烟测试
++├── tools/
++│   └── capture-screens.js   # CDP 端到端验证与截图
++└── screenshots/             # 验证截图
++```
++
++### 分层约定
++
++- `core/` 只依赖纯 JS，不引用 `tt`、`document`、`canvas`，因此可以直接在 Node 里模拟整局。
++- `battle.js` 使用固定 1/60 步长与事件队列，渲染层只消费 `drainEvents()`，不反向改规则。
++- `painter.js` 不读取时间以外的随机状态（装饰使用固定种子），同一 `battle` 状态画面稳定。
++- `app.js` 通过 `adapter` 抽象平台差异；新增平台只需实现同样的 canvas/pointer/storage/声音/震动接口。
++
++## 验证记录
++
++- 核心规则测试：19/19 通过（合成条件、经济、波次、治疗、号角、胜负、确定性、整局模拟）。
++- 抖音入口冒烟：通过（假 `tt` 环境下完成开始页 → 引导 → 游玩 → 购买 → 暂停 → 号角 → 渲染 900 帧）。
++- 浏览器端到端：16/16 通过，截图 11 张：
++
++| 文件 | 内容 |
++| --- | --- |
++| `screenshots/01-start.png` | 开始页 |
++| `screenshots/02-guide.png` | 玩法说明 |
++| `screenshots/03-play-bought.png` | 购买 4 枚符印后的游玩界面 |
++| `screenshots/04-before-merge.png` | 合成前 |
++| `screenshots/05-merged.png` | 拖拽合成到 2 阶 |
++| `screenshots/06-wave.png` | 夜袭战斗（敌人 / 弹道 / HUD） |
++| `screenshots/07-late-wave.png` | 后段波次（三类敌人 / 高阶段符印） |
++| `screenshots/08-victory.png` | 通关结算 |
++| `screenshots/09-defeat.png` | 失败结算 |
++| `screenshots/10-restart.png` | 再来一局（金币 / 波次 / 耐久重置） |
++| `screenshots/11-pause.png` | 暂停面板 |
++
++## 已知限制
++
++- **未在真实抖音开发者工具 / 真机运行**：当前环境没有抖音开发者工具，使用浏览器 Canvas + 假 `tt` 适配层做等价验证。抖音侧仍需确认 `tt.createCanvas()` 的主画布尺寸行为、`tt.onTouch*` 坐标以及存储 API 的返回格式（适配层已做空值兜底）。
++- **音效**：浏览器预览使用 WebAudio 程序化音效；抖音运行路径目前只有震动，没有接入音频资源（避免引入素材）。可在 `tt-adapter.js` 的 `sound` 中接入 `tt.createInnerAudioContext`。
++- **分辨率**：逻辑分辨率固定 480×854（9:16），超长屏（如 20:9）会上下留黑边；未做异形屏安全区偏移。
++- **内容规模**：6 波、4 类符印、3 类敌人，属于单局 1–2 分钟的小体量玩法；无排行榜、广告、分享、云存档。
++- **appid**：`project.config.json` 内为占位值，正式发布需替换。
++- **无网络依赖**：全部资源在本地，无接口调用。
++- 参考图仅用于判断品类、视角与 UI 布局；未使用其中的任何图片、角色、品牌或关卡数据。
+diff --git a/game-Douyin/ember-watch/game.js b/game-Douyin/ember-watch/game.js
+new file mode 100644
+index 0000000..57d3d07
+--- /dev/null
++++ b/game-Douyin/ember-watch/game.js
+@@ -0,0 +1,12 @@
++/**
++ * 抖音小游戏入口。
++ *
++ * 打开方式：使用抖音开发者工具「小游戏」项目导入本目录（包含 game.json 的目录）。
++ * 运行时代码使用 CommonJS，不依赖构建步骤；核心规则在 src/core 中可直接用 Node 测试。
++ */
++var app = require('./src/main.js');
++
++// 方便开发者工具里调试：GameGlobal.__EMBER_APP__ 可在 Console 中查看
++if (typeof GameGlobal !== 'undefined') GameGlobal.__EMBER_APP__ = app;
++
++module.exports = app;
+diff --git a/game-Douyin/ember-watch/game.json b/game-Douyin/ember-watch/game.json
+new file mode 100644
+index 0000000..ec0c083
+--- /dev/null
++++ b/game-Douyin/ember-watch/game.json
+@@ -0,0 +1,8 @@
++{
++  "deviceOrientation": "portrait",
++  "showStatusBar": false,
++  "networkTimeout": {
++    "request": 10000,
++    "downloadFile": 10000
++  }
++}
+diff --git a/game-Douyin/ember-watch/package.json b/game-Douyin/ember-watch/package.json
+new file mode 100644
+index 0000000..242587e
+--- /dev/null
++++ b/game-Douyin/ember-watch/package.json
+@@ -0,0 +1,13 @@
++{
++  "name": "ember-watch",
++  "version": "1.0.0",
++  "private": true,
++  "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
++  "scripts": {
++    "test": "node test/run-tests.js && node test/tt-smoke.js",
++    "simulate": "node test/simulate.js",
++    "preview": "python3 -m http.server 8123",
++    "capture": "node tools/capture-screens.js"
++  },
++  "license": "MIT"
++}
+diff --git a/game-Douyin/ember-watch/preview/boot.js b/game-Douyin/ember-watch/preview/boot.js
+new file mode 100644
+index 0000000..50b12f0
+--- /dev/null
++++ b/game-Douyin/ember-watch/preview/boot.js
+@@ -0,0 +1,112 @@
++/**
++ * 浏览器预览启动 + 自动化验证辅助。
++ * 游戏本身不依赖这里；仅预览与截图脚本使用。
++ */
++(function () {
++  'use strict';
++
++  var canvas = document.getElementById('game');
++  var adapter = new EmberWatch.WebAdapter(canvas);
++  var app = new EmberWatch.App(adapter);
++  app.start();
++
++  window.__EMBER__ = { app: app, adapter: adapter, canvas: canvas };
++
++  function autoPlay(battle) {
++    if (battle.coins >= battle.buyCost()) {
++      for (var i = 0; i < 9; i++) {
++        if (battle.board.isEmpty(i)) {
++          battle.buy(i);
++          break;
++        }
++      }
++    }
++    var pairs = battle.board.mergeablePairs();
++    if (pairs.length > 0) {
++      var best = pairs[0];
++      var bestLevel = -1;
++      for (var j = 0; j < pairs.length; j++) {
++        var item = battle.board.at(pairs[j][0]);
++        if (item.level > bestLevel) {
++          bestLevel = item.level;
++          best = pairs[j];
++        }
++      }
++      battle.merge(best[0], best[1]);
++    }
++    if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
++  }
++
++  window.__QA__ = {
++    app: app,
++    startBattle: function (seed) {
++      app.startBattle(seed);
++    },
++    autoplay: function (seconds) {
++      var battle = app.battle;
++      if (!battle) return null;
++      var dt = 1 / 30;
++      var elapsed = 0;
++      var botTimer = 0;
++      while (!battle.isTerminal() && elapsed < seconds) {
++        botTimer += dt;
++        if (botTimer >= 0.35) {
++          botTimer = 0;
++          autoPlay(battle);
++        }
++        battle.update(dt);
++        battle.drainEvents();
++        elapsed += dt;
++      }
++      app.time += elapsed;
++      app.toast = null;
++      if (battle.isTerminal() && app.screen === 'playing') app.finish();
++      return battle.getSummary();
++    },
++    idle: function (seconds) {
++      var battle = app.battle;
++      if (!battle) return null;
++      var dt = 1 / 30;
++      var elapsed = 0;
++      while (!battle.isTerminal() && elapsed < seconds) {
++        battle.update(dt);
++        battle.drainEvents();
++        elapsed += dt;
++      }
++      app.time += elapsed;
++      app.toast = null;
++      if (battle.isTerminal() && app.screen === 'playing') app.finish();
++      return battle.getSummary();
++    },
++    seedPair: function (type, level, cells) {
++      var battle = app.battle;
++      if (!battle) return;
++      for (var i = 0; i < cells.length; i++) {
++        battle.board.remove(cells[i]);
++        battle.board.place(cells[i], battle.board.createItem(type, level));
++      }
++    },
++    state: function () {
++      var battle = app.battle;
++      return {
++        screen: app.screen,
++        paused: app.paused,
++        speed: app.speed,
++        best: app.best,
++        coins: battle ? battle.coins : null,
++        baseHp: battle ? battle.baseHp : null,
++        wave: battle ? battle.wave : null,
++        battleState: battle ? battle.state : null,
++        enemies: battle ? battle.enemies.length : 0,
++        items: battle ? battle.board.items().map(function (entry) {
++          return { index: entry.index, type: entry.item.type, level: entry.item.level };
++        }) : [],
++        summary: app.lastSummary
++      };
++    },
++    resetBest: function () {
++      try { window.localStorage.removeItem('ember:best'); } catch (error) { /* ignore */ }
++      app.best = 0;
++    }
++  };
++}());
+diff --git a/game-Douyin/ember-watch/preview/index.html b/game-Douyin/ember-watch/preview/index.html
+new file mode 100644
+index 0000000..d7be6e2
+--- /dev/null
++++ b/game-Douyin/ember-watch/preview/index.html
+@@ -0,0 +1,42 @@
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
++  <title>篝火守夜人 · 浏览器预览</title>
++  <style>
++    html, body {
++      margin: 0;
++      padding: 0;
++      width: 100%;
++      height: 100%;
++      overflow: hidden;
++      background: #080b06;
++      touch-action: none;
++      user-select: none;
++      -webkit-user-select: none;
++      -webkit-tap-highlight-color: transparent;
++    }
++    #game {
++      display: block;
++      width: 100vw;
++      height: 100vh;
++      touch-action: none;
++    }
++  </style>
++</head>
++<body>
++  <canvas id="game"></canvas>
++
++  <script src="../src/core/config.js"></script>
++  <script src="../src/core/rng.js"></script>
++  <script src="../src/core/board.js"></script>
++  <script src="../src/core/battle.js"></script>
++  <script src="../src/render/effects.js"></script>
++  <script src="../src/render/layout.js"></script>
++  <script src="../src/render/painter.js"></script>
++  <script src="../src/app.js"></script>
++  <script src="../src/platform/web-adapter.js"></script>
++  <script src="./boot.js"></script>
++</body>
++</html>
+diff --git a/game-Douyin/ember-watch/project.config.json b/game-Douyin/ember-watch/project.config.json
+new file mode 100644
+index 0000000..fa2c703
+--- /dev/null
++++ b/game-Douyin/ember-watch/project.config.json
+@@ -0,0 +1,15 @@
++{
++  "appid": "tt0000000000000000",
++  "projectname": "ember-watch",
++  "description": "篝火守夜人 · 竖屏合成守夜塔防",
++  "compileType": "game",
++  "miniprogramRoot": "./",
++  "setting": {
++    "urlCheck": false,
++    "es6": false,
++    "postcss": false,
++    "minified": false,
++    "autoAudits": false
++  },
++  "condition": {}
++}
+diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
+new file mode 100644
+index 0000000..edb7a4c
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/app.js
+@@ -0,0 +1,567 @@
++/**
++ * 应用状态机：开始页 / 引导 / 游玩 / 暂停 / 结算，输入与事件反馈。
++ * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory(
++      require('./core/config'),
++      require('./core/battle'),
++      require('./render/layout'),
++      require('./render/effects'),
++      require('./render/painter')
++    );
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.App = factory(
++      root.EmberWatch.Config,
++      root.EmberWatch.Battle,
++      root.EmberWatch.Layout,
++      root.EmberWatch.Effects,
++      root.EmberWatch.Painter
++    );
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Battle, UI, Effects, Painter) {
++  'use strict';
++
++  var STORAGE_BEST = 'ember:best';
++  var STORAGE_MUTED = 'ember:muted';
++  var STORAGE_GUIDE = 'ember:guide';
++
++  var REJECT_TEXT = {
++    coins: '余烬币不足',
++    occupied: '这格已经有守夜符了',
++    campfire: '篝火格不能放符印',
++    type: '需要同种符印才能合成',
++    level: '需要同阶符印才能合成',
++    max: '已经是最高阶了',
++    horn: '号角还在冷却',
++    invalid: '这里放不了',
++    ended: '这一局已经结束了'
++  };
++
++  function App(adapter) {
++    this.adapter = adapter;
++    this.ctx = adapter.ctx;
++    this.screen = 'start';
++    this.battle = null;
++    this.time = 0;
++    this.speed = 1;
++    this.paused = false;
++    this.selection = null;
++    this.press = null;
++    this.drag = null;
++    this.hoverCell = -1;
++    this.effects = new Effects();
++    this.toast = null;
++    this.endTimer = 0;
++    this.lastSummary = null;
++    this.isNewBest = false;
++    this.tipStage = 0;
++    this.hitFlashes = {};
++    this.view = { scale: 1, offsetX: 0, offsetY: 0 };
++    this.lastTimestamp = 0;
++    this.running = false;
++
++    this.best = this.readNumber(STORAGE_BEST, 0);
++    this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
++    this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
++    if (this.adapter.sound && this.adapter.sound.setMuted) {
++      this.adapter.sound.setMuted(this.muted);
++    }
++  }
++
++  /* ------------------------------ 生命周期 ------------------------------ */
++
++  App.prototype.start = function () {
++    var self = this;
++    this.adapter.onResize(function (width, height) { self.resize(width, height); });
++    this.adapter.onPointer({
++      down: function (x, y) { self.onDown(x, y); },
++      move: function (x, y) { self.onMove(x, y); },
++      up: function (x, y) { self.onUp(x, y); }
++    });
++    this.resize(this.adapter.width, this.adapter.height);
++    this.running = true;
++    this.lastTimestamp = 0;
++    var loop = function (timestamp) {
++      if (!self.running) return;
++      self.frame(timestamp);
++      self.adapter.requestFrame(loop);
++    };
++    this.adapter.requestFrame(loop);
++  };
++
++  App.prototype.frame = function (timestamp) {
++    var now = typeof timestamp === 'number' ? timestamp : Date.now();
++    if (!this.lastTimestamp) this.lastTimestamp = now - 16;
++    var dt = (now - this.lastTimestamp) / 1000;
++    this.lastTimestamp = now;
++    dt = Math.min(Math.max(dt, 0), 0.05);
++    this.update(dt);
++    this.render();
++  };
++
++  App.prototype.update = function (dt) {
++    this.time += dt;
++    this.effects.update(dt);
++
++    if (this.toast) {
++      this.toast.life -= dt;
++      if (this.toast.life <= 0) this.toast = null;
++    }
++
++    for (var id in this.hitFlashes) {
++      if (this.hitFlashes[id] < this.time) delete this.hitFlashes[id];
++    }
++
++    if (this.screen === 'playing' && !this.paused) {
++      this.battle.update(dt * this.speed);
++      this.consumeEvents();
++      if (this.endTimer > 0) {
++        this.endTimer -= dt;
++        if (this.endTimer <= 0) this.finish();
++      }
++    }
++  };
++
++  App.prototype.render = function () {
++    var ctx = this.ctx;
++    var dpr = this.adapter.dpr || 1;
++    var view = this.view;
++    ctx.setTransform(1, 0, 0, 1, 0, 0);
++    ctx.fillStyle = '#080b06';
++    ctx.fillRect(0, 0, this.ctx.canvas.width, this.ctx.canvas.height);
++    ctx.setTransform(
++      view.scale * dpr, 0, 0, view.scale * dpr,
++      view.offsetX * dpr, view.offsetY * dpr
++    );
++    Painter.render(ctx, this);
++  };
++
++  App.prototype.resize = function (width, height) {
++    if (!(width > 0) || !(height > 0)) return;
++    this.width = width;
++    this.height = height;
++    var scale = Math.min(width / C.WIDTH, height / C.HEIGHT);
++    this.view.scale = scale;
++    this.view.offsetX = (width - C.WIDTH * scale) / 2;
++    this.view.offsetY = (height - C.HEIGHT * scale) / 2;
++    if (this.adapter.resizeCanvas) this.adapter.resizeCanvas(width, height);
++  };
++
++  App.prototype.toLogical = function (px, py) {
++    return {
++      x: (px - this.view.offsetX) / this.view.scale,
++      y: (py - this.view.offsetY) / this.view.scale
++    };
++  };
++
++  /* ------------------------------ 输入 ------------------------------ */
++
++  App.prototype.onDown = function (px, py) {
++    if (this.adapter.sound && this.adapter.sound.unlock) this.adapter.sound.unlock();
++    var p = this.toLogical(px, py);
++
++    if (this.screen === 'start') {
++      if (UI.pointInCircle(p.x, p.y, UI.start.sound)) {
++        this.toggleMute();
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.start.play)) {
++        this.playSound('click');
++        if (this.guideSeen) this.startBattle();
++        else this.screen = 'guide';
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.start.guide)) {
++        this.playSound('click');
++        this.screen = 'guide';
++        return;
++      }
++      return;
++    }
++
++    if (this.screen === 'guide') {
++      if (UI.pointInRect(p.x, p.y, UI.guide.start)) {
++        this.playSound('click');
++        this.guideSeen = true;
++        this.adapter.storage.set(STORAGE_GUIDE, '1');
++        this.startBattle();
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.guide.back)) {
++        this.playSound('click');
++        this.screen = 'start';
++        return;
++      }
++      return;
++    }
++
++    if (this.screen === 'result') {
++      if (UI.pointInRect(p.x, p.y, UI.result.again)) {
++        this.playSound('click');
++        this.startBattle();
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.result.home)) {
++        this.playSound('click');
++        this.goHome();
++        return;
++      }
++      return;
++    }
++
++    if (this.screen !== 'playing') return;
++
++    if (this.paused) {
++      if (UI.pointInRect(p.x, p.y, UI.pause.resume)) {
++        this.playSound('click');
++        this.paused = false;
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.pause.restart)) {
++        this.playSound('click');
++        this.startBattle();
++        return;
++      }
++      if (UI.pointInRect(p.x, p.y, UI.pause.home)) {
++        this.playSound('click');
++        this.goHome();
++        return;
++      }
++      return;
++    }
++
++    if (UI.pointInRect(p.x, p.y, UI.hud.speed)) {
++      this.speed = this.speed === 1 ? 2 : 1;
++      this.playSound('click');
++      this.showToast('速度 x' + this.speed);
++      return;
++    }
++    if (UI.pointInRect(p.x, p.y, UI.hud.pause)) {
++      this.playSound('click');
++      this.paused = true;
++      this.selection = null;
++      this.drag = null;
++      return;
++    }
++    if (UI.pointInCircle(p.x, p.y, UI.horn)) {
++      this.battle.useHorn();
++      this.consumeEvents();
++      return;
++    }
++
++    var cell = this.cellAt(p.x, p.y);
++    if (cell >= 0 && cell !== C.CAMPFIRE_INDEX) {
++      this.press = {
++        cell: cell,
++        startX: p.x,
++        startY: p.y,
++        moved: false
++      };
++    } else if (cell === C.CAMPFIRE_INDEX) {
++      this.selection = null;
++    } else {
++      this.selection = null;
++    }
++  };
++
++  App.prototype.onMove = function (px, py) {
++    if (!this.press) return;
++    var p = this.toLogical(px, py);
++    var dx = p.x - this.press.startX;
++    var dy = p.y - this.press.startY;
++    if (!this.press.moved && dx * dx + dy * dy > 90) this.press.moved = true;
++    if (this.press.moved) {
++      this.drag = { from: this.press.cell, x: p.x, y: p.y, moved: true };
++      this.hoverCell = this.cellAt(p.x, p.y);
++    }
++  };
++
++  App.prototype.onUp = function (px, py) {
++    if (!this.press) return;
++    var press = this.press;
++    var wasMoved = press.moved;
++    this.press = null;
++    this.drag = null;
++    this.hoverCell = -1;
++
++    if (!wasMoved) {
++      this.onCellTap(press.cell);
++      return;
++    }
++
++    var point = this.toLogical(px, py);
++    var target = this.cellAt(point.x, point.y);
++    var from = press.cell;
++    if (target >= 0 && target !== from && target !== C.CAMPFIRE_INDEX) {
++      if (this.battle.board.canMerge(from, target)) {
++        this.battle.merge(from, target);
++      } else if (this.battle.board.at(target)) {
++        this.battle.move(from, target);
++      } else {
++        this.battle.move(from, target);
++      }
++      this.selection = null;
++      this.consumeEvents();
++    }
++  };
++
++  App.prototype.onCellTap = function (index) {
++    var battle = this.battle;
++    if (!battle) return;
++    var item = battle.board.at(index);
++    if (!item) {
++      if (this.selection !== null && this.selection >= 0) {
++        battle.move(this.selection, index);
++        this.selection = null;
++      } else {
++        battle.buy(index);
++      }
++      this.consumeEvents();
++      return;
++    }
++    if (this.selection === null || this.selection === undefined) {
++      this.selection = index;
++      this.playSound('click');
++      return;
++    }
++    if (this.selection === index) {
++      this.selection = null;
++      return;
++    }
++    if (battle.board.canMerge(this.selection, index)) {
++      battle.merge(this.selection, index);
++      this.selection = null;
++      this.consumeEvents();
++      return;
++    }
++    var selected = battle.board.at(this.selection);
++    if (selected && selected.type === item.type && selected.level === item.level) {
++      this.showToast('已经是最高阶了', 'warn');
++      this.selection = null;
++      return;
++    }
++    if (selected && selected.type === item.type) {
++      this.showToast('需要同阶符印才能合成', 'warn');
++      this.selection = index;
++      return;
++    }
++    this.selection = index;
++  };
++
++  App.prototype.cellAt = function (x, y) {
++    for (var i = 0; i < C.GRID * C.GRID; i++) {
++      if (UI.pointInRect(x, y, UI.cellRect(i))) return i;
++    }
++    return -1;
++  };
++
++  /* ------------------------------ 流程 ------------------------------ */
++
++  App.prototype.startBattle = function (seed) {
++    this.battle = new Battle({
++      seed: seed === undefined ? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) : seed
++    });
++    this.screen = 'playing';
++    this.paused = false;
++    this.speed = 1;
++    this.selection = null;
++    this.press = null;
++    this.drag = null;
++    this.hoverCell = -1;
++    this.endTimer = 0;
++    this.lastSummary = null;
++    this.isNewBest = false;
++    this.tipStage = 0;
++    this.hitFlashes = {};
++    this.effects.clear();
++    this.toast = null;
++  };
++
++  App.prototype.goHome = function () {
++    this.screen = 'start';
++    this.battle = null;
++    this.paused = false;
++    this.selection = null;
++    this.drag = null;
++    this.press = null;
++    this.endTimer = 0;
++    this.effects.clear();
++    this.toast = null;
++  };
++
++  App.prototype.finish = function () {
++    if (!this.battle || this.screen !== 'playing') return;
++    var summary = this.battle.getSummary();
++    this.lastSummary = summary;
++    this.isNewBest = summary.score > this.best;
++    if (this.isNewBest) {
++      this.best = summary.score;
++      this.adapter.storage.set(STORAGE_BEST, String(this.best));
++    }
++    this.screen = 'result';
++    this.paused = false;
++    this.selection = null;
++    this.drag = null;
++    this.press = null;
++    this.endTimer = 0;
++    this.adapter.vibrate('heavy');
++  };
++
++  App.prototype.pauseBySystem = function () {
++    if (this.screen === 'playing' && !this.paused) this.paused = true;
++  };
++
++  App.prototype.toggleMute = function () {
++    this.muted = !this.muted;
++    this.adapter.storage.set(STORAGE_MUTED, this.muted ? '1' : '0');
++    if (this.adapter.sound && this.adapter.sound.setMuted) {
++      this.adapter.sound.setMuted(this.muted);
++    }
++    this.playSound('click');
++    this.showToast(this.muted ? '已静音' : '声音已开启');
++  };
++
++  App.prototype.readNumber = function (key, fallback) {
++    var raw = this.adapter.storage.get(key);
++    var value = parseInt(raw, 10);
++    return isFinite(value) ? value : fallback;
++  };
++
++  App.prototype.playSound = function (name) {
++    if (this.muted) return;
++    try {
++      this.adapter.sound.play(name);
++    } catch (error) {
++      // 音频失败不影响游戏
++    }
++  };
++
++  App.prototype.showToast = function (text, tone) {
++    this.toast = { text: text, tone: tone || 'info', life: 1.9 };
++  };
++
++  /* ------------------------------ 事件反馈 ------------------------------ */
++
++  var ENEMY_COLORS = {
++    mite: '#b7d47a',
++    runner: '#e3a05c',
++    brute: '#c9c0a8'
++  };
++
++  App.prototype.consumeEvents = function () {
++    if (!this.battle) return;
++    var events = this.battle.drainEvents();
++    for (var i = 0; i < events.length; i++) {
++      var e = events[i];
++      var pos = (e.x !== undefined) ? UI.worldToScreen(e.x, e.y) : null;
++      switch (e.t) {
++        case 'buy': {
++          var cell = UI.cellCenter(e.index);
++          var def = C.ITEMS[e.type];
++          this.effects.ring(cell.x, cell.y, 46, def.accent, 0.4, 2);
++          this.effects.sparks(cell.x, cell.y, def.accent, 5, 70);
++          this.playSound('buy');
++          this.tipStage = Math.max(this.tipStage, 1);
++          break;
++        }
++        case 'merge': {
++          var target = UI.cellCenter(e.to);
++          var itemDef = C.ITEMS[e.type];
++          this.effects.ring(target.x, target.y, 52, '#ffe6a0', 0.5, 3);
++          this.effects.sparks(target.x, target.y, itemDef.accent, 10, 120);
++          this.effects.text(target.x, target.y - 44, e.level + ' 阶！', '#ffe8a8', 14);
++          this.playSound('merge');
++          this.adapter.vibrate('light');
++          this.tipStage = Math.max(this.tipStage, 2);
++          break;
++        }
++        case 'reject': {
++          this.showToast(REJECT_TEXT[e.reason] || '操作失败', 'warn');
++          this.playSound('error');
++          break;
++        }
++        case 'hit': {
++          if (e.id !== undefined) this.hitFlashes[e.id] = this.time + 0.1;
++          this.effects.sparks(pos.x, pos.y, '#ffe3a0', 2, 60);
++          if (e.amount >= 7 || Math.random() < 0.28) {
++            this.effects.text(pos.x, pos.y - 14, String(e.amount), '#fff4cc', 10.5, -34);
++          }
++          break;
++        }
++        case 'kill': {
++          this.effects.death(pos.x, pos.y, ENEMY_COLORS[e.type] || '#ffd98a');
++          this.effects.text(pos.x, pos.y - 22, '+' + e.reward, '#ffd76e', 12.5, -44);
++          this.playSound('kill');
++          break;
++        }
++        case 'leak': {
++          var center = UI.worldToScreen(0, 0);
++          this.effects.ring(center.x, center.y, 120, '#ff9a6a', 0.6, 4);
++          this.effects.sparks(pos.x, pos.y, '#ff9a6a', 10, 140);
++          this.effects.text(center.x, center.y - 66, '-' + e.damage, '#ff9a86', 15, -40);
++          this.effects.shakeBy(8);
++          this.effects.flash(0.22, '226,80,60');
++          this.playSound('hurt');
++          this.adapter.vibrate('heavy');
++          break;
++        }
++        case 'heal': {
++          var c = UI.worldToScreen(0, 0);
++          this.effects.heal(c.x + 10, c.y - 10);
++          this.effects.text(c.x + 40, c.y - 54, '+' + e.amount, '#a8f0a0', 12, -36);
++          this.playSound('heal');
++          break;
++        }
++        case 'flame': {
++          var fc = UI.worldToScreen(0, 0);
++          this.effects.ring(fc.x, fc.y, e.radius * UI.worldScale, '#ffb35c', 0.45, 5);
++          break;
++        }
++        case 'shoot': {
++          var sc = UI.cellCenter(e.index);
++          this.effects.sparks(sc.x, sc.y, '#ffe6b0', 2, 40);
++          break;
++        }
++        case 'waveStart': {
++          this.showToast('第 ' + e.wave + ' 波 · 夜袭来袭');
++          this.playSound('wave');
++          break;
++        }
++        case 'waveClear': {
++          this.showToast('第 ' + e.wave + ' 波守住 · +' + e.bonus + ' 余烬币');
++          this.playSound('clear');
++          break;
++        }
++        case 'horn': {
++          var hc = UI.worldToScreen(0, 0);
++          this.effects.ring(hc.x, hc.y, 150, '#e8b955', 0.8, 4);
++          this.playSound('horn');
++          this.adapter.vibrate('light');
++          this.showToast('号角吹响 · 敌人减速');
++          break;
++        }
++        case 'victory': {
++          this.endTimer = 1.8;
++          this.effects.flash(0.18, '150,220,110');
++          this.playSound('win');
++          this.adapter.vibrate('heavy');
++          break;
++        }
++        case 'defeat': {
++          this.endTimer = 2.2;
++          this.effects.flash(0.3, '220,70,50');
++          this.playSound('lose');
++          this.adapter.vibrate('heavy');
++          break;
++        }
++        default:
++          break;
++      }
++    }
++  };
++
++  return App;
++}));
+diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
+new file mode 100644
+index 0000000..c215bcc
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/core/battle.js
+@@ -0,0 +1,411 @@
++/**
++ * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
++ * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory(require('./config'), require('./rng'), require('./board'));
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Battle = factory(root.EmberWatch.Config, root.EmberWatch.Rng, root.EmberWatch.Board);
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, Board) {
++  'use strict';
++
++  var STEP = 1 / 60;
++
++  function cellWorldPos(index) {
++    var col = index % C.GRID;
++    var row = Math.floor(index / C.GRID);
++    return { x: col - 1, y: row - 1 };
++  }
++
++  function Battle(options) {
++    options = options || {};
++    this.seed = (options.seed === undefined || options.seed === null)
++      ? (Date.now() >>> 0)
++      : (options.seed >>> 0);
++    this.rng = new Rng(this.seed);
++    this.board = new Board();
++    this.events = [];
++    this.reset();
++  }
++
++  Battle.prototype.reset = function () {
++    this.board.reset();
++    this.coins = C.START_COINS;
++    this.baseHp = C.BASE_HP;
++    this.maxHp = C.BASE_HP;
++    this.wave = 1;
++    this.state = 'prep';           // prep | fighting | victory | defeat
++    this.phaseTimer = C.PREP_FIRST;
++    this.spawnQueue = [];
++    this.spawnTimer = 0;
++    this.spawnInterval = C.SPAWN_INTERVAL;
++    this.waveTotal = C.waveSize(1);
++    this.enemies = [];
++    this.projectiles = [];
++    this.kills = 0;
++    this.waveCleared = 0;
++    this.buyCount = 0;
++    this.elapsed = 0;
++    this.acc = 0;
++    this.slowTimer = 0;
++    this.hornCooldown = 0;
++    this.damageDealt = 0;
++    this.healed = 0;
++    this.leaks = 0;
++    this.nextEnemyId = 1;
++    this.events.length = 0;
++  };
++
++  Battle.prototype.isTerminal = function () {
++    return this.state === 'victory' || this.state === 'defeat';
++  };
++
++  Battle.prototype.buyCost = function () {
++    return C.buyCost(this.buyCount);
++  };
++
++  Battle.prototype.waveRemaining = function () {
++    return this.spawnQueue.length + this.enemies.length;
++  };
++
++  Battle.prototype.waveProgress = function () {
++    if (!this.waveTotal) return 0;
++    return C.clamp(1 - this.waveRemaining() / this.waveTotal, 0, 1);
++  };
++
++  Battle.prototype.update = function (dt) {
++    if (this.isTerminal()) return;
++    if (!(dt > 0)) return;
++    this.acc += Math.min(dt, 0.25);
++    var guard = 0;
++    while (this.acc >= STEP && guard < 64) {
++      this.acc -= STEP;
++      this.step(STEP);
++      guard++;
++      if (this.isTerminal()) break;
++    }
++  };
++
++  Battle.prototype.step = function (dt) {
++    this.elapsed += dt;
++    if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
++    if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
++
++    if (this.state === 'prep') {
++      this.phaseTimer -= dt;
++      if (this.phaseTimer <= 0) this.startWave();
++    }
++
++    if (this.state === 'fighting') {
++      this.spawnTimer -= dt;
++      var guard = 0;
++      while (this.spawnTimer <= 0 && this.spawnQueue.length > 0 && guard < 40) {
++        this.spawnEnemy(this.spawnQueue.shift());
++        this.spawnTimer += this.spawnInterval;
++        guard++;
++      }
++    }
++
++    this.updateEnemies(dt);
++    if (this.isTerminal()) return;
++    this.updateTowers(dt);
++    this.updateProjectiles(dt);
++    if (this.isTerminal()) return;
++
++    if (this.state === 'fighting' && this.spawnQueue.length === 0 && this.enemies.length === 0) {
++      this.clearWave();
++    }
++  };
++
++  Battle.prototype.startWave = function () {
++    this.state = 'fighting';
++    this.spawnQueue = C.buildWave(this.wave, this.rng);
++    this.waveTotal = this.spawnQueue.length;
++    this.spawnTimer = 0;
++    this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
++    this.events.push({ t: 'waveStart', wave: this.wave, total: this.waveTotal });
++  };
++
++  Battle.prototype.spawnEnemy = function (type) {
++    var stats = C.enemyStats(type, this.wave);
++    var angle = this.rng.range(0, Math.PI * 2);
++    var x = Math.cos(angle) * C.SPAWN_RX;
++    var y = Math.sin(angle) * C.SPAWN_RY;
++    var enemy = {
++      id: this.nextEnemyId++,
++      type: type,
++      name: stats.name,
++      x: x,
++      y: y,
++      hp: stats.hp,
++      maxHp: stats.hp,
++      speed: stats.speed,
++      damage: stats.damage,
++      radius: stats.radius,
++      reward: stats.reward,
++      walk: 0,
++      alive: true
++    };
++    this.enemies.push(enemy);
++    this.events.push({ t: 'spawn', x: x, y: y, type: type, id: enemy.id });
++    return enemy;
++  };
++
++  Battle.prototype.updateEnemies = function (dt) {
++    var slowFactor = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
++    for (var i = this.enemies.length - 1; i >= 0; i--) {
++      var e = this.enemies[i];
++      if (!e.alive) {
++        this.enemies.splice(i, 1);
++        continue;
++      }
++      var dist = Math.sqrt(e.x * e.x + e.y * e.y);
++      // 结界是棋盘外的一圈方环：敌人从任意方向逼近，抵达环上即冲撞篝火
++      if (Math.max(Math.abs(e.x), Math.abs(e.y)) <= C.LEAK_RADIUS) {
++        this.leakEnemy(e);
++        this.enemies.splice(i, 1);
++        continue;
++      }
++      var step = e.speed * slowFactor * dt;
++      e.x -= (e.x / dist) * step;
++      e.y -= (e.y / dist) * step;
++      e.walk += step;
++    }
++  };
++
++  Battle.prototype.leakEnemy = function (e) {
++    this.baseHp = Math.max(0, this.baseHp - e.damage);
++    this.leaks++;
++    this.events.push({ t: 'leak', x: e.x, y: e.y, damage: e.damage, type: e.type });
++    if (this.baseHp <= 0) {
++      this.state = 'defeat';
++      this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave });
++    }
++  };
++
++  Battle.prototype.updateTowers = function (dt) {
++    var list = this.board.items();
++    for (var i = 0; i < list.length; i++) {
++      var item = list[i].item;
++      var index = list[i].index;
++      var stats = C.itemStats(item.type, item.level);
++      item.cd = Math.max(0, (item.cd || 0) - dt);
++      if (item.cd > 0) continue;
++
++      if (stats.kind === 'heal') {
++        if (this.baseHp < this.maxHp) {
++          var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
++          this.baseHp += amount;
++          this.healed += amount;
++          item.cd = stats.cooldown;
++          this.events.push({ t: 'heal', x: 0, y: 0, amount: amount, index: index });
++        }
++        continue;
++      }
++
++      if (stats.kind === 'aoe') {
++        var inRange = [];
++        for (var k = 0; k < this.enemies.length; k++) {
++          var e = this.enemies[k];
++          if (!e.alive) continue;
++          if (Math.sqrt(e.x * e.x + e.y * e.y) <= stats.radius) inRange.push(e);
++        }
++        if (inRange.length > 0) {
++          for (var m = 0; m < inRange.length; m++) this.hitEnemy(inRange[m], stats.damage, 'flame');
++          item.cd = stats.cooldown;
++          this.events.push({ t: 'flame', x: 0, y: 0, radius: stats.radius, index: index });
++        }
++        continue;
++      }
++
++      var origin = cellWorldPos(index);
++      var targets = this.findTargets(origin.x, origin.y, stats.range, stats.shots);
++      if (targets.length > 0) {
++        for (var s = 0; s < targets.length; s++) {
++          var target = targets[s];
++          this.projectiles.push({
++            x: origin.x,
++            y: origin.y,
++            target: target,
++            tx: target.x,
++            ty: target.y,
++            speed: stats.projectileSpeed,
++            damage: stats.damage,
++            kind: item.type,
++            life: 3
++          });
++        }
++        item.cd = stats.cooldown;
++        this.events.push({ t: 'shoot', x: origin.x, y: origin.y, kind: item.type, index: index });
++      }
++    }
++  };
++
++  Battle.prototype.findTargets = function (x, y, range, count) {
++    var candidates = [];
++    for (var i = 0; i < this.enemies.length; i++) {
++      var e = this.enemies[i];
++      if (!e.alive) continue;
++      var d = Math.sqrt((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y));
++      if (d <= range) candidates.push({ enemy: e, d: d });
++    }
++    candidates.sort(function (a, b) { return a.d - b.d; });
++    var result = [];
++    for (var j = 0; j < candidates.length && result.length < Math.max(1, count); j++) {
++      result.push(candidates[j].enemy);
++    }
++    if (result.length === 0) return result;
++    while (result.length < Math.max(1, count)) result.push(result[0]);
++    return result;
++  };
++
++  Battle.prototype.updateProjectiles = function (dt) {
++    for (var i = this.projectiles.length - 1; i >= 0; i--) {
++      var p = this.projectiles[i];
++      p.life -= dt;
++      if (p.target && p.target.alive) {
++        p.tx = p.target.x;
++        p.ty = p.target.y;
++      }
++      var dx = p.tx - p.x;
++      var dy = p.ty - p.y;
++      var dist = Math.sqrt(dx * dx + dy * dy);
++      var step = p.speed * dt;
++      if (dist <= Math.max(step, 0.12)) {
++        if (p.target && p.target.alive) this.hitEnemy(p.target, p.damage, p.kind);
++        this.projectiles.splice(i, 1);
++        continue;
++      }
++      p.x += (dx / dist) * step;
++      p.y += (dy / dist) * step;
++      if (p.life <= 0) this.projectiles.splice(i, 1);
++    }
++  };
++
++  Battle.prototype.hitEnemy = function (e, amount, kind) {
++    if (!e.alive) return;
++    var real = Math.min(amount, e.hp);
++    e.hp -= amount;
++    this.damageDealt += real;
++    this.events.push({ t: 'hit', x: e.x, y: e.y, amount: Math.round(real), kind: kind, id: e.id });
++    if (e.hp <= 0) {
++      e.alive = false;
++      this.kills++;
++      this.coins += e.reward;
++      this.events.push({
++        t: 'kill', x: e.x, y: e.y, type: e.type,
++        reward: e.reward, id: e.id
++      });
++    }
++  };
++
++  Battle.prototype.clearWave = function () {
++    var bonus = 4 + this.wave * 2;
++    this.coins += bonus;
++    this.waveCleared = this.wave;
++    this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
++    if (this.wave >= C.TOTAL_WAVES) {
++      this.state = 'victory';
++      this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
++      return;
++    }
++    this.wave += 1;
++    this.state = 'prep';
++    this.phaseTimer = C.PREP_TIME;
++    this.waveTotal = C.waveSize(this.wave);
++    this.events.push({ t: 'prep', wave: this.wave, seconds: C.PREP_TIME });
++  };
++
++  Battle.prototype.buy = function (index) {
++    if (this.isTerminal()) return { ok: false, reason: 'ended' };
++    if (!this.board.inBounds(index)) return { ok: false, reason: 'invalid' };
++    if (this.board.isCampfire(index)) return { ok: false, reason: 'campfire' };
++    if (this.board.at(index)) return { ok: false, reason: 'occupied' };
++    var cost = this.buyCost();
++    if (this.coins < cost) {
++      this.events.push({ t: 'reject', reason: 'coins', cost: cost });
++      return { ok: false, reason: 'coins', cost: cost };
++    }
++    var type = C.ITEM_ORDER[this.rng.int(C.ITEM_ORDER.length)];
++    var item = this.board.createItem(type, 1);
++    item.cd = 0.25;
++    this.board.place(index, item);
++    this.coins -= cost;
++    this.buyCount += 1;
++    this.events.push({
++      t: 'buy', index: index, type: type, level: 1, cost: cost
++    });
++    return { ok: true, item: item, cost: cost, type: type };
++  };
++
++  Battle.prototype.merge = function (from, to) {
++    if (this.isTerminal()) return { ok: false, reason: 'ended' };
++    var result = this.board.merge(from, to);
++    if (!result.ok) {
++      this.events.push({ t: 'reject', reason: result.reason });
++      return result;
++    }
++    this.events.push({
++      t: 'merge', from: from, to: to, type: result.type, level: result.level
++    });
++    return result;
++  };
++
++  Battle.prototype.move = function (from, to) {
++    if (this.isTerminal()) return { ok: false, reason: 'ended' };
++    var result = this.board.move(from, to);
++    if (result.ok) {
++      this.events.push({ t: 'move', from: from, to: to, swapped: !!result.swapped });
++    } else {
++      this.events.push({ t: 'reject', reason: result.reason });
++    }
++    return result;
++  };
++
++  Battle.prototype.useHorn = function () {
++    if (this.isTerminal()) return { ok: false, reason: 'ended' };
++    if (this.hornCooldown > 0) {
++      this.events.push({ t: 'reject', reason: 'horn' });
++      return { ok: false, reason: 'cooldown', remaining: this.hornCooldown };
++    }
++    this.hornCooldown = C.HORN_COOLDOWN;
++    this.slowTimer = C.HORN_SLOW_TIME;
++    this.events.push({ t: 'horn', seconds: C.HORN_SLOW_TIME });
++    return { ok: true };
++  };
++
++  Battle.prototype.getScore = function () {
++    return this.kills * 10
++      + this.waveCleared * 150
++      + Math.round(this.baseHp * 4)
++      + (this.state === 'victory' ? 600 : 0);
++  };
++
++  Battle.prototype.getSummary = function () {
++    return {
++      score: this.getScore(),
++      victory: this.state === 'victory',
++      defeat: this.state === 'defeat',
++      waveReached: this.wave,
++      wavesCleared: this.waveCleared,
++      kills: this.kills,
++      baseHp: this.baseHp,
++      maxHp: this.maxHp,
++      elapsed: this.elapsed,
++      seed: this.seed
++    };
++  };
++
++  Battle.prototype.drainEvents = function () {
++    var out = this.events.slice();
++    this.events.length = 0;
++    return out;
++  };
++
++  Battle.STEP = STEP;
++  Battle.cellWorldPos = cellWorldPos;
++  return Battle;
++}));
+diff --git a/game-Douyin/ember-watch/src/core/board.js b/game-Douyin/ember-watch/src/core/board.js
+new file mode 100644
+index 0000000..5c92d4e
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/core/board.js
+@@ -0,0 +1,142 @@
++/**
++ * 3×3 合成棋盘（中心格为篝火，不参与合成）。
++ * 只负责格子、道具与合成规则，不关心金币、战斗与渲染。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory(require('./config'));
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Board = factory(root.EmberWatch.Config);
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
++  'use strict';
++
++  function Board() {
++    this.slots = [];
++    this.nextUid = 1;
++    this.reset();
++  }
++
++  Board.prototype.reset = function () {
++    this.slots = [];
++    for (var i = 0; i < C.GRID * C.GRID; i++) this.slots.push(null);
++    this.nextUid = 1;
++  };
++
++  Board.prototype.isCampfire = function (index) {
++    return index === C.CAMPFIRE_INDEX;
++  };
++
++  Board.prototype.inBounds = function (index) {
++    return typeof index === 'number' && index >= 0 && index < this.slots.length;
++  };
++
++  Board.prototype.isEmpty = function (index) {
++    return this.inBounds(index) && !this.isCampfire(index) && this.slots[index] === null;
++  };
++
++  Board.prototype.at = function (index) {
++    return this.inBounds(index) ? this.slots[index] : null;
++  };
++
++  Board.prototype.createItem = function (type, level) {
++    return {
++      uid: this.nextUid++,
++      type: type,
++      level: C.clamp(level || 1, 1, C.MAX_LEVEL)
++    };
++  };
++
++  Board.prototype.place = function (index, item) {
++    if (!this.isEmpty(index)) return false;
++    this.slots[index] = item;
++    return true;
++  };
++
++  Board.prototype.remove = function (index) {
++    var item = this.at(index);
++    if (item) this.slots[index] = null;
++    return item;
++  };
++
++  /**
++   * 合成条件：两格都有道具、不是同一格、同类型、同等级、未满级。
++   */
++  Board.prototype.canMerge = function (from, to) {
++    if (!this.inBounds(from) || !this.inBounds(to) || from === to) return false;
++    if (this.isCampfire(from) || this.isCampfire(to)) return false;
++    var a = this.at(from);
++    var b = this.at(to);
++    if (!a || !b) return false;
++    if (a.type !== b.type) return false;
++    if (a.level !== b.level) return false;
++    if (a.level >= C.MAX_LEVEL) return false;
++    return true;
++  };
++
++  Board.prototype.merge = function (from, to) {
++    if (!this.canMerge(from, to)) {
++      var reason = 'invalid';
++      var a = this.at(from);
++      var b = this.at(to);
++      if (this.isCampfire(from) || this.isCampfire(to)) reason = 'campfire';
++      else if (!a || !b) reason = 'empty';
++      else if (a.type !== b.type) reason = 'type';
++      else if (a.level !== b.level) reason = 'level';
++      else if (a.level >= C.MAX_LEVEL) reason = 'max';
++      return { ok: false, reason: reason };
++    }
++    var target = this.slots[to];
++    target.level += 1;
++    this.slots[from] = null;
++    return {
++      ok: true,
++      type: target.type,
++      level: target.level,
++      from: from,
++      to: to
++    };
++  };
++
++  /** 拖到空格 = 移动；拖到有道具的格 = 交换位置 */
++  Board.prototype.move = function (from, to) {
++    if (!this.inBounds(from) || !this.inBounds(to) || from === to) {
++      return { ok: false, reason: 'invalid' };
++    }
++    if (this.isCampfire(from) || this.isCampfire(to)) {
++      return { ok: false, reason: 'campfire' };
++    }
++    var a = this.at(from);
++    if (!a) return { ok: false, reason: 'empty' };
++    var b = this.at(to);
++    this.slots[to] = a;
++    this.slots[from] = b || null;
++    return { ok: true, swapped: !!b };
++  };
++
++  Board.prototype.items = function () {
++    var list = [];
++    for (var i = 0; i < this.slots.length; i++) {
++      if (this.slots[i]) list.push({ index: i, item: this.slots[i] });
++    }
++    return list;
++  };
++
++  Board.prototype.mergeablePairs = function () {
++    var pairs = [];
++    for (var i = 0; i < this.slots.length; i++) {
++      for (var j = i + 1; j < this.slots.length; j++) {
++        if (this.canMerge(i, j)) pairs.push([i, j]);
++      }
++    }
++    return pairs;
++  };
++
++  /** 是否还有可继续合成的同类低阶道具（用于提示） */
++  Board.prototype.hasMergeHint = function () {
++    return this.mergeablePairs().length > 0;
++  };
++
++  return Board;
++}));
+diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
+new file mode 100644
+index 0000000..456afce
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/core/config.js
+@@ -0,0 +1,243 @@
++/**
++ * 篝火守夜人 · 数值与规则配置
++ * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory();
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Config = factory();
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  var VERSION = '1.0.0';
++
++  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
++  var WIDTH = 480;
++  var HEIGHT = 854;
++
++  var GRID = 3;
++  var CAMPFIRE_INDEX = 4;
++  var MAX_LEVEL = 5;
++  var TOTAL_WAVES = 6;
++  var BASE_HP = 100;
++  var START_COINS = 28;
++
++  var PREP_FIRST = 7;      // 第一波前的准备时间（秒）
++  var PREP_TIME = 4.5;     // 波次之间的准备时间
++  var SPAWN_INTERVAL = 0.86;
++
++  var HORN_COOLDOWN = 20;  // 守夜号角冷却
++  var HORN_SLOW_TIME = 3.5;
++  var HORN_SLOW_FACTOR = 0.42;
++
++  var LEAK_RADIUS = 1.6;   // 敌人抵达结界（棋盘外圈方环）的距离
++  var SPAWN_RX = 2.6;
++  var SPAWN_RY = 3.85;
++
++  /**
++   * 守夜符：棋盘上可合成的四类单位。
++   * kind = projectile（弹道）/ aoe（范围）/ heal（治疗）
++   */
++  var ITEMS = {
++    spear: {
++      id: 'spear', name: '守夜矛', tag: '单体穿刺',
++      kind: 'projectile', damage: 12, growth: 1.68, cooldown: 0.95,
++      range: 2.55, projectileSpeed: 8.2, multiShot: false,
++      color: '#6fa8cf', dark: '#24455e', accent: '#d7efff'
++    },
++    bow: {
++      id: 'bow', name: '月牙弓', tag: '快速连射',
++      kind: 'projectile', damage: 6, growth: 1.6, cooldown: 0.52,
++      range: 2.7, projectileSpeed: 10, multiShot: true,
++      color: '#d9b25f', dark: '#63491a', accent: '#fff1c4'
++    },
++    flame: {
++      id: 'flame', name: '不灭火种', tag: '范围灼烧',
++      kind: 'aoe', damage: 8, growth: 1.62, cooldown: 1.85,
++      radius: 2.15,
++      color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4'
++    },
++    herb: {
++      id: 'herb', name: '月光草', tag: '修复篝火',
++      kind: 'heal', heal: 4, growth: 1.55, cooldown: 3.4,
++      color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc'
++    }
++  };
++
++  var ITEM_ORDER = ['spear', 'bow', 'flame', 'herb'];
++
++  var ENEMIES = {
++    mite: {
++      id: 'mite', name: '苔团', hp: 30, speed: 0.34, damage: 5,
++      radius: 0.16, reward: 2
++    },
++    runner: {
++      id: 'runner', name: '迅狸', hp: 20, speed: 0.62, damage: 4,
++      radius: 0.13, reward: 2
++    },
++    brute: {
++      id: 'brute', name: '石背獾', hp: 86, speed: 0.25, damage: 11,
++      radius: 0.2, reward: 5
++    }
++  };
++
++  // 每波敌人构成；波次内会被打乱顺序
++  var WAVES = [
++    { mite: 6 },
++    { mite: 7, runner: 2 },
++    { mite: 6, runner: 4 },
++    { mite: 6, runner: 4, brute: 2 },
++    { mite: 9, runner: 6, brute: 3 },
++    { mite: 11, runner: 8, brute: 6 }
++  ];
++
++  var HP_SCALE_PER_WAVE = 0.18;
++  var SPEED_SCALE_PER_WAVE = 0.035;
++
++  function clamp(value, min, max) {
++    return value < min ? min : (value > max ? max : value);
++  }
++
++  /** 合成后的单件属性（等级 1..MAX_LEVEL），渲染与战斗共用 */
++  function itemStats(type, level) {
++    var def = ITEMS[type];
++    if (!def) return null;
++    var lv = clamp(Math.round(level || 1), 1, MAX_LEVEL);
++    var mult = Math.pow(def.growth, lv - 1);
++    var stats = {
++      type: type,
++      level: lv,
++      kind: def.kind,
++      cooldown: def.cooldown,
++      range: def.range || 0,
++      radius: def.radius || 0,
++      damage: 0,
++      heal: 0,
++      shots: 1
++    };
++    if (def.kind === 'projectile') {
++      stats.damage = Math.round(def.damage * mult);
++      stats.cooldown = def.cooldown * Math.pow(0.94, lv - 1);
++      stats.projectileSpeed = def.projectileSpeed;
++      if (def.multiShot) stats.shots = 1 + Math.floor((lv - 1) / 2);
++    } else if (def.kind === 'aoe') {
++      stats.damage = Math.round(def.damage * mult);
++      stats.cooldown = def.cooldown * Math.pow(0.96, lv - 1);
++      stats.radius = def.radius + 0.06 * (lv - 1);
++    } else if (def.kind === 'heal') {
++      stats.heal = Math.round(def.heal * mult);
++      stats.cooldown = def.cooldown * Math.pow(0.95, lv - 1);
++    }
++    return stats;
++  }
++
++  function enemyStats(type, wave) {
++    var def = ENEMIES[type];
++    if (!def) return null;
++    var hpScale = 1 + HP_SCALE_PER_WAVE * (wave - 1);
++    var speedScale = 1 + SPEED_SCALE_PER_WAVE * (wave - 1);
++    return {
++      type: type,
++      name: def.name,
++      hp: Math.round(def.hp * hpScale),
++      speed: def.speed * speedScale,
++      damage: def.damage,
++      radius: def.radius,
++      reward: def.reward
++    };
++  }
++
++  /** 购买价格随购买次数缓慢上涨，避免无限铺满 */
++  function buyCost(buyCount) {
++    return Math.min(16, 6 + 2 * Math.floor((buyCount || 0) / 3));
++  }
++
++  function waveSize(wave) {
++    var comp = WAVES[clamp(wave, 1, TOTAL_WAVES) - 1];
++    var total = 0;
++    for (var key in comp) {
++      if (Object.prototype.hasOwnProperty.call(comp, key)) total += comp[key];
++    }
++    return total;
++  }
++
++  /** 生成某一波的敌人出场顺序 */
++  function buildWave(wave, rng) {
++    var comp = WAVES[clamp(wave, 1, TOTAL_WAVES) - 1];
++    var list = [];
++    for (var type in comp) {
++      if (!Object.prototype.hasOwnProperty.call(comp, type)) continue;
++      for (var i = 0; i < comp[type]; i++) list.push(type);
++    }
++    for (var j = list.length - 1; j > 0; j--) {
++      var k = rng.int(j + 1);
++      var tmp = list[j];
++      list[j] = list[k];
++      list[k] = tmp;
++    }
++    return list;
++  }
++
++  var COLORS = {
++    grassTop: '#4c6b2f',
++    grassMid: '#38511f',
++    grassBottom: '#223413',
++    canopy: '#101d0d',
++    canopyMid: '#1b2f15',
++    canopyLight: '#2c4a20',
++    wood: '#33251a',
++    woodLight: '#6b4c2d',
++    panel: '#261e16',
++    panelLight: '#382d20',
++    panelBorder: '#6c5330',
++    gold: '#e8b955',
++    goldBright: '#ffdc86',
++    goldDark: '#8a6420',
++    parchment: '#f4e3bd',
++    ember: '#ffb04a',
++    flame: '#ff7a2f',
++    flameCore: '#ffe8a3',
++    text: '#f6edd6',
++    textDim: '#c2b18c',
++    health: '#86d36d',
++    healthDark: '#3f7a34',
++    danger: '#e25a4c',
++    dangerDark: '#7c241c',
++    ink: '#1a140e'
++  };
++
++  return {
++    VERSION: VERSION,
++    WIDTH: WIDTH,
++    HEIGHT: HEIGHT,
++    GRID: GRID,
++    CAMPFIRE_INDEX: CAMPFIRE_INDEX,
++    MAX_LEVEL: MAX_LEVEL,
++    TOTAL_WAVES: TOTAL_WAVES,
++    BASE_HP: BASE_HP,
++    START_COINS: START_COINS,
++    PREP_FIRST: PREP_FIRST,
++    PREP_TIME: PREP_TIME,
++    SPAWN_INTERVAL: SPAWN_INTERVAL,
++    HORN_COOLDOWN: HORN_COOLDOWN,
++    HORN_SLOW_TIME: HORN_SLOW_TIME,
++    HORN_SLOW_FACTOR: HORN_SLOW_FACTOR,
++    LEAK_RADIUS: LEAK_RADIUS,
++    SPAWN_RX: SPAWN_RX,
++    SPAWN_RY: SPAWN_RY,
++    ITEMS: ITEMS,
++    ITEM_ORDER: ITEM_ORDER,
++    ENEMIES: ENEMIES,
++    WAVES: WAVES,
++    COLORS: COLORS,
++    clamp: clamp,
++    itemStats: itemStats,
++    enemyStats: enemyStats,
++    buyCost: buyCost,
++    waveSize: waveSize,
++    buildWave: buildWave
++  };
++}));
+diff --git a/game-Douyin/ember-watch/src/core/rng.js b/game-Douyin/ember-watch/src/core/rng.js
+new file mode 100644
+index 0000000..8e89a83
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/core/rng.js
+@@ -0,0 +1,47 @@
++/**
++ * 确定性随机数（mulberry32）。同一 seed + 同一操作序列 = 同一局结果。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory();
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Rng = factory();
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  function Rng(seed) {
++    this.seed = seed >>> 0;
++    this.state = this.seed;
++  }
++
++  Rng.prototype.reset = function (seed) {
++    if (seed !== undefined) this.seed = seed >>> 0;
++    this.state = this.seed;
++    return this;
++  };
++
++  /** [0, 1) */
++  Rng.prototype.next = function () {
++    this.state = (this.state + 0x6D2B79F5) >>> 0;
++    var t = this.state;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++
++  Rng.prototype.range = function (min, max) {
++    return min + this.next() * (max - min);
++  };
++
++  Rng.prototype.int = function (maxExclusive) {
++    return Math.floor(this.next() * maxExclusive);
++  };
++
++  Rng.prototype.pick = function (list) {
++    return list[this.int(list.length)];
++  };
++
++  return Rng;
++}));
+diff --git a/game-Douyin/ember-watch/src/main.js b/game-Douyin/ember-watch/src/main.js
+new file mode 100644
+index 0000000..3d23b08
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/main.js
+@@ -0,0 +1,17 @@
++/**
++ * 抖音小游戏启动入口（由根目录 game.js require）。
++ */
++var TTAdapter = require('./platform/tt-adapter');
++var App = require('./app');
++
++var adapter = new TTAdapter();
++var app = new App(adapter);
++app.start();
++
++if (typeof tt !== 'undefined' && tt.onHide) {
++  tt.onHide(function () {
++    app.pauseBySystem();
++  });
++}
++
++module.exports = app;
+diff --git a/game-Douyin/ember-watch/src/platform/tt-adapter.js b/game-Douyin/ember-watch/src/platform/tt-adapter.js
+new file mode 100644
+index 0000000..e653743
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/platform/tt-adapter.js
+@@ -0,0 +1,106 @@
++/**
++ * 抖音小游戏适配器：tt.createCanvas / 触摸事件 / 本地存储 / 震动。
++ * 声音暂不使用外部音频资源；如需音效可在此接入 tt.createInnerAudioContext。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory();
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.TTAdapter = factory();
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  function TTAdapter() {
++    var info = tt.getSystemInfoSync();
++    this.canvas = tt.createCanvas();
++    this.ctx = this.canvas.getContext('2d');
++    this.dpr = Math.min(2, info.pixelRatio || 1);
++    this.width = info.windowWidth || 375;
++    this.height = info.windowHeight || 667;
++    this.resizeCanvas(this.width, this.height);
++    this.sound = {
++      play: function () {},
++      setMuted: function () {},
++      unlock: function () {}
++    };
++    this.storage = {
++      get: function (key) {
++        try {
++          var value = tt.getStorageSync(key);
++          return value === '' || value === undefined || value === null ? null : value;
++        } catch (error) {
++          return null;
++        }
++      },
++      set: function (key, value) {
++        try { tt.setStorageSync(key, value); } catch (error) { /* ignore */ }
++      }
++    };
++    this._resizeCb = null;
++    var self = this;
++    if (tt.onWindowResize) {
++      tt.onWindowResize(function (res) {
++        var width = res.windowWidth || self.width;
++        var height = res.windowHeight || self.height;
++        self.width = width;
++        self.height = height;
++        self.resizeCanvas(width, height);
++        if (self._resizeCb) self._resizeCb(width, height);
++      });
++    }
++  }
++
++  TTAdapter.prototype.resizeCanvas = function (width, height) {
++    this.canvas.width = Math.round(width * this.dpr);
++    this.canvas.height = Math.round(height * this.dpr);
++  };
++
++  TTAdapter.prototype.onResize = function (callback) {
++    this._resizeCb = callback;
++  };
++
++  TTAdapter.prototype.onPointer = function (handlers) {
++    function touchPoint(event) {
++      var touch = (event.touches && event.touches[0])
++        || (event.changedTouches && event.changedTouches[0]);
++      if (!touch) return null;
++      return { x: touch.clientX, y: touch.clientY };
++    }
++
++    tt.onTouchStart(function (event) {
++      var p = touchPoint(event);
++      if (p) handlers.down(p.x, p.y);
++    });
++    tt.onTouchMove(function (event) {
++      var p = touchPoint(event);
++      if (p) handlers.move(p.x, p.y);
++    });
++    var end = function (event) {
++      var p = touchPoint(event);
++      if (p && handlers.up) handlers.up(p.x, p.y);
++    };
++    tt.onTouchEnd(end);
++    if (tt.onTouchCancel) tt.onTouchCancel(end);
++  };
++
++  TTAdapter.prototype.requestFrame = function (callback) {
++    if (typeof requestAnimationFrame === 'function') return requestAnimationFrame(callback);
++    return setTimeout(function () { callback(Date.now()); }, 16);
++  };
++
++  TTAdapter.prototype.createCanvas = function () {
++    return tt.createCanvas();
++  };
++
++  TTAdapter.prototype.vibrate = function (kind) {
++    try {
++      if (tt.vibrateShort) tt.vibrateShort({ type: kind === 'heavy' ? 'heavy' : 'light' });
++    } catch (error) {
++      // 部分低端机不支持震动
++    }
++  };
++
++  return TTAdapter;
++}));
+diff --git a/game-Douyin/ember-watch/src/platform/web-adapter.js b/game-Douyin/ember-watch/src/platform/web-adapter.js
+new file mode 100644
+index 0000000..ffa63ae
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/platform/web-adapter.js
+@@ -0,0 +1,200 @@
++/**
++ * 浏览器适配器：用于本地预览与自动化验证（不是抖音运行时依赖）。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory();
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.WebAdapter = factory();
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  function Sound() {
++    this.ctx = null;
++    this.muted = false;
++  }
++
++  Sound.prototype.setMuted = function (muted) {
++    this.muted = !!muted;
++  };
++
++  Sound.prototype.ensure = function () {
++    if (this.muted) return null;
++    if (!this.ctx) {
++      var Ctor = window.AudioContext || window.webkitAudioContext;
++      if (!Ctor) return null;
++      try { this.ctx = new Ctor(); } catch (error) { return null; }
++    }
++    if (this.ctx.state === 'suspended') {
++      try { this.ctx.resume(); } catch (error) { /* ignore */ }
++    }
++    return this.ctx;
++  };
++
++  Sound.prototype.unlock = function () {
++    this.ensure();
++  };
++
++  Sound.prototype.tone = function (freq, duration, type, volume, delay, slideTo) {
++    var ctx = this.ensure();
++    if (!ctx) return;
++    var start = ctx.currentTime + (delay || 0);
++    var osc = ctx.createOscillator();
++    var gain = ctx.createGain();
++    osc.type = type || 'sine';
++    osc.frequency.setValueAtTime(freq, start);
++    if (slideTo) {
++      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), start + duration);
++    }
++    gain.gain.setValueAtTime(0.0001, start);
++    gain.gain.exponentialRampToValueAtTime(volume || 0.06, start + 0.008);
++    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
++    osc.connect(gain);
++    gain.connect(ctx.destination);
++    osc.start(start);
++    osc.stop(start + duration + 0.03);
++  };
++
++  Sound.prototype.play = function (name) {
++    if (this.muted) return;
++    switch (name) {
++      case 'click':
++        this.tone(620, 0.05, 'triangle', 0.03);
++        break;
++      case 'buy':
++        this.tone(520, 0.08, 'triangle', 0.05);
++        this.tone(780, 0.1, 'triangle', 0.045, 0.05);
++        break;
++      case 'merge':
++        this.tone(523, 0.14, 'triangle', 0.05);
++        this.tone(784, 0.16, 'triangle', 0.05, 0.04);
++        this.tone(1046, 0.2, 'sine', 0.04, 0.08);
++        break;
++      case 'kill':
++        this.tone(300, 0.08, 'square', 0.025);
++        break;
++      case 'hurt':
++        this.tone(160, 0.24, 'sawtooth', 0.06, 0, 74);
++        break;
++      case 'heal':
++        this.tone(640, 0.2, 'sine', 0.045, 0, 980);
++        break;
++      case 'wave':
++        this.tone(330, 0.18, 'triangle', 0.05);
++        this.tone(440, 0.22, 'triangle', 0.05, 0.12);
++        break;
++      case 'clear':
++        this.tone(523, 0.1, 'sine', 0.05);
++        this.tone(659, 0.14, 'sine', 0.05, 0.07);
++        break;
++      case 'horn':
++        this.tone(220, 0.42, 'sawtooth', 0.05, 0, 174);
++        this.tone(110, 0.5, 'triangle', 0.04, 0.04, 88);
++        break;
++      case 'win':
++        this.tone(523, 0.16, 'triangle', 0.055);
++        this.tone(659, 0.16, 'triangle', 0.055, 0.12);
++        this.tone(784, 0.18, 'triangle', 0.055, 0.24);
++        this.tone(1046, 0.34, 'sine', 0.05, 0.36);
++        break;
++      case 'lose':
++        this.tone(330, 0.22, 'triangle', 0.05);
++        this.tone(262, 0.24, 'triangle', 0.05, 0.16);
++        this.tone(196, 0.4, 'sine', 0.05, 0.32);
++        break;
++      case 'error':
++        this.tone(170, 0.13, 'square', 0.035);
++        break;
++      default:
++        break;
++    }
++  };
++
++  function WebAdapter(canvas) {
++    this.canvas = canvas;
++    this.ctx = canvas.getContext('2d');
++    this.dpr = Math.min(2, window.devicePixelRatio || 1);
++    this.width = 0;
++    this.height = 0;
++    this.sound = new Sound();
++    this.storage = {
++      get: function (key) {
++        try { return window.localStorage.getItem(key); } catch (error) { return null; }
++      },
++      set: function (key, value) {
++        try { window.localStorage.setItem(key, value); } catch (error) { /* ignore */ }
++      }
++    };
++    this._resizeCb = null;
++    var self = this;
++    window.addEventListener('resize', function () { self.measure(); });
++    this.measure();
++  }
++
++  WebAdapter.prototype.measure = function () {
++    var w = window.innerWidth;
++    var h = window.innerHeight;
++    this.width = w;
++    this.height = h;
++    this.resizeCanvas(w, h);
++    if (this._resizeCb) this._resizeCb(w, h);
++  };
++
++  WebAdapter.prototype.resizeCanvas = function (width, height) {
++    this.canvas.width = Math.round(width * this.dpr);
++    this.canvas.height = Math.round(height * this.dpr);
++    this.canvas.style.width = width + 'px';
++    this.canvas.style.height = height + 'px';
++  };
++
++  WebAdapter.prototype.onResize = function (callback) {
++    this._resizeCb = callback;
++  };
++
++  WebAdapter.prototype.onPointer = function (handlers) {
++    var canvas = this.canvas;
++    function point(event) {
++      var rect = canvas.getBoundingClientRect();
++      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
++    }
++    canvas.addEventListener('pointerdown', function (event) {
++      event.preventDefault();
++      if (canvas.setPointerCapture && event.pointerId !== undefined) {
++        try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
++      }
++      var p = point(event);
++      handlers.down(p.x, p.y);
++    }, { passive: false });
++
++    canvas.addEventListener('pointermove', function (event) {
++      var p = point(event);
++      handlers.move(p.x, p.y);
++    });
++
++    function release(event) {
++      var p = point(event);
++      if (handlers.up) handlers.up(p.x, p.y);
++    }
++    canvas.addEventListener('pointerup', release);
++    window.addEventListener('pointerup', release);
++    canvas.addEventListener('pointercancel', release);
++  };
++
++  WebAdapter.prototype.requestFrame = function (callback) {
++    return window.requestAnimationFrame(callback);
++  };
++
++  WebAdapter.prototype.createCanvas = function () {
++    return document.createElement('canvas');
++  };
++
++  WebAdapter.prototype.vibrate = function (kind) {
++    if (navigator.vibrate) {
++      try { navigator.vibrate(kind === 'heavy' ? 35 : 12); } catch (error) { /* ignore */ }
++    }
++  };
++
++  return WebAdapter;
++}));
+diff --git a/game-Douyin/ember-watch/src/render/effects.js b/game-Douyin/ember-watch/src/render/effects.js
+new file mode 100644
+index 0000000..a54b6dd
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/render/effects.js
+@@ -0,0 +1,249 @@
++/**
++ * 视觉反馈（粒子 / 飘字 / 光环 / 震屏），只接收屏幕坐标，不参与规则。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory();
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Effects = factory();
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  function font(size, weight) {
++    return (weight || '600') + ' ' + size + 'px "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';
++  }
++
++  var MAX_PARTICLES = 240;
++
++  function Effects() {
++    this.particles = [];
++    this.texts = [];
++    this.rings = [];
++    this.flashAlpha = 0;
++    this.flashColor = '255,90,70';
++    this.shake = 0;
++    this.time = 0;
++  }
++
++  Effects.prototype.clear = function () {
++    this.particles.length = 0;
++    this.texts.length = 0;
++    this.rings.length = 0;
++    this.flashAlpha = 0;
++    this.shake = 0;
++  };
++
++  Effects.prototype.addParticle = function (p) {
++    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
++    this.particles.push(p);
++  };
++
++  Effects.prototype.sparks = function (x, y, color, count, power) {
++    count = count || 5;
++    power = power || 90;
++    for (var i = 0; i < count; i++) {
++      var angle = Math.random() * Math.PI * 2;
++      var speed = power * (0.4 + Math.random() * 0.8);
++      this.addParticle({
++        x: x, y: y,
++        vx: Math.cos(angle) * speed,
++        vy: Math.sin(angle) * speed - 20,
++        life: 0.3 + Math.random() * 0.25,
++        maxLife: 0.55,
++        size: 1.5 + Math.random() * 2,
++        color: color || '#ffd98a',
++        gravity: 140,
++        additive: true
++      });
++    }
++  };
++
++  Effects.prototype.puff = function (x, y, color, count, power) {
++    count = count || 8;
++    power = power || 55;
++    for (var i = 0; i < count; i++) {
++      var angle = Math.random() * Math.PI * 2;
++      var speed = power * (0.3 + Math.random());
++      this.addParticle({
++        x: x + (Math.random() - 0.5) * 10,
++        y: y + (Math.random() - 0.5) * 10,
++        vx: Math.cos(angle) * speed,
++        vy: Math.sin(angle) * speed - 15,
++        life: 0.4 + Math.random() * 0.4,
++        maxLife: 0.8,
++        size: 3 + Math.random() * 5,
++        color: color || '#c9b98d',
++        gravity: -20,
++        additive: false
++      });
++    }
++  };
++
++  Effects.prototype.death = function (x, y, color) {
++    this.sparks(x, y, color, 10, 150);
++    this.puff(x, y, 'rgba(90,110,60,0.8)', 5, 40);
++    this.ring(x, y, 26, color || '#b9d070', 0.35, 2);
++  };
++
++  Effects.prototype.heal = function (x, y) {
++    for (var i = 0; i < 7; i++) {
++      this.addParticle({
++        x: x + (Math.random() - 0.5) * 50,
++        y: y + (Math.random() - 0.5) * 30,
++        vx: (Math.random() - 0.5) * 18,
++        vy: -35 - Math.random() * 45,
++        life: 0.5 + Math.random() * 0.5,
++        maxLife: 1,
++        size: 2 + Math.random() * 2.5,
++        color: '#a8f0a0',
++        gravity: -20,
++        additive: true
++      });
++    }
++    this.text(x, y - 40, '篝火 +', '#a8f0a0', 12);
++  };
++
++  Effects.prototype.ring = function (x, y, maxR, color, duration, width) {
++    this.rings.push({
++      x: x, y: y, r: 6, maxR: maxR,
++      life: duration || 0.4,
++      maxLife: duration || 0.4,
++      color: color || '#ffcf7a',
++      width: width || 3
++    });
++  };
++
++  Effects.prototype.text = function (x, y, text, color, size, vy) {
++    if (this.texts.length > 40) this.texts.shift();
++    this.texts.push({
++      x: x + (Math.random() - 0.5) * 8,
++      y: y,
++      text: text,
++      color: color || '#fff3cf',
++      size: size || 13,
++      vy: vy === undefined ? -46 : vy,
++      life: 0.75,
++      maxLife: 0.75
++    });
++  };
++
++  Effects.prototype.shakeBy = function (amount) {
++    this.shake = Math.min(12, this.shake + amount);
++  };
++
++  Effects.prototype.flash = function (alpha, color) {
++    this.flashAlpha = Math.min(0.5, this.flashAlpha + alpha);
++    if (color) this.flashColor = color;
++  };
++
++  Effects.prototype.getShake = function () {
++    if (this.shake <= 0.01) return { x: 0, y: 0 };
++    var a = this.shake;
++    return {
++      x: (Math.random() - 0.5) * a,
++      y: (Math.random() - 0.5) * a
++    };
++  };
++
++  Effects.prototype.update = function (dt) {
++    this.time += dt;
++    this.shake *= Math.pow(0.0025, dt);
++    this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.9);
++
++    var i;
++    for (i = this.particles.length - 1; i >= 0; i--) {
++      var p = this.particles[i];
++      p.life -= dt;
++      if (p.life <= 0) {
++        this.particles.splice(i, 1);
++        continue;
++      }
++      p.x += p.vx * dt;
++      p.y += p.vy * dt;
++      p.vy += (p.gravity || 0) * dt;
++      p.vx *= Math.pow(0.2, dt);
++    }
++
++    for (i = this.texts.length - 1; i >= 0; i--) {
++      var t = this.texts[i];
++      t.life -= dt;
++      if (t.life <= 0) {
++        this.texts.splice(i, 1);
++        continue;
++      }
++      t.y += t.vy * dt;
++      t.vy *= Math.pow(0.4, dt);
++    }
++
++    for (i = this.rings.length - 1; i >= 0; i--) {
++      var r = this.rings[i];
++      r.life -= dt;
++      if (r.life <= 0) {
++        this.rings.splice(i, 1);
++        continue;
++      }
++      var progress = 1 - r.life / r.maxLife;
++      r.r = 6 + (r.maxR - 6) * (1 - Math.pow(1 - progress, 2));
++    }
++  };
++
++  Effects.prototype.draw = function (ctx) {
++    var i;
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    for (i = 0; i < this.rings.length; i++) {
++      var ring = this.rings[i];
++      var alpha = Math.max(0, ring.life / ring.maxLife);
++      ctx.globalAlpha = alpha * 0.85;
++      ctx.strokeStyle = ring.color;
++      ctx.lineWidth = ring.width * alpha + 0.5;
++      ctx.beginPath();
++      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
++      ctx.stroke();
++    }
++    for (i = 0; i < this.particles.length; i++) {
++      var p = this.particles[i];
++      if (!p.additive) continue;
++      var lifeRatio = Math.max(0, p.life / p.maxLife);
++      ctx.globalAlpha = lifeRatio;
++      ctx.fillStyle = p.color;
++      ctx.beginPath();
++      ctx.arc(p.x, p.y, p.size * (0.4 + lifeRatio * 0.6), 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++
++    ctx.save();
++    for (i = 0; i < this.particles.length; i++) {
++      var q = this.particles[i];
++      if (q.additive) continue;
++      var qr = Math.max(0, q.life / q.maxLife);
++      ctx.globalAlpha = qr * 0.55;
++      ctx.fillStyle = q.color;
++      ctx.beginPath();
++      ctx.arc(q.x, q.y, q.size * (0.5 + (1 - qr) * 0.8), 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++
++    ctx.save();
++    ctx.textAlign = 'center';
++    ctx.textBaseline = 'middle';
++    for (i = 0; i < this.texts.length; i++) {
++      var t = this.texts[i];
++      var tr = Math.max(0, t.life / t.maxLife);
++      ctx.globalAlpha = Math.min(1, tr * 1.6);
++      ctx.font = font(t.size, '700');
++      ctx.lineWidth = 3;
++      ctx.strokeStyle = 'rgba(28,20,10,0.85)';
++      ctx.strokeText(t.text, t.x, t.y);
++      ctx.fillStyle = t.color;
++      ctx.fillText(t.text, t.x, t.y);
++    }
++    ctx.restore();
++  };
++
++  return Effects;
++}));
+diff --git a/game-Douyin/ember-watch/src/render/layout.js b/game-Douyin/ember-watch/src/render/layout.js
+new file mode 100644
+index 0000000..c1a7a36
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/render/layout.js
+@@ -0,0 +1,107 @@
++/**
++ * 逻辑坐标下的 UI 布局（480×854）。渲染与点击命中共用同一份矩形，避免错位。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory(require('../core/config'));
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Layout = factory(root.EmberWatch.Config);
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
++  'use strict';
++
++  var BOARD = { x: 98, y: 266, cell: 88, gap: 10 };
++  BOARD.size = BOARD.cell * C.GRID + BOARD.gap * (C.GRID - 1);
++  var CENTER = {
++    x: BOARD.x + BOARD.size / 2,
++    y: BOARD.y + BOARD.size / 2
++  };
++  var WORLD_SCALE = BOARD.cell + BOARD.gap; // 每个世界单位对应的像素
++
++  function cellRect(index) {
++    var col = index % C.GRID;
++    var row = Math.floor(index / C.GRID);
++    return {
++      x: BOARD.x + col * (BOARD.cell + BOARD.gap),
++      y: BOARD.y + row * (BOARD.cell + BOARD.gap),
++      w: BOARD.cell,
++      h: BOARD.cell
++    };
++  }
++
++  function cellCenter(index) {
++    var rect = cellRect(index);
++    return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
++  }
++
++  function worldToScreen(wx, wy) {
++    return {
++      x: CENTER.x + wx * WORLD_SCALE,
++      y: CENTER.y + wy * WORLD_SCALE
++    };
++  }
++
++  function pointInRect(px, py, rect) {
++    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
++  }
++
++  function pointInCircle(px, py, circle) {
++    var dx = px - circle.x;
++    var dy = py - circle.y;
++    return dx * dx + dy * dy <= circle.r * circle.r;
++  }
++
++  var UI = {
++    board: BOARD,
++    center: CENTER,
++    worldScale: WORLD_SCALE,
++    cellRect: cellRect,
++    cellCenter: cellCenter,
++    worldToScreen: worldToScreen,
++    pointInRect: pointInRect,
++    pointInCircle: pointInCircle,
++
++    hud: {
++      title: { x: 18, y: 30 },
++      best: { x: 462, y: 29 },
++      waveTrack: { x: 42, y: 60, spacing: 79.2 },
++      coin: { x: 16, y: 82, w: 118, h: 38 },
++      pause: { x: 330, y: 83, w: 40, h: 38 },
++      speed: { x: 376, y: 83, w: 80, h: 38 },
++      waveStatus: { x: 240, y: 101, barY: 112, barW: 118 }
++    },
++    horn: { x: 54, y: 776, r: 34 },
++    baseOrb: { x: 426, y: 772, r: 38 },
++    hint: { x: 240, y: 812 },
++
++    start: {
++      play: { x: 100, y: 566, w: 280, h: 64 },
++      guide: { x: 140, y: 648, w: 200, h: 48 },
++      sound: { x: 438, y: 36, r: 19 }
++    },
++
++    guide: {
++      panel: { x: 34, y: 96, w: 412, h: 690 },
++      start: { x: 74, y: 674, w: 332, h: 56 },
++      back: { x: 190, y: 742, w: 100, h: 30 }
++    },
++
++    pause: {
++      panel: { x: 70, y: 250, w: 340, h: 336 },
++      resume: { x: 104, y: 374, w: 272, h: 54 },
++      restart: { x: 104, y: 440, w: 272, h: 54 },
++      home: { x: 104, y: 506, w: 272, h: 54 }
++    },
++
++    result: {
++      panel: { x: 44, y: 154, w: 392, h: 520 },
++      again: { x: 68, y: 574, w: 164, h: 58 },
++      home: { x: 248, y: 574, w: 164, h: 58 }
++    },
++
++    hero: { x: 352, y: 608 }
++  };
++
++  return UI;
++}));
+diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
+new file mode 100644
+index 0000000..d71f76f
+--- /dev/null
++++ b/game-Douyin/ember-watch/src/render/painter.js
+@@ -0,0 +1,1830 @@
++/**
++ * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
++ * 只读取 app 与 battle 的公开状态，不修改规则。
++ */
++(function (root, factory) {
++  if (typeof module === 'object' && module.exports) {
++    module.exports = factory(require('../core/config'), require('./layout'), require('../core/rng'));
++  } else {
++    root.EmberWatch = root.EmberWatch || {};
++    root.EmberWatch.Painter = factory(
++      root.EmberWatch.Config,
++      root.EmberWatch.Layout,
++      root.EmberWatch.Rng
++    );
++  }
++}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, UI, Rng) {
++  'use strict';
++
++  var W = C.WIDTH;
++  var H = C.HEIGHT;
++  var P = C.COLORS;
++
++  /* ------------------------------ 基础工具 ------------------------------ */
++
++  function font(size, weight) {
++    return (weight || '600') + ' ' + size + 'px "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';
++  }
++
++  function roundRectPath(ctx, x, y, w, h, r) {
++    var radius = Math.min(r, w / 2, h / 2);
++    ctx.beginPath();
++    ctx.moveTo(x + radius, y);
++    ctx.lineTo(x + w - radius, y);
++    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
++    ctx.lineTo(x + w, y + h - radius);
++    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
++    ctx.lineTo(x + radius, y + h);
++    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
++    ctx.lineTo(x, y + radius);
++    ctx.quadraticCurveTo(x, y, x + radius, y);
++    ctx.closePath();
++  }
++
++  function fillRoundRect(ctx, x, y, w, h, r, fill) {
++    roundRectPath(ctx, x, y, w, h, r);
++    ctx.fillStyle = fill;
++    ctx.fill();
++  }
++
++  function strokeRoundRect(ctx, x, y, w, h, r, stroke, width) {
++    roundRectPath(ctx, x, y, w, h, r);
++    ctx.strokeStyle = stroke;
++    ctx.lineWidth = width || 1;
++    ctx.stroke();
++  }
++
++  function txt(ctx, str, x, y, size, color, align, weight, stroke) {
++    ctx.font = font(size, weight || '600');
++    ctx.textAlign = align || 'left';
++    ctx.textBaseline = 'middle';
++    if (stroke) {
++      ctx.lineWidth = 3.5;
++      ctx.strokeStyle = stroke;
++      ctx.strokeText(str, x, y);
++    }
++    ctx.fillStyle = color;
++    ctx.fillText(str, x, y);
++  }
++
++  function alphaColor(hex, alpha) {
++    var h = hex.replace('#', '');
++    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
++    var r = parseInt(h.substring(0, 2), 16);
++    var g = parseInt(h.substring(2, 4), 16);
++    var b = parseInt(h.substring(4, 6), 16);
++    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
++  }
++
++  /* ------------------------------ 静态装饰 ------------------------------ */
++
++  var deco = buildDecor();
++
++  function buildDecor() {
++    var rng = new Rng(20241214);
++    var blades = [];
++    var patches = [];
++    var stones = [];
++    var fireflies = [];
++    var i;
++    for (i = 0; i < 150; i++) {
++      blades.push({
++        x: rng.range(0, W),
++        y: rng.range(100, H),
++        len: rng.range(3, 8),
++        angle: rng.range(-0.6, 0.6),
++        tone: rng.int(3)
++      });
++    }
++    for (i = 0; i < 16; i++) {
++      patches.push({
++        x: rng.range(10, W - 10),
++        y: rng.range(90, H - 40),
++        rx: rng.range(24, 80),
++        ry: rng.range(12, 40),
++        alpha: rng.range(0.03, 0.08)
++      });
++    }
++    for (i = 0; i < 10; i++) {
++      stones.push({
++        x: rng.range(16, W - 16),
++        y: rng.range(120, H - 70),
++        r: rng.range(2, 5),
++        tone: rng.int(2)
++      });
++    }
++    for (i = 0; i < 16; i++) {
++      fireflies.push({
++        x: rng.range(20, W - 20),
++        y: rng.range(120, H - 110),
++        phase: rng.range(0, Math.PI * 2),
++        speed: rng.range(0.25, 0.65),
++        radius: rng.range(1.2, 2.6)
++      });
++    }
++    return { blades: blades, patches: patches, stones: stones, fireflies: fireflies };
++  }
++
++  /* ------------------------------ 背景 ------------------------------ */
++
++  var bgCache = null;
++
++  function groundPaint(ctx) {
++    var g = ctx.createLinearGradient(0, 0, 0, H);
++    g.addColorStop(0, '#4f6f31');
++    g.addColorStop(0.32, '#3d5823');
++    g.addColorStop(0.72, '#30471b');
++    g.addColorStop(1, '#203213');
++    ctx.fillStyle = g;
++    ctx.fillRect(-24, -24, W + 48, H + 48);
++
++    // 中央暖光
++    var pool = ctx.createRadialGradient(UI.center.x, UI.center.y - 10, 50, UI.center.x, UI.center.y, 380);
++    pool.addColorStop(0, 'rgba(190,215,120,0.18)');
++    pool.addColorStop(0.55, 'rgba(130,160,70,0.06)');
++    pool.addColorStop(1, 'rgba(0,0,0,0)');
++    ctx.fillStyle = pool;
++    ctx.fillRect(0, 0, W, H);
++
++    var i;
++    for (i = 0; i < deco.patches.length; i++) {
++      var patch = deco.patches[i];
++      ctx.fillStyle = 'rgba(16,30,10,' + patch.alpha + ')';
++      ctx.beginPath();
++      ctx.ellipse(patch.x, patch.y, patch.rx, patch.ry, 0, 0, Math.PI * 2);
++      ctx.fill();
++    }
++
++    // 草叶
++    for (i = 0; i < deco.blades.length; i++) {
++      var b = deco.blades[i];
++      var tone = b.tone === 0 ? 'rgba(126,160,78,0.32)'
++        : (b.tone === 1 ? 'rgba(88,122,52,0.38)' : 'rgba(54,80,34,0.45)');
++      ctx.strokeStyle = tone;
++      ctx.lineWidth = 1.3;
++      ctx.beginPath();
++      ctx.moveTo(b.x, b.y);
++      ctx.lineTo(b.x + Math.sin(b.angle) * b.len, b.y - Math.cos(b.angle) * b.len);
++      ctx.stroke();
++    }
++
++    // 小石头
++    for (i = 0; i < deco.stones.length; i++) {
++      var s = deco.stones[i];
++      ctx.fillStyle = s.tone === 0 ? 'rgba(104,108,88,0.55)' : 'rgba(76,78,62,0.55)';
++      ctx.beginPath();
++      ctx.ellipse(s.x, s.y, s.r, s.r * 0.7, 0, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.fillStyle = 'rgba(180,186,160,0.22)';
++      ctx.beginPath();
++      ctx.ellipse(s.x - s.r * 0.25, s.y - s.r * 0.25, s.r * 0.5, s.r * 0.32, 0, 0, Math.PI * 2);
++      ctx.fill();
++    }
++
++    // 棋盘下的踩踏空地
++    var dirt = ctx.createRadialGradient(UI.center.x, UI.center.y, 40, UI.center.x, UI.center.y, 215);
++    dirt.addColorStop(0, 'rgba(78,62,34,0.34)');
++    dirt.addColorStop(0.7, 'rgba(58,48,26,0.22)');
++    dirt.addColorStop(1, 'rgba(40,34,18,0)');
++    ctx.fillStyle = dirt;
++    ctx.beginPath();
++    ctx.ellipse(UI.center.x, UI.center.y + 6, 208, 196, 0, 0, Math.PI * 2);
++    ctx.fill();
++
++    // 顶部树冠
++    var trees = [
++      [-18, 18, 1.15], [34, 6, 1.0], [96, 16, 1.2], [162, 0, 0.95],
++      [222, 14, 1.25], [292, 4, 1.05], [354, 18, 1.2], [418, 6, 1.0],
++      [476, 22, 1.2], [520, 8, 1.1]
++    ];
++    for (i = 0; i < trees.length; i++) {
++      drawTree(ctx, trees[i][0], trees[i][1], trees[i][2], i % 2);
++    }
++
++    // 左右边缘树影
++    drawTree(ctx, -16, 236, 0.95, 0);
++    drawTree(ctx, 496, 262, 1.0, 1);
++    drawTree(ctx, -20, 438, 0.85, 1);
++    drawTree(ctx, 500, 468, 0.9, 0);
++    drawBush(ctx, 26, 162, 0.65);
++    drawBush(ctx, 454, 188, 0.6);
++    drawBush(ctx, 12, 620, 0.7);
++    drawBush(ctx, 470, 596, 0.65);
++
++    // 底部灌木
++    drawBush(ctx, 8, 838, 1.3);
++    drawBush(ctx, 474, 846, 1.4);
++    drawBush(ctx, 60, 862, 1.0);
++    drawBush(ctx, 420, 868, 1.05);
++
++    // 暗角
++    var vignette = ctx.createRadialGradient(W / 2, H * 0.46, 230, W / 2, H * 0.46, 620);
++    vignette.addColorStop(0, 'rgba(0,0,0,0)');
++    vignette.addColorStop(0.72, 'rgba(6,14,4,0.28)');
++    vignette.addColorStop(1, 'rgba(4,10,3,0.62)');
++    ctx.fillStyle = vignette;
++    ctx.fillRect(0, 0, W, H);
++  }
++
++  function drawTree(ctx, x, y, scale, variant) {
++    ctx.save();
++    ctx.translate(x, y);
++    ctx.scale(scale, scale);
++    // 树干
++    ctx.fillStyle = '#2a1d12';
++    ctx.beginPath();
++    ctx.moveTo(-5, 32);
++    ctx.lineTo(-3, 2);
++    ctx.lineTo(3, 2);
++    ctx.lineTo(6, 32);
++    ctx.closePath();
++    ctx.fill();
++    // 树冠（三层深浅）
++    var blobs = [
++      [-20, 8, 24], [14, 4, 26], [-2, -12, 28], [26, 16, 20], [-28, 20, 20]
++    ];
++    var i;
++    for (i = 0; i < blobs.length; i++) {
++      ctx.fillStyle = variant === 0 ? '#17260f' : '#14230d';
++      ctx.beginPath();
++      ctx.arc(blobs[i][0], blobs[i][1], blobs[i][2], 0, Math.PI * 2);
++      ctx.fill();
++    }
++    for (i = 0; i < 3; i++) {
++      ctx.fillStyle = 'rgba(46,74,32,0.75)';
++      ctx.beginPath();
++      ctx.arc(blobs[i][0] - 3, blobs[i][1] - 5, blobs[i][2] * 0.62, 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.fillStyle = 'rgba(74,104,48,0.35)';
++    ctx.beginPath();
++    ctx.arc(-4, -20, 12, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++  }
++
++  function drawBush(ctx, x, y, scale) {
++    ctx.save();
++    ctx.translate(x, y);
++    ctx.scale(scale, scale);
++    ctx.fillStyle = '#15230e';
++    ctx.beginPath();
++    ctx.arc(0, 0, 26, 0, Math.PI * 2);
++    ctx.arc(24, 6, 20, 0, Math.PI * 2);
++    ctx.arc(-22, 8, 18, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = 'rgba(43,70,28,0.7)';
++    ctx.beginPath();
++    ctx.arc(-6, -8, 15, 0, Math.PI * 2);
++    ctx.arc(18, -2, 10, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++  }
++
++  function ensureBackground(app) {
++    if (bgCache) return bgCache;
++    if (!app || !app.adapter || !app.adapter.createCanvas) return null;
++    var canvas = app.adapter.createCanvas();
++    if (!canvas) return null;
++    canvas.width = W * 2;
++    canvas.height = H * 2;
++    var ctx = canvas.getContext('2d');
++    if (!ctx) return null;
++    ctx.scale(2, 2);
++    groundPaint(ctx);
++    bgCache = canvas;
++    return bgCache;
++  }
++
++  function drawBackground(ctx, app) {
++    var canvas = ensureBackground(app);
++    if (canvas) {
++      ctx.drawImage(canvas, -20, -20, W + 40, H + 40);
++    } else {
++      groundPaint(ctx);
++    }
++  }
++
++  function drawFireflies(ctx, t) {
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    for (var i = 0; i < deco.fireflies.length; i++) {
++      var f = deco.fireflies[i];
++      var x = f.x + Math.sin(t * f.speed + f.phase) * 16;
++      var y = f.y + Math.cos(t * f.speed * 0.7 + f.phase) * 11;
++      var glow = 0.25 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.6 + f.phase));
++      ctx.globalAlpha = glow;
++      ctx.fillStyle = '#d9f28a';
++      ctx.beginPath();
++      ctx.arc(x, y, f.radius, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.globalAlpha = glow * 0.18;
++      ctx.beginPath();
++      ctx.arc(x, y, f.radius * 3.4, 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++  }
++
++  /* ------------------------------ 篝火 / 火焰 ------------------------------ */
++
++  function flamePath(ctx, cx, baseY, width, height, wobble) {
++    ctx.beginPath();
++    ctx.moveTo(cx - width / 2, baseY);
++    ctx.bezierCurveTo(
++      cx - width / 2, baseY - height * 0.42,
++      cx - width * 0.2 + wobble, baseY - height * 0.68,
++      cx + wobble * 0.6, baseY - height
++    );
++    ctx.bezierCurveTo(
++      cx + width * 0.2 + wobble, baseY - height * 0.68,
++      cx + width / 2, baseY - height * 0.42,
++      cx + width / 2, baseY
++    );
++    ctx.quadraticCurveTo(cx, baseY + height * 0.16, cx - width / 2, baseY);
++    ctx.closePath();
++  }
++
++  function drawFire(ctx, x, y, scale, t, glowScale) {
++    ctx.save();
++    ctx.translate(x, y);
++    ctx.scale(scale, scale);
++
++    // 地面光晕
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    var glow = ctx.createRadialGradient(0, -8, 3, 0, -8, 64 * (glowScale || 1));
++    glow.addColorStop(0, 'rgba(255,186,90,0.45)');
++    glow.addColorStop(0.45, 'rgba(255,126,44,0.18)');
++    glow.addColorStop(1, 'rgba(255,90,20,0)');
++    ctx.fillStyle = glow;
++    ctx.beginPath();
++    ctx.arc(0, -8, 64 * (glowScale || 1), 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++
++    // 石圈
++    var i;
++    for (i = 0; i < 8; i++) {
++      var angle = (i / 8) * Math.PI * 2;
++      var sx = Math.cos(angle) * 28;
++      var sy = Math.sin(angle) * 17 + 5;
++      ctx.fillStyle = i % 2 === 0 ? '#6a6555' : '#555146';
++      ctx.beginPath();
++      ctx.ellipse(sx, sy, 6, 4.2, angle, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.fillStyle = 'rgba(190,184,158,0.4)';
++      ctx.beginPath();
++      ctx.ellipse(sx - 1.2, sy - 1.2, 3.4, 2.1, angle, 0, Math.PI * 2);
++      ctx.fill();
++    }
++
++    // 木柴
++    ctx.fillStyle = '#3a2717';
++    ctx.save();
++    ctx.rotate(-0.4);
++    fillRoundRect(ctx, -18, -2, 36, 6, 3, '#3a2717');
++    ctx.restore();
++    ctx.save();
++    ctx.rotate(0.45);
++    fillRoundRect(ctx, -17, 0, 34, 6, 3, '#4a311c');
++    ctx.restore();
++
++    // 火焰三层
++    var wob = Math.sin(t * 7.2) * 2.2;
++    var wob2 = Math.sin(t * 9.6 + 1.2) * 1.6;
++    ctx.fillStyle = 'rgba(255,108,32,0.9)';
++    flamePath(ctx, 0, 4, 30, 52 + Math.sin(t * 5) * 4, wob);
++    ctx.fill();
++    ctx.fillStyle = '#ffb04a';
++    flamePath(ctx, 0, 4, 20, 38 + Math.sin(t * 6.4 + 0.6) * 3, wob2);
++    ctx.fill();
++    ctx.fillStyle = '#ffe8a3';
++    flamePath(ctx, 0, 3, 11, 22 + Math.sin(t * 8.4 + 1.4) * 2, wob2 * 0.7);
++    ctx.fill();
++
++    // 火星
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    for (i = 0; i < 6; i++) {
++      var phase = t * (0.8 + i * 0.13) + i * 2.1;
++      var fy = -((phase % 2.4) / 2.4) * 70 - 8;
++      var fx = Math.sin(phase * 2.2) * (6 + i * 2);
++      ctx.globalAlpha = 0.6 * (1 - (-fy - 8) / 80);
++      ctx.fillStyle = i % 2 ? '#ffd68a' : '#ff9a45';
++      ctx.beginPath();
++      ctx.arc(fx, fy, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++
++    ctx.restore();
++  }
++
++  /* ------------------------------ 守夜人 ------------------------------ */
++
++  function drawHero(ctx, x, y, scale, t, cheer) {
++    ctx.save();
++    ctx.translate(x, y);
++    ctx.scale(scale, scale);
++    var bob = Math.sin(t * 2.1) * 1.8;
++    ctx.translate(0, bob);
++
++    // 影子
++    ctx.fillStyle = 'rgba(10,18,8,0.4)';
++    ctx.beginPath();
++    ctx.ellipse(0, 24 - bob, 18, 6, 0, 0, Math.PI * 2);
++    ctx.fill();
++
++    // 长矛（背后）
++    ctx.save();
++    ctx.rotate(-0.18);
++    ctx.strokeStyle = '#6b4a2a';
++    ctx.lineWidth = 3.2;
++    ctx.beginPath();
++    ctx.moveTo(-15, 20);
++    ctx.lineTo(-11, -40);
++    ctx.stroke();
++    ctx.fillStyle = '#c9d7dd';
++    ctx.beginPath();
++    ctx.moveTo(-11, -40);
++    ctx.lineTo(-16, -52);
++    ctx.lineTo(-6, -50);
++    ctx.closePath();
++    ctx.fill();
++    ctx.fillStyle = '#8d9ba1';
++    ctx.beginPath();
++    ctx.moveTo(-11, -40);
++    ctx.lineTo(-6, -50);
++    ctx.lineTo(-9, -44);
++    ctx.closePath();
++    ctx.fill();
++    ctx.restore();
++
++    // 披风
++    var cloak = ctx.createLinearGradient(0, -26, 0, 24);
++    cloak.addColorStop(0, '#4a5f8e');
++    cloak.addColorStop(1, '#26324f');
++    ctx.fillStyle = cloak;
++    ctx.strokeStyle = '#182038';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.moveTo(-5, -18);
++    ctx.bezierCurveTo(-20, -8, -22, 14, -18, 22);
++    ctx.quadraticCurveTo(0, 28, 18, 22);
++    ctx.bezierCurveTo(22, 14, 20, -8, 5, -18);
++    ctx.closePath();
++    ctx.fill();
++    ctx.stroke();
++
++    // 脚
++    ctx.fillStyle = '#2b2119';
++    ctx.beginPath();
++    ctx.ellipse(-7, 23, 6, 4, 0, 0, Math.PI * 2);
++    ctx.ellipse(7, 23, 6, 4, 0, 0, Math.PI * 2);
++    ctx.fill();
++
++    // 围巾
++    ctx.fillStyle = '#e0a04a';
++    ctx.beginPath();
++    ctx.ellipse(0, -11, 13, 5, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = '#c98533';
++    ctx.beginPath();
++    ctx.moveTo(9, -11);
++    ctx.quadraticCurveTo(16, -6, 14, 4);
++    ctx.lineTo(9, 2);
++    ctx.quadraticCurveTo(12, -4, 7, -8);
++    ctx.closePath();
++    ctx.fill();
++
++    // 兜帽
++    ctx.fillStyle = '#3c5079';
++    ctx.strokeStyle = '#182038';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.arc(0, -20, 14, Math.PI * 0.95, Math.PI * 2.05);
++    ctx.quadraticCurveTo(10, -8, 0, -7);
++    ctx.quadraticCurveTo(-10, -8, -14, -18);
++    ctx.closePath();
++    ctx.fill();
++    ctx.stroke();
++
++    // 脸
++    ctx.fillStyle = '#f1c9a3';
++    ctx.beginPath();
++    ctx.ellipse(0, -18, 9.5, 8.5, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = '#2a1c14';
++    ctx.beginPath();
++    ctx.arc(-3.6, -19, 1.5, 0, Math.PI * 2);
++    ctx.arc(3.6, -19, 1.5, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = 'rgba(226,120,90,0.5)';
++    ctx.beginPath();
++    ctx.arc(-5.8, -15.5, 2.2, 0, Math.PI * 2);
++    ctx.arc(5.8, -15.5, 2.2, 0, Math.PI * 2);
++    ctx.fill();
++
++    // 手臂 + 提灯
++    ctx.strokeStyle = '#26324f';
++    ctx.lineWidth = 5;
++    ctx.lineCap = 'round';
++    ctx.beginPath();
++    ctx.moveTo(10, -8);
++    ctx.lineTo(17, 2);
++    ctx.stroke();
++
++    var lanternY = cheer ? -12 : 6;
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    var lg = ctx.createRadialGradient(19, lanternY, 2, 19, lanternY, 26);
++    lg.addColorStop(0, 'rgba(255,220,130,0.75)');
++    lg.addColorStop(1, 'rgba(255,180,70,0)');
++    ctx.fillStyle = lg;
++    ctx.beginPath();
++    ctx.arc(19, lanternY, 26, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++    fillRoundRect(ctx, 15, lanternY - 5, 8, 10, 2.5, '#f2c766');
++    ctx.strokeStyle = '#7a4a1e';
++    ctx.lineWidth = 1.2;
++    ctx.strokeRect(15.5, lanternY - 4.5, 7, 9);
++    ctx.beginPath();
++    ctx.arc(19, lanternY - 6, 3, Math.PI, 0);
++    ctx.stroke();
++
++    // 另只手
++    ctx.strokeStyle = '#26324f';
++    ctx.beginPath();
++    ctx.moveTo(-10, -7);
++    ctx.lineTo(-14, 3);
++    ctx.stroke();
++
++    ctx.restore();
++  }
++
++  /* ------------------------------ 敌人 ------------------------------ */
++
++  function drawEnemy(ctx, app, enemy, sx, sy) {
++    var t = app.time;
++    var r = enemy.radius * UI.worldScale;
++    var bob = Math.sin(t * 7 + enemy.id * 1.7) * 1.8;
++    var flash = app.hitFlashes && app.hitFlashes[enemy.id] > t;
++
++    ctx.save();
++    ctx.translate(sx, sy + bob);
++
++    // 影子
++    ctx.fillStyle = 'rgba(8,16,6,0.42)';
++    ctx.beginPath();
++    ctx.ellipse(0, r * 0.78 - bob, r * 0.9, r * 0.34, 0, 0, Math.PI * 2);
++    ctx.fill();
++
++    if (enemy.type === 'runner') drawRunner(ctx, r, enemy, t);
++    else if (enemy.type === 'brute') drawBrute(ctx, r, enemy, t);
++    else drawMite(ctx, r, enemy, t);
++
++    if (flash) {
++      ctx.globalCompositeOperation = 'lighter';
++      ctx.globalAlpha = 0.55;
++      ctx.fillStyle = '#fff6d8';
++      ctx.beginPath();
++      ctx.ellipse(0, 0, r * 1.05, r * 1.25, 0, 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++
++    // 血条
++    if (enemy.hp < enemy.maxHp) {
++      var ratio = Math.max(0, enemy.hp / enemy.maxHp);
++      var bw = Math.max(24, r * 2.2);
++      var bx = sx - bw / 2;
++      var by = sy - r * 1.75 + bob;
++      fillRoundRect(ctx, bx - 1, by - 1, bw + 2, 6, 3, 'rgba(16,12,8,0.75)');
++      fillRoundRect(ctx, bx, by, bw * ratio, 4, 2, ratio > 0.45 ? '#a8d66a' : '#e2834c');
++    }
++  }
++
++  function drawMite(ctx, r, enemy, t) {
++    // 身体
++    var g = ctx.createLinearGradient(0, -r, 0, r);
++    g.addColorStop(0, '#8fa84f');
++    g.addColorStop(1, '#5b7330');
++    ctx.fillStyle = g;
++    ctx.strokeStyle = '#2c3a1a';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.ellipse(0, 0, r * 1.05, r, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    // 苔点
++    ctx.fillStyle = 'rgba(58,80,32,0.8)';
++    ctx.beginPath();
++    ctx.ellipse(-r * 0.4, -r * 0.2, r * 0.22, r * 0.14, 0.4, 0, Math.PI * 2);
++    ctx.ellipse(r * 0.35, r * 0.25, r * 0.18, r * 0.12, -0.3, 0, Math.PI * 2);
++    ctx.fill();
++    // 叶子耳朵
++    ctx.fillStyle = '#7ea342';
++    ctx.strokeStyle = '#2c3a1a';
++    ctx.lineWidth = 1.4;
++    ctx.beginPath();
++    ctx.ellipse(-r * 0.55, -r * 0.95, r * 0.24, r * 0.5, -0.5, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    ctx.beginPath();
++    ctx.ellipse(r * 0.5, -r * 0.9, r * 0.22, r * 0.45, 0.55, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    // 眼睛
++    ctx.fillStyle = '#f7f2dd';
++    ctx.beginPath();
++    ctx.arc(-r * 0.3, -r * 0.15, r * 0.3, 0, Math.PI * 2);
++    ctx.arc(r * 0.32, -r * 0.15, r * 0.3, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = '#221b12';
++    ctx.beginPath();
++    ctx.arc(-r * 0.24, -r * 0.13, r * 0.14, 0, Math.PI * 2);
++    ctx.arc(r * 0.38, -r * 0.13, r * 0.14, 0, Math.PI * 2);
++    ctx.fill();
++    // 嘴
++    ctx.strokeStyle = '#2c3a1a';
++    ctx.lineWidth = 1.3;
++    ctx.beginPath();
++    ctx.arc(0, r * 0.3, r * 0.28, 0.15, Math.PI - 0.15);
++    ctx.stroke();
++    // 脚
++    ctx.fillStyle = '#4d6429';
++    ctx.beginPath();
++    ctx.ellipse(-r * 0.5, r * 0.92, r * 0.24, r * 0.14, 0, 0, Math.PI * 2);
++    ctx.ellipse(r * 0.5, r * 0.92, r * 0.24, r * 0.14, 0, 0, Math.PI * 2);
++    ctx.fill();
++  }
++
++  function drawRunner(ctx, r, enemy, t) {
++    var facing = enemy.x >= 0 ? -1 : 1;
++    ctx.scale(facing, 1);
++    var wag = Math.sin(t * 9 + enemy.id) * 4;
++    // 尾巴
++    ctx.strokeStyle = '#a85f28';
++    ctx.lineWidth = 5;
++    ctx.lineCap = 'round';
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.8, 0);
++    ctx.quadraticCurveTo(-r * 1.5, -r * 0.4 + wag, -r * 1.15, -r * 1.1 + wag);
++    ctx.stroke();
++    ctx.strokeStyle = '#d98a3f';
++    ctx.lineWidth = 3;
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.8, 0);
++    ctx.quadraticCurveTo(-r * 1.4, -r * 0.35 + wag, -r * 1.1, -r * 1.0 + wag);
++    ctx.stroke();
++    // 身体
++    var g = ctx.createLinearGradient(0, -r, 0, r);
++    g.addColorStop(0, '#e8a258');
++    g.addColorStop(1, '#c07430');
++    ctx.fillStyle = g;
++    ctx.strokeStyle = '#5e3214';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.ellipse(0, 0, r * 1.1, r * 0.78, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    // 耳朵
++    ctx.fillStyle = '#c07430';
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.5, -r * 0.6);
++    ctx.lineTo(-r * 0.75, -r * 1.35);
++    ctx.lineTo(-r * 0.05, -r * 0.78);
++    ctx.closePath();
++    ctx.fill();
++    ctx.stroke();
++    ctx.beginPath();
++    ctx.moveTo(r * 0.25, -r * 0.7);
++    ctx.lineTo(r * 0.42, -r * 1.3);
++    ctx.lineTo(r * 0.75, -r * 0.5);
++    ctx.closePath();
++    ctx.fill();
++    ctx.stroke();
++    // 面部
++    ctx.fillStyle = '#f2d2a2';
++    ctx.beginPath();
++    ctx.ellipse(r * 0.45, r * 0.08, r * 0.45, r * 0.34, 0, 0, Math.PI * 2);
++    ctx.fill();
++    // 眼睛
++    ctx.fillStyle = '#241a10';
++    ctx.beginPath();
++    ctx.arc(r * 0.28, -r * 0.2, r * 0.11, 0, Math.PI * 2);
++    ctx.arc(r * 0.65, -r * 0.16, r * 0.11, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.fillStyle = '#8c3a1e';
++    ctx.beginPath();
++    ctx.arc(r * 0.86, r * 0.1, r * 0.1, 0, Math.PI * 2);
++    ctx.fill();
++    // 腿
++    ctx.strokeStyle = '#8c4f22';
++    ctx.lineWidth = 3;
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.45, r * 0.6);
++    ctx.lineTo(-r * 0.5, r * 1.05);
++    ctx.moveTo(r * 0.42, r * 0.6);
++    ctx.lineTo(r * 0.5, r * 1.05);
++    ctx.stroke();
++  }
++
++  function drawBrute(ctx, r, enemy, t) {
++    var bob = Math.sin(t * 4 + enemy.id) * 1.2;
++    ctx.translate(0, bob);
++    // 身体
++    var g = ctx.createLinearGradient(0, -r, 0, r);
++    g.addColorStop(0, '#8d8672');
++    g.addColorStop(1, '#5d5748');
++    ctx.fillStyle = g;
++    ctx.strokeStyle = '#2b2820';
++    ctx.lineWidth = 2.4;
++    ctx.beginPath();
++    ctx.ellipse(0, 0, r * 1.15, r * 0.92, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    // 岩石背甲
++    ctx.fillStyle = '#a39a83';
++    ctx.strokeStyle = '#3b372d';
++    ctx.lineWidth = 1.6;
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.9, -r * 0.25);
++    ctx.lineTo(-r * 0.5, -r * 0.95);
++    ctx.lineTo(r * 0.15, -r * 1.05);
++    ctx.lineTo(r * 0.75, -r * 0.55);
++    ctx.lineTo(r * 0.55, -r * 0.05);
++    ctx.lineTo(-r * 0.2, 0.05 * r);
++    ctx.closePath();
++    ctx.fill();
++    ctx.stroke();
++    // 裂纹
++    ctx.strokeStyle = 'rgba(62,58,46,0.7)';
++    ctx.lineWidth = 1.2;
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.4, -r * 0.85);
++    ctx.lineTo(-r * 0.15, -r * 0.45);
++    ctx.lineTo(-r * 0.3, -r * 0.2);
++    ctx.moveTo(r * 0.3, -r * 0.75);
++    ctx.lineTo(r * 0.2, -r * 0.4);
++    ctx.stroke();
++    // 脸
++    ctx.fillStyle = '#6e6754';
++    ctx.strokeStyle = '#2b2820';
++    ctx.beginPath();
++    ctx.ellipse(0, r * 0.3, r * 0.55, r * 0.45, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    // 眼睛
++    ctx.fillStyle = '#e05a3a';
++    ctx.beginPath();
++    ctx.arc(-r * 0.2, r * 0.22, r * 0.1, 0, Math.PI * 2);
++    ctx.arc(r * 0.2, r * 0.22, r * 0.1, 0, Math.PI * 2);
++    ctx.fill();
++    // 獠牙
++    ctx.fillStyle = '#f3ead2';
++    ctx.beginPath();
++    ctx.moveTo(-r * 0.25, r * 0.52);
++    ctx.lineTo(-r * 0.15, r * 0.8);
++    ctx.lineTo(-r * 0.05, r * 0.52);
++    ctx.closePath();
++    ctx.moveTo(r * 0.25, r * 0.52);
++    ctx.lineTo(r * 0.15, r * 0.8);
++    ctx.lineTo(r * 0.05, r * 0.52);
++    ctx.closePath();
++    ctx.fill();
++    // 手臂
++    ctx.fillStyle = '#6e6754';
++    ctx.beginPath();
++    ctx.ellipse(-r * 1.0, r * 0.25, r * 0.28, r * 0.4, 0.3, 0, Math.PI * 2);
++    ctx.ellipse(r * 1.0, r * 0.25, r * 0.28, r * 0.4, -0.3, 0, Math.PI * 2);
++    ctx.fill();
++  }
++
++  /* ------------------------------ 结界 / 棋盘 ------------------------------ */
++
++  function drawBarrier(ctx, t) {
++    var half = C.LEAK_RADIUS * UI.worldScale;
++    ctx.save();
++    ctx.translate(UI.center.x, UI.center.y);
++    ctx.strokeStyle = 'rgba(232,185,85,' + (0.1 + 0.04 * Math.sin(t * 1.6)) + ')';
++    ctx.lineWidth = 1.5;
++    ctx.setLineDash([5, 11]);
++    ctx.lineDashOffset = -t * 14;
++    roundRectPath(ctx, -half, -half, half * 2, half * 2, 30);
++    ctx.stroke();
++    ctx.setLineDash([]);
++    // 四角符印
++    ctx.fillStyle = 'rgba(232,185,85,0.16)';
++    var corners = [[-half, -half], [half, -half], [-half, half], [half, half]];
++    for (var i = 0; i < corners.length; i++) {
++      ctx.save();
++      ctx.translate(corners[i][0], corners[i][1]);
++      ctx.rotate(Math.PI / 4);
++      ctx.fillRect(-3, -3, 6, 6);
++      ctx.restore();
++    }
++    ctx.restore();
++  }
++
++  function drawBoard(ctx, app) {
++    var battle = app.battle;
++    var y = UI.board;
++    // 底座阴影
++    ctx.save();
++    ctx.shadowColor = 'rgba(0,0,0,0.45)';
++    ctx.shadowBlur = 26;
++    ctx.shadowOffsetY = 12;
++    fillRoundRect(ctx, y.x - 10, y.y - 10, y.size + 20, y.size + 20, 22, 'rgba(24,20,13,0.78)');
++    ctx.restore();
++    ctx.strokeStyle = 'rgba(118,92,54,0.6)';
++    ctx.lineWidth = 2;
++    strokeRoundRect(ctx, y.x - 10, y.y - 10, y.size + 20, y.size + 20, 22, 'rgba(118,92,54,0.6)', 2);
++
++    var mergeable = {};
++    var pairs = battle.board.mergeablePairs();
++    for (var p = 0; p < pairs.length; p++) {
++      mergeable[pairs[p][0]] = true;
++      mergeable[pairs[p][1]] = true;
++    }
++
++    for (var i = 0; i < 9; i++) {
++      var rect = UI.cellRect(i);
++      if (battle.board.isCampfire(i)) {
++        drawCampfireCell(ctx, rect, app);
++      } else {
++        drawTile(ctx, rect, i, battle, mergeable, app);
++      }
++    }
++
++    // 选中框
++    if (app.selection !== null && app.selection !== undefined && app.selection >= 0) {
++      var sel = UI.cellRect(app.selection);
++      strokeRoundRect(ctx, sel.x - 2, sel.y - 2, sel.w + 4, sel.h + 4, 14,
++        'rgba(255,235,170,0.95)', 2.5);
++    }
++
++    // 拖拽目标高亮
++    if (app.drag && app.drag.moved && app.hoverCell >= 0) {
++      var hover = UI.cellRect(app.hoverCell);
++      var can = battle.board.canMerge(app.drag.from, app.hoverCell)
++        || battle.board.at(app.hoverCell) === null;
++      strokeRoundRect(ctx, hover.x - 2, hover.y - 2, hover.w + 4, hover.h + 4, 14,
++        can ? 'rgba(150,238,150,0.9)' : 'rgba(226,90,76,0.9)', 2.5);
++    }
++  }
++
++  function drawTile(ctx, rect, index, battle, mergeable, app) {
++    var item = battle.board.at(index);
++    var t = app.time;
++
++    if (!item) {
++      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13, '#2b2419');
++      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13, 'rgba(86,68,42,0.9)', 1.6);
++      fillRoundRect(ctx, rect.x + 3, rect.y + 3, rect.w - 6, rect.h * 0.34, 10, 'rgba(255,255,255,0.035)');
++      // 加号
++      ctx.strokeStyle = 'rgba(150,126,86,0.75)';
++      ctx.lineWidth = 4;
++      ctx.lineCap = 'round';
++      ctx.beginPath();
++      ctx.moveTo(rect.x + rect.w / 2 - 11, rect.y + rect.h / 2);
++      ctx.lineTo(rect.x + rect.w / 2 + 11, rect.y + rect.h / 2);
++      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h / 2 - 11);
++      ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h / 2 + 11);
++      ctx.stroke();
++      // 价格
++      txt(ctx, battle.buyCost() + ' 余烬', rect.x + rect.w / 2, rect.y + rect.h - 13, 9.5,
++        'rgba(186,164,120,0.75)', 'center', '600');
++      return;
++    }
++
++    var def = C.ITEMS[item.type];
++    var stats = C.itemStats(item.type, item.level);
++    var grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
++    grad.addColorStop(0, def.color);
++    grad.addColorStop(0.65, def.dark);
++    grad.addColorStop(1, def.dark);
++
++    ctx.save();
++    if (mergeable[index]) {
++      var pulse = 0.55 + 0.45 * Math.sin(t * 5);
++      ctx.shadowColor = 'rgba(255,214,120,' + (0.5 + pulse * 0.4) + ')';
++      ctx.shadowBlur = 12 + pulse * 10;
++    }
++    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 13);
++    ctx.fillStyle = grad;
++    ctx.fill();
++    ctx.restore();
++
++    // 内层高光
++    fillRoundRect(ctx, rect.x + 3, rect.y + 3, rect.w - 6, rect.h * 0.3, 10, 'rgba(255,255,255,0.12)');
++    strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13,
++      mergeable[index] ? 'rgba(255,226,150,0.9)' : alphaColor(def.accent, 0.4), 1.6);
++
++    // 图标
++    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 3, 44, false);
++
++    // 等级
++    fillRoundRect(ctx, rect.x + 6, rect.y + 6, 29, 16, 8, 'rgba(20,15,9,0.82)');
++    txt(ctx, item.level + '阶', rect.x + 20.5, rect.y + 14.5, 9.5, def.accent, 'center', '700');
++
++    // 冷却条
++    if (item.cd > 0 && stats.cooldown > 0) {
++      var ratio = C.clamp(item.cd / stats.cooldown, 0, 1);
++      fillRoundRect(ctx, rect.x + 6, rect.y + rect.h - 8, rect.w - 12, 4, 2, 'rgba(16,12,8,0.55)');
++      fillRoundRect(ctx, rect.x + 6, rect.y + rect.h - 8, (rect.w - 12) * (1 - ratio), 4, 2,
++        alphaColor(def.accent, 0.85));
++    }
++  }
++
++  function drawCampfireCell(ctx, rect, app) {
++    var battle = app.battle;
++    fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, '#2a2118');
++    strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, 'rgba(140,108,62,0.75)', 2);
++    fillRoundRect(ctx, rect.x + 4, rect.y + 4, rect.w - 8, rect.h - 8, 11, 'rgba(58,45,28,0.55)');
++
++    drawFire(ctx, rect.x + rect.w / 2, rect.y + rect.h / 2 + 22, 1.0, app.time, 0.85);
++
++    // 篝火血条
++    var ratio = C.clamp(battle.baseHp / battle.maxHp, 0, 1);
++    var bw = rect.w - 26;
++    var bx = rect.x + 13;
++    var by = rect.y + 9;
++    fillRoundRect(ctx, bx, by, bw, 6, 3, 'rgba(14,11,7,0.8)');
++    fillRoundRect(ctx, bx, by, bw * ratio, 6, 3,
++      ratio > 0.35 ? '#8ed46f' : '#e2694f');
++  }
++
++  /* ------------------------------ 道具图标 ------------------------------ */
++
++  function drawItemIcon(ctx, type, cx, cy, size, faint) {
++    ctx.save();
++    ctx.translate(cx, cy);
++    ctx.globalAlpha = faint ? 0.55 : 1;
++    var s = size / 44;
++    ctx.scale(s, s);
++    ctx.lineCap = 'round';
++    ctx.lineJoin = 'round';
++
++    if (type === 'spear') {
++      ctx.save();
++      ctx.rotate(-0.72);
++      fillRoundRect(ctx, -19, -2, 34, 4, 2, '#8a5a30');
++      ctx.fillStyle = '#5f3a1c';
++      ctx.fillRect(-12, -3.2, 4, 6.4);
++      ctx.fillRect(6, -3.2, 4, 6.4);
++      ctx.fillStyle = '#d6e6ef';
++      ctx.beginPath();
++      ctx.moveTo(15, -8);
++      ctx.lineTo(28, 0);
++      ctx.lineTo(15, 8);
++      ctx.closePath();
++      ctx.fill();
++      ctx.fillStyle = '#9db8c8';
++      ctx.beginPath();
++      ctx.moveTo(15, 0);
++      ctx.lineTo(28, 0);
++      ctx.lineTo(15, 8);
++      ctx.closePath();
++      ctx.fill();
++      ctx.restore();
++    } else if (type === 'bow') {
++      ctx.save();
++      ctx.rotate(-0.62);
++      ctx.strokeStyle = '#f0d594';
++      ctx.lineWidth = 3.6;
++      ctx.beginPath();
++      ctx.arc(0, 0, 17, -Math.PI * 0.68, Math.PI * 0.68);
++      ctx.stroke();
++      ctx.strokeStyle = 'rgba(255,246,218,0.85)';
++      ctx.lineWidth = 1.4;
++      ctx.beginPath();
++      ctx.moveTo(13.5, -10.4);
++      ctx.lineTo(13.5, 10.4);
++      ctx.stroke();
++      ctx.strokeStyle = '#b98a44';
++      ctx.lineWidth = 2.2;
++      ctx.beginPath();
++      ctx.moveTo(-14, 0);
++      ctx.lineTo(17, 0);
++      ctx.stroke();
++      ctx.fillStyle = '#ffeec2';
++      ctx.beginPath();
++      ctx.moveTo(20, 0);
++      ctx.lineTo(13, -4);
++      ctx.lineTo(13, 4);
++      ctx.closePath();
++      ctx.fill();
++      ctx.restore();
++    } else if (type === 'flame') {
++      ctx.save();
++      ctx.translate(0, 3);
++      ctx.fillStyle = '#ff8a3c';
++      flamePath(ctx, 0, 10, 22, 34, Math.sin(1.2) * 1.5);
++      ctx.fill();
++      ctx.fillStyle = '#ffc35e';
++      flamePath(ctx, 0, 9, 14, 24, Math.sin(2.4) * 1.2);
++      ctx.fill();
++      ctx.fillStyle = '#fff0b8';
++      flamePath(ctx, 0, 8, 8, 15, Math.sin(3.4) * 0.8);
++      ctx.fill();
++      ctx.restore();
++    } else if (type === 'herb') {
++      ctx.strokeStyle = '#3f8a4c';
++      ctx.lineWidth = 2.6;
++      ctx.beginPath();
++      ctx.moveTo(0, 16);
++      ctx.quadraticCurveTo(-2, 2, 0, -8);
++      ctx.stroke();
++      ctx.fillStyle = '#8fdd8c';
++      ctx.strokeStyle = '#2d6b38';
++      ctx.lineWidth = 1.2;
++      var leaves = [[-9, -8, -0.7], [9, -6, 0.7], [-7, 3, -0.35], [8, 5, 0.4]];
++      for (var i = 0; i < leaves.length; i++) {
++        ctx.save();
++        ctx.translate(leaves[i][0], leaves[i][1]);
++        ctx.rotate(leaves[i][2]);
++        ctx.beginPath();
++        ctx.ellipse(0, 0, 8, 4, 0, 0, Math.PI * 2);
++        ctx.fill();
++        ctx.stroke();
++        ctx.restore();
++      }
++      ctx.fillStyle = '#e6ffcf';
++      ctx.beginPath();
++      ctx.arc(0, -11, 2.4, 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++  }
++
++  /* ------------------------------ 战斗场景 ------------------------------ */
++
++  function drawProjectiles(ctx, battle) {
++    for (var i = 0; i < battle.projectiles.length; i++) {
++      var p = battle.projectiles[i];
++      var sx = UI.worldToScreen(p.x, p.y).x;
++      var sy = UI.worldToScreen(p.x, p.y).y;
++      var angle = Math.atan2(p.ty - p.y, p.tx - p.x);
++      ctx.save();
++      ctx.translate(sx, sy);
++      ctx.rotate(angle);
++      if (p.kind === 'bow') {
++        ctx.strokeStyle = 'rgba(255,224,150,0.9)';
++        ctx.lineWidth = 1.8;
++        ctx.beginPath();
++        ctx.moveTo(-9, 0);
++        ctx.lineTo(5, 0);
++        ctx.stroke();
++        ctx.fillStyle = '#fff3ca';
++        ctx.beginPath();
++        ctx.moveTo(8, 0);
++        ctx.lineTo(2, -2.6);
++        ctx.lineTo(2, 2.6);
++        ctx.closePath();
++        ctx.fill();
++      } else {
++        ctx.save();
++        ctx.globalCompositeOperation = 'lighter';
++        ctx.strokeStyle = 'rgba(120,190,255,0.4)';
++        ctx.lineWidth = 5;
++        ctx.beginPath();
++        ctx.moveTo(-14, 0);
++        ctx.lineTo(4, 0);
++        ctx.stroke();
++        ctx.restore();
++        ctx.strokeStyle = '#cfe9ff';
++        ctx.lineWidth = 2.2;
++        ctx.beginPath();
++        ctx.moveTo(-10, 0);
++        ctx.lineTo(4, 0);
++        ctx.stroke();
++        ctx.fillStyle = '#e8f6ff';
++        ctx.beginPath();
++        ctx.moveTo(9, 0);
++        ctx.lineTo(2, -3);
++        ctx.lineTo(2, 3);
++        ctx.closePath();
++        ctx.fill();
++      }
++      ctx.restore();
++    }
++  }
++
++  function drawBattleScene(ctx, app) {
++    var battle = app.battle;
++    if (!battle) return;
++    drawBarrier(ctx, app.time);
++    drawBoard(ctx, app);
++
++    // 敌人按纵坐标排序，靠下的在前面
++    var list = battle.enemies.slice().sort(function (a, b) { return a.y - b.y; });
++    for (var i = 0; i < list.length; i++) {
++      var e = list[i];
++      var pos = UI.worldToScreen(e.x, e.y);
++      drawEnemy(ctx, app, e, pos.x, pos.y);
++    }
++
++    drawHero(ctx, UI.hero.x, UI.hero.y, 1, app.time, false);
++    drawProjectiles(ctx, battle);
++
++    // 拖拽幽灵
++    if (app.drag && app.drag.moved) {
++      var from = UI.cellRect(app.drag.from);
++      ctx.save();
++      ctx.globalAlpha = 0.4;
++      fillRoundRect(ctx, from.x, from.y, from.w, from.h, 13, 'rgba(20,15,9,0.9)');
++      ctx.restore();
++      var item = battle.board.at(app.drag.from);
++      if (item) {
++        ctx.save();
++        ctx.shadowColor = 'rgba(0,0,0,0.5)';
++        ctx.shadowBlur = 12;
++        ctx.shadowOffsetY = 6;
++        var def = C.ITEMS[item.type];
++        fillRoundRect(ctx, app.drag.x - 36, app.drag.y - 36, 72, 72, 14, alphaColor(def.dark, 0.92));
++        ctx.restore();
++        drawItemIcon(ctx, item.type, app.drag.x, app.drag.y - 3, 48, false);
++        fillRoundRect(ctx, app.drag.x - 36, app.drag.y - 36, 72, 72, 14, 'rgba(255,255,255,0)');
++        strokeRoundRect(ctx, app.drag.x - 36, app.drag.y - 36, 72, 72, 14,
++          alphaColor(def.accent, 0.75), 2);
++      }
++    }
++  }
++
++  /* ------------------------------ HUD ------------------------------ */
++
++  function drawCoinIcon(ctx, x, y, r) {
++    var g = ctx.createLinearGradient(x, y - r, x, y + r);
++    g.addColorStop(0, '#ffe08a');
++    g.addColorStop(1, '#c9922e');
++    ctx.fillStyle = g;
++    ctx.strokeStyle = '#7a5417';
++    ctx.lineWidth = 1.6;
++    ctx.beginPath();
++    ctx.arc(x, y, r, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.stroke();
++    ctx.strokeStyle = 'rgba(122,84,23,0.6)';
++    ctx.lineWidth = 1.2;
++    ctx.beginPath();
++    ctx.arc(x, y, r * 0.68, 0, Math.PI * 2);
++    ctx.stroke();
++    // 小火焰纹
++    ctx.fillStyle = '#8a5f1c';
++    ctx.beginPath();
++    ctx.moveTo(x, y - r * 0.5);
++    ctx.quadraticCurveTo(x + r * 0.35, y, x, y + r * 0.4);
++    ctx.quadraticCurveTo(x - r * 0.35, y, x, y - r * 0.5);
++    ctx.fill();
++  }
++
++  function drawHornIcon(ctx, x, y, scale, color) {
++    ctx.save();
++    ctx.translate(x, y);
++    ctx.scale(scale, scale);
++    ctx.strokeStyle = color;
++    ctx.fillStyle = color;
++    ctx.lineWidth = 3;
++    ctx.lineCap = 'round';
++    ctx.lineJoin = 'round';
++    // 弯曲的号角管
++    ctx.beginPath();
++    ctx.moveTo(-12, 5);
++    ctx.quadraticCurveTo(-3, 8, 5, 1);
++    ctx.stroke();
++    // 喇叭口
++    ctx.beginPath();
++    ctx.moveTo(3, 2);
++    ctx.lineTo(13, -6);
++    ctx.quadraticCurveTo(15, -4, 14, 1);
++    ctx.lineTo(11, 7);
++    ctx.quadraticCurveTo(9, 10, 5, 6);
++    ctx.closePath();
++    ctx.fill();
++    ctx.fillStyle = 'rgba(20,16,10,0.35)';
++    ctx.beginPath();
++    ctx.ellipse(12.5, 0.5, 1.6, 4.6, -0.45, 0, Math.PI * 2);
++    ctx.fill();
++    // 吹嘴
++    fillRoundRect(ctx, -15, 1, 6, 7, 3, color);
++    // 声波
++    ctx.strokeStyle = color;
++    ctx.lineWidth = 1.8;
++    ctx.globalAlpha = 0.7;
++    ctx.beginPath();
++    ctx.arc(6, 0, 12, -0.75, 0.55);
++    ctx.stroke();
++    ctx.beginPath();
++    ctx.arc(5, 0, 17, -0.7, 0.45);
++    ctx.globalAlpha = 0.35;
++    ctx.stroke();
++    ctx.restore();
++  }
++
++  function drawHud(ctx, app) {
++    var battle = app.battle;
++    // 顶部渐变
++    var g = ctx.createLinearGradient(0, 0, 0, 148);
++    g.addColorStop(0, 'rgba(9,14,7,0.82)');
++    g.addColorStop(0.62, 'rgba(9,14,7,0.38)');
++    g.addColorStop(1, 'rgba(9,14,7,0)');
++    ctx.fillStyle = g;
++    ctx.fillRect(0, 0, W, 148);
++
++    // 标题
++    txt(ctx, '第 1 夜 · 林间篝火', 18, 30, 15, '#f4e6c6', 'left', '700', 'rgba(12,10,6,0.7)');
++    txt(ctx, '最高波次 ' + battle.waveCleared + '/' + C.TOTAL_WAVES, 462, 30, 12, '#e6c479', 'right', '600');
++    txt(ctx, '击杀 ' + battle.kills, 164, 30, 9.5, 'rgba(226,212,180,0.55)', 'left', '600');
++
++    // 波次节点
++    var track = UI.hud.waveTrack;
++    for (var i = 0; i < C.TOTAL_WAVES; i++) {
++      var cx = track.x + i * track.spacing;
++      if (i > 0) {
++        var prevX = track.x + (i - 1) * track.spacing;
++        ctx.strokeStyle = i <= battle.waveCleared ? 'rgba(140,196,96,0.75)' : 'rgba(72,66,48,0.8)';
++        ctx.lineWidth = 4;
++        ctx.beginPath();
++        ctx.moveTo(prevX + 12, track.y);
++        ctx.lineTo(cx - 12, track.y);
++        ctx.stroke();
++      }
++      var done = i < battle.waveCleared;
++      var current = !done && i === Math.min(battle.wave, C.TOTAL_WAVES) - 1
++        && battle.state !== 'victory';
++      ctx.beginPath();
++      ctx.arc(cx, track.y, current ? 12.5 : 11, 0, Math.PI * 2);
++      if (done) {
++        ctx.fillStyle = '#5f9a46';
++        ctx.fill();
++        ctx.strokeStyle = '#a8d878';
++      } else if (current) {
++        var pulse = 0.6 + 0.4 * Math.sin(app.time * 4);
++        ctx.fillStyle = '#d9a63f';
++        ctx.fill();
++        ctx.strokeStyle = 'rgba(255,226,150,' + pulse + ')';
++        ctx.lineWidth = 2.5;
++      } else {
++        ctx.fillStyle = '#2b2a20';
++        ctx.fill();
++        ctx.strokeStyle = 'rgba(110,100,72,0.7)';
++        ctx.lineWidth = 1.5;
++      }
++      ctx.stroke();
++      txt(ctx, done ? '✓' : String(i + 1), cx, track.y + 0.5, done ? 12 : 10.5,
++        done ? '#16300f' : (current ? '#33240a' : '#9a8c6c'), 'center', '700');
++    }
++
++    // 金币
++    var coin = UI.hud.coin;
++    fillRoundRect(ctx, coin.x, coin.y, coin.w, coin.h, 19, 'rgba(30,24,15,0.9)');
++    strokeRoundRect(ctx, coin.x, coin.y, coin.w, coin.h, 19, 'rgba(150,118,64,0.55)', 1.5);
++    drawCoinIcon(ctx, coin.x + 22, coin.y + coin.h / 2, 12);
++    txt(ctx, String(battle.coins), coin.x + 41, coin.y + coin.h / 2 + 1, 17, '#ffe6a8', 'left', '700');
++
++    // 暂停
++    var pause = UI.hud.pause;
++    fillRoundRect(ctx, pause.x, pause.y, pause.w, pause.h, 19, 'rgba(30,24,15,0.9)');
++    strokeRoundRect(ctx, pause.x, pause.y, pause.w, pause.h, 19, 'rgba(150,118,64,0.5)', 1.2);
++    ctx.fillStyle = '#e9d5a6';
++    ctx.fillRect(pause.x + 15, pause.y + 12, 3.5, 14);
++    ctx.fillRect(pause.x + 22, pause.y + 12, 3.5, 14);
++
++    // 速度
++    var speed = UI.hud.speed;
++    var active = app.speed > 1;
++    fillRoundRect(ctx, speed.x, speed.y, speed.w, speed.h, 19,
++      active ? 'rgba(122,88,30,0.95)' : 'rgba(30,24,15,0.9)');
++    strokeRoundRect(ctx, speed.x, speed.y, speed.w, speed.h, 19,
++      active ? 'rgba(255,214,120,0.85)' : 'rgba(150,118,64,0.55)', 1.4);
++    ctx.fillStyle = active ? '#ffe9b0' : '#d8c69c';
++    ctx.beginPath();
++    ctx.moveTo(speed.x + 20, speed.y + 13);
++    ctx.lineTo(speed.x + 27, speed.y + 19);
++    ctx.lineTo(speed.x + 20, speed.y + 25);
++    ctx.closePath();
++    ctx.fill();
++    ctx.beginPath();
++    ctx.moveTo(speed.x + 28, speed.y + 13);
++    ctx.lineTo(speed.x + 35, speed.y + 19);
++    ctx.lineTo(speed.x + 28, speed.y + 25);
++    ctx.closePath();
++    ctx.fill();
++    txt(ctx, 'x' + app.speed, speed.x + 55, speed.y + speed.h / 2 + 1, 15,
++      active ? '#ffe9b0' : '#d8c69c', 'center', '700');
++
++    // 波次状态（顶部，避免遮挡下方出场的敌人）
++    drawWaveStatus(ctx, app);
++
++    // 号角
++    drawHornButton(ctx, app);
++
++    // 篝火血球
++    drawBaseOrb(ctx, app);
++
++    // 提示
++    drawHint(ctx, app);
++  }
++
++  function drawHornButton(ctx, app) {
++    var h = UI.horn;
++    var ready = app.battle.hornCooldown <= 0;
++    ctx.save();
++    if (ready) {
++      ctx.shadowColor = 'rgba(255,196,90,0.55)';
++      ctx.shadowBlur = 16;
++    }
++    fillRoundRect(ctx, h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, h.r, 'rgba(32,26,17,0.92)');
++    ctx.restore();
++    strokeRoundRect(ctx, h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, h.r,
++      ready ? 'rgba(232,185,85,0.75)' : 'rgba(112,96,66,0.55)', 2);
++
++    drawHornIcon(ctx, h.x, h.y - 1, 1.0, ready ? '#f1d190' : 'rgba(170,154,120,0.6)');
++
++    if (!ready) {
++      var ratio = app.battle.hornCooldown / C.HORN_COOLDOWN;
++      ctx.save();
++      ctx.beginPath();
++      ctx.arc(h.x, h.y, h.r - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
++      ctx.lineTo(h.x, h.y);
++      ctx.closePath();
++      ctx.fillStyle = 'rgba(8,10,6,0.62)';
++      ctx.fill();
++      ctx.restore();
++      txt(ctx, Math.ceil(app.battle.hornCooldown) + 's', h.x, h.y, 12, '#e6d6b0', 'center', '700');
++    }
++    txt(ctx, '号角', h.x, h.y + h.r + 11, 9,
++      ready ? 'rgba(240,214,150,0.9)' : 'rgba(170,154,120,0.55)', 'center', '600');
++  }
++
++  function drawBaseOrb(ctx, app) {
++    var o = UI.baseOrb;
++    var battle = app.battle;
++    var ratio = C.clamp(battle.baseHp / battle.maxHp, 0, 1);
++    var low = ratio < 0.35;
++    var color = low ? '#e2644a' : '#8ed46f';
++    var colorDark = low ? '#7c241c' : '#2e5c24';
++
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    var glow = ctx.createRadialGradient(o.x, o.y, 8, o.x, o.y, 62);
++    glow.addColorStop(0, low ? 'rgba(226,90,70,0.32)' : 'rgba(130,210,100,0.28)');
++    glow.addColorStop(1, 'rgba(0,0,0,0)');
++    ctx.fillStyle = glow;
++    ctx.beginPath();
++    ctx.arc(o.x, o.y, 62, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++
++    ctx.fillStyle = 'rgba(18,24,14,0.92)';
++    ctx.beginPath();
++    ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.strokeStyle = 'rgba(150,210,120,0.35)';
++    ctx.lineWidth = 6;
++    ctx.beginPath();
++    ctx.arc(o.x, o.y, o.r - 5, 0, Math.PI * 2);
++    ctx.stroke();
++
++    ctx.strokeStyle = color;
++    ctx.lineWidth = 6;
++    ctx.lineCap = 'round';
++    ctx.beginPath();
++    ctx.arc(o.x, o.y, o.r - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
++    ctx.stroke();
++
++    drawFire(ctx, o.x, o.y + 11, 0.44, app.time, 0.62);
++
++    txt(ctx, String(Math.ceil(battle.baseHp)), o.x, o.y + 17, 10.5, color, 'center', '700');
++    txt(ctx, '篝火', o.x, o.y + o.r + 11, 9.5, 'rgba(226,212,180,0.85)', 'center', '600');
++  }
++
++  function drawWaveStatus(ctx, app) {
++    var w = UI.hud.waveStatus;
++    var battle = app.battle;
++    var status = battle.state === 'prep'
++      ? Math.max(0, Math.ceil(battle.phaseTimer)) + ' 秒后进攻'
++      : '剩余 ' + battle.waveRemaining();
++    var text = '第 ' + battle.wave + '/' + C.TOTAL_WAVES + ' 波 · ' + status;
++    txt(ctx, text, w.x, w.y, 10.5,
++      battle.state === 'prep' ? '#e8c77f' : 'rgba(232,220,190,0.88)',
++      'center', '600', 'rgba(10,8,5,0.7)');
++
++    var progress = battle.state === 'prep'
++      ? 1 - C.clamp(battle.phaseTimer / (battle.wave === 1 ? C.PREP_FIRST : C.PREP_TIME), 0, 1)
++      : battle.waveProgress();
++    fillRoundRect(ctx, w.x - w.barW / 2, w.barY, w.barW, 3.5, 2, 'rgba(60,50,32,0.75)');
++    fillRoundRect(ctx, w.x - w.barW / 2, w.barY, w.barW * progress, 3.5, 2,
++      battle.state === 'prep' ? '#d4a74e' : '#8fc96b');
++  }
++
++  function drawHint(ctx, app) {
++    var tips = [
++      '点空格子 ＋ 召唤守夜符（消耗余烬币）',
++      '拖动两个同种同阶符印，合成为更高阶',
++      '守住六波夜袭 · 危急时吹响号角减速敌人'
++    ];
++    var text = tips[C.clamp(app.tipStage, 0, 2)];
++    var y = UI.hint.y;
++    ctx.save();
++    ctx.font = font(11.5, '600');
++    var w = ctx.measureText(text).width + 26;
++    fillRoundRect(ctx, W / 2 - w / 2, y - 15, w, 28, 14, 'rgba(16,14,9,0.55)');
++    ctx.restore();
++    txt(ctx, text, W / 2, y, 11.5, 'rgba(232,220,188,0.88)', 'center', '600');
++  }
++
++  /* ------------------------------ 通用 UI 组件 ------------------------------ */
++
++  function drawButton(ctx, rect, label, variant) {
++    var radius = Math.min(rect.h / 2, 18);
++    ctx.save();
++    if (variant === 'primary') {
++      ctx.shadowColor = 'rgba(232,160,50,0.45)';
++      ctx.shadowBlur = 18;
++      ctx.shadowOffsetY = 5;
++      var g = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
++      g.addColorStop(0, '#f6cf74');
++      g.addColorStop(1, '#c9902c');
++      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, radius, g);
++      ctx.restore();
++      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, radius, 'rgba(255,238,178,0.85)', 1.6);
++      fillRoundRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, rect.h * 0.42, radius, 'rgba(255,255,255,0.18)');
++      txt(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1, 19, '#2c1e09', 'center', '700');
++    } else {
++      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, radius, 'rgba(34,28,19,0.9)');
++      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, radius, 'rgba(200,160,86,0.55)', 1.4);
++      txt(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1, 16, '#efdcb3', 'center', '600');
++      ctx.restore();
++    }
++  }
++
++  function drawPanel(ctx, rect) {
++    ctx.save();
++    ctx.shadowColor = 'rgba(0,0,0,0.55)';
++    ctx.shadowBlur = 30;
++    ctx.shadowOffsetY = 14;
++    var g = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
++    g.addColorStop(0, '#352a1d');
++    g.addColorStop(0.5, '#281f16');
++    g.addColorStop(1, '#1d1710');
++    fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 24, g);
++    ctx.restore();
++
++    strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 24, 'rgba(214,172,90,0.6)', 2);
++    strokeRoundRect(ctx, rect.x + 7, rect.y + 7, rect.w - 14, rect.h - 14, 18,
++      'rgba(255,232,180,0.08)', 1);
++
++    // 四角菱形装饰
++    var corners = [
++      [rect.x + 18, rect.y + 18], [rect.x + rect.w - 18, rect.y + 18],
++      [rect.x + 18, rect.y + rect.h - 18], [rect.x + rect.w - 18, rect.y + rect.h - 18]
++    ];
++    for (var i = 0; i < corners.length; i++) {
++      ctx.save();
++      ctx.translate(corners[i][0], corners[i][1]);
++      ctx.rotate(Math.PI / 4);
++      ctx.fillStyle = 'rgba(232,185,85,0.5)';
++      ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
++      ctx.restore();
++    }
++  }
++
++  function drawSectionTitle(ctx, text, y, color) {
++    ctx.save();
++    ctx.strokeStyle = 'rgba(210,170,90,0.35)';
++    ctx.lineWidth = 1;
++    ctx.beginPath();
++    ctx.moveTo(88, y);
++    ctx.lineTo(196, y);
++    ctx.moveTo(284, y);
++    ctx.lineTo(392, y);
++    ctx.stroke();
++    ctx.restore();
++    txt(ctx, text, 240, y, 12, color || 'rgba(230,196,120,0.9)', 'center', '600');
++  }
++
++  /* ------------------------------ 开始页 ------------------------------ */
++
++  function drawStartScene(ctx, app) {
++    // 大篝火 + 守夜人
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    var glow = ctx.createRadialGradient(240, 430, 10, 240, 430, 200);
++    glow.addColorStop(0, 'rgba(255,180,80,0.16)');
++    glow.addColorStop(1, 'rgba(255,120,30,0)');
++    ctx.fillStyle = glow;
++    ctx.beginPath();
++    ctx.arc(240, 430, 200, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++
++    drawFire(ctx, 240, 452, 1.55, app.time, 1.6);
++    drawHero(ctx, 318, 470, 1.15, app.time, false);
++
++    // 两只探头的小怪
++    var mite = { id: 901, type: 'mite', x: -6, y: 2, radius: 0.16, hp: 10, maxHp: 10 };
++    var runner = { id: 902, type: 'runner', x: 6, y: 2, radius: 0.13, hp: 10, maxHp: 10 };
++    drawEnemy(ctx, app, mite, 128, 512);
++    drawEnemy(ctx, app, runner, 362, 526);
++
++    // 标题
++    var titleY = 184;
++    ctx.save();
++    ctx.textAlign = 'center';
++    ctx.textBaseline = 'middle';
++    ctx.font = font(13, '600');
++    ctx.fillStyle = 'rgba(232,196,120,0.75)';
++    var letters = 'EMBER  WATCH';
++    var spacing = 3;
++    var widths = [];
++    var totalW = 0;
++    for (var i = 0; i < letters.length; i++) {
++      widths.push(ctx.measureText(letters[i]).width);
++      totalW += widths[i] + spacing;
++    }
++    var lx = 240 - totalW / 2;
++    for (i = 0; i < letters.length; i++) {
++      ctx.fillText(letters[i], lx + widths[i] / 2, 130);
++      lx += widths[i] + spacing;
++    }
++    ctx.restore();
++
++    ctx.save();
++    ctx.shadowColor = 'rgba(255,150,50,0.5)';
++    ctx.shadowBlur = 26;
++    txt(ctx, '篝火守夜人', 240, titleY, 46, '#ffe9b0', 'center', '700', 'rgba(40,22,10,0.9)');
++    ctx.restore();
++    txt(ctx, '合成符印 · 守住六波长夜', 240, 226, 13.5, 'rgba(226,212,176,0.82)', 'center', '600');
++
++    // 最高分
++    fillRoundRect(ctx, 130, 266, 220, 38, 19, 'rgba(24,20,13,0.72)');
++    strokeRoundRect(ctx, 130, 266, 220, 38, 19, 'rgba(200,160,86,0.4)', 1.2);
++    var bestText = app.best > 0 ? '最佳守夜 ' + app.best : '还没有守夜记录';
++    txt(ctx, bestText, 240, 285, 13, app.best > 0 ? '#f0d08a' : 'rgba(206,190,158,0.7)', 'center', '600');
++
++    // 按钮
++    drawButton(ctx, UI.start.play, '开始守夜', 'primary');
++    drawButton(ctx, UI.start.guide, '玩法说明', 'ghost');
++
++    txt(ctx, '原创竖屏小游戏 · 触屏操作', 240, 810, 10, 'rgba(206,190,158,0.5)', 'center', '600');
++    txt(ctx, 'v' + C.VERSION, 240, 830, 9, 'rgba(206,190,158,0.32)', 'center', '600');
++
++    drawSoundToggle(ctx, app);
++  }
++
++  function drawSoundToggle(ctx, app) {
++    var s = UI.start.sound;
++    ctx.save();
++    fillRoundRect(ctx, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2, s.r, 'rgba(24,20,13,0.7)');
++    strokeRoundRect(ctx, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2, s.r, 'rgba(200,160,86,0.4)', 1.2);
++    ctx.strokeStyle = '#dfc793';
++    ctx.lineWidth = 1.8;
++    ctx.lineCap = 'round';
++    ctx.beginPath();
++    ctx.moveTo(s.x - 7, s.y - 3);
++    ctx.lineTo(s.x - 3, s.y - 3);
++    ctx.lineTo(s.x + 2, s.y - 8);
++    ctx.lineTo(s.x + 2, s.y + 8);
++    ctx.lineTo(s.x - 3, s.y + 3);
++    ctx.lineTo(s.x - 7, s.y + 3);
++    ctx.closePath();
++    ctx.stroke();
++    if (app.muted) {
++      ctx.strokeStyle = '#d98a70';
++      ctx.beginPath();
++      ctx.moveTo(s.x + 6, s.y - 5);
++      ctx.lineTo(s.x + 12, s.y + 5);
++      ctx.moveTo(s.x + 12, s.y - 5);
++      ctx.lineTo(s.x + 6, s.y + 5);
++      ctx.stroke();
++    } else {
++      ctx.beginPath();
++      ctx.arc(s.x + 3, s.y, 6, -0.9, 0.9);
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(s.x + 3, s.y, 10, -0.9, 0.9);
++      ctx.stroke();
++    }
++    ctx.restore();
++  }
++
++  /* ------------------------------ 引导页 ------------------------------ */
++
++  function drawGuide(ctx, app) {
++    ctx.fillStyle = 'rgba(6,10,4,0.66)';
++    ctx.fillRect(0, 0, W, H);
++    var panel = UI.guide.panel;
++    drawPanel(ctx, panel);
++
++    txt(ctx, '守夜指南', 240, 142, 25, '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
++    txt(ctx, '三步学会在篝火旁活下去', 240, 172, 11.5, 'rgba(214,194,154,0.7)', 'center', '600');
++
++    var steps = [
++      {
++        num: '1',
++        title: '点空格子，召唤守夜符',
++        desc: '消耗余烬币，随机获得矛 / 弓 / 火种 / 月光草'
++      },
++      {
++        num: '2',
++        title: '拖动同种同阶，合成升阶',
++        desc: '两枚相同符印叠在一起，威力大幅提升（最高 5 阶）'
++      },
++      {
++        num: '3',
++        title: '守住六波夜袭',
++        desc: '敌人冲撞结界会灼伤篝火；危急时按号角减速全场'
++      }
++    ];
++
++    for (var i = 0; i < steps.length; i++) {
++      var y = 214 + i * 64;
++      ctx.fillStyle = 'rgba(20,16,10,0.6)';
++      ctx.beginPath();
++      ctx.arc(78, y + 6, 18, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.strokeStyle = 'rgba(232,185,85,0.55)';
++      ctx.lineWidth = 1.5;
++      ctx.stroke();
++      txt(ctx, steps[i].num, 78, y + 7, 16, '#f0cf8b', 'center', '700');
++      txt(ctx, steps[i].title, 108, y, 14.5, '#f1e3c4', 'left', '700');
++      txt(ctx, steps[i].desc, 108, y + 20, 10.5, 'rgba(200,184,150,0.78)', 'left', '500');
++    }
++
++    drawSectionTitle(ctx, '四类守夜符', 396);
++
++    var cards = [
++      { type: 'spear', name: '守夜矛', tag: '单体穿刺', x: 56, y: 416 },
++      { type: 'bow', name: '月牙弓', tag: '快速连射', x: 240, y: 416 },
++      { type: 'flame', name: '不灭火种', tag: '范围灼烧', x: 56, y: 490 },
++      { type: 'herb', name: '月光草', tag: '修复篝火', x: 240, y: 490 }
++    ];
++    for (i = 0; i < cards.length; i++) {
++      var c = cards[i];
++      fillRoundRect(ctx, c.x, c.y, 184, 62, 12, 'rgba(28,23,15,0.82)');
++      strokeRoundRect(ctx, c.x, c.y, 184, 62, 12, 'rgba(130,104,60,0.4)', 1);
++      var def = C.ITEMS[c.type];
++      fillRoundRect(ctx, c.x + 8, c.y + 8, 46, 46, 10, alphaColor(def.dark, 0.9));
++      drawItemIcon(ctx, c.type, c.x + 31, c.y + 31, 36, false);
++      txt(ctx, c.name, c.x + 64, c.y + 22, 13, def.accent, 'left', '700');
++      txt(ctx, c.tag, c.x + 64, c.y + 42, 10, 'rgba(202,186,150,0.7)', 'left', '500');
++    }
++
++    txt(ctx, '合成会消耗材料，规划好 8 个格子的空间', 240, 590, 10.5,
++      'rgba(226,196,138,0.75)', 'center', '600');
++
++    drawButton(ctx, UI.guide.start, '知道了，开始守夜', 'primary');
++    txt(ctx, '返回', UI.guide.back.x + UI.guide.back.w / 2, UI.guide.back.y + 15,
++      13, 'rgba(214,194,154,0.7)', 'center', '600');
++  }
++
++  /* ------------------------------ 结算 / 暂停 ------------------------------ */
++
++  function drawResult(ctx, app) {
++    var summary = app.lastSummary || { score: 0, kills: 0, wavesCleared: 0, baseHp: 0, maxHp: 100 };
++    ctx.fillStyle = 'rgba(5,9,4,0.7)';
++    ctx.fillRect(0, 0, W, H);
++
++    var panel = UI.result.panel;
++    drawPanel(ctx, panel);
++
++    var victory = summary.victory;
++    var titleColor = victory ? '#a8e07a' : '#e08a70';
++    if (victory) {
++      ctx.save();
++      ctx.shadowColor = 'rgba(150,220,110,0.45)';
++      ctx.shadowBlur = 22;
++      txt(ctx, '守夜成功', 240, 214, 32, titleColor, 'center', '700', 'rgba(20,30,10,0.85)');
++      ctx.restore();
++      txt(ctx, '六波夜袭被你和篝火一起熬过去了', 240, 248, 11.5,
++        'rgba(214,226,186,0.75)', 'center', '600');
++    } else {
++      ctx.save();
++      ctx.shadowColor = 'rgba(220,90,60,0.4)';
++      ctx.shadowBlur = 22;
++      txt(ctx, '篝火熄灭', 240, 214, 32, titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
++      ctx.restore();
++      txt(ctx, '夜袭还没结束，下一次守得更久一点', 240, 248, 11.5,
++        'rgba(220,196,178,0.72)', 'center', '600');
++    }
++
++    if (app.isNewBest) {
++      fillRoundRect(ctx, 178, 266, 124, 24, 12, 'rgba(210,160,60,0.22)');
++      strokeRoundRect(ctx, 178, 266, 124, 24, 12, 'rgba(232,185,85,0.6)', 1);
++      txt(ctx, '新纪录！', 240, 279, 12, '#ffdc8f', 'center', '700');
++    }
++
++    txt(ctx, '本局得分', 240, 308, 11, 'rgba(200,184,150,0.7)', 'center', '600');
++    ctx.save();
++    ctx.shadowColor = 'rgba(255,190,90,0.35)';
++    ctx.shadowBlur = 16;
++    txt(ctx, String(summary.score), 240, 344, 38, '#ffe6a8', 'center', '700');
++    ctx.restore();
++
++    // 分隔线
++    ctx.strokeStyle = 'rgba(190,156,90,0.25)';
++    ctx.lineWidth = 1;
++    ctx.beginPath();
++    ctx.moveTo(90, 378);
++    ctx.lineTo(390, 378);
++    ctx.stroke();
++
++    var stats = [
++      { label: '抵达波次', value: summary.waveReached + ' / ' + C.TOTAL_WAVES },
++      { label: '击杀', value: String(summary.kills) },
++      { label: '剩余篝火', value: Math.ceil(summary.baseHp) + ' / ' + summary.maxHp }
++    ];
++    for (var i = 0; i < stats.length; i++) {
++      var cx = 118 + i * 122;
++      txt(ctx, stats[i].value, cx, 414, 18, '#f2e2bc', 'center', '700');
++      txt(ctx, stats[i].label, cx, 438, 10, 'rgba(196,180,148,0.66)', 'center', '500');
++    }
++
++    txt(ctx, '最佳守夜 ' + app.best, 240, 482, 11.5, '#dfbd7a', 'center', '600');
++    if (app.best > 0 && summary.score < app.best) {
++      txt(ctx, '还差 ' + (app.best - summary.score) + ' 分追平纪录', 240, 504, 9.5,
++        'rgba(200,184,150,0.55)', 'center', '500');
++    }
++
++    drawButton(ctx, UI.result.again, '再来一局', 'primary');
++    drawButton(ctx, UI.result.home, '返回首页', 'ghost');
++  }
++
++  function drawPause(ctx, app) {
++    ctx.fillStyle = 'rgba(5,9,4,0.62)';
++    ctx.fillRect(0, 0, W, H);
++    var panel = UI.pause.panel;
++    drawPanel(ctx, panel);
++    txt(ctx, '暂停', 240, 298, 28, '#f2d79a', 'center', '700');
++    txt(ctx, '夜风暂时停了下来', 240, 330, 11.5, 'rgba(206,190,158,0.68)', 'center', '600');
++    drawButton(ctx, UI.pause.resume, '继续守夜', 'primary');
++    drawButton(ctx, UI.pause.restart, '重新开始', 'ghost');
++    drawButton(ctx, UI.pause.home, '返回首页', 'ghost');
++  }
++
++  /* ------------------------------ 主渲染 ------------------------------ */
++
++  function render(ctx, app) {
++    var shake = app.effects.getShake();
++
++    ctx.save();
++    ctx.translate(shake.x, shake.y);
++    drawBackground(ctx, app);
++    drawFireflies(ctx, app.time);
++
++    if (app.screen === 'start') {
++      drawStartScene(ctx, app);
++    } else if (app.screen === 'guide') {
++      drawStartScene(ctx, app);
++      drawGuide(ctx, app);
++    } else {
++      drawBattleScene(ctx, app);
++      ctx.restore();
++      app.effects.draw(ctx);
++      if (app.screen === 'playing') {
++        drawHud(ctx, app);
++      }
++      if (app.paused && app.screen === 'playing') {
++        drawPause(ctx, app);
++      }
++      if (app.screen === 'result') {
++        drawResult(ctx, app);
++      }
++      if (app.toast) drawToast(ctx, app);
++      return;
++    }
++    ctx.restore();
++
++    app.effects.draw(ctx);
++    if (app.screen === 'guide') {
++      // 引导页保留开始页按钮的可读性，不额外绘制 HUD
++    }
++    if (app.toast) drawToast(ctx, app);
++  }
++
++  function drawToast(ctx, app) {
++    var toast = app.toast;
++    var alpha = Math.min(1, toast.life / 0.3);
++    ctx.save();
++    ctx.globalAlpha = alpha;
++    ctx.font = font(12.5, '600');
++    var w = ctx.measureText(toast.text).width + 34;
++    fillRoundRect(ctx, W / 2 - w / 2, 742, w, 34, 17, 'rgba(18,14,9,0.92)');
++    strokeRoundRect(ctx, W / 2 - w / 2, 742, w, 34, 17,
++      toast.tone === 'warn' ? 'rgba(226,120,90,0.6)' : 'rgba(200,160,86,0.5)', 1);
++    txt(ctx, toast.text, W / 2, 759, 12.5,
++      toast.tone === 'warn' ? '#f0b49e' : '#f0dda8', 'center', '600');
++    ctx.restore();
++  }
++
++  return {
++    render: render,
++    drawItemIcon: drawItemIcon,
++    drawButton: drawButton,
++    font: font
++  };
++}));
+diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
+new file mode 100644
+index 0000000..77208ff
+--- /dev/null
++++ b/game-Douyin/ember-watch/test/run-tests.js
+@@ -0,0 +1,305 @@
++/**
++ * 核心规则 headless 测试（无浏览器、无抖音运行时）。
++ * 用法：node test/run-tests.js
++ */
++'use strict';
++
++var path = require('path');
++var Config = require(path.join(__dirname, '../src/core/config.js'));
++var Rng = require(path.join(__dirname, '../src/core/rng.js'));
++var Board = require(path.join(__dirname, '../src/core/board.js'));
++var Battle = require(path.join(__dirname, '../src/core/battle.js'));
++
++var passed = 0;
++var failed = 0;
++var cases = [];
++
++function test(name, fn) {
++  cases.push({ name: name, fn: fn });
++}
++
++function assert(condition, message) {
++  if (!condition) throw new Error(message || 'assertion failed');
++}
++
++function assertEqual(actual, expected, message) {
++  if (actual !== expected) {
++    throw new Error((message || 'not equal') + ' | actual=' + actual + ' expected=' + expected);
++  }
++}
++
++function assertClose(actual, expected, tolerance, message) {
++  if (Math.abs(actual - expected) > tolerance) {
++    throw new Error((message || 'not close') + ' | actual=' + actual + ' expected=' + expected);
++  }
++}
++
++function advance(battle, seconds, onTick) {
++  var dt = 1 / 60;
++  var steps = Math.round(seconds / dt);
++  for (var i = 0; i < steps; i++) {
++    if (onTick && i % 6 === 0) onTick(battle, i * dt);
++    battle.update(dt);
++    if (battle.isTerminal()) break;
++  }
++}
++
++function playBot(battle, maxSeconds) {
++  var dt = 1 / 30;
++  var botTimer = 0;
++  var elapsed = 0;
++  while (!battle.isTerminal() && elapsed < (maxSeconds || 300)) {
++    botTimer += dt;
++    elapsed += dt;
++    if (botTimer >= 0.35) {
++      botTimer = 0;
++      if (battle.coins >= battle.buyCost()) {
++        for (var i = 0; i < 9; i++) {
++          if (battle.board.isEmpty(i)) {
++            battle.buy(i);
++            break;
++          }
++        }
++      }
++      var pairs = battle.board.mergeablePairs();
++      if (pairs.length > 0) battle.merge(pairs[0][0], pairs[0][1]);
++      if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
++    }
++    battle.update(dt);
++  }
++  return battle.getSummary();
++}
++
++/* ------------------------------ 配置 / 随机 ------------------------------ */
++
++test('配置：四类守夜符与六波敌人', function () {
++  assertEqual(Config.ITEM_ORDER.length, 4, '四种守夜符');
++  assertEqual(Config.WAVES.length, Config.TOTAL_WAVES, '六波');
++  Config.ITEM_ORDER.forEach(function (type) {
++    var l1 = Config.itemStats(type, 1);
++    var l2 = Config.itemStats(type, 2);
++    assert(l1 && l2, type + ' 有 1/2 级属性');
++    var power1 = l1.kind === 'heal' ? l1.heal : l1.damage;
++    var power2 = l2.kind === 'heal' ? l2.heal : l2.damage;
++    assert(power2 > power1, type + ' 升级后强度提升');
++  });
++});
++
++test('随机：同种子序列一致，不同种子不同', function () {
++  var a = new Rng(12345);
++  var b = new Rng(12345);
++  var c = new Rng(54321);
++  var seqA = [];
++  var seqB = [];
++  for (var i = 0; i < 20; i++) { seqA.push(a.next()); seqB.push(b.next()); }
++  assertEqual(seqA.join(','), seqB.join(','), '同种子一致');
++  assert(seqA[0] !== c.next(), '不同种子不同');
++});
++
++/* --------------------------------- 棋盘 --------------------------------- */
++
++test('棋盘：初始化中心为篝火，其余为空', function () {
++  var board = new Board();
++  assertEqual(board.slots.length, 9, '9 格');
++  assert(board.isCampfire(Config.CAMPFIRE_INDEX), '中心是篝火');
++  assertEqual(board.items().length, 0, '初始没有道具');
++  assert(!board.isEmpty(Config.CAMPFIRE_INDEX), '篝火格不可放置');
++});
++
++test('棋盘：同种同阶合成升级，源格清空', function () {
++  var board = new Board();
++  board.place(0, board.createItem('spear', 1));
++  board.place(1, board.createItem('spear', 1));
++  assert(board.canMerge(0, 1), '可合成');
++  var result = board.merge(0, 1);
++  assert(result.ok, '合成成功');
++  assertEqual(result.level, 2, '目标升到 2 级');
++  assertEqual(board.at(0), null, '源格清空');
++  assertEqual(board.at(1).level, 2, '目标保留');
++  assertEqual(board.items().length, 1, '道具数减少');
++});
++
++test('棋盘：不同种类 / 不同等级 / 篝火 / 满级不可合成', function () {
++  var board = new Board();
++  board.place(0, board.createItem('spear', 1));
++  board.place(1, board.createItem('bow', 1));
++  assertEqual(board.merge(0, 1).reason, 'type', '不同种类拒绝');
++  board.remove(1);
++  board.place(1, board.createItem('spear', 2));
++  assertEqual(board.merge(0, 1).reason, 'level', '不同等级拒绝');
++  board.remove(0);
++  board.place(0, board.createItem('spear', Config.MAX_LEVEL));
++  board.remove(1);
++  board.place(1, board.createItem('spear', Config.MAX_LEVEL));
++  assertEqual(board.merge(0, 1).reason, 'max', '满级拒绝');
++  board.place(2, board.createItem('spear', 1));
++  assertEqual(board.merge(2, Config.CAMPFIRE_INDEX).reason, 'campfire', '篝火拒绝');
++});
++
++test('棋盘：拖到空格移动，拖到道具交换', function () {
++  var board = new Board();
++  var a = board.createItem('flame', 1);
++  board.place(0, a);
++  var moveResult = board.move(0, 8);
++  assert(moveResult.ok && !moveResult.swapped, '移动成功');
++  assertEqual(board.at(8), a, '道具已移动');
++  var b = board.createItem('herb', 1);
++  board.place(0, b);
++  var swapResult = board.move(8, 0);
++  assert(swapResult.ok && swapResult.swapped, '交换成功');
++  assertEqual(board.at(0).type, 'flame', '0 格是火种');
++  assertEqual(board.at(8).type, 'herb', '8 格是月光草');
++});
++
++/* --------------------------------- 战斗 --------------------------------- */
++
++test('购买：扣费、随机类型、空格限制与余额限制', function () {
++  var battle = new Battle({ seed: 99 });
++  var before = battle.coins;
++  var result = battle.buy(0);
++  assert(result.ok, '购买成功');
++  assertEqual(battle.coins, before - result.cost, '扣除金币');
++  assertEqual(battle.board.at(0).level, 1, '初始 1 级');
++  assert(Config.ITEM_ORDER.indexOf(result.type) >= 0, '类型合法');
++  assertEqual(battle.buy(0).reason, 'occupied', '已占用拒绝');
++  assertEqual(battle.buy(Config.CAMPFIRE_INDEX).reason, 'campfire', '篝火格拒绝');
++  battle.coins = 0;
++  assertEqual(battle.buy(1).reason, 'coins', '金币不足拒绝');
++});
++
++test('购买：价格随次数上涨且有上限', function () {
++  assertEqual(Config.buyCost(0), 6, '首购 6');
++  assertEqual(Config.buyCost(3), 8, '第四次 8');
++  assert(Config.buyCost(100) <= 16, '价格有上限');
++});
++
++test('合成事件与等级上限', function () {
++  var battle = new Battle({ seed: 5 });
++  battle.board.place(0, battle.board.createItem('bow', 1));
++  battle.board.place(1, battle.board.createItem('bow', 1));
++  var result = battle.merge(0, 1);
++  assert(result.ok && result.level === 2, '合成到 2 级');
++  var events = battle.drainEvents();
++  assert(events.some(function (e) { return e.t === 'merge' && e.level === 2; }), '产生 merge 事件');
++  assertEqual(battle.drainEvents().length, 0, '事件被清空');
++});
++
++test('波次：准备结束后开战，敌人出场', function () {
++  var battle = new Battle({ seed: 3 });
++  assertEqual(battle.state, 'prep', '初始准备');
++  battle.phaseTimer = 0;
++  battle.update(1 / 60);
++  assertEqual(battle.state, 'fighting', '进入战斗');
++  assertEqual(battle.waveTotal, Config.waveSize(1), '本波总数正确');
++  advance(battle, 1.2);
++  assert(battle.enemies.length > 0, '已有敌人出场');
++});
++
++test('波次：一支守夜矛可以击杀苔团', function () {
++  var battle = new Battle({ seed: 11 });
++  battle.coins = 100;
++  battle.buy(0);
++  battle.board.at(0).type = 'spear';
++  battle.board.at(0).cd = 0;
++  battle.phaseTimer = 0;
++  battle.update(1 / 60);
++  advance(battle, 12);
++  assert(battle.kills > 0, '至少击杀 1 个');
++  assert(battle.coins > 0, '获得金币');
++});
++
++test('敌人抵达结界会扣篝火血量，归零判负', function () {
++  var battle = new Battle({ seed: 8 });
++  battle.baseHp = 3;
++  var enemy = battle.spawnEnemy('mite');
++  enemy.x = 0.2;
++  enemy.y = 0.2;
++  battle.update(1 / 60);
++  assertEqual(battle.state, 'defeat', '篝火熄灭');
++  assertEqual(battle.baseHp, 0, '血量归零');
++});
++
++test('治疗：月光草修复篝火且不超过上限', function () {
++  var battle = new Battle({ seed: 2 });
++  battle.board.place(0, battle.board.createItem('herb', 1));
++  battle.board.at(0).cd = 0;
++  battle.baseHp = battle.maxHp - 2;
++  battle.update(1 / 60);
++  assert(battle.baseHp > battle.maxHp - 2, '已治疗');
++  assert(battle.baseHp <= battle.maxHp, '不超过上限');
++});
++
++test('号角：减速敌人并进入冷却', function () {
++  var battle = new Battle({ seed: 4 });
++  var first = battle.useHorn();
++  assert(first.ok, '首次可用');
++  assertClose(battle.hornCooldown, Config.HORN_COOLDOWN, 0.01, '进入冷却');
++  assertClose(battle.slowTimer, Config.HORN_SLOW_TIME, 0.01, '产生减速');
++  assertEqual(battle.useHorn().reason, 'cooldown', '冷却中拒绝');
++  advance(battle, Config.HORN_COOLDOWN + 0.5);
++  assertEqual(battle.useHorn().ok, true, '冷却结束可再用');
++});
++
++test('通关：清空第六波后判定胜利', function () {
++  var battle = new Battle({ seed: 6 });
++  battle.wave = Config.TOTAL_WAVES;
++  battle.waveCleared = Config.TOTAL_WAVES - 1;
++  battle.state = 'fighting';
++  battle.spawnQueue = [];
++  battle.enemies = [];
++  battle.waveTotal = 1;
++  battle.step(1 / 60);
++  assertEqual(battle.state, 'victory', '胜利');
++  assert(battle.getScore() >= 600, '含通关奖励');
++});
++
++test('确定性：同种子 + 同操作 = 同结果', function () {
++  var a = new Battle({ seed: 2024 });
++  var b = new Battle({ seed: 2024 });
++  var summaryA = playBot(a, 200);
++  var summaryB = playBot(b, 200);
++  assertEqual(summaryA.score, summaryB.score, '分数一致');
++  assertEqual(summaryA.baseHp, summaryB.baseHp, '血量一致');
++  assertEqual(summaryA.kills, summaryB.kills, '击杀一致');
++  assertEqual(summaryA.waveReached, summaryB.waveReached, '波次一致');
++});
++
++test('整局模拟：主动购买+合成可以通关', function () {
++  var battle = new Battle({ seed: 1 });
++  var summary = playBot(battle, 300);
++  assert(summary.victory, '机器人通关，实际=' + JSON.stringify(summary));
++  assert(summary.kills > 20, '有击杀');
++});
++
++test('整局模拟：完全不操作必定失败', function () {
++  var battle = new Battle({ seed: 1 });
++  advance(battle, 180);
++  assert(battle.state === 'defeat', '不操作会失败');
++  assertEqual(battle.kills, 0, '没有击杀');
++});
++
++test('得分：击杀 / 波次 / 剩余篝火累加', function () {
++  var battle = new Battle({ seed: 1 });
++  battle.kills = 10;
++  battle.waveCleared = 2;
++  battle.baseHp = 50;
++  battle.state = 'fighting';
++  assertEqual(battle.getScore(), 10 * 10 + 2 * 150 + 200, '公式正确');
++});
++
++/* -------------------------------- 执行 -------------------------------- */
++
++cases.forEach(function (item) {
++  try {
++    item.fn();
++    passed++;
++    console.log('  ✓ ' + item.name);
++  } catch (error) {
++    failed++;
++    console.error('  ✗ ' + item.name);
++    console.error('    ' + error.message);
++  }
++});
++
++console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + cases.length + ' total');
++process.exit(failed === 0 ? 0 : 1);
+diff --git a/game-Douyin/ember-watch/test/simulate.js b/game-Douyin/ember-watch/test/simulate.js
+new file mode 100644
+index 0000000..dd017cf
+--- /dev/null
++++ b/game-Douyin/ember-watch/test/simulate.js
+@@ -0,0 +1,85 @@
++/**
++ * 数值模拟：用简单机器人跑完整局，观察波次、金币与胜负。
++ * 用法：node test/simulate.js [seed] [--idle]
++ */
++'use strict';
++
++var path = require('path');
++var Config = require(path.join(__dirname, '../src/core/config.js'));
++var Battle = require(path.join(__dirname, '../src/core/battle.js'));
++
++function firstEmpty(battle) {
++  for (var i = 0; i < 9; i++) {
++    if (battle.board.isEmpty(i)) return i;
++  }
++  return -1;
++}
++
++function botTick(battle) {
++  var empty = firstEmpty(battle);
++  if (empty >= 0 && battle.coins >= battle.buyCost()) battle.buy(empty);
++  var pairs = battle.board.mergeablePairs();
++  if (pairs.length > 0) {
++    // 优先合成等级高的组合，避免把材料都压在 1 级
++    var best = pairs[0];
++    var bestLevel = -1;
++    for (var i = 0; i < pairs.length; i++) {
++      var a = battle.board.at(pairs[i][0]);
++      if (a.level > bestLevel) { bestLevel = a.level; best = pairs[i]; }
++    }
++    battle.merge(best[0], best[1]);
++  }
++  if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
++}
++
++function run(seed, idle) {
++  var battle = new Battle({ seed: seed });
++  var maxSeconds = 300;
++  var stepDt = 1 / 30;
++  var acc = 0;
++  var botAcc = 0;
++  var log = [];
++  var lastWave = 0;
++  while (!battle.isTerminal() && battle.elapsed < maxSeconds) {
++    if (!idle) {
++      botAcc += stepDt;
++      if (botAcc >= 0.35) { botAcc = 0; botTick(battle); }
++    }
++    battle.update(stepDt);
++    acc += stepDt;
++    if (battle.wave !== lastWave) {
++      lastWave = battle.wave;
++      log.push('  wave ' + battle.wave + ' @' + battle.elapsed.toFixed(1) + 's hp=' + battle.baseHp
++        + ' coins=' + battle.coins + ' items=' + battle.board.items().length);
++    }
++  }
++  var summary = battle.getSummary();
++  summary.items = battle.board.items().map(function (entry) {
++    return entry.item.type + 'L' + entry.item.level;
++  });
++  return { summary: summary, log: log, battle: battle };
++}
++
++function main() {
++  var args = process.argv.slice(2);
++  var seeds = [];
++  var idle = args.indexOf('--idle') >= 0;
++  args.forEach(function (arg) {
++    if (/^\d+$/.test(arg)) seeds.push(parseInt(arg, 10));
++  });
++  if (!seeds.length) seeds = [1, 7, 42, 1234, 9001];
++  seeds.forEach(function (seed) {
++    var result = run(seed, idle);
++    var s = result.summary;
++    console.log('[seed ' + seed + '] ' + (s.victory ? 'VICTORY' : (s.defeat ? 'DEFEAT' : 'TIMEOUT'))
++      + ' wave=' + s.waveReached + ' cleared=' + s.wavesCleared
++      + ' kills=' + s.kills + ' hp=' + s.baseHp + ' score=' + s.score
++      + ' time=' + s.elapsed.toFixed(1) + 's');
++    console.log('  items: ' + (s.items.join(', ') || '(none)'));
++    result.log.forEach(function (line) { console.log(line); });
++  });
++}
++
++if (require.main === module) main();
++
++module.exports = { run: run, botTick: botTick };
+diff --git a/game-Douyin/ember-watch/test/tt-smoke.js b/game-Douyin/ember-watch/test/tt-smoke.js
+new file mode 100644
+index 0000000..2c38d12
+--- /dev/null
++++ b/game-Douyin/ember-watch/test/tt-smoke.js
+@@ -0,0 +1,136 @@
++/**
++ * 抖音运行时冒烟测试：用假的 tt / canvas 跑通 game.js 入口、触摸、购买、暂停与渲染。
++ * 不能替代真机/抖音开发者工具，但能验证运行时适配层与入口没有明显错误。
++ * 用法：node test/tt-smoke.js
++ */
++'use strict';
++
++var path = require('path');
++var assert = require('assert');
++
++function FakeGradient() {
++  return { addColorStop: function () {} };
++}
++
++function FakeContext(canvas) {
++  this.canvas = canvas;
++  var noop = function () {};
++  var methods = [
++    'setTransform', 'fillRect', 'clearRect', 'beginPath', 'moveTo', 'lineTo',
++    'quadraticCurveTo', 'bezierCurveTo', 'closePath', 'fill', 'stroke', 'arc',
++    'ellipse', 'save', 'restore', 'translate', 'rotate', 'scale', 'setLineDash',
++    'strokeRect', 'fillText', 'strokeText', 'drawImage', 'clip', 'rect', 'arcTo'
++  ];
++  for (var i = 0; i < methods.length; i++) this[methods[i]] = noop;
++  this.createLinearGradient = FakeGradient;
++  this.createRadialGradient = FakeGradient;
++  this.measureText = function (text) { return { width: String(text).length * 7 }; };
++}
++
++function FakeCanvas() {
++  this.width = 0;
++  this.height = 0;
++  var ctx = null;
++  this.getContext = function () {
++    if (!ctx) ctx = new FakeContext(this);
++    return ctx;
++  };
++}
++
++var touchHandlers = {};
++var rafCallback = null;
++
++global.requestAnimationFrame = function (callback) {
++  rafCallback = callback;
++  return 1;
++};
++
++global.GameGlobal = global;
++
++global.tt = {
++  getSystemInfoSync: function () {
++    return { windowWidth: 375, windowHeight: 667, pixelRatio: 2 };
++  },
++  createCanvas: function () {
++    return new FakeCanvas();
++  },
++  getStorageSync: function () {
++    return '';
++  },
++  setStorageSync: function () {},
++  onWindowResize: function () {},
++  onTouchStart: function (cb) { touchHandlers.start = cb; },
++  onTouchMove: function (cb) { touchHandlers.move = cb; },
++  onTouchEnd: function (cb) { touchHandlers.end = cb; },
++  onTouchCancel: function (cb) { touchHandlers.cancel = cb; },
++  onHide: function (cb) { touchHandlers.hide = cb; },
++  vibrateShort: function () {}
++};
++
++var app = require(path.join(__dirname, '../game.js'));
++assert(app, 'game.js 应导出 app');
++assert.strictEqual(app.screen, 'start', '入口应停在开始页');
++
++// 手动驱动几帧，确认渲染不抛异常
++app.frame(16);
++app.frame(33);
++app.frame(50);
++assert(rafCallback, '应通过 requestAnimationFrame 驱动主循环');
++
++var clock = 1000;
++
++function tapLogical(x, y) {
++  var cssX = x * app.view.scale + app.view.offsetX;
++  var cssY = y * app.view.scale + app.view.offsetY;
++  var point = { clientX: cssX, clientY: cssY };
++  touchHandlers.start({ touches: [point] });
++  touchHandlers.end({ changedTouches: [point] });
++  clock += 300;
++  app.frame(clock);
++}
++
++// 开始 -> 首次进入引导
++tapLogical(240, 598);
++assert.strictEqual(app.screen, 'guide', '首次开始应先进入玩法引导');
++
++// 引导 -> 游玩
++tapLogical(240, 702);
++assert.strictEqual(app.screen, 'playing', '引导页应能开始游戏');
++assert.strictEqual(app.battle.coins, 28, '初始余烬币 28');
++
++var baseCoins = app.battle.coins;
++tapLogical(142, 310);
++assert.strictEqual(app.battle.board.items().length, 1, '点击空格应购买守夜符');
++assert(app.battle.coins < baseCoins, '购买应扣除余烬币');
++
++// 暂停 / 继续
++tapLogical(350, 102);
++assert.strictEqual(app.paused, true, '暂停按钮应生效');
++tapLogical(240, 401);
++assert.strictEqual(app.paused, false, '继续按钮应恢复');
++
++// 跑过准备时间，确认敌人出场且渲染正常
++var timestamp = clock;
++for (var i = 0; i < 900; i++) {
++  timestamp += 16.7;
++  app.frame(timestamp);
++}
++assert(app.battle.state === 'fighting' || app.battle.wave > 1,
++  '准备时间结束后应进入战斗');
++assert(app.battle.kills > 0 || app.battle.enemies.length > 0 || app.battle.wave > 1,
++  '战斗中应有敌人出场或已被击杀');
++assert(app.battle.baseHp > 0, '篝火血量可读');
++
++// 切换 2 倍速
++tapLogical(416, 102);
++assert.strictEqual(app.speed, 2, '速度按钮应切换为 x2');
++
++// 号角
++var hornBefore = app.battle.hornCooldown;
++tapLogical(54, 776);
++assert(app.battle.hornCooldown > 0, '号角应进入冷却');
++assert(hornBefore === 0, '号角初始应可用');
++
++console.log('  ✓ 抖音入口冒烟测试通过（假 tt 运行时）');
++console.log('    screen=' + app.screen + ' wave=' + app.battle.wave
++  + ' enemies=' + app.battle.enemies.length + ' coins=' + app.battle.coins);
+diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
+new file mode 100644
+index 0000000..9e7a147
+--- /dev/null
++++ b/game-Douyin/ember-watch/tools/capture-screens.js
+@@ -0,0 +1,258 @@
++/**
++ * 浏览器端到端验证 + 截图（无第三方依赖，直接走 Chrome DevTools Protocol）。
++ *
++ * 前置：预览服务已在 http://127.0.0.1:8123 运行，
++ *       Chrome 以 --remote-debugging-port=9222 启动。
++ * 用法：node tools/capture-screens.js
++ */
++'use strict';
++
++var fs = require('fs');
++var path = require('path');
++
++var OUT_DIR = path.join(__dirname, '../screenshots');
++var URL = process.env.PREVIEW_URL || 'http://127.0.0.1:8123/preview/index.html';
++var CDP = process.env.CDP_URL || 'http://127.0.0.1:9222';
++
++var passed = 0;
++var failed = 0;
++
++function sleep(ms) {
++  return new Promise(function (resolve) { setTimeout(resolve, ms); });
++}
++
++async function waitForEndpoint() {
++  for (var i = 0; i < 50; i++) {
++    try {
++      var res = await fetch(CDP + '/json/list');
++      var list = await res.json();
++      var page = list.filter(function (t) { return t.type === 'page'; })[0];
++      if (page) return page;
++    } catch (error) { /* retry */ }
++    await sleep(200);
++  }
++  throw new Error('Chrome CDP 未就绪');
++}
++
++function connect(wsUrl) {
++  return new Promise(function (resolve, reject) {
++    var socket = new WebSocket(wsUrl);
++    var nextId = 0;
++    var pending = new Map();
++    socket.onopen = function () {
++      resolve({
++        send: function (method, params) {
++          return new Promise(function (res, rej) {
++            var id = ++nextId;
++            pending.set(id, { resolve: res, reject: rej, method: method });
++            socket.send(JSON.stringify({ id: id, method: method, params: params || {} }));
++          });
++        },
++        close: function () { socket.close(); }
++      });
++    };
++    socket.onerror = function (event) { reject(event); };
++    socket.onmessage = function (event) {
++      var msg = JSON.parse(event.data);
++      if (msg.id && pending.has(msg.id)) {
++        var item = pending.get(msg.id);
++        pending.delete(msg.id);
++        if (msg.error) item.reject(new Error(item.method + ': ' + JSON.stringify(msg.error)));
++        else item.resolve(msg.result);
++      }
++    };
++  });
++}
++
++function check(name, condition, detail) {
++  if (condition) {
++    passed++;
++    console.log('  ✓ ' + name);
++  } else {
++    failed++;
++    console.log('  ✗ ' + name + (detail ? ' | ' + JSON.stringify(detail) : ''));
++  }
++}
++
++async function main() {
++  if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
++
++  var target = await waitForEndpoint();
++  var client = await connect(target.webSocketDebuggerUrl);
++  var send = client.send;
++
++  await send('Page.enable');
++  await send('Runtime.enable');
++  await send('Emulation.setDeviceMetricsOverride', {
++    width: 480, height: 854, deviceScaleFactor: 2, mobile: true
++  });
++
++  async function evaluate(expression) {
++    var result = await send('Runtime.evaluate', {
++      expression: expression,
++      returnByValue: true,
++      awaitPromise: true
++    });
++    if (result.exceptionDetails) {
++      throw new Error('页面脚本异常: ' + JSON.stringify(result.exceptionDetails));
++    }
++    return result.result.value;
++  }
++
++  async function screenshot(name) {
++    await sleep(220);
++    var shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
++    var file = path.join(OUT_DIR, name);
++    fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
++    console.log('  · 截图 ' + name);
++  }
++
++  async function click(x, y, settle) {
++    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x, y: y });
++    await send('Input.dispatchMouseEvent', {
++      type: 'mousePressed', x: x, y: y, button: 'left', buttons: 1, clickCount: 1
++    });
++    await sleep(80);
++    await send('Input.dispatchMouseEvent', {
++      type: 'mouseReleased', x: x, y: y, button: 'left', buttons: 0, clickCount: 1
++    });
++    await sleep(settle || 300);
++  }
++
++  async function drag(fromX, fromY, toX, toY) {
++    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: fromX, y: fromY });
++    await send('Input.dispatchMouseEvent', {
++      type: 'mousePressed', x: fromX, y: fromY, button: 'left', buttons: 1, clickCount: 1
++    });
++    await sleep(100);
++    for (var i = 1; i <= 8; i++) {
++      await send('Input.dispatchMouseEvent', {
++        type: 'mouseMoved',
++        x: fromX + (toX - fromX) * i / 8,
++        y: fromY + (toY - fromY) * i / 8,
++        button: 'left', buttons: 1
++      });
++      await sleep(30);
++    }
++    await send('Input.dispatchMouseEvent', {
++      type: 'mouseReleased', x: toX, y: toY, button: 'left', buttons: 0, clickCount: 1
++    });
++    await sleep(350);
++  }
++
++  async function state() {
++    return evaluate('window.__QA__.state()');
++  }
++
++  console.log('开始浏览器端到端验证…');
++  await send('Page.navigate', { url: URL });
++  await sleep(1200);
++  await evaluate('localStorage.clear(); location.reload();');
++  await sleep(1600);
++
++  var s = await state();
++  check('启动进入开始页', s.screen === 'start', s);
++
++  await screenshot('01-start.png');
++
++  await click(240, 672, 500);
++  s = await state();
++  check('点击「玩法说明」进入引导页', s.screen === 'guide', s);
++  await screenshot('02-guide.png');
++
++  await click(240, 702, 700);
++  s = await state();
++  check('引导页开始按钮进入游玩', s.screen === 'playing', s);
++
++  // 买 4 个守夜符
++  var cells = [[142, 310], [240, 310], [338, 310], [142, 408]];
++  for (var i = 0; i < cells.length; i++) {
++    await click(cells[i][0], cells[i][1], 280);
++  }
++  s = await state();
++  check('点击空格购买守夜符（4 个）', s.items.length === 4, s.items);
++  check('购买消耗余烬币', s.coins === 2, s.coins);
++  await screenshot('03-play-bought.png');
++
++  // 制造一对同种同阶，验证拖拽合成
++  await evaluate("window.__QA__.seedPair('spear', 1, [0, 1])");
++  await sleep(300);
++  await screenshot('04-before-merge.png');
++  await drag(142, 310, 240, 310);
++  s = await state();
++  var merged = s.items.filter(function (item) { return item.index === 1 && item.type === 'spear'; })[0];
++  check('拖拽同种同阶完成合成', !!merged && merged.level === 2, s.items);
++  check('合成后道具总数减少', s.items.length === 3, s.items);
++  await screenshot('05-merged.png');
++
++  // 快进到夜袭中段，截图战斗画面
++  var elapsed = 0;
++  s = await state();
++  while (elapsed < 90) {
++    await evaluate('window.__QA__.autoplay(6)');
++    elapsed += 6;
++    s = await state();
++    if (s.screen !== 'playing') break;
++    if (s.enemies >= 3 && s.battleState === 'fighting') break;
++  }
++  check('夜袭中出现敌人', s.enemies > 0, s);
++  await screenshot('06-wave.png');
++
++  // 继续推进到第五波附近，验证三类敌人与高阶段符印
++  var lateElapsed = 0;
++  s = await state();
++  while (s.screen === 'playing' && lateElapsed < 200 && !(s.wave >= 5 && s.enemies >= 2)) {
++    await evaluate('window.__QA__.autoplay(4)');
++    lateElapsed += 4;
++    s = await state();
++  }
++  check('可推进到后段波次', s.wave >= 5 || (s.summary && s.summary.victory), s);
++  await screenshot('07-late-wave.png');
++
++  // 继续快进直至通关
++  s = await state();
++  if (s.screen === 'playing') {
++    await evaluate('window.__QA__.autoplay(240)');
++    await sleep(300);
++  }
++  s = await state();
++  check('完整模拟可以通关', s.screen === 'result' && s.summary && s.summary.victory === true, s.summary);
++  await screenshot('08-victory.png');
++
++  // 返回首页 -> 开始 -> 挂机失败
++  await click(330, 603, 500);
++  s = await state();
++  check('结算页返回首页', s.screen === 'start', s);
++  await click(240, 598, 500);
++  s = await state();
++  check('再次开始进入游玩', s.screen === 'playing', s);
++  await evaluate('window.__QA__.idle(150)');
++  await sleep(300);
++  s = await state();
++  check('完全不操作会失败', s.screen === 'result' && s.summary && s.summary.defeat === true, s.summary);
++  await screenshot('09-defeat.png');
++
++  // 再来一局
++  await click(150, 603, 500);
++  s = await state();
++  check('「再来一局」重置到新一局', s.screen === 'playing' && s.coins === 28 && s.baseHp === 100 && s.wave === 1 && s.items.length === 0, s);
++  await screenshot('10-restart.png');
++
++  // 暂停 / 继续
++  await click(350, 102, 300);
++  s = await state();
++  check('暂停按钮生效', s.paused === true, s);
++  await screenshot('11-pause.png');
++  await click(240, 401, 300);
++  s = await state();
++  check('继续按钮恢复游戏', s.paused === false, s);
++
++  console.log('\n' + passed + ' passed, ' + failed + ' failed');
++  client.close();
++  process.exit(failed === 0 ? 0 : 1);
++}
++
++main().catch(function (error) {
++  console.error('验证失败:', error);
++  process.exit(1);
++});
