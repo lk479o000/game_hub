@@ -4,8 +4,62 @@
 
 > 抖音小游戏 + 浏览器双端，纯 Canvas 程序化美术与程序化 WAV 音效，**不包含任何参考游戏的美术、音频、品牌或代码**。
 > 本轮按参考游戏（汉字棋子 + 合成 + 守营 + 顶部军情条 + 底部兵营托盘）做了「参考对照 → 差距清单 → 改进」，核心循环从「纯走位动作」改为「走位 + 合成 + 征兵 + 守营」。
+> 之后再按《汉字交互特效多 Agent 开发手册》把「汉字即单位」做成可判定特效：契约驱动、时间轴截图、状态回读（见下一节）。
 
 ![战斗截图](screenshots/05-battle.png)
+
+## 汉字交互特效：手册适配分析（先读这里）
+
+本轮把《汉字交互特效多 Agent 开发手册》当作**规格输入**，但没有照搬它的引擎假设：本项目是 **Canvas 2D**（浏览器 + 抖音小游戏），不是 Unity/Cocos。下面先给「能直接用 / 必须改写」，再给落地改动与证据。
+
+### 可以直接落地（不改语义）
+
+| 手册要求 | 本项目的落地位置 |
+| --- | --- |
+| 单位状态机 `idle/selected/attack/hit/death` | `spec/design-spec.md` + `spec/vfx-contract.json` 每个单位 5 个状态 |
+| 分层特效契约 JSON（`trigger`/`totalDuration`/`layers`/`performance`） | `spec/vfx-contract.json`（唯一事实源，镜像 `spec/vfx-contract.js`） |
+| 时间轴与触发点（`t`/`duration`/`emitAt`） | `src/vfx.js` 的 `sampleTimeline` / `emitLayer` |
+| QA 在 0.00/0.08/0.18/0.25 截图 + 状态回读 | `scripts/qa-vfx.mjs`（21 项，截图 `qa/shots/`） |
+| 对象池 | `src/vfx.js` 的 `spawnParticle` / `release`（arrow 24 / ink 64 / dust 48） |
+| 同屏同类上限 | 契约 `performance.maxSameTypeOnScreen = 20`，超限回收最旧实例 |
+| 参数配置化、禁止硬编码 | `src/vfx.js` 内没有任何秒数/倍率字面量；改契约即改表现 |
+| 任务板 / 阻塞 / 最多 2 轮修复 | `configs/task-board.md`（本轮 0 阻塞、0 轮打回） |
+| `spec/` `memory/` `qa/` 制品 | `spec/`、`memory/{design,vfx-spec,engine,logic,qa}.md`、`qa/checklist.md` |
+
+### 必须改写（引擎差异）
+
+| 手册写法 | 为什么不能直接搬 | 本项目改写 |
+| --- | --- | --- |
+| Label / TextMeshPro 节点 | Canvas 没有节点树与 TMP 组件 | 字块 = `renderer.drawUnitTile()`，字形 = `ctx.fillText`；`key` 代替节点引用 |
+| Shader 顶点变形（`vertex-shader` 层） | Canvas 2D 无顶点着色器 | `glyph-deform` 层：绘制字形前 `ctx.scale(glyphScaleX, glyphScaleY)`，等效「逐字横向压缩」；描边用 `strokeText` |
+| Prefab 挂组件 | 无场景/预制体 | 单位定义 = 契约里的数据（glyph/状态/时间轴），渲染层按 key 取 `vfx.sample()` |
+| Inspector 调参 | 无编辑器 | 参数集中在 `spec/vfx-contract.json`，`node scripts/build-contract.mjs` 重建镜像 |
+| Unity 多 Agent 分工 | 本轮是单任务串行 | 由我一个人依次扮演 Design → VFX-Spec → Engine → Logic → QA，**制品与手册一致**（spec / task-board / memory / qa 齐全） |
+| 1v1 对战 | 与 PvE 守营闭环冲突 | 本轮不硬加；`bindings.events` 已留扩展位，作为后续模式 |
+
+### 落地顺序（按手册最小启动）
+
+1. `spec/design-spec.md`：弓的 5 状态、触发、时长、可判定表现、验收标准。
+2. `spec/vfx-contract.json`：`node-tween` / `glyph-deform` / `particle` / `hit-feedback` 四层，弓攻击 0.25s。
+3. 渲染层：字块节点缩放/位移/旋转/颜色/描边 + 字形横向压缩 + 箭/墨粒子 + 目标抖动 + 震屏，对象池、同屏上限 20。
+4. 逻辑层：`core` 事件补 `cid`/`eid`/`targetId`，`main` 只调 `vfx.handleEvents(events)`；合成/征兵/出阵/守营/商人未改。
+5. QA：0.00/0.08/0.18/0.25 截图 + 状态回读；通过后由同一套参数表复制到 枪/刀/骑/云/斗（另含 盾/督）。
+
+### 证据
+
+| 项 | 结果 |
+| --- | --- |
+| `scripts/qa-vfx.mjs` | **21/21 PASS**，报告 [qa/report.md](qa/report.md) |
+| 0.08s `scale` | 1.150（期望 1.15±0.02） |
+| 0.18s `glyphScaleX` | 0.700（期望 0.70±0.03） |
+| 0.18s 箭粒子 / 水墨粒子 | 1 支 / 6 个 |
+| 命中抖动 | 峰值 2.96~3.00px，持续 0.10s（24 帧后结束） |
+| 同屏 20 个同类特效 | 真实 59fps；纯特效更新 ~0.01ms/帧；第 21 个回收最旧 |
+| headless | `npm test` **53 项**（含 `tests/vfx.test.js` 13 项） |
+| 浏览器 E2E | **41 项**（新增契约加载、赵云攻击、兵符选中、友军开火链路） |
+
+截图：`qa/shots/attack-000/008/018/025.png`、`qa/shots/attack-021-arrow.png`、`qa/shots/cap-20.png`、`qa/shots/battle-ink.png`。
+
 
 ## 快速开始
 
@@ -167,18 +221,33 @@ python3 -m http.server 8090
 game-Douyin/changban-huyou/
 ├── game.js / game.json / project.config.json   # 抖音入口
 ├── index.html                                  # 浏览器入口（无构建）
+├── spec/
+│   ├── design-spec.md     # 弓的 5 状态、触发、时长、可判定表现、验收标准
+│   ├── vfx-contract.json  # 机器可读特效契约（node-tween/glyph-deform/particle/hit-feedback）
+│   └── vfx-contract.js    # 浏览器/抖音可直接加载的镜像（生成物）
+├── configs/task-board.md  # 任务板（已完成 / 阻塞 / 最近通过）
+├── memory/                # 5 个角色的记忆：design / vfx-spec / engine / logic / qa
+├── qa/
+│   ├── checklist.md       # 手册第 8 节验收清单（逐项打勾）
+│   ├── report.md          # QA 报告（期望/实际/截图路径）
+│   └── shots/             # 0.00/0.08/0.18/0.25/0.21 箭飞行/同屏 20/全量战斗
 ├── src/
 │   ├── config.js      # 数值、6 波、棋盘/兵营/合成/商店、10 张取舍强化
 │   ├── core.js        # 规则层：移动/战斗/兵符/合成/征兵/友军/营地/波次/评级
 │   ├── layout.js      # 棋盘、兵营格、征兵、工具、商店的命中区
+│   ├── vfx-contract.js # 契约加载器（Node require / 浏览器全局）
+│   ├── vfx.js         # 汉字特效运行时：时间轴采样、字形压缩、粒子池、同类上限
 │   ├── renderer.js    # 全程序化：木框棋盘、汉字棋子、军情栏、兵营托盘、商店
 │   ├── input.js       # 单指摇杆、兵营点击、工具、商店、键盘
-│   ├── main.js        # 状态机、合成/征兵/商店分发、音频、Mock 广告
+│   ├── main.js        # 状态机、合成/征兵/商店分发、音频、Mock 广告、调试接口
 │   ├── fx.js / audio.js / platform.js / rng.js
-├── tests/core.test.js  # 40 项中的规则/兵营/商店用例
+├── tests/core.test.js  # 规则/兵营/商店用例
+├── tests/vfx.test.js   # 契约一致性 + 时间轴采样 + 对象池 + 同类上限（13 项）
 ├── tests/bot.test.js   # 三条路线实验室 + 整局机器人
 ├── tests/tt-smoke.test.js
-├── scripts/e2e.mjs     # 37 项断言 + 14 张截图 + 录屏
+├── scripts/build-contract.mjs  # 参数表 → JSON + JS 镜像
+├── scripts/qa-vfx.mjs          # 汉字特效 QA（21 项 + 截图）
+├── scripts/e2e.mjs             # 41 项断言 + 17 张截图 + 录屏
 └── screenshots/
 ```
 
@@ -186,15 +255,19 @@ game-Douyin/changban-huyou/
 
 ```bash
 cd game-Douyin/changban-huyou
-npm test                 # 规则 + 兵营 + 商店 + 机器人 + 假 tt（40 项）
-NODE_PATH=... node scripts/e2e.mjs   # 需要 Playwright/Chromium
+node scripts/build-contract.mjs        # 改特效参数后重建契约（JSON + JS 镜像）
+npm test                              # 规则 + 特效契约 + 机器人 + 假 tt（53 项）
+NODE_PATH=... node scripts/e2e.mjs    # E2E，需要 Playwright/Chromium
+NODE_PATH=... node scripts/qa-vfx.mjs # 汉字特效 QA：0.00/0.08/0.18/0.25 截图 + 状态回读
 ```
 
 已验证（本仓库环境）：
 
-- `npm test`：**40 项通过**
-- `node scripts/e2e.mjs`：**37 项断言通过**，无运行时错误
-- E2E 覆盖：菜单 / 设置 / 难度 / 引导 / 军营初始状态 / 敌军上方入场 / 摇杆 / 双指 / 三技能 / 合成 / 出阵 / 征兵 / 神秘商人购买 / 伤害数字上限 / 三选一 / 冲锋预警 / 首领 / 暂停 / 失败评级 / Mock 复活 / 胜利 / 一键重开
+- `npm test`：**53 项通过**（其中 `tests/vfx.test.js` 13 项）
+- `node scripts/e2e.mjs`：**41 项断言通过**，无运行时错误
+- `node scripts/qa-vfx.mjs`：**21 项通过**，无运行时错误
+- E2E 覆盖：菜单 / 设置 / 难度 / 引导 / 军营初始状态 / 敌军上方入场 / 汉字契约加载 / 赵云攻击特效 / 摇杆 / 双指 / 三技能 / 合成 / 兵符选中特效 / 出阵 / 友军开火链路 / 征兵 / 神秘商人购买 / 伤害数字上限 / 三选一 / 冲锋预警 / 首领 / 暂停 / 失败评级 / Mock 复活 / 胜利 / 一键重开
+- QA 覆盖：弓攻击 0.00/0.08/0.18/0.25 时间轴、字形压缩、箭/水墨粒子、目标抖动峰值与时长、同屏 20 同类上限与帧率
 - 机器人：12 个种子、normal 难度，通关率 25%，平均 5.7 波；三条路线画像分别为「清场快 / 扛得住 / 阿斗剩得多」
 
 ## 截图
@@ -215,6 +288,14 @@ NODE_PATH=... node scripts/e2e.mjs   # 需要 Playwright/Chromium
 | --- | --- | --- |
 | ![失败](screenshots/12-lose.png) | ![Mock](screenshots/13-mock-ad.png) | ![胜利](screenshots/14-win.png) |
 
+汉字特效（弓攻击时间轴，0.08s 放大朱红 / 0.18s 字形压缩出箭）：
+
+| 战斗（汉字即单位） | 0.08s 蓄力 | 0.18s 拉弦出箭 |
+| --- | --- | --- |
+| ![战斗](screenshots/15-vfx-battle.png) | ![0.08s](screenshots/16-vfx-008.png) | ![0.18s](screenshots/17-vfx-018.png) |
+
+完整时间轴与同屏 20 张证据在 `qa/shots/`，说明见 [qa/report.md](qa/report.md)、[qa/checklist.md](qa/checklist.md)。
+
 录屏：[gameplay.webm](screenshots/gameplay.webm)
 
 ## 原创与合规
@@ -229,6 +310,9 @@ NODE_PATH=... node scripts/e2e.mjs   # 需要 Playwright/Chromium
 - `project.config.json` 的 appid 为占位符，**未在抖音开发者工具/真机验证**。
 - 抖音端音频用 `InnerAudioContext` 播放 base64 WAV，部分基础库可能静音。
 - 单关 6 波，没有局外养成、排行榜、真实广告、支付、云存档。
+- 汉字特效只覆盖 `idle/selected/attack/hit/death`；`merge`/`skill` 仍复用兵营选中与 `fx.js` 的旧特效，没有单独的状态。
+- 1v1 对战未实现；契约的 `bindings.events` 只覆盖 PvE 守营事件。
+- 字形变形是「逐字缩放 + 描边」，没有做真正的网格顶点扰动；复杂变形需要离屏 canvas 像素处理，属于后续。
 - 机器人是固定策略，不等价于人类；胜率只用于比较路线与版本差异。
 - 棋盘为 5×5 固定格，尚未做「拖拽放兵到指定格」；当前出阵位置由系统分配。
 - 数值面向竖屏单手，不同机型的安全区未单独适配。

@@ -15,6 +15,7 @@
   var Config = hasNode ? require('./config.js') : root.CBH.Config;
   var Core = hasNode ? require('./core.js') : root.CBH.Core;
   var FxMod = hasNode ? require('./fx.js') : root.CBH.Fx;
+  var VfxMod = hasNode ? require('./vfx.js') : root.CBH.Vfx;
   var RendererMod = hasNode ? require('./renderer.js') : root.CBH.Renderer;
   var PlatformMod = hasNode ? require('./platform.js') : root.CBH.Platform;
   var InputMod = hasNode ? require('./input.js') : root.CBH.Input;
@@ -56,6 +57,8 @@
     this.difficultyId = platform.storage.get(STORAGE.difficulty, 'normal') || 'normal';
     this.core = new Core.GameCore({ seed: this.seed, difficulty: this.difficultyId });
     this.fx = new FxMod.Fx();
+    // 汉字特效运行时：所有时长/倍率来自 spec/vfx-contract.json，这里不写死任何特效参数
+    this.vfx = new VfxMod.GlyphFx();
     this.renderer = new RendererMod.Renderer(platform.canvas);
 
     var s = platform.getSize();
@@ -72,6 +75,8 @@
       damage: saved ? saved.damage !== false : true
     };
     this.fx.settings = this.settings;
+    var selfFx = this;
+    this.vfx.onShake = function (n) { selfFx.fx.addShake(n); };
     this.audioEnabled = this.settings.audio;
     this.records = parseJson(platform.storage.get(STORAGE.records, ''), null) || emptyRecords();
     Config.DIFFICULTIES.forEach(function (d) {
@@ -96,6 +101,8 @@
     this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
     this.hoverUpgrade = -1;
     this.frameDt = 0.016;
+    this.frameDts = [];
+    this.manual = false;
     this.soundCd = {};
     this.lastTime = 0;
     this.rafId = null;
@@ -219,6 +226,41 @@
       },
       clickLogical: function (x, y) {
         self.input.handleDown(9001, x, y);
+      },
+      // ---- 汉字特效（QA 用同一套真实 API，不另开测试后门）----
+      vfxPlay: function (unit, state, opts) {
+        return self.vfx.trigger(unit, state, opts || {});
+      },
+      vfxSample: function (key, unit) {
+        return self.vfx.sample(key, unit);
+      },
+      vfxInstance: function (key) {
+        var it = self.vfx.instanceOf(key);
+        return it ? { key: it.key, unit: it.unitKey, state: it.state, t: it.t, dur: it.dur } : null;
+      },
+      vfxSnapshot: function () { return self.vfx.snapshot(); },
+      vfxStopAll: function () { self.vfx.stopAll(); },
+      // ---- 可复现时间轴：手动步进，按 1/240 切片，保证 0.08/0.18/0.25 采样准确 ----
+      setManual: function (on) { self.manual = !!on; return self.manual; },
+      step: function (seconds) {
+        var remain = Math.max(0, seconds || 0);
+        var fixed = 1 / 240;
+        while (remain > 1e-9) {
+          var d = Math.min(fixed, remain);
+          self.frameDt = d;
+          self.tick(d);
+          remain -= d;
+        }
+        self.renderer.render(self);
+        return { vfx: self.vfx.time, sim: self.core.time };
+      },
+      fps: function () {
+        var arr = self.frameDts || [];
+        if (!arr.length) return { avgMs: 0, fps: 0, samples: 0 };
+        var sum = 0;
+        for (var i = 0; i < arr.length; i++) sum += arr[i];
+        var avg = sum / arr.length;
+        return { avgMs: Number((avg * 1000).toFixed(2)), fps: Math.round(1 / avg), samples: arr.length };
       }
     };
   };
@@ -293,6 +335,7 @@
     this.core = new Core.GameCore({ seed: seed, difficulty: this.difficultyId });
     this.fx.reset();
     this.fx.settings = this.settings;
+    this.vfx.stopAll();
     this.screen = 'battle';
     this.settingsOpen = false;
     this.shopOpen = false;
@@ -328,6 +371,7 @@
     this.screen = 'menu';
     this.mockAd.active = false;
     this.fx.reset();
+    this.vfx.stopAll();
     this.adCoinsUsed = false;
     this.toast.t = 0;
     this.play('click');
@@ -512,6 +556,9 @@
       }
     }
     this.traySel = t ? slot : -1;
+    if (this.traySel >= 0 && t) {
+      this.vfx.handleEvents([{ type: 'traySelected', slot: slot, kind: t.kind }]);
+    }
     this.play('click', 0);
   };
 
@@ -566,6 +613,8 @@
   App.prototype.handleEvents = function (events) {
     if (!events || !events.length) return;
     this.fx.handle(events);
+    // 逻辑层只把事件交给契约绑定表，单位/状态/时长全部由 spec/vfx-contract.json 决定
+    if (this.vfx) this.vfx.handleEvents(events);
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
       switch (ev.type) {
@@ -667,6 +716,7 @@
       if (this.shopOpen && this.core.state === 'battle') {
         this.input.poll();
         this.fx.update(dt * 0.25);
+        this.vfx.update(dt * 0.25);
         return;
       }
       if (this.core.state === 'battle') {
@@ -677,9 +727,11 @@
         this.input.poll();
       }
       this.fx.update(dt);
+      this.vfx.update(dt);
       if (this.mockAd.active) this.updateMockAd(dt);
     } else {
       this.fx.update(dt * 0.5);
+      this.vfx.update(dt * 0.5);
     }
   };
 
@@ -689,7 +741,10 @@
     if (!(dt > 0)) dt = 1 / 60;
     if (dt > 0.05) dt = 0.05;
     this.frameDt = dt;
-    this.tick(dt);
+    this.frameDts.push(dt);
+    if (this.frameDts.length > 90) this.frameDts.shift();
+    // QA 手动步进时只渲染，不自行推进时间，保证 0.00/0.08/0.18/0.25 可复现
+    if (!this.manual) this.tick(dt);
     this.renderer.render(this);
     var self = this;
     this.rafId = this.platform.raf(function (t) { self.frame(t); });

@@ -108,6 +108,7 @@
     this.adouDanger = false;
     this.buildTags = { attack: 0, defense: 0, escort: 0 };
     this.enemySeq = 0;
+    this.companionSeq = 0;
     this.lastMoveX = 0;
     this.lastMoveY = 1;
     var adouMax = this.difficulty.adouMax || Config.ADOU.maxHearts;
@@ -214,6 +215,7 @@
     var def = Config.TILE_KINDS[t.kind];
     var off = Config.COMPANION.homeOffset[this.companions.length];
     this.companions.push({
+      id: ++this.companionSeq,
       kind: t.kind,
       glyph: def.glyph,
       level: t.level,
@@ -332,10 +334,16 @@
             vy: Math.sin(ang) * def.speed,
             damage: dmg, life: 1.6, ally: true, kind: 'ally'
           });
-          this.emit('companionShot', { x: c.x, y: c.y, kind: c.kind });
+          this.emit('companionShot', {
+            cid: c.id, x: c.x, y: c.y, kind: c.kind,
+            targetId: target.id, tx: target.x, ty: target.y
+          });
         } else {
           this.damageEnemy(target, dmg, { crit: false, knockback: 50, angle: c.face, source: 'ally' });
-          this.emit('companionShot', { x: c.x, y: c.y, kind: c.kind, melee: true });
+          this.emit('companionShot', {
+            cid: c.id, x: c.x, y: c.y, kind: c.kind, melee: true,
+            targetId: target.id, tx: target.x, ty: target.y
+          });
         }
       }
     }
@@ -933,7 +941,7 @@
       if (e.aim <= 0) {
         var target = huntsAdou ? a : p;
         var ang = Math.atan2(target.y - e.y, target.x - e.x);
-        this.spawnArrow(e.x, e.y, ang, e.def.arrow, e.dmgMul);
+        this.spawnArrow(e.x, e.y, ang, e.def.arrow, e.dmgMul, e);
         e.shootCd = e.def.shootCd;
       }
       return;
@@ -1157,7 +1165,7 @@
       var n = e.def.volley.count;
       for (var i = 0; i < n; i++) {
         var ang = (i / n) * TAU + this.rng.range(-0.08, 0.08);
-        this.spawnArrow(e.x, e.y, ang, e.def.volley, e.dmgMul);
+        this.spawnArrow(e.x, e.y, ang, e.def.volley, e.dmgMul, e);
       }
       this.emit('bossVolley', { x: e.x, y: e.y, count: n });
       e.patternCd = 3.4;
@@ -1177,7 +1185,7 @@
     }
   };
 
-  GameCore.prototype.spawnArrow = function (x, y, angle, cfg, dmgMul) {
+  GameCore.prototype.spawnArrow = function (x, y, angle, cfg, dmgMul, shooter) {
     this.projectiles.push({
       x: x, y: y,
       vx: Math.cos(angle) * cfg.speed,
@@ -1187,7 +1195,11 @@
       angle: angle,
       kind: 'arrow'
     });
-    this.emit('arrow', { x: x, y: y, angle: angle });
+    this.emit('arrow', {
+      x: x, y: y, angle: angle,
+      eid: shooter ? shooter.id : null,
+      enemyType: shooter ? shooter.type : null
+    });
   };
 
   GameCore.prototype.updateProjectiles = function (dt) {
@@ -1309,6 +1321,7 @@
     }
     this.emit('damage', {
       x: e.x, y: e.y - e.radius,
+      eid: e.id,
       amount: Math.max(1, Math.round(dealt)),
       crit: !!opts.crit,
       enemyType: e.type,
@@ -1328,7 +1341,7 @@
     this.coins += coinGain;
     this.emit('coinGain', { x: e.x, y: e.y - e.radius, amount: coinGain, coins: this.coins });
     this.emit('enemyDeath', {
-      x: e.x, y: e.y, enemyType: e.type, score: gain, boss: e.type === 'boss'
+      x: e.x, y: e.y, eid: e.id, enemyType: e.type, score: gain, boss: e.type === 'boss'
     });
     if (e.type === 'boss') {
       this.bossDown = true;
@@ -1339,7 +1352,7 @@
         var other = this.enemies[i];
         if (other !== e && !other.dead) {
           other.dead = true;
-          this.emit('enemyDeath', { x: other.x, y: other.y, enemyType: other.type, score: 0, fled: true });
+          this.emit('enemyDeath', { x: other.x, y: other.y, eid: other.id, enemyType: other.type, score: 0, fled: true });
         }
       }
       this.enemies = [];

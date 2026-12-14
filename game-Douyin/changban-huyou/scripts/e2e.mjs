@@ -176,6 +176,30 @@ try {
     return c.enemies.every((e) => e.y < 320);
   }), `enemies=${s.enemyCount}`);
 
+  // 汉字特效：契约加载 + 赵云挥枪走「事件 → 契约绑定 → 特效实例」链路
+  const contractOk = await page.evaluate(() => {
+    const c = window.CBH_VFX_CONTRACT;
+    const keys = ['gong', 'qiang', 'dao', 'qi', 'yun', 'dou'];
+    return !!c && keys.every((k) => c.units[k] && ['idle', 'selected', 'attack', 'hit', 'death']
+      .every((st) => c.units[k].states[st]));
+  });
+  check('特效契约加载且六单位五状态齐备', contractOk);
+
+  const playerFx = await page.evaluate(async () => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    const e = core.debugSpawnAt('spear', core.player.x + 44, core.player.y);
+    if (e) e.spawning = 0;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const inst = window.__CBH_DEBUG__.vfxInstance('player');
+      if (inst) return { state: inst.state, unit: inst.unit };
+    }
+    return null;
+  });
+  check('赵云挥枪触发 player 攻击特效', !!playerFx && playerFx.state === 'attack',
+    JSON.stringify(playerFx));
+
   // 摇杆移动 + 多指不抢摇杆
   const startX = await page.evaluate(() => window.__CBH_APP__.core.player.x);
   const p1 = css(250, 700);
@@ -258,6 +282,13 @@ try {
 
   // 兵营：点两张同兵符合成 → 再点一次出阵
   await clickLogical(93, 967);
+  s = await state();
+  check('点选兵符触发 selected 汉字特效',
+    !!(await page.evaluate(() => {
+      const i = window.__CBH_DEBUG__.vfxInstance('t0');
+      return i && i.state === 'selected';
+    })),
+    JSON.stringify(await page.evaluate(() => window.__CBH_DEBUG__.vfxInstance('t0'))));
   await clickLogical(207, 967);
   s = await state();
   check('点两张同兵符合成 Lv2', !!(s.tray[1] && s.tray[1].level === 2), JSON.stringify(s.tray));
@@ -265,10 +296,47 @@ try {
   await clickLogical(207, 967);
   s = await state();
   check('Lv2 兵符可出阵成友军', s.companions.length === 1, JSON.stringify(s.companions));
+
+  // 友军开火：core 事件带 cid/targetId → 契约绑定触发 c<id> 攻击 + 目标受击
+  const wired = await page.evaluate(async () => {
+    const app = window.__CBH_APP__;
+    const c = app.core.companions[0];
+    const before = app.vfx.stats.triggered;
+    const e = app.core.debugSpawnAt('spear', c.x + 110, c.y - 20);
+    if (e) e.spawning = 0;
+    c.cd = 0;
+    let sawAttack = null;
+    let arrows = 0;
+    let hit = false;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const inst = window.__CBH_DEBUG__.vfxInstance('c' + c.id);
+      if (inst) sawAttack = inst;
+      arrows = Math.max(arrows, app.vfx.particles.filter((p) => p.type === 'arrow').length);
+      if (e && app.vfx.instanceOf('e' + e.id)) hit = true;
+      if (sawAttack && (arrows > 0 || hit)) break;
+    }
+    return {
+      cid: c.id,
+      state: sawAttack ? sawAttack.state : null,
+      arrows,
+      hit,
+      delta: app.vfx.stats.triggered - before
+    };
+  });
+  check('友军开火由契约事件驱动（c<id> 攻击 + 目标受击）',
+    !!wired.state && wired.delta > 0 && (wired.arrows > 0 || wired.hit),
+    JSON.stringify(wired));
   await shot('06-merge.png');
 
-  // 征兵
-  await page.evaluate(() => window.__CBH_DEBUG__.setCoins(60));
+  // 征兵（先清场，避免友军击杀产生的兵符钱干扰精确断言）
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    app.core.enemies = [];
+    app.core.drops = [];
+    app.core.projectiles = [];
+    window.__CBH_DEBUG__.setCoins(60);
+  });
   const coinsBefore = (await state()).coins;
   await clickLogical(590, 967);
   s = await state();

@@ -163,6 +163,8 @@
     var ctx = this.ctx;
     var dt = app.frameDt || 0.016;
     this.time += dt;
+    // 汉字特效运行时由 main 注入；菜单/引导没有 vfx
+    this.vfx = app.vfx || null;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#171310';
@@ -198,6 +200,7 @@
     this.drawPlayer(core);
     this.drawAdou(core);
     this.drawProjectiles(core);
+    if (this.vfx) this.vfx.drawWorld(ctx);
     app.fx.drawWorld(ctx);
     this.drawWaveBanner(core);
     ctx.restore();
@@ -658,7 +661,9 @@
         maxHp: e.maxHp,
         flash: e.flash,
         level: e.type === 'boss' ? e.phase : null,
-        levelColor: '#5a1f1b'
+        levelColor: '#5a1f1b',
+        key: 'e' + e.id,
+        unit: this.unitOfEnemy(e.type)
       });
 
       // 猎幼兵标记
@@ -721,7 +726,9 @@
       border: danger ? '#c8322a' : '#a3342a',
       glyphColor: '#7d2119',
       thick: danger ? 4 : 3,
-      seal: '幼'
+      seal: '幼',
+      key: 'adou',
+      unit: 'dou'
     });
     ctx.restore();
 
@@ -791,7 +798,9 @@
       border: '#8a6a20',
       glyphColor: '#5a3a12',
       thick: 4,
-      seal: '赵'
+      seal: '赵',
+      key: 'player',
+      unit: 'yun'
     });
     ctx.restore();
 
@@ -1071,11 +1080,26 @@
         ctx.strokeStyle = 'rgba(58,40,28,0.5)';
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = def.color;
+        var gfx = this.vfx ? this.vfx.sample('t' + i, t.kind) : null;
+        ctx.save();
+        ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + 2);
+        if (gfx) {
+          ctx.translate(gfx.dx, gfx.dy);
+          ctx.scale(gfx.scale * gfx.scaleX, gfx.scale * gfx.scaleY);
+          ctx.scale(gfx.glyphScaleX, gfx.glyphScaleY);
+        }
+        ctx.fillStyle = (gfx && gfx.color) || def.color;
         ctx.font = 'bold 46px ' + FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(def.glyph, r.x + r.w / 2, r.y + r.h / 2 + 2);
+        if (gfx && gfx.stroke > 0) {
+          ctx.strokeStyle = (gfx && gfx.color) || def.color;
+          ctx.lineWidth = gfx.stroke;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(def.glyph, 0, 0);
+        }
+        ctx.fillText(def.glyph, 0, 0);
+        ctx.restore();
         // 等级角标
         ctx.fillStyle = t.level >= 3 ? '#a3342a' : t.level >= 2 ? '#8a6a20' : 'rgba(60,42,30,0.55)';
         ctx.font = 'bold 13px ' + SANS;
@@ -1226,12 +1250,26 @@
 
   /* ------------------------------ 汉字棋子 ------------------------------ */
 
+  /** 敌人类型 → 契约里的汉字单位（来自 spec/vfx-contract.json 的 enemyUnits） */
+  Renderer.prototype.unitOfEnemy = function (type) {
+    var map = (this.vfx && this.vfx.contract && this.vfx.contract.enemyUnits) || {};
+    return map[type] || null;
+  };
+
   Renderer.prototype.drawUnitTile = function (x, y, size, glyph, opt) {
     var ctx = this.ctx;
     opt = opt || {};
     var half = size / 2;
+    // 汉字特效：opt.key 指向 spec/vfx-contract.json 里的某个状态实例
+    var fx = (this.vfx && opt.key) ? this.vfx.sample(opt.key, opt.unit || null) : null;
     ctx.save();
     ctx.translate(x, y);
+    if (fx) {
+      if (fx.alpha < 1) ctx.globalAlpha *= Math.max(0, fx.alpha);
+      ctx.translate(fx.dx, fx.dy);
+      ctx.scale(fx.scale * fx.scaleX, fx.scale * fx.scaleY);
+      if (fx.rot) ctx.rotate(fx.rot);
+    }
     if (opt.lean) ctx.rotate(opt.lean);
     // 投影
     ctx.fillStyle = 'rgba(40,26,16,0.16)';
@@ -1254,12 +1292,25 @@
       ctx.fillStyle = 'rgba(255,255,255,' + clamp(opt.flash * 5, 0, 0.65) + ')';
       fillRound(ctx, -half, -half, size, size, 7, 'rgba(255,255,255,' + clamp(opt.flash * 5, 0, 0.65) + ')');
     }
-    // 汉字
-    ctx.fillStyle = opt.glyphColor || '#2a1d14';
+    // 汉字：逐字横向压缩（手册 vertex-shader 的 Canvas 等价实现）
+    var gsx = fx ? fx.glyphScaleX : 1;
+    var gsy = fx ? fx.glyphScaleY : 1;
+    var glyphColor = (fx && fx.color) || opt.glyphColor || '#2a1d14';
+    ctx.save();
+    ctx.translate(0, size * 0.04);
+    ctx.scale(gsx, gsy);
+    ctx.fillStyle = glyphColor;
     ctx.font = 'bold ' + Math.round(size * 0.6) + 'px ' + FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(glyph, 0, size * 0.04);
+    if (fx && fx.stroke > 0) {
+      ctx.strokeStyle = glyphColor;
+      ctx.lineWidth = fx.stroke;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(glyph, 0, 0);
+    }
+    ctx.fillText(glyph, 0, 0);
+    ctx.restore();
     // 等级角标
     if (opt.level) {
       ctx.fillStyle = opt.levelColor || '#8d2b21';
@@ -1299,7 +1350,9 @@
         glyphColor: def.color,
         level: c.level,
         levelColor: c.level >= 3 ? '#a3342a' : '#8a6a20',
-        flash: c.flash
+        flash: c.flash,
+        key: c.id != null ? 'c' + c.id : null,
+        unit: c.kind
       });
       // 面朝小箭头
       ctx.save();
