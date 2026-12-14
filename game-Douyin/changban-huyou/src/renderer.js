@@ -1560,18 +1560,21 @@
         ctx.fillText(roleMeta.name, c.x, c.y + 33);
       }
       if (c.stagger > 0) {
+        // 代受之后的状态：虚线护圈 + 头顶「挡」，不再用半透明圆盖住字
         ctx.save();
-        ctx.globalAlpha = 0.55;
-        ctx.fillStyle = 'rgba(58,40,28,0.5)';
+        ctx.strokeStyle = 'rgba(163,36,27,0.8)';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.arc(c.x, c.y, 26, 0, TAU);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        ctx.arc(c.x, c.y, 28, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        fillRound(ctx, c.x - 15, c.y - 50, 30, 20, 5, 'rgba(141,43,33,0.95)');
         ctx.fillStyle = '#f8e8cc';
-        ctx.font = 'bold 16px ' + FONT;
+        ctx.font = 'bold 12px ' + FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('挡', c.x, c.y + 1);
+        ctx.fillText('挡', c.x, c.y - 40);
         ctx.restore();
       }
     }

@@ -37,5 +37,5 @@ cd game-Douyin/changban-huyou
 npm test
 node scripts/e2e.mjs
 node scripts/qa-vfx.mjs
-node scripts/bot-report.mjs hard
+node scripts/bot-report.mjs
 ```
