@@ -330,6 +330,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
         this.openLoadout(this.levelIndex + 1);
         return;
       }
+      if (!this.canNextLevel() && UI.pointInRect(p.x, p.y, UI.result.next)) {
+        this.playSound('click');
+        this.startBattle(this.levelIndex, this.loadout);
+        return;
+      }
       if (UI.pointInRect(p.x, p.y, UI.result.home)) {
         this.playSound('click');
         this.openLevels();

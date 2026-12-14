@@ -90,6 +90,9 @@ async function main() {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  // 关掉缓存，确保验证的是最新源码
+  await send('Network.enable');
+  await send('Network.setCacheDisabled', { cacheDisabled: true });
   await send('Emulation.setDeviceMetricsOverride', {
     width: 480, height: 854, deviceScaleFactor: 2, mobile: true
   });
@@ -325,10 +328,10 @@ async function main() {
     && s.summary.defeat === true, s.summary);
   await screenshot('12-defeat.png');
 
-  // 重玩本关
-  await click(150, 576, 700);
+  // 失败页右侧按钮（未解锁下一关时是「继续挑战」）→ 重开本关
+  await click(330, 576, 700);
   s = await state();
-  check('重玩本关重置到第二关', s.screen === 'playing' && s.level === 2
+  check('继续挑战会重置到第二关', s.screen === 'playing' && s.level === 2
     && s.baseHp === 100 && s.wave === 1 && s.items.length === 3, s);
   check('第二关首次出现月牙弓也有引导', s.introCard === 'bow', s.introCard);
   await click(240, 593, 500);
