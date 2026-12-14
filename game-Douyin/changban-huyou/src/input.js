@@ -26,6 +26,8 @@
     this.pendingShield = false;
     this.pendingTaunt = false;
     this.enabled = true;
+    // 从兵营拖到棋盘：按下兵符 → 移动超过阈值 → 拖拽放置
+    this.drag = null;
   }
 
   InputSystem.prototype.attach = function () {
@@ -47,10 +49,30 @@
     } else if (p.type === 'move') {
       if (this.joyId === p.id && this.joyOrigin) {
         this.updateJoystick(pt.x, pt.y);
+      } else if (this.drag && this.drag.id === p.id) {
+        var ddx = pt.x - this.drag.x;
+        var ddy = pt.y - this.drag.y;
+        if (!this.drag.active && ddx * ddx + ddy * ddy > 14 * 14) {
+          this.drag.active = app.beginPlace(this.drag.slot);
+          if (!this.drag.active) { this.drag = null; return; }
+        }
+        if (this.drag.active) app.updatePlaceHover(pt.x, pt.y);
+      } else if (app.placeMode) {
+        app.updatePlaceHover(pt.x, pt.y);
       } else if (app.core.state === 'upgrade' && !app.platform.isTT) {
         app.hoverUpgrade = Layout.hitUpgrade(pt.x, pt.y);
       }
     } else if (p.type === 'up') {
+      if (this.drag && this.drag.id === p.id) {
+        var drag = this.drag;
+        this.drag = null;
+        if (drag.active) {
+          app.commitPlace(pt.x, pt.y);
+          this.joyId = null;
+          delete this.pointers[p.id];
+          return;
+        }
+      }
       if (this.joyId === p.id) {
         this.joyId = null;
         this.joyOrigin = null;
@@ -141,6 +163,16 @@
 
     if (core.state !== 'battle') return;
 
+    // 放置模式：点兵营=取消/换兵符，点棋盘=落子，点其它空白=取消
+    if (app.placeMode) {
+      var pslot = Layout.hitTray(x, y);
+      if (pslot >= 0) { app.action('trayTap', pslot); return; }
+      var pcell = Layout.cellAt(x, y);
+      if (pcell) { app.placeAtCell(pcell.col, pcell.row); return; }
+      var isSkill = Layout.inCircle(x, y, L.dash) || Layout.inCircle(x, y, L.shield) || Layout.inCircle(x, y, L.taunt);
+      if (!isSkill) app.cancelPlace();
+    }
+
     if (Layout.inCircle(x, y, L.pause)) {
       app.action('pause');
       return;
@@ -163,6 +195,8 @@
     }
     var slot = Layout.hitTray(x, y);
     if (slot >= 0) {
+      // 记下起点：不移动就是点选/合成，拖出 14px 就变成放置拖拽
+      this.drag = { id: id, slot: slot, x: x, y: y, active: false };
       app.action('trayTap', slot);
       return;
     }
@@ -206,7 +240,9 @@
     else if (key === 'j') this.pendingDash = true;
     else if (key === 'k' || key === 'l') this.pendingShield = true;
     else if (key === 'e') this.pendingTaunt = true;
-    else if (key === 'escape' || key === 'p') {
+    else if (key === 'escape' && this.app.placeMode) {
+      this.app.cancelPlace();
+    } else if (key === 'escape' || key === 'p') {
       var st = this.app.core.state;
       if (st === 'battle') this.app.action('pause');
       else if (st === 'paused') this.app.action('resume');

@@ -192,10 +192,12 @@
 
     this.drawBackdrop(core);
     this.drawArenaFloor(core);
+    if (app.placeMode) this.drawPlacement(app);
     this.drawWarnings(core);
     this.drawDrops(core);
-    this.drawEnemies(core);
+    // 先友军后敌人：敌人（尤其首领）是威胁信息，不能被友军字块盖住
     this.drawCompanions(core);
+    this.drawEnemies(core);
     // 阿斗后画，保证护幼目标永远不会被赵云/敌人完全挡住
     this.drawPlayer(core);
     this.drawAdou(core);
@@ -442,6 +444,129 @@
     ctx.restore();
   };
 
+  /* ------------------------------ 出阵放置 ------------------------------ */
+
+  var PLACE_REASON = {
+    empty: '兵符已空',
+    level: '合到 Lv.2 才能出阵',
+    max: '友军已满 4 名',
+    bounds: '棋盘外不能放',
+    camp: '营地格要留给阿斗',
+    occupied: '这一格已有友军'
+  };
+
+  /**
+   * 放置模式：合法格按职责染金/蓝/红，非法格压红斜纹并写明原因；
+   * 阿斗周围画出守营挡刀范围，让「前后排差异」一眼可见。
+   */
+  Renderer.prototype.drawPlacement = function (app) {
+    var ctx = this.ctx;
+    var core = app.core;
+    var mode = app.placeMode;
+    var b = Config.BOARD;
+    var meta = Config.COMPANION.roleMeta;
+    var roleColor = { van: '#a3342a', mid: '#8a6a20', guard: '#3d6484' };
+    var campPos = Config.ADOU.camp;
+
+    // 守营挡刀范围（拿到护幼牌后才真正生效）
+    var canGuard = !!core.stats.guardEnabled;
+    ctx.save();
+    ctx.fillStyle = canGuard ? 'rgba(61,100,132,0.06)' : 'rgba(90,74,52,0.04)';
+    ctx.beginPath();
+    ctx.arc(campPos.x, campPos.y, Config.COMPANION.guard.radius, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = canGuard ? 'rgba(61,100,132,0.45)' : 'rgba(120,98,74,0.28)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([9, 9]);
+    ctx.beginPath();
+    ctx.arc(campPos.x, campPos.y, Config.COMPANION.guard.radius, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = canGuard ? 'rgba(61,100,132,0.75)' : 'rgba(120,98,74,0.7)';
+    ctx.font = 'bold 11px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(canGuard ? '守营挡刀范围' : '护幼牌解锁挡刀', campPos.x, campPos.y - Config.COMPANION.guard.radius - 10);
+    ctx.restore();
+
+    for (var row = 0; row < b.rows; row++) {
+      for (var col = 0; col < b.cols; col++) {
+        var r = Layout.boardCellRect(col, row);
+        var check = core.placeCheck(mode.slot, col, row);
+        var hovered = !!(mode.hover && mode.hover.col === col && mode.hover.row === row);
+        ctx.save();
+        if (check.ok) {
+          var tint = roleColor[check.role] || '#8a6a20';
+          ctx.globalAlpha = hovered ? 0.30 : 0.13;
+          ctx.fillStyle = tint;
+          fillRound(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7, tint);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = tint;
+          ctx.lineWidth = hovered ? 3.5 : 2;
+          if (!hovered) ctx.setLineDash([7, 6]);
+          roundRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = tint;
+          ctx.font = 'bold 14px ' + FONT;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(meta[check.role].name, r.x + r.w / 2, r.y + r.h - 16);
+          if (hovered) {
+            // 落位预览：淡字 + 职责提示
+            ctx.globalAlpha = 0.55;
+            ctx.fillStyle = Config.COLORS.ink;
+            ctx.font = 'bold 46px ' + FONT;
+            ctx.fillText(Config.TILE_KINDS[mode.kind].glyph, r.x + r.w / 2, r.y + r.h / 2 - 6);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = tint;
+            ctx.font = '11px ' + FONT;
+            var hint = meta[check.role].hint;
+            if (check.role === 'guard' && !canGuard) hint = '守营 · 需护幼牌解锁挡刀';
+            ctx.fillText(hint, r.x + r.w / 2, r.y + r.h / 2 + 34);
+          }
+        } else {
+          ctx.globalAlpha = hovered ? 0.26 : 0.12;
+          ctx.fillStyle = '#8d2b21';
+          fillRound(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7, '#8d2b21');
+          ctx.globalAlpha = hovered ? 0.95 : 0.5;
+          ctx.strokeStyle = 'rgba(163,36,27,0.9)';
+          ctx.lineWidth = 2;
+          roundRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7);
+          ctx.stroke();
+          if (hovered) {
+            ctx.fillStyle = 'rgba(120,32,24,0.95)';
+            ctx.font = 'bold 16px ' + FONT;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('×', r.x + r.w / 2, r.y + r.h / 2 - 8);
+            ctx.font = 'bold 13px ' + FONT;
+            ctx.fillText(PLACE_REASON[check.reason] || '不能放', r.x + r.w / 2, r.y + r.h / 2 + 16);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // 顶部操作提示
+    ctx.save();
+    var hint = '选一格放下 Lv.' + mode.level + ' ' + Config.TILE_KINDS[mode.kind].name +
+      ' · 陷阵前压 / 守营挡刀 · 点兵符或空白处取消';
+    ctx.font = 'bold 13px ' + FONT;
+    var tw = ctx.measureText(hint).width + 34;
+    var hx = 360 - tw / 2;
+    fillRound(ctx, hx, 158, tw, 30, 15, 'rgba(36,25,18,0.86)');
+    ctx.strokeStyle = 'rgba(230,190,120,0.7)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, hx, 158, tw, 30, 15);
+    ctx.stroke();
+    ctx.fillStyle = '#f6e7c4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(hint, 360, 173);
+    ctx.restore();
+  };
+
   /* ------------------------------ 实体 ------------------------------ */
 
   Renderer.prototype.drawWarnings = function (core) {
@@ -487,6 +612,13 @@
         ctx.arc(e.x, e.y, radius, 0, TAU);
         ctx.stroke();
         ctx.setLineDash([]);
+        // 读秒：红圈缩紧前还有多少秒可以走出去
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = 'rgba(120,32,24,0.95)';
+        ctx.font = 'bold 16px ' + SANS;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(Math.max(0, e.windup).toFixed(1) + 's', e.x, e.y - radius - 14);
         ctx.restore();
       }
       if (e.type === 'archer' && e.aim > 0) {
@@ -503,18 +635,20 @@
         ctx.setLineDash([]);
         ctx.restore();
       }
-      // 轻骑冲锋道：方向锁定 + 红条填充，提示向侧面闪
+      // 轻骑冲锋道：方向锁定 + 红条填充 + 读秒，提示向侧面闪
       if (e.type === 'charge' && e.chargeState === 'windup') {
         var cfg = e.def.charge;
         var prog = 1 - clamp(e.chargeWindup / cfg.windup, 0, 1);
         this.drawLane(e.x, e.y, e.chargeDirX, e.chargeDirY,
-          cfg.speed * cfg.duration, cfg.laneWidth, prog);
+          cfg.speed * cfg.duration, cfg.laneWidth, prog,
+          { remain: e.chargeWindup, label: '轻骑冲锋' });
       }
-      // 首领冲锋前同样给出直线预警
+      // 首领冲锋前同样给出直线预警 + 读秒
       if (e.type === 'boss' && e.windup > 0 && e.patternType === 'charge') {
         var bprog = 1 - clamp(e.windup / (e.windupTotal || 0.62), 0, 1);
         this.drawLane(e.x, e.y, e.chargeDirX, e.chargeDirY,
-          e.def.charge.speed * e.def.charge.duration, e.def.charge.radius * 2, bprog);
+          e.def.charge.speed * e.def.charge.duration, e.def.charge.radius * 2, bprog,
+          { remain: e.windup, label: '都督冲锋' });
       }
       // 猎幼兵标记：让玩家知道谁在追阿斗
       if (e.type !== 'archer' && e.type !== 'boss' && core.targetIsAdou(e) &&
@@ -538,8 +672,8 @@
     }
   };
 
-  /** 冲锋直线预警：底条 + 进度填充 + 箭头 */
-  Renderer.prototype.drawLane = function (x, y, dx, dy, length, width, progress) {
+  /** 冲锋直线预警：底条 + 进度填充 + 箭头 + 读秒 + 侧闪提示 */
+  Renderer.prototype.drawLane = function (x, y, dx, dy, length, width, progress, opt) {
     var ctx = this.ctx;
     var ang = Math.atan2(dy, dx);
     ctx.save();
@@ -564,6 +698,50 @@
     ctx.lineTo(length - 4, width / 2 + 8);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+
+    // 读秒与侧闪提示保持正立，放到冲锋道侧面，避免被冲锋的棋子挡住
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    var label = (opt && opt.label) || '冲锋';
+    var nx = -dy;
+    var ny = dx;
+    var lx = x + nx * (width / 2 + 42) + dx * 26;
+    var ly = y + ny * (width / 2 + 42) + dy * 26;
+    fillRound(ctx, lx - 38, ly - 21, 76, 42, 8, 'rgba(36,25,18,0.82)');
+    ctx.strokeStyle = 'rgba(226,168,120,0.55)';
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, lx - 38, ly - 21, 76, 42, 8);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(240,214,168,0.92)';
+    ctx.font = 'bold 11px ' + FONT;
+    ctx.fillText(label, lx, ly - 9);
+    if (opt && opt.remain != null) {
+      var sec = Math.max(0, opt.remain);
+      var pulse = 1 + Math.sin(this.time * 16) * 0.06;
+      ctx.save();
+      ctx.translate(lx, ly + 8);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = sec < 0.3 ? 'rgba(238,86,58,0.98)' : 'rgba(248,232,204,0.96)';
+      ctx.font = 'bold 20px ' + SANS;
+      ctx.fillText(sec.toFixed(1) + 's', 0, 0);
+      ctx.restore();
+    }
+    // 两侧的「侧闪」箭头：告诉玩家往哪边躲
+    for (var side = -1; side <= 1; side += 2) {
+      var mx = x + dx * length * 0.35 + nx * side * (width / 2 + 26);
+      var my = y + dy * length * 0.35 + ny * side * (width / 2 + 26);
+      ctx.fillStyle = 'rgba(74,54,38,0.6)';
+      ctx.font = 'bold 11px ' + FONT;
+      ctx.fillText('侧闪', mx, my);
+      ctx.beginPath();
+      ctx.moveTo(mx + nx * side * 18, my + ny * side * 18);
+      ctx.lineTo(mx + nx * side * 8 - dx * 5, my + ny * side * 8 - dy * 5);
+      ctx.lineTo(mx + nx * side * 8 + dx * 5, my + ny * side * 8 + dy * 5);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   };
 
@@ -1366,6 +1544,36 @@
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+      // 职责角标：陷 / 游 / 守 —— 前后排差异在战场上也要看得出来
+      var roleMeta = Config.COMPANION.roleMeta[c.role];
+      if (roleMeta) {
+        var roleColor = c.role === 'van' ? '#a3342a' : c.role === 'guard' ? '#3d6484' : '#8a6a20';
+        fillRound(ctx, c.x - 15, c.y + 25, 30, 15, 4, 'rgba(246,234,208,0.92)');
+        ctx.strokeStyle = roleColor;
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, c.x - 15, c.y + 25, 30, 15, 4);
+        ctx.stroke();
+        ctx.fillStyle = roleColor;
+        ctx.font = 'bold 10px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(roleMeta.name, c.x, c.y + 33);
+      }
+      if (c.stagger > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = 'rgba(58,40,28,0.5)';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 26, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#f8e8cc';
+        ctx.font = 'bold 16px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('挡', c.x, c.y + 1);
+        ctx.restore();
+      }
     }
   };
 
@@ -2140,6 +2348,25 @@
       ctx.fillStyle = 'rgba(140,90,50,0.85)';
       ctx.font = '12px ' + FONT;
       ctx.fillText('提示：威喝能把追阿斗的敌人拉走，护心镜可挡箭', 360, 594);
+    }
+
+    // 护幼成功：把「保住了阿斗」做成结算反馈，而不是只看评级
+    if (win) {
+      var okEscort = core.adou.hearts >= Math.ceil(core.adou.max * 0.6);
+      var bannerColor = okEscort ? 'rgba(141,43,33,0.94)' : 'rgba(92,76,56,0.55)';
+      fillRound(ctx, 150, 612, 420, 52, 8, bannerColor);
+      ctx.strokeStyle = okEscort ? 'rgba(232,200,120,0.85)' : 'rgba(230,224,210,0.35)';
+      ctx.lineWidth = 2;
+      roundRect(ctx, 150, 612, 420, 52, 8);
+      ctx.stroke();
+      ctx.fillStyle = okEscort ? '#f8e8cc' : 'rgba(238,230,214,0.75)';
+      ctx.font = 'bold 19px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((okEscort ? '护幼成功' : '惨胜') + ' · 阿斗 ' + core.adou.hearts + '/' + core.adou.max + ' 命', 360, 630);
+      ctx.font = '11px ' + FONT;
+      ctx.fillStyle = okEscort ? 'rgba(250,236,210,0.9)' : 'rgba(238,230,214,0.6)';
+      ctx.fillText('守营挡刀 ' + (core.interceptCount || 0) + ' 次 · 友军 ' + core.companions.length + ' 名', 360, 652);
     }
 
     var R = Layout.L.result;

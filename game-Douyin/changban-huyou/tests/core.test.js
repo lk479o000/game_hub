@@ -579,3 +579,151 @@ test('兵营托盘的点击区与征兵/商店不重叠', () => {
   assert.ok(Layout.inRect(590, 960, Layout.L.recruit));
   assert.ok(Layout.inRect(560, 1082, Layout.L.shop));
 });
+
+/* --------------------------- 出阵放置 / 前后排 / 护幼联动 --------------------------- */
+
+function idleCore(seed) {
+  const c = new GameCore({ seed: seed });
+  c.startRun();
+  c.enemies = [];
+  c.projectiles = [];
+  c.spawnPlan = [{ t: 999, type: 'spear' }];
+  c.spawnIndex = 0;
+  return c;
+}
+
+test('出阵放在指定格：等级/营地/占用/上限都有明确原因', () => {
+  const c = idleCore(21);
+  c.tray = [{ kind: 'qiang', level: 1 }, { kind: 'qiang', level: 2 }, { kind: 'dao', level: 2 }, null];
+  assert.equal(c.placeCheck(0, 1, 2).reason, 'level', 'Lv1 不能出阵');
+  assert.equal(c.placeCheck(3, 1, 2).reason, 'empty', '空槽不能出阵');
+  const camp = c.campCell();
+  assert.equal(c.placeCheck(1, camp.col, camp.row).reason, 'camp', '营地格不能放');
+  const res = c.placeCompanion(1, 0, 4);
+  assert.ok(res.ok);
+  assert.equal(res.role, 'guard');
+  assert.equal(c.companions[0].col, 0);
+  assert.equal(c.companions[0].row, 4);
+  assert.equal(c.tray[1], null);
+  assert.equal(c.placeCheck(2, 0, 4).reason, 'occupied', '同格不能叠放');
+  // 放满 4 名后应提示上限
+  assert.ok(c.placeCompanion(2, 2, 2).ok);
+  c.tray[1] = { kind: 'dao', level: 2 };
+  assert.ok(c.placeCompanion(1, 4, 2).ok);
+  c.tray[1] = { kind: 'dao', level: 2 };
+  assert.ok(c.placeCompanion(1, 4, 0).ok);
+  c.tray[1] = { kind: 'dao', level: 2 };
+  assert.equal(c.placeCheck(1, 0, 0).reason, 'max', '超过 4 名应提示上限');
+});
+
+test('前后排差异：前排陷阵前压，后排守营贴营', () => {
+  const c = idleCore(23);
+  c.tray = [{ kind: 'dao', level: 2 }, { kind: 'dao', level: 2 }, null, null];
+  assert.ok(c.placeCompanion(0, 2, 0).ok);
+  assert.ok(c.placeCompanion(1, 1, 4).ok);
+  const van = c.companions[0];
+  const guard = c.companions[1];
+  assert.equal(van.role, 'van');
+  assert.equal(guard.role, 'guard');
+  // 只测站位：不让友军射击（避免击退把目标推走），也不让赵云自动攻击
+  van.cd = 999;
+  guard.cd = 999;
+  c.player.attackCd = 999;
+  const far = c.debugSpawnAt('spear', 360, 430);
+  far.spawning = 0;
+  far.speedMul = 0.0001;   // 近似原地（0 会被当作默认值）
+  far.dmgMul = 0;
+  far.hp = 9999;
+  far.maxHp = 9999;
+  const near = c.debugSpawnAt('spear', 360, 690);
+  near.spawning = 0;
+  near.speedMul = 0.0001;
+  near.dmgMul = 0;
+  near.hp = 9999;
+  near.maxHp = 9999;
+  sim(c, 3, {});
+  assert.ok(van.y > van.homeY + 60, `陷阵应前压到敌人方向: ${van.y.toFixed(0)} vs ${van.homeY.toFixed(0)}`);
+  assert.ok(Math.abs(guard.y - guard.homeY) < 45, `守营应留在营前: ${guard.y.toFixed(0)} vs ${guard.homeY.toFixed(0)}`);
+});
+
+test('守营挡刀：需要护幼牌解锁，代受后进入硬直', () => {
+  const c = idleCore(25);
+  c.tray = [{ kind: 'dao', level: 2 }, null, null, null];
+  assert.ok(c.placeCompanion(0, 1, 4).ok);
+  const hearts0 = c.adou.hearts;
+  c.adou.invuln = 0;
+  // 没有护幼牌：只能挨打
+  c.damageAdou(1, 'spear');
+  assert.equal(c.adou.hearts, hearts0 - 1);
+  assert.equal(c.interceptCount, 0);
+
+  Config.UPGRADES.find((u) => u.id === 'ward').apply(c.stats, c);
+  assert.equal(c.stats.guardEnabled, true);
+  c.adou.invuln = 0;
+  c.companions[0].interceptCd = 0;
+  c.companions[0].stagger = 0;
+  const guard = c.companions[0];
+  const before = c.adou.hearts;
+  const evs = [];
+  c.damageAdou(1, 'spear');
+  evs.push(...c.drainEvents());
+  assert.equal(c.adou.hearts, before, '护幼牌在身，守营友军代受');
+  assert.equal(c.interceptCount, 1);
+  const ev = evs.find((e) => e.type === 'adouGuard');
+  assert.ok(ev && ev.cid === guard.id, '应发出 adouGuard 事件');
+  assert.ok(guard.stagger > 0, '代受后应进入踉跄');
+  assert.ok(guard.interceptCd > 0, '代受进入冷却');
+
+  // 硬直期间不能再挡
+  c.adou.invuln = 0;
+  c.damageAdou(1, 'spear');
+  assert.equal(c.adou.hearts, before - 1);
+});
+
+test('威喝联动：营地守军齐射，守营友军立刻开火', () => {
+  const c = idleCore(27);
+  c.tray = [{ kind: 'dao', level: 2 }, null, null, null];
+  assert.ok(c.placeCompanion(0, 1, 4).ok);
+  c.stats.campVolley = 2;
+  c.player.x = 360;
+  c.player.y = 780;
+  [[300, 760], [420, 760], [360, 700]].forEach(([x, y]) => {
+    const e = c.debugSpawnAt('spear', x, y);
+    e.spawning = 0;
+    e.speedMul = 0;
+  });
+  c.player.tauntCd = 0;
+  c.companions[0].cd = 5;
+  assert.ok(c.useSkill('taunt'));
+  const evs = c.drainEvents();
+  const volley = evs.find((e) => e.type === 'campVolley');
+  assert.ok(volley && volley.arrows === 2, `营地守军应按护幼牌齐射: ${JSON.stringify(volley)}`);
+  const taunt = evs.find((e) => e.type === 'taunt');
+  assert.ok(taunt.volley >= 1 && taunt.guards === 1, JSON.stringify(taunt));
+  assert.equal(c.companions[0].cd, 0, '守营友军应被下令立刻开火');
+});
+
+test('威震：光环内的猎幼兵不再扑向阿斗', () => {
+  const c = idleCore(29);
+  const hunter = c.debugSpawnAt('spear', c.adou.x + 40, c.adou.y - 30);
+  hunter.spawning = 0;
+  hunter.preferAdou = true;
+  assert.equal(c.targetIsAdou(hunter), true);
+  Config.UPGRADES.find((u) => u.id === 'awe').apply(c.stats, c);
+  assert.equal(c.stats.adouAuraBreak, true);
+  assert.equal(c.targetIsAdou(hunter), false, '威震光环内应改追赵云');
+});
+
+test('出阵格命中：逻辑坐标与格子可互相换算', () => {
+  const Layout = require('../src/layout.js');
+  for (const col of [0, 2, 4]) {
+    for (const row of [0, 2, 4]) {
+      const center = Layout.boardCellCenter(col, row);
+      const cell = Layout.cellAt(center.x, center.y);
+      assert.deepEqual(cell, { col: col, row: row });
+      const r = Layout.boardCellRect(col, row);
+      assert.ok(Layout.inRect(center.x, center.y, r));
+    }
+  }
+  assert.equal(Layout.cellAt(10, 10), null, '棋盘外应返回 null');
+});

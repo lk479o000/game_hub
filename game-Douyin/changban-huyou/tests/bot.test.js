@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Config = require('../src/config.js');
 const { GameCore } = require('../src/core.js');
+const lib = require('./bot-lib.js');
 
 function applyRoute(core, cat, n) {
   const pool = Config.UPGRADES.filter((u) => u.cat === cat);
@@ -132,75 +133,20 @@ test('护幼路线：阿斗在猎幼兵围殴下撑得更久', () => {
   assert.ok(LABS.escort.escort.invulnBonus > 0);
 });
 
-test('三条路线在同一模拟里产生不同结果（整局机器人）', () => {
-  function botInput(core) {
-    const p = core.player;
-    const a = core.adou;
-    const enemies = core.enemies.filter((e) => !e.dead && e.spawning <= 0);
-    let tx = a.x, ty = a.y + 8;
-    let threat = null, td = Infinity;
-    let arrow = null, ad = Infinity;
-    for (const e of enemies) {
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d < td) { td = d; threat = e; }
-    }
-    for (const pr of core.projectiles) {
-      const d = Math.hypot(a.x - pr.x, a.y - pr.y);
-      if (d < 150 && d < ad) { ad = d; arrow = pr; }
-    }
-    if (arrow) {
-      const l = Math.hypot(arrow.vx, arrow.vy) || 1;
-      tx = a.x - arrow.vx / l * 34;
-      ty = a.y - arrow.vy / l * 34;
-    } else if (threat && td < 230) {
-      tx = threat.x;
-      ty = threat.y;
-    }
-    let mx = tx - p.x, my = ty - p.y;
-    const ml = Math.hypot(mx, my);
-    if (ml < 4) { mx = 0; my = 0; } else { mx /= ml; my /= ml; }
-    const danger = enemies.filter((e) => Math.hypot(e.x - a.x, e.y - a.y) < 120).length;
-    return {
-      moveX: mx, moveY: my,
-      dash: p.dashCd <= 0 && danger >= 3,
-      shield: p.shieldCd <= 0 && (p.hp < 60 || danger >= 4),
-      taunt: p.tauntCd <= 0 && (core.adouDanger || danger >= 2)
-    };
+test('三条路线在 16 个种子上产出不同结果（护幼流阿斗剩余最多）', () => {
+  const routes = ['attack', 'defense', 'escort'];
+  const sum = {};
+  for (const route of routes) {
+    sum[route] = lib.summarize(lib.SEEDS_16.map((seed) => lib.run(seed, route)));
   }
+  console.log('16 种子路线汇总：', JSON.stringify(sum, null, 1));
 
-  function run(seed, cat) {
-    const c = new GameCore({ seed, difficulty: 'normal' });
-    c.startRun(seed);
-    let frames = 0;
-    const rng = (() => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
-    while (frames < 60 * 60 * 5 && c.state === 'battle') {
-      c.update(1 / 60, botInput(c));
-      c.drainEvents();
-      frames++;
-      if (c.state === 'upgrade') {
-        const found = c.upgradeChoices.find((id) => Config.UPGRADES.find((u) => u.id === id).cat === cat);
-        const pick = found || c.upgradeChoices[Math.floor(rng() * c.upgradeChoices.length)];
-        c.chooseUpgrade(pick);
-      }
-    }
-    return { state: c.state, wave: c.wave, score: c.score, hearts: c.adou.hearts, hp: c.player.hp };
-  }
-
-  const seeds = [1000, 1037, 1074, 1111, 1148, 1185];
-  const rows = {};
-  ['attack', 'defense', 'escort'].forEach((cat) => {
-    rows[cat] = seeds.map((s) => run(s, cat));
-  });
-  const avg = (cat, key) => rows[cat].reduce((s, r) => s + r[key], 0) / rows[cat].length;
-  // 三条路线在“抵达波数 / 阿斗命数 / 赵云血量”上应产生可区分的结果
-  const sig = (cat) => [avg(cat, 'wave').toFixed(1), avg(cat, 'hearts').toFixed(1), avg(cat, 'hp').toFixed(0)].join('/');
-  assert.notEqual(sig('attack'), sig('escort'), '进攻与护幼的整局结果不应相同');
-  assert.notEqual(sig('attack'), sig('defense'), '进攻与生存的整局结果不应相同');
-  assert.notEqual(sig('defense'), sig('escort'), '生存与护幼的整局结果不应相同');
-  console.log('整局机器人（6 个种子）平均：',
-    JSON.stringify({
-      attack: { wave: avg('attack', 'wave').toFixed(1), hearts: avg('attack', 'hearts').toFixed(1), hp: avg('attack', 'hp').toFixed(0) },
-      defense: { wave: avg('defense', 'wave').toFixed(1), hearts: avg('defense', 'hearts').toFixed(1), hp: avg('defense', 'hp').toFixed(0) },
-      escort: { wave: avg('escort', 'wave').toFixed(1), hearts: avg('escort', 'hearts').toFixed(1), hp: avg('escort', 'hp').toFixed(0) }
-    }));
+  assert.ok(sum.escort.heartsPct > sum.defense.heartsPct + 20,
+    `护幼流应显著保住阿斗: ${sum.escort.heartsPct}% vs 生存 ${sum.defense.heartsPct}%`);
+  assert.ok(sum.escort.heartsPct > sum.attack.heartsPct,
+    `护幼流阿斗剩余应高于进攻流: ${sum.escort.heartsPct}% vs ${sum.attack.heartsPct}%`);
+  assert.ok(sum.escort.intercepts > 0.5, `护幼流应真的触发守营挡刀: ${sum.escort.intercepts}`);
+  assert.equal(sum.attack.intercepts, 0, '进攻流站前排，不应有守营挡刀');
+  assert.ok(sum.defense.hp > sum.escort.hp, '生存流赵云应更耐打');
+  assert.ok(sum.attack.kills > sum.escort.kills, '进攻流清场应更多');
 });

@@ -102,6 +102,7 @@
     this.killCount = 0;
     this.bonusPending = false;
     this.hitStop = 0;
+    this.winInfo = null;
     this.lastLoseReason = '';
     this.lastAdouSource = '';
     this.tauntTimer = 0;
@@ -109,6 +110,8 @@
     this.buildTags = { attack: 0, defense: 0, escort: 0 };
     this.enemySeq = 0;
     this.companionSeq = 0;
+    this.interceptCount = 0;
+    this.campCd = 0.8;
     this.lastMoveX = 0;
     this.lastMoveY = 1;
     var adouMax = this.difficulty.adouMax || Config.ADOU.maxHearts;
@@ -207,30 +210,106 @@
     return true;
   };
 
-  /** 出阵：把 2 级及以上兵符变成棋盘上的友军 */
-  GameCore.prototype.deployTray = function (i) {
-    var t = this.tray[i];
-    if (!t || t.level < Config.MERGE.deployMinLevel) return false;
-    if (this.companions.length >= Config.COMPANION.homeOffset.length) return false;
+  /* --------------------------- 出阵：由玩家指定格子 --------------------------- */
+
+  /** 棋盘格中心（逻辑坐标） */
+  GameCore.prototype.cellCenter = function (col, row) {
+    var a = Config.ARENA;
+    var b = Config.BOARD;
+    var cw = (a.right - a.left) / b.cols;
+    var chh = (a.bottom - a.top) / b.rows;
+    return { x: a.left + cw * (col + 0.5), y: a.top + chh * (row + 0.5) };
+  };
+
+  /** 逻辑坐标落在哪一格；棋盘外返回 null */
+  GameCore.prototype.cellAt = function (x, y) {
+    var a = Config.ARENA;
+    var b = Config.BOARD;
+    if (x < a.left || x > a.right || y < a.top || y > a.bottom) return null;
+    var cw = (a.right - a.left) / b.cols;
+    var chh = (a.bottom - a.top) / b.rows;
+    var col = Math.floor((x - a.left) / cw);
+    var row = Math.floor((y - a.top) / chh);
+    if (col < 0 || col >= b.cols || row < 0 || row >= b.rows) return null;
+    return { col: col, row: row };
+  };
+
+  /** 行号 → 职责：前两行陷阵、中间游骑、后两行守营 */
+  GameCore.prototype.roleOfRow = function (row) {
+    var rows = Config.COMPANION.roleRows;
+    if (rows.van.indexOf(row) >= 0) return 'van';
+    if (rows.guard.indexOf(row) >= 0) return 'guard';
+    return 'mid';
+  };
+
+  GameCore.prototype.campCell = function () {
+    return this.cellAt(Config.ADOU.camp.x, Config.ADOU.camp.y) || { col: 2, row: Config.BOARD.rows - 1 };
+  };
+
+  /** 这一格能不能放：ok=false 时 reason 用于 UI 明说原因 */
+  GameCore.prototype.placeCheck = function (slotIndex, col, row) {
+    var t = this.tray[slotIndex];
+    if (!t) return { ok: false, reason: 'empty' };
+    if (t.level < Config.MERGE.deployMinLevel) return { ok: false, reason: 'level' };
+    if (this.companions.length >= Config.COMPANION.max) return { ok: false, reason: 'max' };
+    var b = Config.BOARD;
+    if (col == null || row == null || col < 0 || col >= b.cols || row < 0 || row >= b.rows) {
+      return { ok: false, reason: 'bounds' };
+    }
+    var camp = this.campCell();
+    if (camp.col === col && camp.row === row) return { ok: false, reason: 'camp' };
+    for (var i = 0; i < this.companions.length; i++) {
+      var c = this.companions[i];
+      if (c.col === col && c.row === row) return { ok: false, reason: 'occupied' };
+    }
+    return { ok: true, reason: 'ok', role: this.roleOfRow(row) };
+  };
+
+  /** 出阵到指定格：成功返回 {ok, role, companion}，失败返回 {ok:false, reason} */
+  GameCore.prototype.placeCompanion = function (slotIndex, col, row) {
+    var check = this.placeCheck(slotIndex, col, row);
+    if (!check.ok) return check;
+    var t = this.tray[slotIndex];
     var def = Config.TILE_KINDS[t.kind];
-    var off = Config.COMPANION.homeOffset[this.companions.length];
-    this.companions.push({
+    var pos = this.cellCenter(col, row);
+    var companion = {
       id: ++this.companionSeq,
       kind: t.kind,
       glyph: def.glyph,
       level: t.level,
-      x: Config.ADOU.camp.x + off.x,
-      y: Config.ADOU.camp.y + off.y,
-      homeX: Config.ADOU.camp.x + off.x,
-      homeY: Config.ADOU.camp.y + off.y,
+      col: col, row: row,
+      role: check.role,
+      x: pos.x, y: pos.y,
+      homeX: pos.x, homeY: pos.y,
       radius: 22,
       cd: 0.35,
       face: -Math.PI / 2,
-      flash: 0
+      flash: 0,
+      stagger: 0,
+      interceptCd: 0
+    };
+    this.companions.push(companion);
+    this.tray[slotIndex] = null;
+    this.emit('tileDeploy', {
+      kind: t.kind, level: t.level, x: pos.x, y: pos.y,
+      col: col, row: row, role: check.role,
+      roleName: Config.COMPANION.roleMeta[check.role].name
     });
-    this.tray[i] = null;
-    this.emit('tileDeploy', { kind: t.kind, level: t.level, x: this.companions[this.companions.length - 1].x, y: this.companions[this.companions.length - 1].y });
-    return true;
+    return { ok: true, reason: 'ok', role: check.role, companion: companion };
+  };
+
+  /** 兼容旧接口：没有指定格时按营前两翼自动落位 */
+  GameCore.prototype.deployTray = function (i) {
+    var t = this.tray[i];
+    if (!t || t.level < Config.MERGE.deployMinLevel) return false;
+    if (this.companions.length >= Config.COMPANION.max) return false;
+    var cells = Config.COMPANION.autoCells;
+    for (var k = 0; k < cells.length; k++) {
+      if (this.placeCheck(i, cells[k].col, cells[k].row).ok) {
+        return this.placeCompanion(i, cells[k].col, cells[k].row).ok;
+      }
+    }
+    return false;
   };
 
   /** 征兵：花金币补一张兵符 */
@@ -276,12 +355,15 @@
     if (this.campCd > 0) return;
     var camp = Config.ADOU.camp;
     var target = null;
-    var best = 190;
+    var best = Infinity;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (e.dead || e.spawning > 0) continue;
       var d = dist(camp.x, camp.y, e.x, e.y);
-      if (d < best) { best = d; target = e; }
+      // 扑向阿斗的猎幼兵优先，射程也给得更远
+      var limit = this.targetIsAdou(e) ? 240 : 190;
+      var score = this.targetIsAdou(e) ? d - 120 : d;
+      if (d <= limit && score < best) { best = score; target = e; }
     }
     if (!target) { this.campCd = 0.2; return; }
     this.campCd = 1.6;
@@ -296,25 +378,40 @@
 
   GameCore.prototype.updateCompanions = function (dt) {
     if (!this.companions.length) return;
+    var a = this.adou;
     for (var i = 0; i < this.companions.length; i++) {
       var c = this.companions[i];
       c.flash = Math.max(0, (c.flash || 0) - dt);
+      c.interceptCd = Math.max(0, (c.interceptCd || 0) - dt);
+      // 挡刀之后会踉跄一小段，这段时间不能射击，也不能再挡
+      if (c.stagger > 0) {
+        c.stagger = Math.max(0, c.stagger - dt);
+        continue;
+      }
       c.cd -= dt;
       var def = Config.TILE_KINDS[c.kind];
-      // 敌人压到营地附近时，友军前出迎击；否则守在营前
+      var reach = def.range + (c.role === 'van' ? 80 : 60);
       var target = null;
-      var best = def.range + 60;
+      var bestDist = Infinity;
+      var bestScore = Infinity;
       for (var k = 0; k < this.enemies.length; k++) {
         var e = this.enemies[k];
         if (e.dead || e.spawning > 0) continue;
         var d = dist(c.x, c.y, e.x, e.y);
-        if (d < best) { best = d; target = e; }
+        if (d > reach) continue;
+        // 守营优先打扑向阿斗的目标，陷阵/游骑按距离挑最近的
+        var score = d;
+        if (c.role === 'guard' && (this.targetIsAdou(e) || dist(e.x, e.y, a.x, a.y) < 170)) score -= 220;
+        if (score < bestScore) { bestScore = score; bestDist = d; target = e; }
       }
+      var lunge = Config.COMPANION.lunge[c.role] || 26;
       if (target) {
         c.face = Math.atan2(target.y - c.y, target.x - c.x);
-        var desired = Math.min(1, (def.range - best + 40) / 80);
-        var tx = c.homeX + Math.cos(c.face) * 26 * desired;
-        var ty = c.homeY + Math.sin(c.face) * 26 * desired;
+        // 用「营位到目标」的距离算前压量，避免用当前位置反馈导致只走一半
+        var homeDist = dist(c.homeX, c.homeY, target.x, target.y);
+        var adv = Math.min(lunge, Math.max(0, homeDist - def.range * 0.85));
+        var tx = c.homeX + Math.cos(c.face) * adv;
+        var ty = c.homeY + Math.sin(c.face) * adv;
         c.x += (tx - c.x) * Math.min(1, dt * 3);
         c.y += (ty - c.y) * Math.min(1, dt * 3);
       } else {
@@ -322,7 +419,7 @@
         c.y += (c.homeY - c.y) * Math.min(1, dt * 3);
       }
       this.clampEntity(c);
-      if (target && c.cd <= 0 && best <= def.range) {
+      if (target && c.cd <= 0 && bestDist <= def.range) {
         c.cd = def.interval;
         c.flash = 0.14;
         var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel);
@@ -347,6 +444,72 @@
         }
       }
     }
+  };
+
+  /**
+   * 守营挡刀：阿斗即将掉命时，身边最近的守营友军代受一次，自己踉跄。
+   * 这是「护幼牌 + 威喝 + 守营站位」联动里最关键的一环，不加阿斗数值也能量化成少掉命。
+   */
+  GameCore.prototype.guardIntercept = function (source) {
+    if (!this.companions || !this.companions.length) return null;
+    // 挡刀是「护幼牌」解锁的守营战术：没有护幼牌，守营友军只能输出不能代受
+    if (!this.stats.guardEnabled) return null;
+    var cfg = Config.COMPANION.guard;
+    var a = this.adou;
+    var best = null;
+    var bestDist = cfg.radius;
+    for (var i = 0; i < this.companions.length; i++) {
+      var c = this.companions[i];
+      if (c.role !== 'guard') continue;
+      if ((c.interceptCd || 0) > 0 || (c.stagger || 0) > 0) continue;
+      var d = dist(c.x, c.y, a.x, a.y);
+      if (d <= bestDist) { bestDist = d; best = c; }
+    }
+    if (!best) return null;
+    best.interceptCd = cfg.interceptCd;
+    best.stagger = cfg.stagger * (this.stats.guardStaggerMul || 1);
+    best.flash = 0.3;
+    // 挡住的一瞬间给阿斗一点缓冲，避免同一波敌人连续触发把守军全部耗光
+    a.invuln = Math.max(a.invuln, 0.5);
+    this.interceptCount = (this.interceptCount || 0) + 1;
+    this.emit('adouGuard', {
+      cid: best.id, x: a.x, y: a.y, cx: best.x, cy: best.y,
+      source: source || '', stagger: best.stagger, total: this.interceptCount
+    });
+    return best;
+  };
+
+  /** 营地守军齐射：威喝时按护幼牌数量追加箭矢，优先打正在扑阿斗的人 */
+  GameCore.prototype.campVolley = function (range, arrows) {
+    var camp = Config.ADOU.camp;
+    var total = Math.max(1, arrows || 1);
+    var candidates = [];
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.dead || e.spawning > 0) continue;
+      if (dist(camp.x, camp.y, e.x, e.y) > range) continue;
+      candidates.push(e);
+    }
+    candidates.sort(function (a, b) {
+      var ha = a.preferAdou ? 0 : 1;
+      var hb = b.preferAdou ? 0 : 1;
+      if (ha !== hb) return ha - hb;
+      return dist(camp.x, camp.y, a.x, a.y) - dist(camp.x, camp.y, b.x, b.y);
+    });
+    var fired = 0;
+    for (var n = 0; n < total && candidates.length; n++) {
+      var target = candidates[n % candidates.length];
+      var ang = Math.atan2(target.y - (camp.y - 10), target.x - camp.x);
+      this.projectiles.push({
+        x: camp.x, y: camp.y - 10,
+        vx: Math.cos(ang) * 470, vy: Math.sin(ang) * 470,
+        damage: 9, life: 1.2, ally: true, kind: 'camp'
+      });
+      fired++;
+    }
+    this.campCd = Math.max(this.campCd || 0, 1.0);
+    this.emit('campVolley', { x: camp.x, y: camp.y - 10, arrows: fired });
+    return fired;
   };
 
   GameCore.prototype.startRun = function (seed) {
@@ -393,9 +556,23 @@
     if (this.state === 'win') return;
     this.state = 'win';
     this.score += Math.round(150 * (this.difficulty.scoreMul || 1));
+    var hearts = this.adou ? this.adou.hearts : 0;
+    var max = this.adou ? this.adou.max : 0;
+    // 护幼成功：突围时阿斗还剩六成以上命数
+    var escortSuccess = max > 0 && hearts >= Math.ceil(max * 0.6);
+    this.winInfo = {
+      hearts: hearts, max: max,
+      intercepts: this.interceptCount || 0,
+      companions: this.companions ? this.companions.length : 0,
+      escortSuccess: escortSuccess
+    };
     this.emit('win', {
       score: this.score, time: this.time, kills: this.killCount,
-      rating: this.ratingInfo()
+      rating: this.ratingInfo(),
+      adouHearts: hearts, adouMax: max,
+      intercepts: this.interceptCount || 0,
+      companions: this.companions ? this.companions.length : 0,
+      escortSuccess: escortSuccess
     });
   };
 
@@ -704,7 +881,20 @@
         if (e.dead || e.spawning > 0) continue;
         if (dist(e.x, e.y, p.x, p.y) <= taunt.radius) pulled++;
       }
-      this.emit('taunt', { x: p.x, y: p.y, radius: taunt.radius, duration: taunt.duration, pulled: pulled });
+      // 联动：威喝 = 向守营下令，营地守军齐射，守营友军立刻跟着开火
+      var volley = this.campVolley(taunt.radius + 80, this.stats.campVolley || 1);
+      var guards = 0;
+      for (var ci = 0; ci < this.companions.length; ci++) {
+        var comp = this.companions[ci];
+        if (comp.role !== 'guard') continue;
+        if (comp.stagger > 0) continue;
+        comp.cd = 0;
+        guards++;
+      }
+      this.emit('taunt', {
+        x: p.x, y: p.y, radius: taunt.radius, duration: taunt.duration,
+        pulled: pulled, volley: volley, guards: guards
+      });
       return true;
     }
     return false;
@@ -892,6 +1082,8 @@
 
   GameCore.prototype.targetIsAdou = function (e) {
     if (this.tauntTimer > 0) return false;
+    // 威震光环：阿斗身边的敌人被镇住，改追赵云（护幼牌与站位的联动）
+    if (this.stats.adouAuraBreak && dist2(e.x, e.y, this.adou.x, this.adou.y) < 170 * 170) return false;
     // 猎幼兵：出生时就锁定阿斗，玩家必须主动清理或威喝拉走
     if (e.preferAdou) return true;
     var dp = dist(e.x, e.y, this.player.x, this.player.y);
@@ -1292,6 +1484,8 @@
     if (this.state !== 'battle') return false;
     var a = this.adou;
     if (a.invuln > 0) return false;
+    // 守营友军代受：站位换命，护幼流的核心收益
+    if (this.guardIntercept(source)) return false;
     a.hearts -= (hearts || 1);
     a.invuln = Config.ADOU.hitInvuln + (this.stats.adouInvulnBonus || 0);
     this.lastAdouSource = source || 'unknown';
@@ -1493,12 +1687,23 @@
       coins: this.coins,
       tray: this.tray.map(function (t) { return t ? { kind: t.kind, level: t.level } : null; }),
       trayTimer: this.trayTimer,
-      companions: this.companions.map(function (c) { return { kind: c.kind, level: c.level }; }),
+      companions: this.companions.map(function (c) {
+        return {
+          id: c.id, kind: c.kind, level: c.level,
+          col: c.col, row: c.row, role: c.role,
+          roleName: (Config.COMPANION.roleMeta[c.role] || {}).name || '',
+          stagger: +(c.stagger || 0).toFixed(2)
+        };
+      }),
+      companionCells: this.companions.map(function (c) { return { col: c.col, row: c.row }; }),
+      campCell: this.campCell(),
+      interceptCount: this.interceptCount || 0,
       shopUsed: this.shopUsed,
       buildTags: { attack: this.buildTags.attack, defense: this.buildTags.defense, escort: this.buildTags.escort },
       buildRoute: this.buildRoute(),
       rating: rating,
-      loseSource: this.lastAdouSource
+      loseSource: this.lastAdouSource,
+      winInfo: this.winInfo || null
     };
   };
 

@@ -11,6 +11,7 @@
     "test:tt": "node --test tests/tt-smoke.test.js",
     "build:contract": "node scripts/build-contract.mjs",
     "qa": "node scripts/qa-vfx.mjs",
+    "bot": "node scripts/bot-report.mjs",
     "e2e": "node scripts/e2e.mjs",
     "preview": "python3 -m http.server 8090"
   },

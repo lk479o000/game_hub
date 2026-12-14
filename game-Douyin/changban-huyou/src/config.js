@@ -48,9 +48,22 @@
 
   var COMPANION = {
     damagePerLevel: 0.6,   // 伤害 = base * (1 + (level-1)*0.6)
-    homeOffset: [
-      { x: -120, y: -8 }, { x: 120, y: -8 }, { x: -64, y: -74 }, { x: 64, y: -74 }
-    ]
+    max: 4,
+    // 出阵落到 5×5 棋盘的指定格，行号决定职责：前后排行为不同
+    roleRows: { van: [0, 1], mid: [2], guard: [3, 4] },
+    roleMeta: {
+      van: { name: '陷阵', hint: '前压拦截，主动清猎幼兵' },
+      mid: { name: '游骑', hint: '居中策应，打最近的敌人' },
+      guard: { name: '守营', hint: '守在阿斗身边，可代受一次掉命' }
+    },
+    // 旧接口 / 机器人自动落位时，优先落在营前两翼
+    autoCells: [
+      { col: 1, row: 4 }, { col: 3, row: 4 }, { col: 1, row: 3 }, { col: 3, row: 3 }
+    ],
+    // 挡刀：守营友军在阿斗身边时代受一次掉命，随后踉跄
+    guard: { radius: 225, interceptCd: 6.5, stagger: 2.2 },
+    // 不同职责的前压距离：陷阵敢前出，守营只离开营地一小步
+    lunge: { van: 150, mid: 26, guard: 40 }
   };
 
 
@@ -387,32 +400,34 @@
     },
     {
       id: 'swaddle', cat: 'escort', name: '襁褓', glyph: '襁',
-      up: '阿斗生命上限 +1，并回复 1 命',
+      up: '阿斗生命上限 +1，并回复 1 命；威喝齐射 +1 箭',
       down: '突刺冷却 +10%',
       apply: function (s, core) {
         s.adouMax += 1;
         core.adou.max = s.adouMax;
         core.adou.hearts = Math.min(core.adou.max, core.adou.hearts + 1);
+        s.campVolley += 1;
+        s.guardEnabled = true;
         s.dashCdMul *= 1.1;
       }
     },
     {
       id: 'ward', cat: 'escort', name: '护佑', glyph: '佑',
-      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%',
+      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%，守营挡刀硬直 -40%',
       down: '攻击力 -8%',
-      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.damageMul *= 0.92; }
+      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.guardStaggerMul *= 0.6; s.guardEnabled = true; s.damageMul *= 0.92; }
     },
     {
       id: 'mirror', cat: 'escort', name: '护心镜', glyph: '镜',
       up: '护盾量 +40，护盾冷却 -25%',
       down: '攻击力 -8%',
-      apply: function (s) { s.shieldAmount += 40; s.shieldCdMul *= 0.75; s.damageMul *= 0.92; }
+      apply: function (s) { s.shieldAmount += 40; s.shieldCdMul *= 0.75; s.guardEnabled = true; s.damageMul *= 0.92; }
     },
     {
       id: 'awe', cat: 'escort', name: '威震', glyph: '威',
-      up: '阿斗周围敌人减速 30%',
+      up: '阿斗周围敌人减速 30%，且光环内敌人不再扑向阿斗',
       down: '移动速度 -6%',
-      apply: function (s) { s.slowAura = Math.max(s.slowAura, 0.3); s.moveMul *= 0.94; }
+      apply: function (s) { s.slowAura = Math.max(s.slowAura, 0.3); s.adouAuraBreak = true; s.guardEnabled = true; s.moveMul *= 0.94; }
     }
   ];
 
@@ -464,7 +479,11 @@
       adouMax: ADOU.maxHearts,
       adouInvulnBonus: 0,
       blockMul: 1,
-      slowAura: 0
+      slowAura: 0,
+      adouAuraBreak: false,
+      campVolley: 1,        // 威喝时营地守军的齐射箭数，襁褓每张 +1
+      guardStaggerMul: 1,   // 守营友军挡刀后的硬直倍率，护佑 -40%
+      guardEnabled: false   // 拿到任意护幼牌才解锁「守营挡刀」
     };
   }
 

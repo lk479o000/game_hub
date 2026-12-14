@@ -280,7 +280,7 @@ try {
   await page.waitForTimeout(700);
   await shot('05-battle.png');
 
-  // 兵营：点两张同兵符合成 → 再点一次出阵
+  // 兵营：点两张同兵符合成 → 再点一次进入放置 → 点棋盘格出阵
   await clickLogical(93, 967);
   s = await state();
   check('点选兵符触发 selected 汉字特效',
@@ -292,10 +292,86 @@ try {
   await clickLogical(207, 967);
   s = await state();
   check('点两张同兵符合成 Lv2', !!(s.tray[1] && s.tray[1].level === 2), JSON.stringify(s.tray));
+
+  // 放置模式：再点一次 Lv2 兵符，不再由系统分配位置
   await clickLogical(207, 967);
   await clickLogical(207, 967);
   s = await state();
-  check('Lv2 兵符可出阵成友军', s.companions.length === 1, JSON.stringify(s.companions));
+  check('Lv2 兵符进入放置模式（玩家有布局权）', !!s.placeMode && s.placeMode.slot === 1,
+    JSON.stringify(s.placeMode));
+  await shot('18-place-mode.png');
+
+  // 非法格：营地格要说明原因，且不消耗兵符
+  const campCenter = await page.evaluate(() => {
+    const cell = window.__CBH_APP__.core.campCell();
+    return window.__CBH_DEBUG__.cellCenter(cell.col, cell.row);
+  });
+  await clickLogical(campCenter.x, campCenter.y);
+  s = await state();
+  check('营地格拒绝出阵并明说原因', s.companions.length === 0 && !!s.placeMode && s.toast === '营地格要留给阿斗',
+    JSON.stringify({ companions: s.companions.length, placeMode: !!s.placeMode, toast: s.toast }));
+
+  // 合法格：后排 = 守营
+  const rear = await page.evaluate(() => window.__CBH_DEBUG__.cellCenter(1, 4));
+  await clickLogical(rear.x, rear.y);
+  s = await state();
+  check('放到指定后排格，友军职责为守营', s.companions.length === 1 &&
+    s.companions[0].col === 1 && s.companions[0].row === 4 && s.companions[0].role === 'guard',
+    JSON.stringify(s.companions));
+
+  // 前排 = 陷阵（放置后能看出前后排差异）
+  await page.evaluate(() => { window.__CBH_APP__.core.tray[2] = { kind: 'dao', level: 2 }; });
+  await clickLogical(321, 967);
+  await clickLogical(321, 967);
+  const front = await page.evaluate(() => window.__CBH_DEBUG__.cellCenter(2, 0));
+  await clickLogical(front.x, front.y);
+  s = await state();
+  check('放到前排格，友军职责为陷阵', s.companions.length === 2 &&
+    s.companions[1].row === 0 && s.companions[1].role === 'van', JSON.stringify(s.companions));
+
+  // 拖拽：从兵符拖到棋盘格也能出阵
+  await page.evaluate(() => { window.__CBH_APP__.core.tray[3] = { kind: 'qiang', level: 2 }; });
+  const dragFrom = css(435, 967);
+  const dragTo = css(360, 523);
+  await page.mouse.move(dragFrom.x, dragFrom.y);
+  await page.mouse.down();
+  await page.mouse.move(dragTo.x, dragTo.y, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(260);
+  s = await state();
+  check('拖拽兵符到棋盘也能出阵', s.companions.length === 3 && s.companions[2].role === 'mid',
+    JSON.stringify(s.companions));
+
+  // 取消：再点同一张兵符退出放置模式，不出阵
+  await page.evaluate(() => { window.__CBH_APP__.core.tray[0] = { kind: 'qiang', level: 3 }; });
+  await clickLogical(93, 967);
+  await clickLogical(93, 967);
+  s = await state();
+  const hadPlace = !!s.placeMode;
+  await clickLogical(93, 967);
+  s = await state();
+  check('再点兵符可取消出阵', hadPlace && !s.placeMode && s.companions.length === 3,
+    JSON.stringify({ hadPlace, placeMode: !!s.placeMode, companions: s.companions.length }));
+
+  // 护幼联动：护幼牌解锁守营挡刀，阿斗不掉命
+  const guardBlock = await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const d = window.__CBH_DEBUG__;
+    d.applyUpgrade('ward');
+    const core = app.core;
+    const guard = core.companions.find((c) => c.role === 'guard');
+    if (guard) { guard.interceptCd = 0; guard.stagger = 0; }
+    const before = core.adou.hearts;
+    core.adou.invuln = 0;
+    d.damageAdou(1);
+    return {
+      before, hearts: core.adou.hearts, intercepts: core.interceptCount,
+      stagger: guard ? guard.stagger : 0, toast: window.__CBH_DEBUG__.getState().toast
+    };
+  });
+  check('护幼牌 + 守营站位：友军代阿斗挡刀', guardBlock.intercepts >= 1 && guardBlock.hearts === guardBlock.before,
+    JSON.stringify(guardBlock));
+  await shot('19-guard-block.png');
 
   // 友军开火：core 事件带 cid/targetId → 契约绑定触发 c<id> 攻击 + 目标受击
   const wired = await page.evaluate(async () => {
@@ -462,11 +538,17 @@ try {
     `state=${s.state} reviveUsed=${s.reviveUsed}`);
   check('复活后阿斗至少 2 命', s.adouHearts >= 2, `hearts=${s.adouHearts}`);
 
-  // 胜利：评级 + 最快通关 + 一键重开
-  await page.evaluate(() => window.__CBH_DEBUG__.forceWin());
+  // 胜利：评级 + 最快通关 + 一键重开 + 护幼成功结算
+  await page.evaluate(() => {
+    window.__CBH_DEBUG__.setAdouHearts(4);
+    window.__CBH_DEBUG__.forceWin();
+  });
   await page.waitForTimeout(500);
   s = await state();
   check('胜利结算显示', s.state === 'win', s.state);
+  check('胜利结算给出护幼成功反馈',
+    !!s.winInfo && s.winInfo.escortSuccess === true && s.winInfo.intercepts >= 1,
+    JSON.stringify(s.winInfo));
   check('胜利写入最高军功/最快通关/评级',
     s.records.hard.best > 0 && s.records.hard.bestTime > 0 && !!s.records.hard.bestRating,
     JSON.stringify(s.records.hard));

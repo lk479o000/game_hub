@@ -18,9 +18,24 @@
 ## 阻塞项
 - 无。21/21 通过，见 `qa/report.md`。
 
+## 本轮：出阵放置 / 护幼联动 / 冲锋读秒
+
+- [x] 第二次点 Lv2 兵符进入放置模式（E2E：`state.placeMode.slot === 1`）
+- [x] 合法格按职责高亮（陷阵/游骑/守营），营地格、占用格、Lv1、满员都给出原因
+- [x] 点格落子后 `companions[i]` 带 `col/row/role`，后排=guard、前排=van
+- [x] 从兵符拖到棋盘也能出阵（E2E 拖拽链路）
+- [x] 再点兵符 / 点空白 / `Esc` 可取消，不消耗兵符
+- [x] 无护幼牌时守营不能挡刀；有护幼牌时代受一击且不掉命（E2E：`intercepts >= 1`、`hearts` 不变）
+- [x] 威喝触发营地齐射并让守营友军立刻开火（单测 `威喝联动`）
+- [x] 冲锋/盾击/横扫有读秒与侧闪提示（截图 `screenshots/09-charge-warning.png`、`10-boss.png`）
+- [x] 胜利结算显示「护幼成功 · 阿斗 X/Y 命 · 守营挡刀 N 次」（截图 `screenshots/14-win.png`）
+- [x] 机器人 3 路线 × 16 种子：护幼流阿斗剩余最高（`qa/bot-report.json`）
+
 ## 复现
 ```bash
 cd game-Douyin/changban-huyou
 npm test
-NODE_PATH=/home/trae/.npm/_npx/e41f203b7505f1fb/node_modules node scripts/qa-vfx.mjs
+node scripts/e2e.mjs
+node scripts/qa-vfx.mjs
+node scripts/bot-report.mjs hard
 ```

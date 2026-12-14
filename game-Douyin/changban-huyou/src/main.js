@@ -17,6 +17,7 @@
   var FxMod = hasNode ? require('./fx.js') : root.CBH.Fx;
   var VfxMod = hasNode ? require('./vfx.js') : root.CBH.Vfx;
   var RendererMod = hasNode ? require('./renderer.js') : root.CBH.Renderer;
+  var Layout = hasNode ? require('./layout.js') : root.CBH.Layout;
   var PlatformMod = hasNode ? require('./platform.js') : root.CBH.Platform;
   var InputMod = hasNode ? require('./input.js') : root.CBH.Input;
   var AudioKit = hasNode ? require('./audio.js') : root.CBH.AudioKit;
@@ -96,6 +97,8 @@
     this.mockAd = { active: false, kind: '', remain: 0, total: 3 };
     this.shopOpen = false;
     this.traySel = -1;
+    // 出阵放置模式：选了兵符之后，等玩家点/拖一个格子
+    this.placeMode = null;
     this.adCoinsUsed = false;
     this.toast = { text: '', t: 0 };
     this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
@@ -137,6 +140,9 @@
         snap.settingsOpen = self.settingsOpen;
         snap.shopOpen = self.shopOpen;
         snap.traySel = self.traySel;
+        snap.placeMode = self.placeMode
+          ? { slot: self.placeMode.slot, kind: self.placeMode.kind, level: self.placeMode.level, hover: self.placeMode.hover }
+          : null;
         snap.coins = self.core.coins;
         snap.tray = self.core.getSnapshot().tray;
         snap.newRecord = self.newRecord;
@@ -144,6 +150,7 @@
         snap.adCoinsUsed = self.adCoinsUsed;
         snap.mockAd = { active: self.mockAd.active, kind: self.mockAd.kind, remain: self.mockAd.remain };
         snap.tutorialSeen = self.tutorialSeen;
+        snap.toast = self.toast.text;
         snap.loseReason = self.core.lastLoseReason;
         snap.loseSource = self.core.lastAdouSource;
         return snap;
@@ -177,6 +184,29 @@
         var ok = self.core.deployTray(i);
         self.handleEvents(self.core.drainEvents());
         return ok;
+      },
+      // ---- 出阵放置（E2E / QA 走真实接口，不另开测试后门）----
+      beginPlace: function (slot) { return self.beginPlace(slot); },
+      cancelPlace: function () { return self.cancelPlace(); },
+      placeTray: function (slot, col, row) {
+        self.beginPlace(slot);
+        var ok = self.placeAtCell(col, row);
+        return ok;
+      },
+      placeCheck: function (slot, col, row) { return self.core.placeCheck(slot, col, row); },
+      cellRect: function (col, row) { return Layout.boardCellRect(col, row); },
+      cellAt: function (x, y) { return self.core.cellAt(x, y); },
+      cellCenter: function (col, row) { return self.core.cellCenter(col, row); },
+      applyUpgrade: function (id) {
+        var u = null;
+        for (var i = 0; i < Config.UPGRADES.length; i++) {
+          if (Config.UPGRADES[i].id === id) { u = Config.UPGRADES[i]; break; }
+        }
+        if (!u) return false;
+        u.apply(self.core.stats, self.core);
+        if (self.core.buildTags[u.cat] != null) self.core.buildTags[u.cat] += 1;
+        self.handleEvents(self.core.drainEvents());
+        return true;
       },
       recruit: function () {
         var ok = self.core.recruit();
@@ -340,6 +370,7 @@
     this.settingsOpen = false;
     this.shopOpen = false;
     this.traySel = -1;
+    this.placeMode = null;
     this.adCoinsUsed = false;
     this.best = this.currentRecords().best;
     this.prevBest = this.best;
@@ -352,6 +383,7 @@
     this.pressedSkill.taunt = 0;
     this.input.joyId = null;
     this.input.joyOrigin = null;
+    this.input.drag = null;
     this.input.move.x = 0;
     this.input.move.y = 0;
     this.input.pendingDash = false;
@@ -370,6 +402,8 @@
     this.core.toMenu();
     this.screen = 'menu';
     this.mockAd.active = false;
+    this.placeMode = null;
+    this.traySel = -1;
     this.fx.reset();
     this.vfx.stopAll();
     this.adCoinsUsed = false;
@@ -484,6 +518,7 @@
       case 'openShop':
         this.shopOpen = true;
         this.traySel = -1;
+        this.cancelPlace(true);
         this.play('click', 0);
         break;
       case 'closeShop':
@@ -524,24 +559,23 @@
     return id;
   };
 
-  /** 兵营托盘：点第一张选中，点同兵种同级的第二张合成；再点一次 Lv.2+ 出阵 */
+  /** 兵营托盘：点第一张选中，点同兵种同级的第二张合成；再点一次 Lv.2+ 进入放置 */
   App.prototype.onTrayTap = function (slot) {
     var core = this.core;
     if (core.state !== 'battle') return;
     var t = core.tray[slot];
+    if (this.placeMode) {
+      if (this.placeMode.slot === slot) { this.cancelPlace(); return; }
+      this.beginPlace(slot);
+      return;
+    }
     if (this.traySel === slot) {
       if (t && t.level >= Config.MERGE.deployMinLevel) {
-        if (core.deployTray(slot)) {
-          this.handleEvents(core.drainEvents());
-          this.play('shout', 0);
-          this.toastMsg('出阵：Lv.' + t.level + ' ' + Config.TILE_KINDS[t.kind].name, 1.6);
-        } else {
-          this.toastMsg('最多同时 4 名友军', 1.5);
-        }
+        this.beginPlace(slot);
       } else if (t) {
         this.toastMsg('合到 Lv.2 才能出阵', 1.6);
+        this.traySel = -1;
       }
-      this.traySel = -1;
       return;
     }
     var cur = this.traySel >= 0 ? core.tray[this.traySel] : null;
@@ -560,6 +594,70 @@
       this.vfx.handleEvents([{ type: 'traySelected', slot: slot, kind: t.kind }]);
     }
     this.play('click', 0);
+  };
+
+  /* ------------------------------ 出阵放置 ------------------------------ */
+
+  App.prototype.beginPlace = function (slot) {
+    var core = this.core;
+    if (core.state !== 'battle') return false;
+    var t = core.tray[slot];
+    if (!t) return false;
+    if (t.level < Config.MERGE.deployMinLevel) {
+      this.toastMsg('合到 Lv.2 才能出阵', 1.6);
+      return false;
+    }
+    if (core.companions.length >= Config.COMPANION.max) {
+      this.toastMsg('最多同时 4 名友军', 1.5);
+      this.play('click', 0);
+      return false;
+    }
+    this.placeMode = { slot: slot, kind: t.kind, level: t.level, hover: null };
+    this.traySel = slot;
+    this.toastMsg('选一格放下 Lv.' + t.level + ' ' + Config.TILE_KINDS[t.kind].name + ' · 点兵符取消', 2.2);
+    this.play('pickup', 0);
+    return true;
+  };
+
+  App.prototype.updatePlaceHover = function (x, y) {
+    if (!this.placeMode) return;
+    this.placeMode.hover = this.core.cellAt(x, y);
+  };
+
+  App.prototype.cancelPlace = function (silent) {
+    if (!this.placeMode) return false;
+    this.placeMode = null;
+    this.traySel = -1;
+    if (!silent) {
+      this.toastMsg('已取消出阵', 1.2);
+      this.play('click', 0);
+    }
+    return true;
+  };
+
+  App.prototype.commitPlace = function (x, y) {
+    if (!this.placeMode) return false;
+    var cell = this.core.cellAt(x, y);
+    if (!cell) { this.cancelPlace(); return false; }
+    return this.placeAtCell(cell.col, cell.row);
+  };
+
+  App.prototype.placeAtCell = function (col, row) {
+    if (!this.placeMode) return false;
+    var res = this.core.placeCompanion(this.placeMode.slot, col, row);
+    if (!res.ok) {
+      var reason = {
+        empty: '兵符已空', level: '需要 Lv.2 兵符', max: '最多同时 4 名友军',
+        bounds: '棋盘外不能放', camp: '营地格要留给阿斗', occupied: '这一格已有友军'
+      };
+      this.toastMsg(reason[res.reason] || '这一格不能放', 1.6);
+      this.play('click', 0);
+      return false;
+    }
+    this.handleEvents(this.core.drainEvents());
+    this.placeMode = null;
+    this.traySel = -1;
+    return true;
   };
 
   App.prototype.shopItemName = function (id) {
@@ -635,7 +733,17 @@
         case 'taunt':
           this.play('shout', 0);
           this.platform.vibrate('light');
-          this.toastMsg('威喝：敌人转向赵云' + (ev.pulled ? '（' + ev.pulled + ' 人）' : ''), 1.6);
+          this.toastMsg('威喝：敌人转向赵云' +
+            (ev.pulled ? '（' + ev.pulled + ' 人）' : '') +
+            (ev.volley ? ' · 营地齐射 ' + ev.volley + ' 箭' : ''), 1.8);
+          break;
+        case 'campVolley':
+          this.play('arrow', 60);
+          break;
+        case 'adouGuard':
+          this.play('shield', 0);
+          this.platform.vibrate('light');
+          this.toastMsg('守营友军代阿斗挡下一击（第 ' + ev.total + ' 次）', 1.8);
           break;
         case 'telegraph':
           if (ev.kind === 'charge') this.play('warn', 320);
@@ -652,7 +760,8 @@
           break;
         case 'tileDeploy':
           this.play('shout', 60);
-          this.toastMsg('友军出阵：Lv.' + ev.level + ' ' + Config.TILE_KINDS[ev.kind].name, 1.6);
+          this.toastMsg('友军出阵：Lv.' + ev.level + ' ' + Config.TILE_KINDS[ev.kind].name +
+            (ev.roleName ? ' · ' + ev.roleName : ''), 1.8);
           break;
         case 'recruit':
           this.play('pickup', 60);
@@ -725,6 +834,7 @@
         this.handleEvents(this.core.drainEvents());
       } else {
         this.input.poll();
+        if (this.placeMode) this.cancelPlace(true);
       }
       this.fx.update(dt);
       this.vfx.update(dt);

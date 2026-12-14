@@ -3,12 +3,15 @@
  */
 (function (root, factory) {
   'use strict';
-  var mod = factory();
+  var mod = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = mod;
   root.CBH = root.CBH || {};
   root.CBH.Layout = mod;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+
+  var hasNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  var Config = hasNode ? require('./config.js') : root.CBH.Config;
 
   var L = {
     pause: { x: 646, y: 56, r: 26 },
@@ -119,6 +122,33 @@
     return { x: s.panel.x + 20, y: s.items.y0 + index * (s.items.h + s.items.gap), w: s.panel.w - 40, h: s.items.h };
   }
 
+  /** 5×5 棋盘格矩形：出阵高亮与点击命中共用 */
+  function boardCellRect(col, row) {
+    var a = Config.ARENA;
+    var b = Config.BOARD;
+    var cw = (a.right - a.left) / b.cols;
+    var ch = (a.bottom - a.top) / b.rows;
+    return { x: a.left + col * cw, y: a.top + row * ch, w: cw, h: ch };
+  }
+
+  function boardCellCenter(col, row) {
+    var r = boardCellRect(col, row);
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  }
+
+  /** 逻辑坐标 → 棋盘格；棋盘外返回 null */
+  function cellAt(x, y) {
+    var a = Config.ARENA;
+    var b = Config.BOARD;
+    if (x < a.left || x > a.right || y < a.top || y > a.bottom) return null;
+    var cw = (a.right - a.left) / b.cols;
+    var ch = (a.bottom - a.top) / b.rows;
+    var col = Math.floor((x - a.left) / cw);
+    var row = Math.floor((y - a.top) / ch);
+    if (col < 0 || col >= b.cols || row < 0 || row >= b.rows) return null;
+    return { col: col, row: row };
+  }
+
   function hitShopItem(x, y) {
     for (var i = 0; i < 3; i++) {
       var r = shopItemRect(i);
@@ -141,6 +171,11 @@
     traySlotRect: traySlotRect,
     hitTray: hitTray,
     shopItemRect: shopItemRect,
-    hitShopItem: hitShopItem
+    hitShopItem: hitShopItem,
+    boardCellRect: boardCellRect,
+    boardCellCenter: boardCellCenter,
+    cellAt: cellAt,
+    boardRows: Config.BOARD.rows,
+    boardCols: Config.BOARD.cols
   };
 });
