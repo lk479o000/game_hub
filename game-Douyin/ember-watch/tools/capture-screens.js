@@ -387,6 +387,14 @@ async function main() {
   check('十字阵只有 4 个可放置格', crossCells === 4, crossCells);
   await screenshot('12-layout-cross.png');
 
+  // 没有引导时：准备倒计时到点自动开第 1 波（把倒计时缩短到 0.8s 验证自动开战）
+  check('第三关没有引导，倒计时正常走', s.prepPaused === false, s.prepPaused);
+  await evaluate('(function(){window.__QA__.app.battle.prepTimer = 0.8;})()');
+  s = await waitFor(function (st) { return st.battleState === 'fighting'; }, 5000, '倒计时自动开战');
+  check('准备倒计时结束自动开第 1 波', s.battleState === 'fighting' && s.wave === 1,
+    { state: s.battleState, wave: s.wave });
+  check('自动开战后商店关闭', s.shopOpen === false && s.shopClosed === true, s.shopOpen);
+
   await evaluate('window.__QA__.openLoadout(3)');
   await sleep(300);
   await click(240, 690, 700);
