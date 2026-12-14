@@ -973,6 +973,10 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.tutorial = Tutorial.create();
     this.effects.clear();
     this.toast = null;
+    // 关卡机制：进关先说清楚「这一关在教我什么 / 考我什么」
+    if (level.rule && level.rule.tip && this.levelIndex > 0) {
+      this.showToast(level.rule.name + ' · ' + level.rule.tip);
+    }
     this.consumeEvents();
   };
 
@@ -1150,6 +1154,14 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
             this.showToast('疾风 · 守夜人加速 ' + e.seconds.toFixed(0) + ' 秒（−' + e.cost + ' 余烬）');
             this.adapter.vibrate('light');
           }
+          break;
+        }
+        case 'reinforce': {
+          var rc = UI.cellCenter(e.index);
+          this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);
+          this.effects.text(rc.x, rc.y - 34, '空投 ' + C.SIGILS[e.type].name, '#bff2ee', 11, -34);
+          this.playSound('buy');
+          this.showToast('空投增援 · 白得一枚 ' + C.SIGILS[e.type].name);
           break;
         }
         case 'spawn': {

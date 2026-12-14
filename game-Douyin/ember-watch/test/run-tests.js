@@ -233,6 +233,120 @@ test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () 
   assertEqual(Config.LEVELS[0].typeLimit, 1, '第一关种类上限 1');
 });
 
+test('关卡机制：每关都有可识别的规则与说明', function () {
+  var ids = {};
+  Config.LEVELS.forEach(function (level, index) {
+    assert(level.rule && level.rule.id, '第 ' + (index + 1) + ' 关有 rule.id');
+    assert(level.rule.name && level.rule.name.length >= 2, level.name + ' 有机制名');
+    assert(level.rule.tip && level.rule.tip.length >= 6, level.name + ' 有机制说明');
+    ids[level.rule.id] = true;
+  });
+  assert(Object.keys(ids).length >= Config.LEVELS.length - 1, '机制基本不重复');
+});
+
+test('关卡机制 · 双线夜袭：L2 只从左右两侧出怪', function () {
+  var level = Config.LEVELS[1];
+  assertEqual(level.rule.id, 'dual-lane', 'L2 是双线夜袭');
+  var battle = new Battle({ seed: 21, levelIndex: 1 });
+  var sides = {};
+  for (var i = 0; i < 20; i++) {
+    var e = battle.spawnEnemy('mite');
+    battle.enemies.pop();
+    sides[e.spawnSide] = (sides[e.spawnSide] || 0) + 1;
+  }
+  assertEqual(Object.keys(sides).sort().join(','), 'left,right', '只有左右两侧');
+  assertEqual(sides.top, undefined, '上侧不出怪');
+  assertEqual(sides.bottom, undefined, '下侧不出怪');
+
+  // 其他关仍然是四面出怪
+  var l6 = new Battle({ seed: 21, levelIndex: 5 });
+  var all = {};
+  for (var j = 0; j < 12; j++) {
+    var e2 = l6.spawnEnemy('mite');
+    l6.enemies.pop();
+    all[e2.spawnSide] = true;
+  }
+  assertEqual(Object.keys(all).length, 4, 'L6 仍是四面出怪');
+});
+
+test('关卡机制 · 空投增援：L3 每 2 波空投一枚符印（放不下则跳过）', function () {
+  var battle = new Battle({ seed: 22, levelIndex: 2 });
+  var before = battle.board.items().length;
+  battle.startWave();
+  assertEqual(battle.board.items().length, before, '第 1 波不空投');
+  battle.finishWaveForTest = true;
+  // 直接推进到第 2 波
+  battle.wave = 2;
+  battle.state = 'intermission';
+  battle.spawnQueue = [];
+  battle.enemies = [];
+  battle.beginWave(true);
+  var after = battle.board.items().length;
+  assertEqual(after, before + 1, '第 2 波空投 1 枚');
+  assertEqual(battle.reinforceCount, 1, '记录空投次数');
+  var events = battle.drainEvents();
+  assert(events.some(function (e) { return e.t === 'reinforce'; }), '发出 reinforce 事件');
+
+  // 棋盘放满时不再空投
+  var full = new Battle({ seed: 23, levelIndex: 2 });
+  full.board.items().forEach(function (it) { full.board.remove(it.index); });
+  var cells = full.layout.placeable;
+  for (var i = 0; i < Math.min(cells.length, full.level.countLimit); i++) {
+    full.board.place(cells[i], full.board.createItem('spear', 1));
+  }
+  full.wave = 2;
+  full.state = 'intermission';
+  full.beginWave(true);
+  assertEqual(full.reinforceCount, 0, '满棋盘时空投跳过');
+});
+
+test('关卡机制 · 霜纹共鸣：L4 的霜纹符范围/减速/伤害都加强', function () {
+  function fireFrost(levelIndex) {
+    var battle = new Battle({ seed: 24, levelIndex: levelIndex });
+    var cell = battle.layout.placeable[0];
+    battle.board.place(cell, battle.board.createItem('frost', 1));
+    var enemy = battle.spawnEnemy('mite', 0);
+    enemy.x = 1.6;
+    enemy.y = 0;
+    battle.enemies = [enemy];
+    battle.drainEvents();
+    battle.onHeroEnter({ index: cell });
+    battle.onHeroEnter({ index: cell });
+    battle.onHeroEnter({ index: cell });
+    var events = battle.drainEvents();
+    var fire = events.filter(function (e) { return e.t === 'sigilFire'; })[0];
+    return { fire: fire, hp: enemy.hp, maxHp: enemy.maxHp };
+  }
+  var l1 = fireFrost(0);   // 无加成的关卡（L1 池子里没有霜纹，但棋盘允许放置）
+  var l4 = fireFrost(3);
+  assert(l4.fire && l1.fire, '两边都开火');
+  assert(l4.fire.radius > l1.fire.radius, 'L4 范围更大: ' + l4.fire.radius + ' > ' + l1.fire.radius);
+  assert(l4.fire.seconds > l1.fire.seconds, 'L4 减速更久');
+  assert(l4.fire.factor < l1.fire.factor, 'L4 减速更强');
+});
+
+test('关卡机制 · 兽潮：L5 篝火上限 70，敌人更多更薄', function () {
+  var battle = new Battle({ seed: 25, levelIndex: 4 });
+  assertEqual(battle.maxHp, 70, 'L5 篝火上限 70');
+  assertEqual(battle.baseHp, 70, '开局就是 70');
+  var size = Config.waveSize(4, 1);
+  assert(size >= 12, 'L5 第 1 波数量更多: ' + size);
+  var hp = Config.enemyStats('mite', 1, Config.LEVELS[4].hpScale).hp;
+  var hpL4 = Config.enemyStats('mite', 1, Config.LEVELS[3].hpScale).hp;
+  assert(hp < hpL4, '兽潮的怪血量更低: ' + hp + ' < ' + hpL4);
+});
+
+test('关卡机制 · 长夜强攻：L6 首领冲撞更狠', function () {
+  var battle = new Battle({ seed: 26, levelIndex: 5 });
+  assertEqual(battle.level.rule.id, 'long-night', 'L6 是长夜');
+  var boss = battle.spawnEnemy('treant');
+  var base = Config.ENEMIES.treant.damage;
+  assert(boss.damage > base, '首领冲撞被关卡机制放大: ' + boss.damage + ' > ' + base);
+  var normal = new Battle({ seed: 27, levelIndex: 0 });
+  var mite = normal.spawnEnemy('mite');
+  assertEqual(mite.damage, Config.ENEMIES.mite.damage, '普通怪不受影响');
+});
+
 test('关卡：难度按心流曲线（L4 峰值 → L5 缓冲 → L6 首领）', function () {
   var waveCounts = Config.LEVELS.map(function (level) { return level.waves.length; });
   assert(waveCounts[0] <= waveCounts[waveCounts.length - 1], '首关波数不多于末关');

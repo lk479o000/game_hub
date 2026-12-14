@@ -262,6 +262,10 @@
           : (app.levelBestOf ? app.levelBestOf(C.LEVELS[app.levelIndex]) : 0),
         layout: battle ? battle.layout.id : null,
         layoutName: battle ? battle.layout.name : null,
+        rule: battle && battle.level.rule ? battle.level.rule.id : null,
+        ruleName: battle && battle.level.rule ? battle.level.rule.name : null,
+        maxHp: battle ? battle.maxHp : null,
+        enemyCount: battle ? battle.enemies.length : 0,
         shopTypes: battle ? battle.shopTypes.slice() : [],
         shopType: app.shopType,
         tutorial: {

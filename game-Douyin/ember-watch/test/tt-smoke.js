@@ -118,6 +118,13 @@ function tapRect(rect) {
   tapLogical(rect.x + rect.w / 2, rect.y + rect.h / 2);
 }
 
+// 抖音适配：画布用「窗口宽 × DPR」的物理像素，触摸用窗口 CSS 像素
+assertEqual(app.adapter.canvas.width, Math.round(375 * 2), 'canvas 宽 = windowWidth × pixelRatio');
+assertEqual(app.adapter.canvas.height, Math.round(667 * 2), 'canvas 高 = windowHeight × pixelRatio');
+assert(app.view.scale > 0.7 && app.view.scale < 0.85,
+  '480×854 逻辑分辨率在 375×667 窗口上等比缩放，实际 scale=' + app.view.scale.toFixed(3));
+assert(Math.abs(app.view.scale - 375 / 480) < 0.02, '缩放接近 375/480');
+
 // 开始 -> 首次进入引导
 tapRect(UI.start.play);
 assert.strictEqual(app.screen, 'guide', '首次开始应先进入玩法引导');
@@ -235,6 +242,8 @@ var played = audioContexts.filter(function (ctx) { return ctx.playCount > 0; });
 assert(played.length > 0, '应有音效被播放');
 played.forEach(function (ctx) {
   assert(/\.wav$/.test(ctx.src), '音效来源应是本地 WAV: ' + ctx.src);
+  assertEqual(ctx.src.indexOf('assets/audio/'), 0, 'WAV 使用抖音包内相对路径: ' + ctx.src);
+  assertEqual(ctx.loop, false, '音效不是循环播放');
 });
 app.muted = true;
 app.playSound('click');

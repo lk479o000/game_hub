@@ -63,7 +63,9 @@
 
     this.coins = this.level.startCoins;
     this.baseHp = C.BASE_HP;
-    this.maxHp = C.BASE_HP;
+    // 关卡机制可以改篝火耐久上限（例如 L5 兽潮只有 70）
+    this.maxHp = (this.level.rule && this.level.rule.maxHp) || C.BASE_HP;
+    this.baseHp = this.maxHp;
     this.wave = 1;
     this.state = 'prep';           // prep | fighting | intermission | victory | defeat
     // 第一波前只有一次准备阶段：30 秒真实倒计时，商店可用，可随时「立即开始」
@@ -84,6 +86,7 @@
     this.bossKills = 0;
     this.waveCleared = 0;
     this.buyCount = 0;
+    this.reinforceCount = 0;
     this.sold = 0;
     this.spent = 0;
     this.refunded = 0;
@@ -318,7 +321,44 @@
     this.events.push({
       t: 'waveStart', wave: this.wave, total: this.waveTotal, auto: !!auto
     });
+
+    // 关卡机制「空投增援」：每 N 波开始时白送一枚随机符印（不花钱、不占商店）
+    var rule = this.level.rule || {};
+    if (rule.reinforceEvery && this.wave > 1 && this.wave % rule.reinforceEvery === 0) {
+      var free = this.dropReinforcement();
+      if (free) {
+        this.events.push({
+          t: 'reinforce', type: free.type, index: free.index, wave: this.wave
+        });
+      }
+    }
     return { ok: true, wave: this.wave, total: this.waveTotal, auto: !!auto };
+  };
+
+  /** 空投一枚本关池子里的符印到空格（遵守数量/种类上限；放不下就放弃） */
+  Battle.prototype.dropReinforcement = function () {
+    var items = this.board.items();
+    var cap = Math.min(this.level.countLimit, this.layout.placeable.length);
+    if (items.length >= cap) return null;
+    var empties = [];
+    for (var i = 0; i < this.layout.placeable.length; i++) {
+      var idx = this.layout.placeable[i];
+      if (this.board.isEmpty(idx)) empties.push(idx);
+    }
+    if (!empties.length) return null;
+    var present = this.typesOnBoard();
+    var pool = [];
+    for (var p = 0; p < this.level.pool.length; p++) {
+      var type = this.level.pool[p];
+      if (present.indexOf(type) >= 0 || present.length < this.level.typeLimit) pool.push(type);
+    }
+    if (!pool.length) return null;
+    var pickType = pool[this.rng.int(pool.length)];
+    var pickIndex = empties[this.rng.int(empties.length)];
+    var item = this.board.createItem(pickType, 1);
+    this.board.place(pickIndex, item);
+    this.reinforceCount = (this.reinforceCount || 0) + 1;
+    return { type: pickType, index: pickIndex, item: item };
   };
 
   /** 波次预览：准备阶段/波间休息显示即将开始的一波，战斗中显示下一波 */
@@ -461,8 +501,14 @@
     var origin = C.worldOf(index, this.layout);
     // 大棋盘的结界更远：射程/范围按布局的 reachScale 等比放大
     var reach = this.layout.reachScale || 1;
+    var rule = this.level.rule || {};
+    var damageScale = rule.damageScale || 1;
+    var healScaleLevel = rule.healScale || 1;
+    // 关卡机制「霜纹共鸣」：霜纹符范围/减速/伤害一起加强
+    var frostBoost = rule.id === 'frost' ? (rule.frostScale || 1) : 1;
     var range = stats.range * reach;
     var radius = stats.radius * reach;
+    if (stats.kind === 'frost') radius *= frostBoost;
     var targets;
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
       targets = this.findTargets(origin.x, origin.y, range, stats.shots, false);
@@ -487,7 +533,7 @@
           tx: target.x,
           ty: target.y,
           speed: C.SIGILS[item.type].projectileSpeed,
-          damage: stats.damage,
+          damage: stats.damage * damageScale,
           kind: item.type,
           life: 3
         });
@@ -499,13 +545,15 @@
         shots: targets.length, targets: targets.map(function (e) { return e.id; })
       });
     } else if (stats.kind === 'aoe') {
-      for (var k = 0; k < targets.length; k++) this.hitEnemy(targets[k], stats.damage, 'flame');
+      for (var k = 0; k < targets.length; k++) {
+        this.hitEnemy(targets[k], stats.damage * damageScale, 'flame');
+      }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
         x: 0, y: 0, radius: radius, hits: targets.length
       });
     } else if (stats.kind === 'heal') {
-      var healScale = this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1;
+      var healScale = (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
       var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
         this.maxHp - this.baseHp);
       this.baseHp += amount;
@@ -523,16 +571,20 @@
         x: origin.x, y: origin.y, seconds: stats.buffTime, scale: stats.buffScale
       });
     } else if (stats.kind === 'frost') {
-      this.frostTimer = stats.slowTime;
-      this.frostFactor = stats.slowFactor;
+      var slowTime = stats.slowTime * frostBoost;
+      var slowFactor = Math.max(0.12, stats.slowFactor / frostBoost);
+      this.frostTimer = slowTime;
+      this.frostFactor = slowFactor;
       for (var f = 0; f < targets.length; f++) {
-        targets[f].frozen = stats.slowTime;
-        if (stats.damage > 0) this.hitEnemy(targets[f], stats.damage, 'frost');
+        targets[f].frozen = slowTime;
+        if (stats.damage > 0) {
+          this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
+        }
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'frost',
-        x: 0, y: 0, radius: radius, seconds: stats.slowTime,
-        factor: stats.slowFactor, hits: targets.length
+        x: 0, y: 0, radius: radius, seconds: slowTime,
+        factor: slowFactor, hits: targets.length
       });
     }
     return true;
@@ -554,8 +606,18 @@
 
   /** 四方出怪：每 4 只怪把四个方向各走一遍，保证任何一波都是四面夹击 */
   Battle.prototype.nextSpawnSide = function () {
+    var rule = this.level.rule || {};
+    // 关卡机制「双线夜袭」：只允许指定方向出怪
+    var allowed = null;
+    if (rule.spawnSides && rule.spawnSides.length) {
+      allowed = [];
+      for (var a = 0; a < rule.spawnSides.length; a++) {
+        var idx = C.SPAWN_SIDES.indexOf(rule.spawnSides[a]);
+        if (idx >= 0) allowed.push(idx);
+      }
+    }
     if (!this.spawnSideBag.length) {
-      var bag = [0, 1, 2, 3];
+      var bag = allowed ? allowed.slice() : [0, 1, 2, 3];
       for (var i = bag.length - 1; i > 0; i--) {
         var k = this.rng.int(i + 1);
         var tmp = bag[i];
@@ -588,7 +650,8 @@
       hp: stats.hp,
       maxHp: stats.hp,
       speed: stats.speed,
-      damage: stats.damage,
+      damage: stats.damage * (stats.tier === 'boss' && this.level.rule && this.level.rule.bossDamageScale
+        ? this.level.rule.bossDamageScale : 1),
       attackInterval: stats.attackInterval,
       standoff: stats.standoff,
       knockResist: stats.knockResist,
@@ -996,6 +1059,7 @@
         sprint: this.supplies.sprint ? this.supplies.sprint.uses : 0
       },
       interestEarned: this.interestEarned,
+      reinforceCount: this.reinforceCount,
       bought: this.bought,
       adUses: this.adUses,
       adCoins: this.adCoins,

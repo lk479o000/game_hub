@@ -404,6 +404,7 @@ async function main() {
   check('林障 3×3 有 6 个可放置格（格子拉大到 48px）', hedgeCells === 6, hedgeCells);
   var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
   check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
+  check('第四关机制是「霜纹共鸣」', s.rule === 'frost', s.rule);
   await screenshot('13-layout-hedge.png');
 
   // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
@@ -438,6 +439,42 @@ async function main() {
   check('修补记入补给次数', s.supplyUses >= 1, s.supplyUses);
   check('修补进入冷却', s.supplies.repair.cd > 0, s.supplies.repair);
   await screenshot('26-supply.png');
+
+  // 关卡机制：L2 双线夜袭（只从左右出怪）
+  await evaluate('window.__QA__.openLoadout(1)');
+  await sleep(250);
+  await click(240, 690, 700);
+  s = await state();
+  check('第二关机制是「双线夜袭」', s.rule === 'dual-lane', s.rule);
+  var dualSides = await evaluate('(function(){var b=window.__QA__.app.battle;var out=[];' +
+    'for(var i=0;i<8;i++){var e=b.spawnEnemy("mite");out.push(e.spawnSide);b.enemies.pop();}' +
+    'return out;})()');
+  var onlyLR = dualSides.every(function (side) { return side === 'left' || side === 'right'; });
+  check('双线夜袭只从左右两侧出怪', onlyLR, dualSides);
+  await screenshot('28-rule-dual-lane.png');
+
+  // 关卡机制：L3 空投增援（第 2 波白送一枚符印）
+  await evaluate('window.__QA__.openLoadout(2)');
+  await sleep(250);
+  await click(240, 690, 700);
+  s = await state();
+  check('第三关机制是「空投增援」', s.rule === 'supply-drop', s.rule);
+  var beforeDrop = await evaluate('window.__QA__.app.battle.board.items().length');
+  await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=2;b.state="intermission";' +
+    'b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
+  var afterDrop = await evaluate('window.__QA__.app.battle.board.items().length');
+  check('第 2 波空投了一枚符印', afterDrop === beforeDrop + 1,
+    { before: beforeDrop, after: afterDrop });
+  await screenshot('29-rule-supply-drop.png');
+
+  // 关卡机制：L5 兽潮（篝火上限 70）
+  await evaluate('window.__QA__.openLoadout(4)');
+  await sleep(250);
+  await click(240, 690, 700);
+  s = await state();
+  check('第五关机制是「兽潮」', s.rule === 'swarm', s.rule);
+  check('兽潮篝火上限 70', s.maxHp === 70, s.maxHp);
+  await screenshot('30-rule-swarm.png');
 
   // 失败 + mock 广告复活
   await evaluate('window.__QA__.bareBattle(4242)');

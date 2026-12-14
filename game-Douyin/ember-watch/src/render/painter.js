@@ -2740,7 +2740,8 @@
       txt(ctx, level.name, row.x + 48, row.y + 22, 15,
         unlocked ? '#f1e3c4' : 'rgba(160,150,130,0.55)', 'left', '700');
       var layoutDef = C.layoutOf(level);
-      txt(ctx, layoutDef.name + ' · ' + level.waves.length + ' 波 · ' + level.flow,
+      txt(ctx, layoutDef.name + ' · ' + level.waves.length + ' 波 · '
+        + ((level.rule && level.rule.name) || level.flow),
         row.x + 48, row.y + 42, 9.5,
         unlocked ? 'rgba(200,184,150,0.7)' : 'rgba(150,140,120,0.4)', 'left', '500');
 
