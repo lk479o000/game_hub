@@ -1,32 +1,83 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
-index b720e1d..96afd17 100644
+index b720e1d..e3a9a09 100644
 --- a/game-Douyin/ember-watch/README.md
 +++ b/game-Douyin/ember-watch/README.md
-@@ -1,87 +1,139 @@
+@@ -1,87 +1,204 @@
  # 篝火守夜人 · Ember Watch
  
 -> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（核心循环重做版 v2.0）
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（节奏与出怪版 v2.2）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（可玩性与交互审计版 v2.3）
  >
 -> 森林深处，守夜人在**棋盘内圈**巡逻。他每踏上一格就触发一次事件：踩到符印格才 +1 充能，
 -> 充满后符印才攻击/生效，然后清空重新充能。布置守夜符、合成升阶、在关前选择携带的符印，守住长夜。
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> 这一版把节奏整体放慢、把商店收进**第一波前的 30 秒准备期**，并把出怪改成**四面八方**：
-+> 怪物从棋盘四周的树线走向结界，进场距离至少 2 格。
++> v2.3 在不改「商店只开首波前」的前提下，补上了**第 1 波后的金币消耗口**（战场补给 + 波末利息）、
++> 把 **4×3 小格换成 3×3 大格**、加了**出售撤销/首领预警/补给按钮**，并按机器人数据重做第 6 关难度。
  > 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
  
 -| 内圈巡逻 · 充能 · 加速 | 长路径入场 · 三档怪物 | 关前携带 · 限制 |
-+| 30 秒准备 · 商店 + 倒计时 | 波间 2.5 秒自动开波 | 四面出怪 · 长进场路径 |
++| 30 秒准备 · 商店 + 倒计时 | 战场补给（第 1 波后金币去向） | 四面出怪 · 长进场路径 |
  | --- | --- | --- |
 -| ![战斗](screenshots/14-combat.png) | ![路径](screenshots/17-approach-path.png) | ![携带](screenshots/04-loadout.png) |
-+| ![准备阶段](screenshots/05-prep-empty.png) | ![波间](screenshots/25-intermission.png) | ![四面出怪](screenshots/24-four-sides.png) |
++| ![准备阶段](screenshots/05-prep-empty.png) | ![战场补给](screenshots/26-supply.png) | ![四面出怪](screenshots/24-four-sides.png) |
  
  10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
  > 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
  
 -## 核心循环（本轮重做）
++## 这轮先列问题（玩家视角，带证据）
++
++| # | 问题 | 证据 | 影响 |
++| --- | --- | --- | --- |
++| 1 | **第 1 波后金币没有消耗口**：商店关闭后，击杀赏金与守波奖励只能堆在 HUD 上 | 旧版 `README` 已知限制第 3 条；机器人 L6 结束时平均持有 300+ 余烬币 | 后期经济完全没有决策，击杀赏金没有意义 |
++| 2 | **L6 `casual`（不合成）胜率 100%**，和熟练打法没有区别 | 旧版机器人表：L6 casual 100% / balanced 100% | 合成机制在首领关失去意义，难度曲线断裂 |
++| 3 | **4×3 布局格子只有 38px**，图标、充能条、点击热区都偏小 | `layout.js` 里 `step = min(58, 安全半宽/(leak+2.1+0.4))`，4×3 的结界半径 2.75 → 38px | 手指点不准、充能读不清，尤其中老年玩家 |
++| 4 | **出售是单向操作**，误卖就等于丢钱；拖动只靠变色，不做说明 | 旧版 `sell()` 无撤销；`onUp` 失败时只弹一条 toast | 误操作成本高，玩家不敢试 |
++| 5 | **首领缺少预警**，首领血条只写名字不解释机制；首领波被霜纹符减速后永远走不到结界 | `inspect` 记录：旧版 L6 `support` 整局 `campfireHits = 0` | 首领战变成「无风险站桩」，也看不出输在哪 |
++| 6 | **波间只有 2.5 秒，玩家没有风险/收益选择** | `INTERMISSION = 2.5`，波间无按钮 | 后期只剩看动画，缺少主动决策 |
++
++对应的改动见下面各节；前后数据在「平衡审计」。
++
 +## 这轮改了什么（设计理由）
++
++1. **第 1 波后的金币消耗口：战场补给 + 波末利息**（不重开商店）
++   - 战斗/波间在棋盘下方出现两个 38px 高的补给按钮：**紧急修补**（10 币 → 篝火 +14 耐久，冷却 10s，每关 3 次）、
++     **疾风**（8 币 → 守夜人 4s 内移速 ×1.9，冷却 14s，每关 3 次）。**准备阶段不可用**，所以不违背「商店只在首波前」。
++   - 补给按钮显示**剩余次数、价格、冷却进度条**；金币不足/次数用完/耐久已满都会写明原因，点击有音效与轻震动。
++   - **波末利息**：清空一波时按持有金币结算 `min(3, floor(coins / 20))` 利息，于是「现在修补」和「留着吃利息」
++     成为真正的取舍；利息写在波次结算 toast 里。
++   - 机器人（除手生）会按 55% 血量修补、敌人 ≥5 或首领在场时加速；L6 结束时平均补给花费 30–40 币。
++2. **L6 不再「不合成也能 100%」**：靠波次/血量/机制，不靠加商店
++   - 新增 **减速抗性**（首领 0.7）：霜纹符不能再把首领永久钉在森林里（旧版 `support` 整局 0 次篝火受击）。
++   - 新增 **首领腐化**：首领在场时篝火治疗减半（`BOSS_CORRUPT_HEAL = 0.5`），终结「双月光草无限续航」。
++   - 新增 **首领狂暴**：首领在场超过 40 秒后伤害 ×1.35、攻击间隔 ×0.92（`BOSS_ENRAGE`），避免慢速磨战无限拖。
++   - 首领血量 560 → 640；L6 血量系数 2.1 → 3.4；L6 数量上限 7 → 6（林障改成 6 格）。
++   - 同时重排了符印数值：守夜矛 95 → 78、月牙弓 28 → 18、不灭火种 60 → 72、霜纹符 34 → 60、
++     疾行铃 ×1.7/4.6s → ×1.3/3.6s，并把守夜人基础速度 4.0 → 5.2。
++     原因是旧版「疾行铃」把全盘充能放大 ~2 倍，导致「带疾行 = 必胜、不带 = 必败」；提高基础踩格频率、
++     降低疾行倍率后，胜负重新由**符印组成**而不是单张卡决定（机器人表见下）。
++3. **4×3 小格 → 3×3 大格**
++   - 林障从 4×3（38px）改成 **3×3 + 对角两处灌木**（48px，+26% 边长、+63% 面积），三种布局格子统一 48px；
++     四面出怪环仍完整落在安全区 `y ∈ [148, 700]`，出生点到结界 ≥ 2 格（测试断言）。
++   - 换来的是可放置格从 8 → 6，L6 的数量上限同步 7 → 6；图标 34px、充能条 5px 高 + `x/need` 文本在 48px 格子里可读。
++   - 关卡选择页的形状缩略图、巡逻路线、结界半径、射程缩放全部由 `LAYOUTS` 数据驱动，渲染层没有写死。
++4. **交互可逆与可读性**
++   - **出售撤销**：出售后 5 秒内商店面板出现「撤销出售」按钮（显示扣回金币与剩余秒数），
++     撤销会退回原格、扣回退款并回滚出售统计；开波后立即失效。
++   - **拖动反馈**：拖动时原格变暗、手指下方有 72px 幽灵图标，目标格绿框=可放置/可合成、红框=非法；
++     松手失败会弹出具体原因（种类不同/等级不同/障碍/篝火）。
++   - **首领预警**：首领出生时全屏震屏 + 红环 + 震动 + toast「首领来袭 · 古树守卫」，狂暴时再提示一次；
++     首领血条显示名字与当前血量比例。
++   - **失败页下一步**：结算页保留「MOCK 广告复活（+40 耐久）」「重玩本关」「继续挑战 / 下一关」「返回关卡」，
++     失败时副标题提示「下一次守得更久一点」。
++   - 触控热区：补给 120×38、撤销 150×34、暂停 40×38、商店卡 139×64，均 ≥ 36px；音效 + 震动覆盖合成/购买/受击/首领/胜负。
++5. **可玩性**
++   - 波次预览（准备阶段写在商店里、战斗/波间在棋盘下方，首领波标红）与敌人组合变化沿用并保留。
++   - 新增的「风险/收益」选择是**修补 vs 吃利息**：波末按持有金币给利息（上限 3），前期花 10 币修补就少 1 点利息。
++   - 敌人组合按波次换挡（迅狸海 / 孢子蛾+石背獾 / 枯枝巫混编 / 首领+杂兵），不是线性加数值。
++
++## 旧版（v2.2）改动回顾
 +
 +1. **整体放慢到可读节奏**
 +   - 新增全局 `TIME_SCALE = 0.78`：守夜人巡逻、怪物移动、弹道、攻击间隔、符印 buff 全部按同一系数放慢，
@@ -45,7 +96,7 @@ index b720e1d..96afd17 100644
 +     保证出生点到结界的垂直距离 ≥ 2 格；另有 0~0.4 格的随机参差，避免排成一条直线。
 +   - 用「方向袋」发牌：每 4 只怪把四个方向各走一遍，所以任何一波都是四面夹击，而不是先来一整波同一个方向。
 +   - 出生环整圈落在安全区内（顶部不压 HUD、底部不压按钮/波间提示），棋盘与缩放按出生环反推，
-+     保证不同布局的进场路径长度一致：3×3 出生环 442px、4×3 出生环 441px。
++     保证不同布局的进场路径长度一致：三种布局的出生环都是 442px。
 +   - 测试断言：四个方向都有出怪、连续 4 只覆盖四边、出生点在结界外 ≥ 2 格、不在棋盘内、不压 UI、不会卡在边界。
 +
 +## 核心循环
@@ -86,18 +137,29 @@ index b720e1d..96afd17 100644
 +
 +| 符印 | 价格 | 出售(1阶) | 充能需求 | 效果（1 阶） | 数值 | 升级成长 |
 +| --- | --- | --- | --- | --- | --- | --- |
-+| 守夜矛 | 6 | 3 | 2 次 | 贯穿穿刺，最多命中 2 个目标 | 伤害 95 / 射程 3.4 / 击退 0.5 | ×2.25 |
-+| 月牙弓 | 7 | 4 | 2 次 | 连射 3 支月牙箭，优先不同目标 | 伤害 28×3 / 射程 3.9 / 击退 0.2 | ×2.25 |
-+| 不灭火种 | 9 | 5 | 3 次 | 以篝火为中心的火环，范围灼烧 | 伤害 60 / 半径 3.0 / 击退 0.1 | ×2.25 |
-+| 月光草 | 7 | 4 | 3 次 | 向篝火注入月光，修复耐久 | 治疗 20 | ×1.8 |
-+| 疾行铃 | 8 | 4 | 4 次 | 守夜人加速，踩格更快（连锁） | 移速 ×1.7 / 4.6s | +0.06 倍率 / +0.35s |
-+| 霜纹符 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 少量伤害 | 伤害 34 / 半径 4.2 / 减速 0.35× / 4s | ×2.25 |
++| 守夜矛 | 6 | 3 | 2 次 | 贯穿穿刺，最多命中 2 个目标 | 伤害 78 / 射程 3.4 / 击退 0.5 | ×2.25 |
++| 月牙弓 | 7 | 4 | 2 次 | 连射 3 支月牙箭，优先不同目标 | 伤害 18×3 / 射程 3.9 / 击退 0.2 | ×2.25 |
++| 不灭火种 | 9 | 5 | 3 次 | 以篝火为中心的火环，范围灼烧 | 伤害 72 / 半径 3.0 / 击退 0.1 | ×2.25 |
++| 月光草 | 7 | 4 | 3 次 | 向篝火注入月光，修复耐久（首领在场时减半） | 治疗 20 | ×1.8 |
++| 疾行铃 | 8 | 4 | 4 次 | 守夜人加速，踩格更快（连锁） | 移速 ×1.3 / 3.6s | +0.06 倍率 / +0.35s |
++| 霜纹符 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 伤害（首领减速抗性 0.7） | 伤害 60 / 半径 4.2 / 减速 0.35× / 4s | ×2.25 |
 +
 +- 合成到 2 阶的伤害约为 1 阶的 2.25 倍（略高于两枚 1 阶之和），但会**少一格覆盖面**：
 +  合成是「用更少的格子换更高的单格强度」，在数量上限锁死、或需要收首领时更划算。
 +  本轮把成长从 1.9 提高到 2.25，就是为了让「合成流」和「铺满流」都成立（见机器人对比里的 `casual` vs 其它）。
-+- 经济来源：**开局金币**（唯一的大头）+ 击杀赏金（2–24）+ 波次守卫奖励 `6 + 波数 × 3`（可被 mock 广告翻倍）。
-+- 开局金币：L1 18 / L2 32 / L3 44 / L4 66 / L5 64 / L6 120；因为商店只在第一波前开放，**这些钱要在开战前花完**。
++- 经济来源：**开局金币**（唯一的大头）+ 击杀赏金（2–24）+ 波次守卫奖励 `6 + 波数 × 3`（可被 mock 广告翻倍）
++  + **波末利息** `min(3, floor(持有金币 / 20))`。
++- **第 1 波后的金币消耗口 = 战场补给**（不重开商店）：
++
++| 补给 | 价格 | 效果 | 冷却 | 每关上限 | 可用时机 |
++| --- | --- | --- | --- | --- | --- |
++| 紧急修补 | 10 | 篝火 +14 耐久 | 10s | 3 次 | 战斗 / 波间 |
++| 疾风 | 8 | 守夜人 4s 内移速 ×1.9 | 14s | 3 次 | 战斗 / 波间 |
++
++- 于是后期经济有两种花法：**现在修补**（稳住这一波）或**留着吃利息**（每 20 币 +1、单波上限 3）。
++  补给有次数与冷却，不会变成「无限回血」；机器人模拟里这两项各被使用 2–3 次（见平衡审计）。
++- 开局金币：L1 18 / L2 32 / L3 44 / L4 66 / L5 64 / L6 120；第一波前要在商店里花掉一部分，
++  剩下的进入战斗后用于补给。
 +- 实战建议：先铺 2–3 枚 1 阶把覆盖面拉开，再合成升级；剩下 1–2 格留给首领波的收尾手段。
 +
 +## 关卡与棋盘布局
@@ -107,25 +169,26 @@ index b720e1d..96afd17 100644
 +| 1 | 初火 | 全 3×3 | 3 | 守夜矛 | 1 | 2 | 18 | 0.95 | 教学（含分步引导） |
 +| 2 | 双焰 | 全 3×3 | 4 | 守夜矛、月牙弓 | 2 | 3 | 32 | 1.15 | 升压 |
 +| 3 | 药烟 | 十字阵 | 4 | 守夜矛、月牙弓、月光草 | 2 | 4 | 44 | 1.35 | 回落（治疗） |
-+| 4 | 霜夜 | 林障 4×3 | 5 | 守夜矛、不灭火种、霜纹符、月光草 | 3 | 5 | 66 | 2.00 | 峰值（控场） |
++| 4 | 霜夜 | 林障 3×3 | 5 | 守夜矛、不灭火种、霜纹符、月光草 | 3 | 5 | 66 | 2.00 | 峰值（控场） |
 +| 5 | 疾行 | 十字阵 | 5 | 矛、弓、火、草、疾、霜 | 3 | 4 | 64 | 0.90 | 缓冲（加速连锁） |
-+| 6 | 长夜 | 林障 4×3 | 6 | 全部 6 种 | 5 | 7 | 120 | 2.10 | 首领 |
++| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 | 6 | 120 | 3.40 | 首领（厚血 + 狂暴） |
 +
 +**布局表**
 +
-+| 布局 | 网格 | 可放置格 | 障碍 | 结界半径 | 巡逻路线 | 屏幕尺寸（棋盘 / 出生环） |
-+| --- | --- | --- | --- | --- | --- | --- |
-+| `full3` 全 3×3 | 3×3 | 8（中心篝火） | 无 | 1.75 | 8 格外圈顺时针 | 152×152 / 442×442 |
-+| `cross` 十字阵 | 3×3 | 4（四臂） | 四角（0/2/6/8） | 1.75 | 四臂 + 篝火中转 | 152×152 / 442×442 |
-+| `hedge` 林障 4×3 | 4×3 | 8 | 0/7/8 三处灌木 | 2.75 | 14 步闭合环，绕障碍 | 164×122 / 441×441 |
++| 布局 | 网格 | 可放置格 | 障碍 | 结界半径 | 巡逻路线 | 屏幕尺寸（棋盘 / 出生环） | 格子 |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| `full3` 全 3×3 | 3×3 | 8（中心篝火） | 无 | 1.75 | 8 格外圈顺时针 | 152×152 / 442×442 | 48px |
++| `cross` 十字阵 | 3×3 | 4（四臂） | 四角（0/2/6/8） | 1.75 | 四臂 + 篝火中转 | 152×152 / 442×442 | 48px |
++| `hedge` 林障 3×3 | 3×3 | 6 | 对角两处灌木（0/8） | 1.75 | 8 步闭合环绕对角 | 152×152 / 442×442 | 48px |
 +
-+- **棋盘按出生环反推缩放**：`step = min(58, 安全半宽 / (结界半径 + 2.1 + 抖动))`，
-+  所以 4×3 的格子更小（38px），但四面出怪的路径长度在所有布局上一致，不会出现「大棋盘怪物两步就到」。
-+- 出生环整圈落在安全区 `y ∈ [148, 700]`、`x ∈ [0, 480]` 内：顶部不压 HUD 与首领血条，底部不压波间提示与按钮。
-+- 大棋盘的结界更远（2.75），符印射程/范围按 `reachScale = leakRadius / 1.75` 等比放大，
++- **棋盘按出生环反推缩放**：`step = min(58, 安全半宽 / (结界半径 + 2.1 + 抖动))`。
++  旧版 4×3 的结界半径 2.75 → 格子只有 38px；本轮把林障改成 3×3 后，**三种布局格子统一 48px**。 
++- 出生环整圈落在安全区 `y ∈ [148, 700]`、`x ∈ [0, 480]` 内：顶部不压 HUD 与首领血条，底部不压波间提示与按钮
++  （测试断言 `cell ≥ 44px` 且出生环四边都在安全区内）。
++- 大棋盘的结界更远，符印射程/范围按 `reachScale = leakRadius / 1.75` 等比放大，
 +  保证「同一种符印在任何布局上的覆盖面一致」。
 +- 排列规则：可放置格多 ≠ 更强——十字阵只有 4 格，必须靠合成提升单格强度；
-+  林障有 8 格但怪物停得更远，单体符印要放在能同时覆盖两侧来向的位置。
++  林障只有 6 格且有对角障碍，考的是「留哪两格给首领波」。
 +- 关卡选择页每行都画出该关的**棋盘形状缩略图**（障碍灰、篝火金、可放置格亮）。
 +
  ## 玩法
@@ -182,7 +245,8 @@ index b720e1d..96afd17 100644
  - **胜负**：篝火耐久归零失败；清空本关最后一波通关并解锁下一关（最高分按关保存）。
  - **得分**：击杀 ×10 + 精英 ×15 + 首领 ×80 + 已守波次 ×150 + 剩余耐久 ×4 + 通关奖励 600。
 -- **操作**：竖屏单指触控；点空格召唤、拖动合成、点 HUD 切换 1×/2× 速度或暂停。
-+- **操作**：竖屏单指触控；点商店卡 → 点空格、拖动合成、点 HUD 切换 1×/2× 速度（2× 也会加速倒计时）或暂停。
++- **操作**：竖屏单指触控；点商店卡 → 点空格、拖动合成、点 HUD 切换 1×/2× 速度（2× 也会加速倒计时）或暂停；
++  战斗中可用棋盘下方的**紧急修补 / 疾风**两个补给按钮；误卖可在 5 秒内点「撤销出售」。
  
  ### 守夜人
  
@@ -190,11 +254,12 @@ index b720e1d..96afd17 100644
 +- 沿当前布局的**巡逻环**（`LAYOUTS.patrol`）连续走动，有朝向、走路摆腿/披风摆动与脚步音效；
    站在格子的外侧一角，尽量不挡符印图标与充能条。
  - **连续移动**：到格心不停顿，位移直接切换到下一格；渲染做了 alpha 插值，所以看起来是匀速绕圈而不是一格一跳。
-+- 放慢后一格约 **0.32 秒**（速度 4.0 世界单位/秒 × 0.78），一圈 8 格约 2.6 秒，肉眼能看清踩格与充能反馈。
++- 放慢后一格约 **0.25 秒**（速度 5.2 世界单位/秒 × 0.78），一圈 8 格约 2.0 秒，肉眼能看清踩格与充能反馈。
++  基础速度从 4.0 提到 5.2 是为了让「疾行铃」回到可选项而不是唯一解（见平衡审计）。
  - **只在进入格子时**（`heroEnter` 事件）判定一次，不逐帧触发，优先级：
    **怪物相邻 > 该格有符印 > 篝火**。
    - 怪物相邻：转向怪物、举矛警戒；
-@@ -90,6 +142,23 @@
+@@ -90,6 +207,23 @@
  - 加速 buff 期间脚下有青色光环、拖影速度线与棋盘下方的「疾行加速 x.xs」状态条。
  - 巡逻位置与充能直接决定输出节奏，但英雄本身**不造成伤害**；固定 1/60 步长 + 同种子 ⇒ 同操作结果一致。
  
@@ -205,7 +270,7 @@ index b720e1d..96afd17 100644
 +
 +| 入口 | 奖励 | 每关上限 | 说明 |
 +| --- | --- | --- | --- |
-+| 看广告得金币 | +12 余烬币 | 2 次 | 准备阶段能买到东西；第 1 波后金币没有消耗口，只影响 HUD |
++| 看广告得金币 | +12 余烬币 | 2 次 | 准备阶段能买到东西；第 1 波后金币可以花在战场补给上 |
 +| 看广告复活 | 篝火恢复 40 耐久 | 1 次 | 失败结算页出现；复活后当前波敌人回到四面树线重新走 |
 +| 看广告双倍 | 下一次波次奖励 ×2 | 2 次 | 只影响一次 `clearWave` 结算 |
 +| Mock 月卡 | 每日 25 余烬币 + 免广告 | 每日 1 次 | 开通 ¥0（Mock），不接支付；免广告后 mock 广告等待缩短到 0.35s |
@@ -218,20 +283,23 @@ index b720e1d..96afd17 100644
  ## 怪物数值表
  
  数值写在 [`src/core/config.js`](src/core/config.js) 的 `ENEMIES` / `LEVELS` 中。
-@@ -101,69 +170,88 @@
+@@ -101,69 +235,98 @@
  | 孢子蛾 spore | 普通 | 26 | 0.74 | 5 | 2.1s | 0.15 | 0.05 | 3 |
  | 石背獾 brute | 精英 | 150 | 0.42 | 10 | 1.7s | 0.21 | 0.50 | 6 |
  | 枯枝巫 shaman | 精英 | 116 | 0.54 | 8 | 2.2s | 0.19 | 0.38 | 7 |
 -| 古树守卫 treant | 首领 | 520 | 0.30 | 20 | 2.0s | 0.30 | 0.80 | 24 |
-+| 古树守卫 treant | 首领 | 560 | 0.30 | 20 | 2.0s | 0.30 | 0.80 | 24 |
++| 古树守卫 treant | 首领 | 640 | 0.30 | 20 | 2.0s | 0.30 | 0.80 | 24 |
  
++- 首领额外规则：**减速抗性 0.7**（霜纹符只能减到 ~0.8×，不会被永久钉在森林里）、
++  **腐化**（在场时篝火治疗 ×0.5）、**狂暴**（在场 40s 后伤害 ×1.35、攻击间隔 ×0.92）。
++  精英的减速抗性 0.15–0.2，普通怪为 0。
  - 每波血量 +30%、速度 +4.5%（`HP_SCALE_PER_WAVE` / `SPEED_SCALE_PER_WAVE`），再乘关卡血量系数。
 -- 出场：`SPAWN_ANGLE_FROM = -π+0.7` → `SPAWN_ANGLE_TO = -0.7`（画面上方森林边缘），
 -  椭圆半径 `SPAWN_RX 3.05 / SPAWN_RY 4.9`；出场节奏第 1–2 波每拍 1 只、第 3–4 波 2 只、第 5 波起 3 只。
 +- **四面出场**：`C.spawnPoint(layout, rng, side)` 在结界外的方形树线上取点，
 +  `side ∈ top/right/bottom/left`，四边由「方向袋」轮流发牌（每 4 只各方向一次）。
 +- 出场点到结界的垂直距离 `SPAWN_CLEAR = 2.1` 格（+0~0.4 抖动），出生环半边长 = `leakRadius + 2.1`；
-+  3×3 出生环 442px、4×3 441px，都在安全区内。
++  三种布局的出生环都是 442px，完整落在安全区 `y ∈ [148, 700]` 内。
 +- 出场节奏第 1–2 波每拍 1 只、第 3–4 波 2 只、第 5 波起 3 只；间隔 0.9s 起，每波 −0.05s（最低 0.5s）。
  
  ## 手感与帧率
@@ -299,7 +367,49 @@ index b720e1d..96afd17 100644
 -曲线上 L4 是峰值（63–75%），L5 是缓冲（88–100%），L6 是首领（50–75%）；`casual`（不合成）从 L5 起全灭，说明「合成」仍是必修课而不是数值墙。
 -
 -**第 6 关的失败原因与改动**
--
++机器人必须走完整流程：在**第一波前的准备阶段**用金币买、放到合法空格、合成，钱花不出去就点「立即开战」；
++第 1 波之后商店关闭，机器人只能继续合成（和玩家一样），**残余金币会按策略用于战场补给**
++（血量 ≤55% 修补、敌人 ≥5 或首领在场时疾风）。不会用广告。5 种打法：
++
++- `aoe` 群伤：优先不灭火种 + 霜纹符，火环清群怪（带月光草 + 疾行铃续航）；
++- `single` 单体：优先守夜矛 + 月牙弓，堆高等级单体爆发（不带火种）；
++- `support` 控制/治疗：霜纹 + 月光草 + 疾行铃，靠减速与修复续航（伤害偏低）；
++- `balanced` 均衡：按本关池各买一枚，再合成；
++- `casual` 手生：会按推荐随手买、但**从不合成**、马上开波、不挑阵容。
++
++**12 种子胜率 / 模拟均时（真实均时 = 模拟 ÷ 0.78）/ 剩余耐久**
++
++| 关 | aoe | single | support | balanced | casual |
++| --- | --- | --- | --- | --- | --- |
++| L1 初火 | 100% / 27.7s / 96 | 100% / 27.7s / 96 | 100% / 27.7s / 96 | 100% / 27.7s / 96 | 100% / 27.7s / 96 |
++| L2 双焰 | 100% / 37.2s / 94 | 100% / 37s / 92 | 100% / 37s / 92 | 100% / 37s / 92 | 100% / 38.8s / 88 |
++| L3 药烟 | 100% / 43s / 95 | 100% / 37.1s / 98 | 100% / 43s / 95 | 100% / 37.1s / 98 | 100% / 41.6s / 97 |
++| L4 霜夜 | 100% / 48.4s / 100 | 100% / 59.9s / 100 | 100% / 52.5s / 100 | 100% / 52.3s / 100 | 100% / 54.6s / 100 |
++| L5 疾行 | 100% / 49.1s / 100 | 100% / 57.2s / 94 | 100% / 45.9s / 100 | 100% / 52.5s / 99 | 100% / 53.8s / 98 |
++| L6 长夜 | **83%** / 142s / 80 | **92%** / 155.3s / 100 | **75%** / 145s / 97 | **67%** / 148.8s / 100 | **33%** / 183.4s / 100 |
++
++真实时长大约是模拟时长的 1.28 倍（`TIME_SCALE = 0.78`）：第 6 关一局约 3–4 分钟。
++
++读法与结论：
++
++- **L6 不再是「谁都 100%」**：手生打法（不合成）从 100% → **33%**，失败 8/12 都在第 6 波；
++  熟练打法留在 67%–92%，且不同买法的通关时间和剩余耐久明显不同（142s/80 血 vs 183s/100 血）。
++- **目标区间**：`support` 75%、`balanced` 67%、`casual` 33% 都落在「熟练 60–80 / 手生 30–50」的目标带；
++  `aoe` 83%、`single` 92% 略高于 80%，原因是这两个思路就是**纯输出**，首领波对「有输出的组合」确实更友好。
++  继续压它们会把 `support`（75%）一起打到 50% 以下，所以本轮停在这里，记录为已知偏差。
++- **不是只有 balanced 能过**：五种打法在 L6 都能通关，只是概率不同；失败集中在第 6 波（首领 + 混编）。
++- **合成是正收益但不唯一**：铺满一级也能过（`casual` 33%），合成能显著提高稳定性（`single` 92%），
++  但纯控场（`support`）必须靠治疗与减速把仗拖住，平均多花 40 秒。
++- **调整前后对比（同一批策略、12 种子）**：
++
++| L6 打法 | v2.2（旧） | v2.3（本轮） | 变化 |
++| --- | --- | --- | --- |
++| aoe | 92% | 83% | −9 |
++| single | 75% | 92% | +17（弓/矛数值重排后单体更稳） |
++| support | 92% | 75% | −17（首领减速抗性 + 腐化） |
++| balanced | 100% | 67% | −33 |
++| casual | 100% | **33%** | **−67** |
+ 
 -1. 旧版守夜人**每个格心停 0.09s**，一圈 3.07s，全盘充能吞吐被卡住约 1.6×；第 6 波又是「首领 + 2 精英 + 7 小怪」同时压上，充能跟不上就一路被撞穿。这是「打很多次都过不了」的主因，已通过连续移动修掉。
 -2. 连续移动后本关又变得太软（6 关全 100%、L6 通关还剩 98 耐久），所以整体上调了难度而不是只削第 6 关：
 -   - 怪物冲撞伤害 +25%（4/3/4/8/6/15 → 5/4/5/10/8/20）；
@@ -307,49 +417,13 @@ index b720e1d..96afd17 100644
 -   - 第 6 关前 5 波敌人数量 +20%，初始金币 24 → 26，让「普通怪漏过来磨耐久」和「首领波」共同构成压力；
 -   - 第 2 关第一轮调到 1.3 后比第 3 关还难，回落到 1.15，保证「升压 → 回落」。
 -3. 没有削弱符印池：第 6 关仍然给全 6 种（含治疗/减速/加速），缺少治疗的 `dps-focus` 只有 50% 胜率——这就是「带对解」的价值，而不是无解。
-+机器人必须走完整流程：在**第一波前的准备阶段**用金币买、放到合法空格、合成，钱花不出去就点「立即开战」；
-+第 1 波之后商店关闭，机器人只能继续合成（和玩家一样）。不会用广告。5 种打法：
-+
-+- `aoe` 群伤：优先不灭火种 + 霜纹符，火环清群怪；
-+- `single` 单体：优先守夜矛 + 月牙弓，堆高等级单体爆发；
-+- `support` 控制/治疗：霜纹 + 月光草 + 疾行铃，靠减速与修复续航（伤害偏低）；
-+- `balanced` 均衡：按本关池各买一枚，再合成；
-+- `casual` 手生：只买最便宜的、不合成、马上开波。
-+
-+**12 种子胜率 / 模拟均时（真实均时 = 模拟 ÷ 0.78）/ 剩余耐久**
-+
-+| 关 | aoe | single | support | balanced | casual |
-+| --- | --- | --- | --- | --- | --- |
-+| L1 初火 | 100% / 32s / 83 | 100% / 32s / 83 | 100% / 32s / 83 | 100% / 32s / 83 | 100% / 32s / 83 |
-+| L2 双焰 | 100% / 43.5s / 64 | 100% / 43.5s / 64 | 100% / 43.5s / 64 | 100% / 43.5s / 64 | 100% / 44.7s / 59 |
-+| L3 药烟 | 100% / 49.4s / 90 | 100% / 40s / 95 | 100% / 48.7s / 92 | 100% / 40s / 95 | 100% / 44.8s / 83 |
-+| L4 霜夜 | 100% / 62.6s / 96 | 100% / 66.7s / 93 | **75%** / 110.1s / 85 | 100% / 54.6s / 90 | 100% / 77.1s / 89 |
-+| L5 疾行 | 100% / 62s / 89 | 100% / 61.7s / 98 | 100% / 53.2s / 100 | 100% / 56.4s / 82 | 100% / 61.7s / 45 |
-+| L6 长夜 | **92%** / 129.8s / 91 | **75%** / 127.3s / 81 | **92%** / 184.1s / 100 | 100% / 102.5s / 99 | 100% / 128.2s / 100 |
-+
-+真实时长大约是模拟时长的 1.28 倍（`TIME_SCALE = 0.78`）：第 6 关一局约 2.2–3 分钟。
-+
-+读法与结论：
-+
-+- **曲线仍然成立**：L1–L3 是教学/升压/回落（全部 100%）；**L4 是峰值**（最弱的 `support` 掉到 75%，
-+  失败集中在第 5 波的精英混编）；**L5 是缓冲**（全 100%，血量系数 0.9，且池子最全）；**L6 是首领**（75%–92%，
-+  失败几乎都在第 6 波）。
-+- **不是只有 balanced 能过**：L6 上 `aoe` / `support` / `casual` / `balanced` 都能过，只有纯单体 `single` 掉到 75%
-+  ——首领波需要有人清杂兵，纯单体收尾会被杂兵拖死。这是「群伤 vs 单体 / 控制 vs 治疗」的可感知差异。
-+- **合成流与铺满流都成立**：成长从 1.9 提到 2.25 后，`casual`（不合成、7 枚 1 阶铺满）和 `balanced`（合成到 2 阶）
-+  都能过 L6，但平均通关时间差 26 秒；`support` 靠治疗+减速慢慢磨（184s），慢但稳。
-+- **调整前后对比（同一批策略，改为放慢 + 仅首波商店后）**：
-+  - 第一次改完（未再校准）：L4 `support` 25% / 其余 100%，L6 `aoe` 88% / `single` 88% / `support` 13% / `balanced` 100% / `casual` 100%。
-+  - 本轮数值改动：符印成长 1.9 → 2.25、月光草治疗 16 → 20、疾行铃 ×1.65/4.5s → ×1.7/4.6s、
-+    霜纹符 24 → 34 伤害 / 减速 0.4× → 0.35× / 3.6s → 4s、古树守卫 520 → 560 血、
-+    L1 金币 14 → 18、L2 24 → 32、L3 30 → 44、L4 38 → 66、L5 42 → 64、L6 62 → 120、
-+    L4 血量系数 1.35 → 2.0、L6 1.7 → 2.1、L6 第 5/6 波加厚。
-+  - 结果就是把 L4 的 `support` 从 25% 拉到 75%（有挑战但能过），L6 从「只有两三种能过」拉到 75%–100%。
-+- **没有靠「把商店加回来」**：第 1 波后商店仍然关闭，所有平衡都在数值与波次构成上完成。
++- **没有靠「把商店加回来」**：第 1 波后商店仍然关闭；金币的新去处是战场补给与波末利息。
++- **曲线**：L1–L3 教学/升压（全 100%，均时 28→43s），L4 峰值（均时最长 48–60s，`support` 靠控场打满 100 耐久），
++  L5 缓冲（血量系数 0.9、池子最全，均时回落到 46–57s），L6 首领（唯一有失败样本的关卡，且失败全在第 6 波）。
  
  ## 音频
  
-@@ -174,7 +262,7 @@ node test/bots.js --level 6    # 只看第 6 关
+@@ -174,7 +337,7 @@ node test/bots.js --level 6    # 只看第 6 关
  | `click.wav` | UI 点击 | `hit.wav` | 怪物受击 |
  | `step.wav` | 守夜人脚步 | `kill.wav` | 怪物死亡 |
  | `merge.wav` | 合成 | `campfire.wav` | 篝火被撞 |
@@ -358,7 +432,7 @@ index b720e1d..96afd17 100644
  | `spear.wav` | 守夜矛穿刺 | `clear.wav` | 波次守住 |
  | `bow.wav` | 月牙弓连射 | `horn.wav` | 号角 |
  | `flame.wav` | 不灭火种火环 | `win.wav` / `lose.wav` | 胜利 / 失败 |
-@@ -199,8 +287,8 @@ node tools/gen-audio.js
+@@ -199,8 +362,8 @@ node tools/gen-audio.js
  
  - 合成闪光、召唤光环、弹道拖尾、命中火花、死亡爆裂、篝火余烬、治疗光晕、霜冻领域、加速光环均由 `src/render/effects.js` 程序绘制。
  - 粒子总数上限 240，超出时淘汰最旧粒子；同屏怪物通常不超过 20 只。
@@ -369,7 +443,7 @@ index b720e1d..96afd17 100644
  
  ## 运行
  
-@@ -224,7 +312,7 @@ python3 -m http.server 8123
+@@ -224,7 +387,7 @@ python3 -m http.server 8123
  ### 3. 测试与模拟
  
  ```bash
@@ -378,7 +452,7 @@ index b720e1d..96afd17 100644
  node test/run-tests.js
  
  # 抖音入口 + 适配层冒烟测试（假 tt / 假 canvas / 假 innerAudioContext）
-@@ -234,22 +322,29 @@ node test/tt-smoke.js
+@@ -234,22 +397,30 @@ node test/tt-smoke.js
  node test/simulate.js --level 0
  node test/simulate.js --level 5 1 42 --idle
  
@@ -412,12 +486,13 @@ index b720e1d..96afd17 100644
 +**出售返还 → 重新买回** → **准备阶段满充** → **点「立即开战」** → **商店关闭后不能再买** → 战斗开火 →
 +**没有引导的关卡：倒计时到点自动开第 1 波** →
 +**四面出怪（≥3 个方向 + 出生点 ≥ 2 格）** → **波间 2.5 秒自动开波** →
++**林障 3×3 布局（6 格 / 格子 ≥44px）** → **出售后 5 秒内撤销** → **点「紧急修补」扣 10 币并进入冷却** →
 +**mock 广告 3 秒倒计时与到账** → **关卡页 mock 月卡开通** → 十字阵 / 林障布局截图 →
 +空场失败 → **mock 广告复活** → 第一关通关 → 关卡进度 → 暂停 → 高强度战斗截图 + 录制 8–10 秒片段。
  
  ```bash
  # 终端 A
-@@ -265,7 +360,7 @@ python3 -m http.server 8123
+@@ -265,7 +436,7 @@ python3 -m http.server 8123
  node tools/capture-screens.js
  ```
  
@@ -426,7 +501,7 @@ index b720e1d..96afd17 100644
  
  ## 目录结构
  
-@@ -277,77 +372,88 @@ ember-watch/
+@@ -277,77 +448,91 @@ ember-watch/
  ├── package.json             # 测试 / 预览 / 音频生成脚本
  ├── src/
  │   ├── main.js              # 创建适配器并启动 App（抖音路径）
@@ -444,13 +519,13 @@ index b720e1d..96afd17 100644
 -│   │   └── battle.js        # 充能驱动开火、加速/霜冻、敌人、弹道、波次、经济、胜负
 +│   │   ├── tutorial.js      # 第一关分步引导（买→放→合→开波→充能）与门控
 +│   │   ├── monetize.js      # mock 广告奖励与 mock 月卡（每日领取/去广告）
-+│   │   └── battle.js        # 充能驱动开火、30 秒准备倒计时、四面出怪、波间间隔、敌人、弹道、胜负
++│   │   └── battle.js        # 充能驱动开火、30 秒准备倒计时、四面出怪、战场补给、波末利息、敌人、弹道、胜负
  │   ├── audio/
  │   │   ├── manifest.js      # 音效清单（生成器与运行时共用）
  │   │   └── bank.js          # 统一 play/setMuted/unlock + 节流
  │   ├── render/
 -│   │   ├── layout.js        # 逻辑坐标 UI 布局（渲染与命中共用）
-+│   │   ├── layout.js        # 逻辑坐标 UI 布局（棋盘按出生环反推、商店、波间提示，渲染与命中共用）
++│   │   ├── layout.js        # 逻辑坐标 UI 布局（棋盘按出生环反推、商店、补给条、撤销按钮，渲染与命中共用）
  │   │   ├── effects.js       # 粒子、飘字、光环、震屏
 -│   │   └── painter.js       # 程序化美术、主角动画、充能条、关卡/携带/引导界面
 +│   │   └── painter.js       # 程序化美术、四面树线、主角动画、商店/预览/引导/遮罩、关卡/携带界面
@@ -497,10 +572,11 @@ index b720e1d..96afd17 100644
 -- **抖音入口冒烟**：通过。假 `tt` 环境下走完开始 → 引导 → 选关 → 携带 → 引导卡片 → 暂停 → 号角 → 1800 帧战斗；
 -  验证 `tt.createInnerAudioContext` 被创建、WAV 路径正确、静音后不再播放。
 -- **浏览器端到端**：57/57 通过，帧率 56–58 fps（p95 33.4ms，逻辑 1.1ms），截图 19 张 + 11 秒战斗片段 + 6 秒巡逻片段：
-+- **核心规则测试**：61/61 通过（`node test/run-tests.js`）。
++- **核心规则测试**：73/73 通过（`node test/run-tests.js`）。新增覆盖：战场补给（准备阶段禁用/扣费/冷却/次数上限/耐久已满/统计）、
++  出售撤销（5 秒窗口/开波失效/过期）、波末利息上限、减速抗性、首领腐化、首领狂暴、所有布局格子 ≥44px、补给与撤销按钮热区。
 +- **抖音入口冒烟**：通过。假 `tt` 环境下走完开始 → 引导 → 选关 → 携带 → **准备阶段买/放/合/卖/开波** →
 +  新符印引导卡片 → 暂停 → 号角 → 战斗；验证 `tt.createInnerAudioContext` 被创建、WAV 路径正确、静音后不再播放。
-+- **浏览器端到端**：75/75 通过，帧率 59 fps（p50 16.7ms / p95 16.8ms，逻辑 1.15ms），截图 25 张 + 战斗片段 + 巡逻片段：
++- **浏览器端到端**：86/86 通过，帧率 59 fps（p50 16.7ms / p95 16.8ms，逻辑 1.15ms），截图 27 张 + 战斗片段 + 巡逻片段：
  
  | 文件 | 内容 |
  | --- | --- |
@@ -534,7 +610,9 @@ index b720e1d..96afd17 100644
 +| `screenshots/10-mock-ad.png` | mock 广告遮罩（3 秒倒计时 / 不接广告网络） |
 +| `screenshots/11-levels-monthcard.png` | 关卡页 mock 月卡入口 |
 +| `screenshots/12-layout-cross.png` | 十字阵：四角障碍、4 个可放置格、守夜人绕篝火 |
-+| `screenshots/13-layout-hedge.png` | 林障 4×3：三处灌木障碍、8 个可放置格 |
++| `screenshots/13-layout-hedge.png` | 林障 3×3：对角两处灌木、6 个可放置格、格子 48px |
++| `screenshots/26-supply.png` | **战场补给：紧急修补（-10 币 / +14 耐久 / 冷却 10s）+ 疾风** |
++| `screenshots/27-undo-sell.png` | **出售后 5 秒内的「撤销出售」（显示扣回金币与剩余秒数）** |
 +| `screenshots/14-defeat.png` | 失败结算 |
 +| `screenshots/15-revive-ad.png` | 失败后的 mock 广告复活 |
 +| `screenshots/16-victory.png` | 第一关通关结算（解锁第二关） |
@@ -551,7 +629,7 @@ index b720e1d..96afd17 100644
  | `screenshots/hero-lap.mp4` | 6 秒连续巡逻片段（证明不是一格一停） |
  
  - **音频加载**：浏览器端 23/23 WAV 全部 `decodeAudioData` 成功；抖音端路径为 `assets/audio/*.wav`。
-@@ -356,13 +462,18 @@ ember-watch/
+@@ -356,13 +541,22 @@ ember-watch/
  
  - **未在真实抖音开发者工具 / 真机运行**：当前环境没有抖音开发者工具，使用浏览器 Canvas + 假 `tt` 适配层做等价验证。
    抖音侧仍需确认主画布尺寸、`tt.onTouch*` 坐标、`tt.createInnerAudioContext` 对本地 WAV 的加载行为与音量。
@@ -561,16 +639,20 @@ index b720e1d..96afd17 100644
 -  把 p95 拉到 33ms（约 56–58 fps）。真机 60fps 需要在目标机型复测；如遇掉帧，优先降 DPR（当前上限 2）或粒子上限。
 +- **mock 商业化未接真实广告/支付**：`MOCK_ADS=false` 的 `tt.createRewardedVideoAd` 分支与月卡支付流程没有真实网络/凭据，未实测；
 +  `AD_UNIT_ID` 是占位值。mock 广告不会产生任何计费或请求。
-+- **第 1 波后金币没有消耗口**：商店关闭后，击杀赏金与守波奖励的余烬币只会累积在 HUD 上（不影响胜负，只影响观感/结算）。
-+  这是「商店只开首波前」这条规则的直接结果；如果后续要恢复经济循环，需要新增波间消耗口（例如付费修补/号角），本轮未做。
-+- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 12 个种子校准；`support`（纯控场+治疗）在 L4/L6 胜率最低（75%/92%），
-+  属于「带错解」的预期惩罚，不是数值墙。真人手感仍需真机试玩微调。
++- **第 1 波后的金币消耗口已补上，但没有做「商店常驻」**：现在只能花在战场补给（修补/疾风，次数与冷却受限）
++  和波末利息的取舍上；如果你想要更丰富的后期经济（例如波间战术卡、符文重铸），需要新开一轮设计。
++  补给按钮是固定位置，暂时不支持自定义。
++- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 12 个种子校准；L6 为 aoe 83% / single 92% / support 75% /
++  balanced 67% / casual 33%。`aoe`/`single` 仍略高于「60–80」目标带，继续压会把 `support` 打进 50% 以下，
++  因此本轮记录为已知偏差。真人手感与「不看广告」的长期留存仍需真机试玩。
++- **首领机制是数值型补丁**：减速抗性、腐化（治疗减半）、狂暴（40s 后增伤）解决的是「治疗+减速无限拖」，
++  不是新玩法；如果后续要做真正的首领技能（召唤/护盾/阶段），需要单独设计。
 +- **性能**：游戏逻辑单帧约 1.1ms（模拟 0.05ms + 绘制调用 1.06ms），headless CDP 无 GPU 时实测 59 fps；
 +  真机 60fps 需要在目标机型复测；如遇掉帧，优先降 DPR（当前上限 2）或粒子上限。
  - **音频版权**：全部为程序合成，无外部采样；不同机型扬声器对低频（篝火/脚步）的还原会有差异。
  - **分辨率**：逻辑分辨率固定 480×854（9:16），超长屏会上下留黑边；未做异形屏安全区偏移。
 -- **内容规模**：6 关 / 6 种符印 / 6 种怪物 / 27 波；无排行榜、广告、分享、云存档。
-+  林障 4×3 的篝火不在屏幕正中心（世界原点固定，网格向右多一格），这是为了让不同布局共享同一套数值与射程。
++  三种布局都是 3×3、篝火在屏幕正中心，渲染与战斗共用同一套世界坐标。
 +- **内容规模**：6 关 / 6 种符印 / 3 种布局 / 6 种怪物 / 27 波；无排行榜、分享、云存档。
  - **appid**：`project.config.json` 内为占位值，正式发布需替换。
 -- **无网络依赖**：全部资源在本地，无接口调用。
@@ -589,10 +671,10 @@ index 132f64c..f6f5805 100644
    "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
    "scripts": {
 diff --git a/game-Douyin/ember-watch/preview/boot.js b/game-Douyin/ember-watch/preview/boot.js
-index 936cf2e..8b1c753 100644
+index 936cf2e..059e162 100644
 --- a/game-Douyin/ember-watch/preview/boot.js
 +++ b/game-Douyin/ember-watch/preview/boot.js
-@@ -13,28 +13,65 @@
+@@ -13,29 +13,73 @@
    window.__EMBER__ = { app: app, adapter: adapter, canvas: canvas };
    var C = window.EmberWatch.Config;
  
@@ -672,9 +754,17 @@ index 936cf2e..8b1c753 100644
 +    var pairs2 = battle.board.mergeablePairs();
 +    if (pairs2.length) battle.merge(pairs2[0][0], pairs2[0][1]);
      if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
++    // 第 1 波后金币用来修补/疾风（和机器人策略一致）
++    if (battle.baseHp <= battle.maxHp * 0.55 && battle.supplyState('repair').ok) {
++      battle.useSupply('repair');
++    }
++    if ((battle.enemies.length >= 5 || battle.boss()) && battle.supplyState('sprint').ok) {
++      battle.useSupply('sprint');
++    }
    }
  
-@@ -65,6 +102,56 @@
+   function clearIntro() {
+@@ -65,6 +109,66 @@
        app.startBattle(levelIndex, loadout, seed);
        return app.battle.getSummary();
      },
@@ -696,6 +786,16 @@ index 936cf2e..8b1c753 100644
 +      app.selection = index;
 +      app.sellSelected();
 +      return app.battle ? app.battle.coins : null;
++    },
++    /** 撤销最近一次出售（准备阶段 5 秒窗口） */
++    undoSell: function () {
++      app.undoSell();
++      return app.battle ? app.battle.canUndoSell() : false;
++    },
++    /** 战场补给：修补 / 疾风（第 1 波后金币消耗口） */
++    useSupply: function (id) {
++      app.useSupply(id);
++      return app.battle ? app.battle.supplies[id] : null;
 +    },
 +    tutorialState: function () {
 +      return {
@@ -731,7 +831,7 @@ index 936cf2e..8b1c753 100644
      dismissIntro: function () {
        app.dismissIntro();
      },
-@@ -105,6 +192,8 @@
+@@ -105,6 +209,8 @@
        var dt = 1 / 30;
        var elapsed = 0;
        while (!battle.isTerminal() && elapsed < seconds) {
@@ -740,7 +840,7 @@ index 936cf2e..8b1c753 100644
          battle.update(dt);
          elapsed += dt;
        }
-@@ -135,6 +224,7 @@
+@@ -135,6 +241,7 @@
        app.startBattle(app.levelIndex, app.loadout, seed || 4242);
        clearIntro();
        app.battle.board.reset();
@@ -748,7 +848,7 @@ index 936cf2e..8b1c753 100644
        app.battle.drainEvents();
      },
      state: function () {
-@@ -153,11 +243,38 @@
+@@ -153,11 +260,46 @@
          levelBest: app.lastSummary
            ? app.lastSummary.score
            : (app.levelBestOf ? app.levelBestOf(C.LEVELS[app.levelIndex]) : 0),
@@ -767,6 +867,14 @@ index 936cf2e..8b1c753 100644
 +        monthCard: app.monthCardStatus(),
 +        sold: battle ? battle.sold : 0,
 +        refunded: battle ? battle.refunded : 0,
++        lastSell: battle && battle.lastSell
++          ? { index: battle.lastSell.index, refund: battle.lastSell.refund } : null,
++        supplies: battle ? {
++          repair: battle.supplyState('repair'),
++          sprint: battle.supplyState('sprint')
++        } : null,
++        supplyUses: battle ? battle.supplyUses : 0,
++        interestEarned: battle ? battle.interestEarned : 0,
          coins: battle ? battle.coins : null,
          baseHp: battle ? battle.baseHp : null,
          wave: battle ? battle.wave : null,
@@ -787,7 +895,7 @@ index 936cf2e..8b1c753 100644
          enemies: battle ? battle.enemies.length : 0,
          tiers: battle ? battle.enemies.map(function (e) { return e.tier; }) : [],
          projectiles: battle ? battle.projectiles.length : 0,
-@@ -185,11 +302,20 @@
+@@ -185,11 +327,20 @@
        app.startBattle(5, ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], 987654321);
        var battle = app.battle;
        clearIntro();
@@ -809,7 +917,7 @@ index 936cf2e..8b1c753 100644
        battle.spawnQueue = [];
        battle.spawnInterval = 1.2;
        battle.coins = 42;
-@@ -201,21 +327,25 @@
+@@ -201,21 +352,25 @@
        battle.heroBuffTimer = 3.4;
        battle.heroBuffScale = 1.65;
  
@@ -846,7 +954,7 @@ index 936cf2e..8b1c753 100644
  
        // 怪物排成一条长队：还在森林里的、半路的、已经撞在结界上的
        var squad = [
-@@ -230,10 +360,11 @@
+@@ -230,10 +385,11 @@
          ['brute', -1.62, 0.2, 1]
        ];
        battle.enemies = [];
@@ -874,20 +982,20 @@ index 4638950..34aad15 100644
    <script src="../src/audio/bank.js"></script>
    <script src="../src/render/effects.js"></script>
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
-index 8c9fa5a..7c34e15 100644
+index 8c9fa5a..6233f2c 100644
 Binary files a/game-Douyin/ember-watch/screenshots/01-start.png and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
-index fe68777..7140766 100644
+index fe68777..6b9043b 100644
 Binary files a/game-Douyin/ember-watch/screenshots/02-guide.png and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
-index 8d12621..a75fbbe 100644
+index 8d12621..d807e10 100644
 Binary files a/game-Douyin/ember-watch/screenshots/03-levels.png and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
-index fc92af1..fd23f87 100644
+index fc92af1..7504540 100644
 Binary files a/game-Douyin/ember-watch/screenshots/04-loadout.png and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..32464d9
+index 0000000..f6f225f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-sigil-intro.png b/game-Douyin/ember-watch/screenshots/05-sigil-intro.png
 deleted file mode 100644
@@ -899,11 +1007,11 @@ index 4f9d9d2..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/06-charge-full.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..5f80c73
+index 0000000..79bd8fa
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..49a198b
+index 0000000..62959f1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-wave.png b/game-Douyin/ember-watch/screenshots/07-wave.png
 deleted file mode 100644
@@ -915,7 +1023,7 @@ index a7a0f7d..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/08-before-merge.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..f795475
+index 0000000..301d1da
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-merged.png b/game-Douyin/ember-watch/screenshots/09-merged.png
 deleted file mode 100644
@@ -923,11 +1031,11 @@ index 26892a6..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/09-merged.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..bd41671
+index 0000000..74c6fc1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..e4eb490
+index 0000000..66ff653
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-victory.png b/game-Douyin/ember-watch/screenshots/10-victory.png
 deleted file mode 100644
@@ -935,7 +1043,7 @@ index 509cdff..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/10-victory.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..44e1756
+index 0000000..2d8d9a1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-loadout-level2.png b/game-Douyin/ember-watch/screenshots/11-loadout-level2.png
 deleted file mode 100644
@@ -947,11 +1055,11 @@ index 38c2f4b..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/12-defeat.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..a6b24ee
+index 0000000..5860cce
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..9b23439
+index 0000000..3f45a39
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-pause.png b/game-Douyin/ember-watch/screenshots/13-pause.png
 deleted file mode 100644
@@ -963,7 +1071,7 @@ index 4bd855e..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/14-combat.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..787c8d9
+index 0000000..df43ffe
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-projectile.png b/game-Douyin/ember-watch/screenshots/15-projectile.png
 deleted file mode 100644
@@ -971,7 +1079,7 @@ index df4bf7a..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/15-projectile.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..cb9cf3e
+index 0000000..b49f7f7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-campfire-hit.png b/game-Douyin/ember-watch/screenshots/16-campfire-hit.png
 deleted file mode 100644
@@ -979,7 +1087,7 @@ index 2faf057..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/16-campfire-hit.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..1f32971
+index 0000000..0cfe651
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-approach-path.png b/game-Douyin/ember-watch/screenshots/17-approach-path.png
 deleted file mode 100644
@@ -987,7 +1095,7 @@ index 05ed441..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/17-approach-path.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..14a816b
+index 0000000..e1fd10e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-levels-progress.png b/game-Douyin/ember-watch/screenshots/18-levels-progress.png
 deleted file mode 100644
@@ -995,11 +1103,11 @@ index 7a26ec5..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/18-levels-progress.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..77c93ba
+index 0000000..0f777ce
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..13a06dc
+index 0000000..180a9ad
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-victory-level6.png b/game-Douyin/ember-watch/screenshots/19-victory-level6.png
 deleted file mode 100644
@@ -1007,39 +1115,47 @@ index fc2ce67..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/19-victory-level6.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..61b25a9
+index 0000000..f34b433
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..1210ee9
+index 0000000..717f0a9
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..6636cdf
+index 0000000..151465e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..d830813
+index 0000000..3b4685a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..1647dce
+index 0000000..72f448c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..f4eb0fc
+index 0000000..b23d376
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
+new file mode 100644
+index 0000000..7eaec5b
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
+new file mode 100644
+index 0000000..444191d
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
-index 8de3b5e..ba8418e 100644
+index 8de3b5e..8a7f811 100644
 Binary files a/game-Douyin/ember-watch/screenshots/combat-clip.gif and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
-index 48f93dc..81cd3c4 100644
+index 48f93dc..484acc8 100644
 Binary files a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
-index 7db9cbe..e7b259e 100644
+index 7db9cbe..8d7561c 100644
 Binary files a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
-index 3eeae89..a666979 100644
+index 3eeae89..e8c6791 100644
 --- a/game-Douyin/ember-watch/src/app.js
 +++ b/game-Douyin/ember-watch/src/app.js
 @@ -8,6 +8,8 @@
@@ -1076,7 +1192,7 @@ index 3eeae89..a666979 100644
  
    function bestKey(levelId) {
      return 'ember:best:' + levelId;
-@@ -47,7 +53,13 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -47,7 +53,18 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      invalid: '这里放不了',
      ended: '这一局已经结束了',
      limitCount: '已达到本关的符印数量上限',
@@ -1086,12 +1202,17 @@ index 3eeae89..a666979 100644
 +    blocked: '这里是障碍，放不了符印',
 +    pool: '本关商店不提供这种符印',
 +    empty: '这里没有符印',
++    full: '篝火耐久已经满了',
++    expired: '撤销窗口已过（5 秒内可撤销）',
++    limit: '本关补给次数已用完',
++    cooldown: '补给还在冷却',
++    unknown: '没有这种补给',
 +    'ad-limit': '这个广告奖励本关已经用完了',
 +    'ad-state': '现在还不能用这个奖励'
    };
  
    function App(adapter) {
-@@ -85,6 +97,15 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -85,6 +102,15 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      this.seenSigils = Sigils.parseSeen(this.adapter.storage.get(STORAGE_SEEN));
      this.levelBest = {};
  
@@ -1107,7 +1228,7 @@ index 3eeae89..a666979 100644
      this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
      this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
      if (this.adapter.sound && this.adapter.sound.setMuted) {
-@@ -200,8 +221,16 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -200,8 +226,16 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
        if (this.heroPulse.life <= 0) this.heroPulse = null;
      }
  
@@ -1125,7 +1246,7 @@ index 3eeae89..a666979 100644
        this.battle.update(dt * this.speed);
        this.consumeEvents();
        if (this.endTimer > 0) {
-@@ -327,6 +356,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -327,6 +361,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
          else this.showToast('先通过上一关再解锁', 'warn');
          return;
        }
@@ -1137,7 +1258,7 @@ index 3eeae89..a666979 100644
        if (UI.pointInRect(p.x, p.y, UI.levels.back)) {
          this.playSound('click');
          this.screen = 'start';
-@@ -368,6 +402,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -368,6 +407,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      }
  
      if (this.screen === 'result') {
@@ -1150,7 +1271,7 @@ index 3eeae89..a666979 100644
        if (UI.pointInRect(p.x, p.y, UI.result.again)) {
          this.playSound('click');
          this.startBattle(this.levelIndex, this.loadout);
-@@ -393,6 +433,9 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -393,6 +438,9 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
  
      if (this.screen !== 'playing') return;
  
@@ -1160,7 +1281,7 @@ index 3eeae89..a666979 100644
      if (this.introCard) {
        if (UI.pointInRect(p.x, p.y, UI.intro.ok)) {
          this.playSound('click');
-@@ -439,8 +482,47 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -439,8 +487,63 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
        return;
      }
  
@@ -1181,7 +1302,23 @@ index 3eeae89..a666979 100644
 +      return;
 +    }
 +
-+    // 准备阶段操作：开始波次 / 出售 / 商店选符印（第 1 波后商店永久关闭）
++    // 战场补给：第 1 波后金币的消耗口（战斗中/波间可用）
++    if (this.battle.state !== 'prep' && !this.battle.isTerminal()
++      && UI.supply) {
++      for (var sp = 0; sp < C.SUPPLY_ORDER.length; sp++) {
++        var supplyId = C.SUPPLY_ORDER[sp];
++        if (!UI.pointInRect(p.x, p.y, UI.supply[supplyId])) continue;
++        this.useSupply(supplyId);
++        return;
++      }
++    }
++
++    // 准备阶段操作：开始波次 / 撤销出售 / 出售 / 商店选符印（第 1 波后商店永久关闭）
++    if (this.battle.state === 'prep' && this.battle.canUndoSell()
++      && UI.pointInRect(p.x, p.y, UI.shop.undo)) {
++      this.undoSell();
++      return;
++    }
 +    if (this.battle.state === 'prep' && UI.pointInRect(p.x, p.y, UI.shop.start)) {
 +      this.startWave();
 +      return;
@@ -1209,7 +1346,7 @@ index 3eeae89..a666979 100644
        this.press = {
          cell: cell,
          startX: p.x,
-@@ -449,6 +531,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -449,6 +552,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
        };
      } else {
        this.selection = null;
@@ -1217,7 +1354,7 @@ index 3eeae89..a666979 100644
      }
    };
  
-@@ -480,7 +563,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -480,7 +584,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      var point = this.toLogical(px, py);
      var target = this.cellAt(point.x, point.y);
      var from = press.cell;
@@ -1226,7 +1363,7 @@ index 3eeae89..a666979 100644
        if (this.battle.board.canMerge(from, target)) {
          this.battle.merge(from, target);
        } else {
-@@ -494,17 +577,39 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -494,17 +598,39 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
    App.prototype.onCellTap = function (index) {
      var battle = this.battle;
      if (!battle) return;
@@ -1268,7 +1405,7 @@ index 3eeae89..a666979 100644
      if (this.selection === null || this.selection === undefined) {
        this.selection = index;
        this.playSound('click');
-@@ -516,6 +621,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -516,6 +642,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      }
      if (battle.board.canMerge(this.selection, index)) {
        battle.merge(this.selection, index);
@@ -1276,7 +1413,7 @@ index 3eeae89..a666979 100644
        this.selection = null;
        this.consumeEvents();
        return;
-@@ -535,12 +641,32 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -535,12 +662,32 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
    };
  
    App.prototype.cellAt = function (x, y) {
@@ -1310,7 +1447,7 @@ index 3eeae89..a666979 100644
    App.prototype.levelRow = function (index) {
      var row = UI.levels.row;
      return { x: row.x, y: row.y + index * row.spacing, w: row.w, h: row.h };
-@@ -564,6 +690,139 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -564,6 +711,165 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      return { x: rect.x + rect.w - 36, y: rect.y + 2, w: 34, h: 28 };
    };
  
@@ -1376,7 +1513,33 @@ index 3eeae89..a666979 100644
 +    this.selection = null;
 +    if (result.ok) {
 +      this.playSound('buy');
-+      this.showToast('出售 ' + C.SIGILS[result.type].name + ' · +' + result.refund + ' 余烬币');
++      this.showToast('出售 ' + C.SIGILS[result.type].name + ' · +' + result.refund
++        + ' 余烬币（5 秒内可撤销）');
++    }
++    this.consumeEvents();
++  };
++
++  App.prototype.undoSell = function () {
++    var battle = this.battle;
++    if (!battle) return;
++    var result = battle.undoSell();
++    if (result.ok) {
++      this.playSound('click');
++      this.showToast('已撤销 · ' + C.SIGILS[result.type].name + ' 回到原位');
++    } else {
++      this.playSound('error');
++      this.showToast(REJECT_TEXT[result.reason] || '无法撤销', 'warn');
++    }
++    this.consumeEvents();
++  };
++
++  /** 战场补给：修补篝火 / 疾风，扣金币、进冷却、记账 */
++  App.prototype.useSupply = function (id) {
++    var battle = this.battle;
++    if (!battle) return;
++    var result = battle.useSupply(id);
++    if (!result.ok) {
++      this.showToast(REJECT_TEXT[result.reason] || '补给不可用', 'warn');
 +    }
 +    this.consumeEvents();
 +  };
@@ -1450,7 +1613,7 @@ index 3eeae89..a666979 100644
    /* ------------------------------ 流程 ------------------------------ */
  
    App.prototype.openLevels = function () {
-@@ -571,11 +830,13 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -571,11 +877,13 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      this.battle = null;
      this.paused = false;
      this.selection = null;
@@ -1464,7 +1627,7 @@ index 3eeae89..a666979 100644
      this.attackAnims = {};
      this.chargePulse = {};
      this.heroPulse = null;
-@@ -588,9 +849,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -588,9 +896,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      this.screen = 'loadout';
      this.battle = null;
      this.paused = false;
@@ -1476,7 +1639,7 @@ index 3eeae89..a666979 100644
      this.effects.clear();
      this.toast = null;
    };
-@@ -639,10 +902,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -639,10 +949,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
        levelIndex: this.levelIndex,
        loadout: this.loadout
      });
@@ -1489,7 +1652,7 @@ index 3eeae89..a666979 100644
      this.press = null;
      this.drag = null;
      this.hoverCell = -1;
-@@ -657,6 +922,8 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -657,6 +969,8 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      this.heroPulse = null;
      this.introCard = null;
      this.introQueue.length = 0;
@@ -1498,7 +1661,7 @@ index 3eeae89..a666979 100644
      this.effects.clear();
      this.toast = null;
      this.consumeEvents();
-@@ -691,9 +958,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -691,9 +1005,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
      this.paused = false;
      this.introCard = null;
      this.selection = null;
@@ -1510,7 +1673,7 @@ index 3eeae89..a666979 100644
      this.adapter.vibrate('heavy');
    };
  
-@@ -799,6 +1068,37 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -799,6 +1115,84 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
            this.effects.sparks(cc.x, cc.y, e.full ? '#ffe27a' : cdef.accent, e.full ? 6 : 2, 52);
            if (e.full) this.effects.text(cc.x, cc.y - 34, '充能完成', '#ffe9a8', 11);
            this.playSound('charge');
@@ -1521,6 +1684,53 @@ index 3eeae89..a666979 100644
 +          var sc = UI.cellCenter(e.index);
 +          this.effects.text(sc.x, sc.y - 30, '+' + e.refund, '#ffd76e', 12, -36);
 +          this.effects.sparks(sc.x, sc.y, '#d9c08a', 5, 70);
++          break;
++        }
++        case 'undoSell': {
++          var uc = UI.cellCenter(e.index);
++          this.effects.ring(uc.x, uc.y, 34, '#ffe6a0', 0.4, 2);
++          this.effects.text(uc.x, uc.y - 30, '撤销', '#ffe6a0', 11, -30);
++          this.playSound('buy');
++          break;
++        }
++        case 'supply': {
++          if (e.kind === 'repair') {
++            var hc0 = UI.worldToScreen(0, 0);
++            this.effects.heal(hc0.x + 6, hc0.y - 6);
++            this.effects.ring(hc0.x, hc0.y, 66, '#a8e07a', 0.55, 3);
++            this.effects.text(hc0.x + 26, hc0.y - 58, '+' + e.heal, '#a8f0a0', 13, -38);
++            this.playSound('herb');
++            this.showToast('紧急修补 · 篝火 +' + e.heal + '（−' + e.cost + ' 余烬）');
++            this.adapter.vibrate('light');
++          } else if (e.kind === 'sprint') {
++            this.heroPulse = {
++              x: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).x,
++              y: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).y,
++              kind: 'haste', life: 0.45, maxLife: 0.45
++            };
++            this.playSound('haste');
++            this.showToast('疾风 · 守夜人加速 ' + e.seconds.toFixed(0) + ' 秒（−' + e.cost + ' 余烬）');
++            this.adapter.vibrate('light');
++          }
++          break;
++        }
++        case 'spawn': {
++          if (e.tier === 'boss') {
++            var bossName = (C.ENEMIES[e.type] && C.ENEMIES[e.type].name) || '首领';
++            this.showToast('首领来袭 · ' + bossName);
++            this.effects.shakeBy(4);
++            this.effects.ring(pos.x, pos.y, 64, '#ff8a5a', 0.7, 4);
++            this.playSound('wave');
++            this.adapter.vibrate('heavy');
++          }
++          break;
++        }
++        case 'bossEnrage': {
++          this.showToast('首领狂暴 · 冲撞伤害提升，尽快击杀');
++          this.effects.shakeBy(6);
++          this.effects.flash(0.2, '226,90,60');
++          this.playSound('campfire');
++          this.adapter.vibrate('heavy');
 +          break;
 +        }
 +        case 'prep': {
@@ -1548,7 +1758,7 @@ index 3eeae89..a666979 100644
            break;
          }
          case 'hit': {
-@@ -897,7 +1197,8 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
+@@ -897,12 +1291,14 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
            break;
          }
          case 'waveStart': {
@@ -1558,8 +1768,15 @@ index 3eeae89..a666979 100644
            this.playSound('wave');
            break;
          }
+         case 'waveClear': {
+-          this.showToast('第 ' + e.wave + ' 波守住 · +' + e.bonus + ' 余烬币');
++          this.showToast('第 ' + e.wave + ' 波守住 · +' + e.bonus + ' 余烬币'
++            + (e.interest ? ' · 利息 +' + e.interest : ''));
+           this.playSound('clear');
+           break;
+         }
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
-index 1b38b58..b256f18 100644
+index 1b38b58..c0d2a1b 100644
 --- a/game-Douyin/ember-watch/src/core/battle.js
 +++ b/game-Douyin/ember-watch/src/core/battle.js
 @@ -3,8 +3,9 @@
@@ -1658,7 +1875,25 @@ index 1b38b58..b256f18 100644
      this.acc = 0;
      this.alpha = 0;
      this.slowTimer = 0;
-@@ -97,24 +106,34 @@
+@@ -89,6 +98,17 @@
+     this.frostFactor = 1;
+     this.heroBuffTimer = 0;
+     this.heroBuffScale = 1;
++    // 战场补给（第 1 波后金币的唯一消耗口）：每关有次数上限 + 冷却
++    this.supplies = {};
++    for (var si = 0; si < C.SUPPLY_ORDER.length; si++) {
++      var supplyId = C.SUPPLY_ORDER[si];
++      this.supplies[supplyId] = { uses: 0, cd: 0 };
++    }
++    this.supplyUses = 0;
++    this.supplySpent = 0;
++    // 出售撤销：只保留最近一次出售，超过 SELL_UNDO_TIME 或开波后失效
++    this.lastSell = null;
++    this.interestEarned = 0;
+     this.charges = 0;              // 守夜人踩符印的总次数（统计/测试用）
+     this.fires = 0;                // 符印充满开火的总次数
+     this.damageDealt = 0;
+@@ -97,24 +117,34 @@
      this.campfireHits = 0;
      this.nextEnemyId = 1;
      this.introShown = {};
@@ -1704,7 +1939,7 @@ index 1b38b58..b256f18 100644
    Battle.prototype.noteSigilIntro = function (type, index) {
      if (this.introShown[type]) return;
      this.introShown[type] = true;
-@@ -125,8 +144,12 @@
+@@ -125,8 +155,12 @@
      return this.state === 'victory' || this.state === 'defeat';
    };
  
@@ -1719,7 +1954,7 @@ index 1b38b58..b256f18 100644
    };
  
    Battle.prototype.waveRemaining = function () {
-@@ -153,16 +176,180 @@
+@@ -153,16 +187,195 @@
    /** 本关的携带上限是否还允许再放一枚 type */
    Battle.prototype.buyBlockReason = function (type) {
      var items = this.board.items();
@@ -1789,6 +2024,10 @@ index 1b38b58..b256f18 100644
 +    this.coins += refund;
 +    this.refunded += refund;
 +    this.sold += 1;
++    this.lastSell = {
++      index: index, item: item, type: item.type, level: item.level,
++      refund: refund, timer: C.SELL_UNDO_TIME
++    };
 +    this.events.push({
 +      t: 'sell', index: index, type: item.type, level: item.level, refund: refund
 +    });
@@ -1843,6 +2082,7 @@ index 1b38b58..b256f18 100644
 +    this.shopClosed = true;
 +    this.prepTimer = 0;
 +    this.settleTimer = 0;
++    this.lastSell = null;         // 开波后不能再撤销出售
 +    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
 +    this.waveTotal = this.spawnQueue.length;
 +    this.spawnTimer = 0;
@@ -1888,6 +2128,16 @@ index 1b38b58..b256f18 100644
 -    this.acc += Math.min(dt, 0.25);
 +    this.realElapsed += dt;
 +
++    // 出售撤销窗口与补给冷却都用真实秒（读秒与倒计时一致，不被 TIME_SCALE 放慢）
++    if (this.lastSell) {
++      this.lastSell.timer = Math.max(0, this.lastSell.timer - dt);
++      if (this.lastSell.timer === 0) this.lastSell = null;
++    }
++    for (var sid in this.supplies) {
++      var sup = this.supplies[sid];
++      if (sup.cd > 0) sup.cd = Math.max(0, sup.cd - dt);
++    }
++
 +    // 倒计时用真实时间：30 秒准备 / 2.5 秒波间间隔，读秒不会被 TIME_SCALE 放慢
 +    if (this.state === 'prep' && !this.prepPaused) {
 +      this.prepTimer = Math.max(0, this.prepTimer - dt);
@@ -1902,7 +2152,7 @@ index 1b38b58..b256f18 100644
      var guard = 0;
      while (this.acc >= STEP && guard < 64) {
        this.acc -= STEP;
-@@ -185,11 +372,7 @@
+@@ -185,11 +398,7 @@
      }
      this.hero.speedScale = this.heroBuffTimer > 0 ? this.heroBuffScale : 1;
  
@@ -1915,7 +2165,7 @@ index 1b38b58..b256f18 100644
      if (this.state === 'fighting') {
        this.spawnTimer -= dt;
        var guard = 0;
-@@ -206,7 +389,7 @@
+@@ -206,7 +415,7 @@
      this.updateEnemies(dt);
      if (this.isTerminal()) return;
  
@@ -1924,7 +2174,37 @@ index 1b38b58..b256f18 100644
      var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
      for (var h = 0; h < heroEvents.length; h++) {
        this.events.push(heroEvents[h]);
-@@ -244,13 +427,17 @@
+@@ -221,15 +430,19 @@
+     }
+   };
+ 
+-  /** 守夜人踩上格子：有符印就 +1 充能，充满则开火并清空 */
++  /** 守夜人踩上格子：有符印就按「阶数」加充能，充满则开火并清空 */
+   Battle.prototype.onHeroEnter = function (event) {
+     var item = this.board.at(event.index);
+     if (!item || this.board.isCampfire(event.index)) return;
+     var stats = C.sigilStats(item.type, item.level);
+     if (!stats) return;
+ 
+-    item.charge = Math.min(stats.need, (item.charge || 0) + 1);
++    // 每踩一次 +1 充能；合成的收益是「单次伤害更高」，并额外给一点点充能速度，
++    // 让合并后腾出的格子不至于白亏（否则合并反而降低总输出）。
++    var gain = 1 + (item.level - 1) * 0.25;
++    item.charge = Math.min(stats.need, (item.charge || 0) + gain);
+     this.charges++;
++    this.chargePoints = (this.chargePoints || 0) + gain;
+     var full = item.charge >= stats.need;
+     this.events.push({
+       t: 'sigilCharge',
+@@ -237,6 +450,7 @@
+       type: item.type,
+       charge: item.charge,
+       need: stats.need,
++      gain: gain,
+       full: full
+     });
+     if (full) this.fireSigil(event.index, item, stats);
+@@ -244,13 +458,17 @@
  
    /** 充满后开火；没有有效目标时保持满充待命，不浪费充能 */
    Battle.prototype.fireSigil = function (index, item, stats) {
@@ -1945,7 +2225,7 @@ index 1b38b58..b256f18 100644
        if (!targets.length) return false;
      } else if (stats.kind === 'heal') {
        if (this.baseHp >= this.maxHp) return false;
-@@ -284,7 +471,7 @@
+@@ -284,15 +502,17 @@
        for (var k = 0; k < targets.length; k++) this.hitEnemy(targets[k], stats.damage, 'flame');
        this.events.push({
          t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
@@ -1953,8 +2233,25 @@ index 1b38b58..b256f18 100644
 +        x: 0, y: 0, radius: radius, hits: targets.length
        });
      } else if (stats.kind === 'heal') {
-       var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
-@@ -311,37 +498,48 @@
+-      var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
++      var healScale = this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1;
++      var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
++        this.maxHp - this.baseHp);
+       this.baseHp += amount;
+       this.healed += amount;
+       this.events.push({
+         t: 'sigilFire', index: index, type: item.type, kind: 'heal',
+-        x: origin.x, y: origin.y, amount: amount
++        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1
+       });
+     } else if (stats.kind === 'haste') {
+       this.heroBuffTimer = stats.buffTime;
+@@ -307,41 +527,52 @@
+       this.frostFactor = stats.slowFactor;
+       for (var f = 0; f < targets.length; f++) {
+         targets[f].frozen = stats.slowTime;
+-        this.hitEnemy(targets[f], stats.damage, 'frost');
++        if (stats.damage > 0) this.hitEnemy(targets[f], stats.damage, 'frost');
        }
        this.events.push({
          t: 'sigilFire', index: index, type: item.type, kind: 'frost',
@@ -2016,7 +2313,7 @@ index 1b38b58..b256f18 100644
      var enemy = {
        id: this.nextEnemyId++,
        type: type,
-@@ -351,6 +549,9 @@
+@@ -351,6 +582,9 @@
        y: y,
        px: x,
        py: y,
@@ -2026,7 +2323,18 @@ index 1b38b58..b256f18 100644
        hp: stats.hp,
        maxHp: stats.hp,
        speed: stats.speed,
-@@ -371,8 +572,10 @@
+@@ -358,6 +592,10 @@
+       attackInterval: stats.attackInterval,
+       standoff: stats.standoff,
+       knockResist: stats.knockResist,
++      slowResist: stats.slowResist || 0,
++      enrageAfter: stats.enrageAfter || 0,
++      aliveTime: 0,
++      enraged: false,
+       radius: stats.radius,
+       reward: stats.reward,
+       color: stats.color,
+@@ -371,29 +609,46 @@
        alive: true
      };
      this.enemies.push(enemy);
@@ -2038,15 +2346,37 @@ index 1b38b58..b256f18 100644
      });
      return enemy;
    };
-@@ -381,6 +584,7 @@
+ 
+   Battle.prototype.updateEnemies = function (dt) {
      var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
-     var frostSlow = this.frostTimer > 0 ? this.frostFactor : 1;
-     var slowFactor = Math.min(hornSlow, frostSlow);
+-    var frostSlow = this.frostTimer > 0 ? this.frostFactor : 1;
+-    var slowFactor = Math.min(hornSlow, frostSlow);
++    var frostBase = this.frostTimer > 0 ? this.frostFactor : 1;
 +    var leak = this.layout.leakRadius;
      for (var i = this.enemies.length - 1; i >= 0; i--) {
        var e = this.enemies[i];
        if (!e.alive) {
-@@ -393,7 +597,7 @@
+         this.enemies.splice(i, 1);
+         continue;
+       }
++      // 减速抗性：首领几乎无视霜纹符，不会被永久钉在森林里
++      var resist = e.slowResist || 0;
++      var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
++      var slowFactor = Math.min(hornSlow, frostSlow);
+       e.px = e.x;
++      // 首领狂暴：在场超过 enrageAfter 秒后伤害提升，避免「治疗+减速」无限拖时间
++      e.aliveTime += dt;
++      if (!e.enraged && e.enrageAfter > 0 && e.aliveTime >= e.enrageAfter) {
++        e.enraged = true;
++        e.damage = Math.round(e.damage * C.BOSS_ENRAGE.damageScale);
++        e.attackInterval = Math.max(0.8, e.attackInterval * C.BOSS_ENRAGE.intervalScale);
++        this.events.push({
++          t: 'bossEnrage', id: e.id, name: e.name, damage: e.damage,
++          at: +e.aliveTime.toFixed(1)
++        });
++      }
+       e.py = e.y;
+       if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
        if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
        if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
  
@@ -2055,21 +2385,29 @@ index 1b38b58..b256f18 100644
        var ringDist = Math.max(Math.abs(e.x), Math.abs(e.y));
  
        // 已抵达结界：停在环上，按攻击间隔反复冲撞篝火
-@@ -529,7 +733,12 @@
+@@ -529,97 +784,59 @@
    };
  
    Battle.prototype.clearWave = function () {
 -    var bonus = 4 + this.wave * 2;
+-    this.coins += bonus;
 +    var bonus = 6 + this.wave * 3;
 +    if (this.doubleBonus > 0) {
 +      bonus *= 2;
 +      this.doubleBonus -= 1;
 +      this.events.push({ t: 'doubleBonus', wave: this.wave, bonus: bonus });
 +    }
-     this.coins += bonus;
++    // 波末利息：按清波瞬间持有的金币结算（鼓励在「补给」与「储蓄」之间做取舍）
++    var interest = C.interestOf(this.coins);
++    this.interestEarned += interest;
++    this.coins += bonus + interest;
      this.waveCleared = this.wave;
-     this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
-@@ -538,88 +747,40 @@
+-    this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
++    this.events.push({
++      t: 'waveClear', wave: this.wave, bonus: bonus, interest: interest
++    });
+     if (this.wave >= this.totalWaves) {
+       this.state = 'victory';
        this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
        return;
      }
@@ -2183,7 +2521,116 @@ index 1b38b58..b256f18 100644
    };
  
    Battle.prototype.useHorn = function () {
-@@ -662,6 +823,8 @@
+@@ -634,9 +851,94 @@
+     return { ok: true };
+   };
+ 
++  /* ------------------------------ 战场补给 ------------------------------ */
++
++  /** 补给是否可用：返回 { ok, reason }；reason 供 UI 显示禁用原因 */
++  Battle.prototype.supplyState = function (id) {
++    var def = C.SUPPLIES[id];
++    if (!def) return { ok: false, reason: 'unknown' };
++    var used = this.supplies[id] || { uses: 0, cd: 0 };
++    var state = {
++      id: id, name: def.name, cost: def.cost, limit: def.limit,
++      uses: used.uses, left: Math.max(0, def.limit - used.uses),
++      cd: +used.cd.toFixed(2), ok: true, reason: null
++    };
++    if (this.isTerminal()) { state.ok = false; state.reason = 'ended'; return state; }
++    if (this.state === 'prep') { state.ok = false; state.reason = 'phase'; return state; }
++    if (used.uses >= def.limit) { state.ok = false; state.reason = 'limit'; return state; }
++    if (used.cd > 0) { state.ok = false; state.reason = 'cooldown'; return state; }
++    if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
++    if (id === 'repair' && this.baseHp >= this.maxHp) {
++      state.ok = false; state.reason = 'full'; return state;
++    }
++    return state;
++  };
++
++  /** 花金币用一次补给：修补篝火 / 疾风加速（战斗与波间都可，准备阶段不行） */
++  Battle.prototype.useSupply = function (id) {
++    var def = C.SUPPLIES[id];
++    var state = this.supplyState(id);
++    if (!state.ok) {
++      this.events.push({ t: 'reject', reason: state.reason, supply: id });
++      return { ok: false, reason: state.reason };
++    }
++    var slot = this.supplies[id];
++    this.coins -= def.cost;
++    this.spent += def.cost;
++    this.supplySpent += def.cost;
++    this.supplyUses += 1;
++    slot.uses += 1;
++    slot.cd = def.cooldown;
++
++    if (id === 'repair') {
++      var heal = Math.min(def.heal, this.maxHp - this.baseHp);
++      this.baseHp += heal;
++      this.healed += heal;
++      this.events.push({
++        t: 'supply', kind: 'repair', heal: heal, hp: this.baseHp,
++        cost: def.cost, uses: slot.uses, limit: def.limit
++      });
++      return { ok: true, heal: heal, hp: this.baseHp, cost: def.cost };
++    }
++
++    // 疾风：复用符印的 heroBuffTimer，和疾行铃叠加时取更强的一档
++    this.heroBuffTimer = Math.max(this.heroBuffTimer, def.buffTime);
++    this.heroBuffScale = Math.max(this.heroBuffScale, def.buffScale);
++    this.hero.speedScale = this.heroBuffScale;
++    this.events.push({
++      t: 'supply', kind: 'sprint', seconds: def.buffTime, scale: def.buffScale,
++      cost: def.cost, uses: slot.uses, limit: def.limit
++    });
++    return { ok: true, seconds: def.buffTime, cost: def.cost };
++  };
++
++  /* ------------------------------ 出售撤销 ------------------------------ */
++
++  Battle.prototype.canUndoSell = function () {
++    return !!(this.state === 'prep' && this.lastSell && this.lastSell.timer > 0);
++  };
++
++  /** 撤销最近一次出售：把符印放回原格并扣回退款（只在准备阶段、5 秒内有效） */
++  Battle.prototype.undoSell = function () {
++    if (this.isTerminal()) return { ok: false, reason: 'ended' };
++    if (this.state !== 'prep') return { ok: false, reason: 'phase' };
++    if (!this.lastSell || this.lastSell.timer <= 0) return { ok: false, reason: 'expired' };
++    var entry = this.lastSell;
++    if (!this.board.isEmpty(entry.index)) return { ok: false, reason: 'occupied' };
++    this.board.place(entry.index, entry.item);
++    this.coins -= entry.refund;
++    this.refunded -= entry.refund;
++    this.sold -= 1;
++    this.lastSell = null;
++    this.events.push({
++      t: 'undoSell', index: entry.index, type: entry.type, level: entry.level,
++      refund: entry.refund
++    });
++    return { ok: true, index: entry.index, type: entry.type, level: entry.level };
++  };
++
+   /** 当前场上最高档位的怪物（渲染层用于首领血条） */
+-  Battle.prototype.boss = function () {
+-    var best = null;
++  Battle.prototype.boss = function () {    var best = null;
+     for (var i = 0; i < this.enemies.length; i++) {
+       var e = this.enemies[i];
+       if (!e.alive || e.tier !== 'boss') continue;
+@@ -645,6 +947,11 @@
+     return best;
+   };
+ 
++  /** 场上是否有首领（首领在场时治疗减半，见 BOSS_CORRUPT_HEAL） */
++  Battle.prototype.hasBoss = function () {
++    return !!this.boss();
++  };
++
+   Battle.prototype.getScore = function () {
+     return this.kills * 10
+       + this.eliteKills * 15
+@@ -662,6 +969,8 @@
        levelIndex: this.levelIndex,
        levelId: this.level.id,
        levelName: this.level.name,
@@ -2192,7 +2639,7 @@ index 1b38b58..b256f18 100644
        waveReached: this.wave,
        totalWaves: this.totalWaves,
        wavesCleared: this.waveCleared,
-@@ -673,7 +836,21 @@
+@@ -673,7 +982,28 @@
        campfireHits: this.campfireHits,
        charges: this.charges,
        fires: this.fires,
@@ -2203,6 +2650,13 @@ index 1b38b58..b256f18 100644
 +      spent: this.spent,
 +      refunded: this.refunded,
 +      sold: this.sold,
++      supplyUses: this.supplyUses,
++      supplySpent: this.supplySpent,
++      supplies: {
++        repair: this.supplies.repair ? this.supplies.repair.uses : 0,
++        sprint: this.supplies.sprint ? this.supplies.sprint.uses : 0
++      },
++      interestEarned: this.interestEarned,
 +      bought: this.bought,
 +      adUses: this.adUses,
 +      adCoins: this.adCoins,
@@ -2214,7 +2668,7 @@ index 1b38b58..b256f18 100644
        seed: this.seed
      };
    };
-@@ -685,7 +862,6 @@
+@@ -685,7 +1015,6 @@
    };
  
    Battle.STEP = STEP;
@@ -2307,7 +2761,7 @@ index f02676f..00d9759 100644
      if (!a) return { ok: false, reason: 'empty' };
      var b = this.at(to);
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
-index e1d2e9b..6002aa1 100644
+index e1d2e9b..ac9c35a 100644
 --- a/game-Douyin/ember-watch/src/core/config.js
 +++ b/game-Douyin/ember-watch/src/core/config.js
 @@ -14,7 +14,7 @@
@@ -2315,7 +2769,7 @@ index e1d2e9b..6002aa1 100644
    'use strict';
  
 -  var VERSION = '2.0.0';
-+  var VERSION = '2.2.0';
++  var VERSION = '2.3.0';
  
    // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
    var WIDTH = 480;
@@ -2356,14 +2810,30 @@ index e1d2e9b..6002aa1 100644
  
    // 击退：命中时沿远离篝火方向推开的距离（世界单位），再乘怪物抗性
    var KNOCKBACK = { spear: 0.5, bow: 0.2, flame: 0.1, ember: 0, frost: 0 };
-@@ -55,43 +64,43 @@
+@@ -48,6 +57,15 @@
+   var CAMPFIRE_BURN_DAMAGE = 1;
+   var CAMPFIRE_BURN_INTERVAL = 0.7;
+ 
++  /**
++   * 首领腐化：首领在场时篝火受到的治疗减半。
++   * 目的是让首领波比拼输出而不是「月光草+治疗拖时间」，避免无限续航僵持。
++   */
++  var BOSS_CORRUPT_HEAL = 0.5;
++
++  /** 首领狂暴：在场超过 enrageAfter 秒后伤害与攻击频率提升（只用于终结续航僵持） */
++  var BOSS_ENRAGE = { damageScale: 1.35, intervalScale: 0.92 };
++
+   /**
+    * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
+    * need   = 充满需要被守夜人踩几次
+@@ -55,43 +73,43 @@
     */
    var SIGILS = {
      spear: {
 -      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2,
 -      damage: 48, growth: 1.6, range: 3.4, projectileSpeed: 9.5, pierce: 2,
 +      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
-+      damage: 95, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
++      damage: 78, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
        color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
        effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
        chargeTip: '守夜人踩过符印 2 次后掷矛'
@@ -2372,7 +2842,7 @@ index e1d2e9b..6002aa1 100644
 -      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2,
 -      damage: 16, growth: 1.55, range: 3.9, projectileSpeed: 11, shots: 3,
 +      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
-+      damage: 28, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
++      damage: 18, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
        color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
        effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
        chargeTip: '守夜人踩过符印 2 次后连射'
@@ -2381,7 +2851,7 @@ index e1d2e9b..6002aa1 100644
 -      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3,
 -      damage: 54, growth: 1.6, radius: 3,
 +      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
-+      damage: 60, growth: 2.25, radius: 3,
++      damage: 72, growth: 2.25, radius: 3,
        color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
        effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
        chargeTip: '守夜人踩过符印 3 次后爆开火环'
@@ -2399,7 +2869,7 @@ index e1d2e9b..6002aa1 100644
 -      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4,
 -      buffTime: 4.5, buffScale: 1.65,
 +      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
-+      buffTime: 4.6, buffScale: 1.7,
++      buffTime: 3.6, buffScale: 1.3,
        color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
        effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
        chargeTip: '守夜人踩过符印 4 次后摇铃加速'
@@ -2408,20 +2878,65 @@ index e1d2e9b..6002aa1 100644
 -      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3,
 -      radius: 4.2, slowFactor: 0.4, slowTime: 3.6, damage: 20, growth: 1.55,
 +      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
-+      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 34, growth: 2.25,
++      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 60, growth: 2.25,
        color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
        effect: '冻结结界外围，范围内的敌人短时间减速',
        chargeTip: '守夜人踩过符印 3 次后冻结外围'
-@@ -145,7 +154,7 @@
+@@ -104,7 +122,7 @@
+    * 怪物分三档：normal（普通）/ elite（精英）/ boss（首领）。
+    * attackInterval = 抵达结界后每隔多少秒冲撞一次篝火。
+    * standoff = 在结界外多远停下（远程怪可以站得稍远）。
+-   * knockResist = 击退抗性 0..1。
++   * knockResist = 击退抗性 0..1；slowResist = 减速抗性（首领不会被霜纹符永久钉在森林里）。
+    */
+   var TIERS = {
+     normal: { id: 'normal', name: '普通', aura: 0, barWidth: 1, color: '#a8c47a' },
+@@ -116,37 +134,37 @@
+     mite: {
+       id: 'mite', name: '苔团', tier: 'normal',
+       hp: 30, speed: 0.62, damage: 5, attackInterval: 1.9,
+-      radius: 0.16, reward: 2, standoff: 0, knockResist: 0,
++      radius: 0.16, reward: 2, standoff: 0, knockResist: 0, slowResist: 0,
+       color: '#b7d47a'
+     },
+     runner: {
+       id: 'runner', name: '迅狸', tier: 'normal',
+       hp: 22, speed: 1.05, damage: 4, attackInterval: 1.25,
+-      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1,
++      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1, slowResist: 0,
+       color: '#e3a05c'
+     },
+     spore: {
+       id: 'spore', name: '孢子蛾', tier: 'normal',
+       hp: 26, speed: 0.74, damage: 5, attackInterval: 2.1,
+-      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05,
++      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05, slowResist: 0,
+       color: '#cfa8e0'
+     },
+     brute: {
+       id: 'brute', name: '石背獾', tier: 'elite',
+       hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
+-      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5,
++      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5, slowResist: 0.2,
+       color: '#c9c0a8'
+     },
+     shaman: {
+       id: 'shaman', name: '枯枝巫', tier: 'elite',
+       hp: 116, speed: 0.54, damage: 8, attackInterval: 2.2,
+-      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38,
++      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38, slowResist: 0.15,
+       color: '#9b7fd4'
      },
      treant: {
        id: 'treant', name: '古树守卫', tier: 'boss',
 -      hp: 520, speed: 0.3, damage: 20, attackInterval: 2,
-+      hp: 560, speed: 0.3, damage: 20, attackInterval: 2,
-       radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
+-      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
++      hp: 640, speed: 0.3, damage: 20, attackInterval: 2,
++      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8, slowResist: 0.7, enrageAfter: 40,
        color: '#7fae5b'
      }
-@@ -156,6 +165,170 @@
+   };
+@@ -156,6 +174,172 @@
    var HP_SCALE_PER_WAVE = 0.3;
    var SPEED_SCALE_PER_WAVE = 0.045;
  
@@ -2447,10 +2962,12 @@ index e1d2e9b..6002aa1 100644
 +      note: '四角是石墙，只有十字四臂能放符印，守夜人绕篝火往返各臂'
 +    },
 +    {
-+      id: 'hedge', name: '林障 4×3', shape: 'rect', cols: 4, rows: 3,
-+      campfire: 5, blocked: [0, 7, 8],
-+      patrol: [3, 2, 1, 5, 4, 5, 9, 10, 11, 10, 6, 5, 6, 2],
-+      note: '4×3 带三处灌木障碍，守夜人绕行，可放格最多的一关'
++      // 原来是 4×3（格子只有 38px，图标/充能条/热区都偏小）：
++      // 改成 3×3 + 两处灌木障碍，格子回到 48px，四面出怪环也能完整留在安全区内。
++      id: 'hedge', name: '林障 3×3', shape: 'rect', cols: 3, rows: 3,
++      campfire: 4, blocked: [0, 8],
++      patrol: [1, 2, 5, 4, 7, 6, 3, 4],
++      note: '3×3 对角两处灌木，守夜人绕行；格子与全 3×3 同样大'
 +    }
 +  ];
 +
@@ -2592,7 +3109,7 @@ index e1d2e9b..6002aa1 100644
    /**
     * 关卡序列：难度按心流曲线排布（升压 → 小回落 → 高峰），不是线性堆怪。
     * pool = 本关允许出现的符印种类；typeLimit = 同时存在的种类上限；
-@@ -165,9 +338,9 @@
+@@ -165,9 +349,9 @@
    var LEVELS = [
      {
        id: 'L1', name: '初火', subtitle: '第一夜的篝火',
@@ -2605,7 +3122,7 @@ index e1d2e9b..6002aa1 100644
        waves: [
          { mite: 4 },
          { mite: 5, runner: 1 },
-@@ -177,8 +350,8 @@
+@@ -177,8 +361,8 @@
      {
        id: 'L2', name: '双焰', subtitle: '弓与矛的配合',
        tip: '两种符印可以同时上阵，注意种类上限',
@@ -2616,7 +3133,7 @@ index e1d2e9b..6002aa1 100644
        waves: [
          { mite: 5 },
          { mite: 4, runner: 3 },
-@@ -188,9 +361,9 @@
+@@ -188,9 +372,9 @@
      },
      {
        id: 'L3', name: '药烟', subtitle: '学会修补篝火',
@@ -2629,7 +3146,7 @@ index e1d2e9b..6002aa1 100644
        waves: [
          { mite: 6, runner: 2 },
          { spore: 3, runner: 3, mite: 3 },
-@@ -200,9 +373,9 @@
+@@ -200,9 +384,9 @@
      },
      {
        id: 'L4', name: '霜夜', subtitle: '控场与爆发',
@@ -2642,7 +3159,7 @@ index e1d2e9b..6002aa1 100644
        waves: [
          { mite: 6, runner: 3 },
          { spore: 4, runner: 3, brute: 1 },
-@@ -213,9 +386,10 @@
+@@ -213,9 +397,10 @@
      },
      {
        id: 'L5', name: '疾行', subtitle: '加速连锁',
@@ -2656,14 +3173,14 @@ index e1d2e9b..6002aa1 100644
        waves: [
          { mite: 6, runner: 4 },
          { spore: 4, runner: 4, shaman: 1 },
-@@ -228,35 +402,68 @@
+@@ -228,35 +413,97 @@
        id: 'L6', name: '长夜', subtitle: '古树守卫',
        tip: '全部符印解锁：带上你最顺手的组合',
        pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
 -      typeLimit: 4, countLimit: 6,
 -      startCoins: 26, hpScale: 2.2, flow: '首领',
-+      typeLimit: 5, countLimit: 7, layout: 'hedge',
-+      startCoins: 120, hpScale: 2.1, flow: '首领',
++      typeLimit: 5, countLimit: 6, layout: 'hedge',
++      startCoins: 120, hpScale: 3.4, flow: '首领',
        waves: [
 -        { mite: 9, runner: 6 },
 +        { mite: 7, runner: 5 },
@@ -2685,7 +3202,7 @@ index e1d2e9b..6002aa1 100644
    var HERO = {
 -    path: [0, 1, 2, 5, 8, 7, 6, 3],
 -    speed: 4.0,         // 世界单位 / 秒（一圈约 2 秒，连续移动不停顿）
-+    speed: 4.0,         // 世界单位 / 秒（连续移动不停顿）
++    speed: 5.2,         // 世界单位 / 秒（连续移动不停顿；提高基础踩格频率，减弱疾行符的独大）
      reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
      stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
 -    reactRange: 2.2,    // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
@@ -2698,6 +3215,35 @@ index e1d2e9b..6002aa1 100644
  
 +  // 出售返还比例：返还 60% 投入（按 1 阶价格 × 等级估算）
 +  var SELL_RATIO = 0.6;
++  /** 出售后多少真实秒内可以撤销（只能撤销最近一次，且仍在准备阶段） */
++  var SELL_UNDO_TIME = 5;
++
++  /**
++   * 战场补给：第 1 波后商店永久关闭，金币的消耗口改成「战斗中随时可用的两次补给」。
++   * 每关有次数上限 + 冷却，价格随使用次数不上涨（靠上限控制强度）。
++   */
++  var SUPPLIES = {
++    repair: {
++      id: 'repair', name: '紧急修补', short: '修补', cost: 10,
++      heal: 14, cooldown: 10, limit: 3, color: '#86d36d',
++      effect: '立刻修补篝火耐久（波间也能用）'
++    },
++    sprint: {
++      id: 'sprint', name: '疾风', short: '疾风', cost: 8,
++      buffTime: 4, buffScale: 1.9, cooldown: 14, limit: 3, color: '#7fc6c4',
++      effect: '守夜人 4 秒内移速 ×1.9，踩格与充能更快'
++    }
++  };
++  var SUPPLY_ORDER = ['repair', 'sprint'];
++
++  /**
++   * 波末利息：清空一波时按「当前持有金币」给利息，鼓励在补给与储蓄之间做取舍。
++   * 每 20 币 +1，单波上限 3。
++   */
++  var INTEREST = { per: 20, cap: 3 };
++  function interestOf(coins) {
++    return Math.min(INTEREST.cap, Math.max(0, Math.floor((coins || 0) / INTEREST.per)));
++  }
 +
 +  /**
 +   * mock 商业化：不接真实广告网络、不发真实请求。
@@ -2734,7 +3280,16 @@ index e1d2e9b..6002aa1 100644
    function clamp(value, min, max) {
      return value < min ? min : (value > max ? max : value);
    }
-@@ -325,9 +532,17 @@
+@@ -319,15 +566,25 @@
+       attackInterval: def.attackInterval,
+       standoff: def.standoff,
+       knockResist: def.knockResist,
++      slowResist: def.slowResist || 0,
+       radius: def.radius,
+       reward: def.reward,
+-      color: def.color
++      color: def.color,
++      enrageAfter: def.enrageAfter || 0
      };
    }
  
@@ -2755,7 +3310,7 @@ index e1d2e9b..6002aa1 100644
    }
  
    function waveComp(levelIndex, wave) {
-@@ -402,17 +617,19 @@
+@@ -402,33 +659,53 @@
      CAMPFIRE_INDEX: CAMPFIRE_INDEX,
      MAX_LEVEL: MAX_LEVEL,
      BASE_HP: BASE_HP,
@@ -2780,7 +3335,11 @@ index e1d2e9b..6002aa1 100644
      KNOCKBACK: KNOCKBACK,
      CAMPFIRE_BURN_DAMAGE: CAMPFIRE_BURN_DAMAGE,
      CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,
-@@ -422,13 +639,24 @@
++    BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
++    BOSS_ENRAGE: BOSS_ENRAGE,
+     SIGILS: SIGILS,
+     SIGIL_ORDER: SIGIL_ORDER,
+     TIERS: TIERS,
      ENEMIES: ENEMIES,
      ENEMY_ORDER: ENEMY_ORDER,
      LEVELS: LEVELS,
@@ -2791,6 +3350,11 @@ index e1d2e9b..6002aa1 100644
      HERO: HERO,
      MERGE_CHARGE_RULE: MERGE_CHARGE_RULE,
 +    SELL_RATIO: SELL_RATIO,
++    SELL_UNDO_TIME: SELL_UNDO_TIME,
++    SUPPLIES: SUPPLIES,
++    SUPPLY_ORDER: SUPPLY_ORDER,
++    INTEREST: INTEREST,
++    interestOf: interestOf,
 +    MOCK_ADS: MOCK_ADS,
 +    MOCK_AD_SECONDS: MOCK_AD_SECONDS,
 +    AD_UNIT_ID: AD_UNIT_ID,
@@ -3182,7 +3746,7 @@ index 0000000..593016d
 +  };
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/layout.js b/game-Douyin/ember-watch/src/render/layout.js
-index 97f6fcc..84e51a9 100644
+index 97f6fcc..22fe60f 100644
 --- a/game-Douyin/ember-watch/src/render/layout.js
 +++ b/game-Douyin/ember-watch/src/render/layout.js
 @@ -1,6 +1,9 @@
@@ -3350,7 +3914,7 @@ index 97f6fcc..84e51a9 100644
  
      hud: {
        title: { x: 18, y: 30 },
-@@ -72,9 +164,25 @@
+@@ -72,9 +164,35 @@
        speed: { x: 376, y: 83, w: 80, h: 38 },
        waveStatus: { x: 240, y: 101, barY: 112, barW: 118 }
      },
@@ -3368,7 +3932,17 @@ index 97f6fcc..84e51a9 100644
 +      timer: { x: 262, y: 512, w: 194, h: 26 },
 +      sell: { x: 330, y: 516, w: 126, h: 24 },
 +      card: { x: 24, y: 552, w: 139, h: 64, gapX: 8, gapY: 8, cols: 3 },
++      // 出售撤销：卡片区下沿与「立即开战」之间的空带，只在 5 秒窗口内出现
++      undo: { x: 24, y: 634, w: 150, h: 34 },
 +      start: { x: 96, y: 692, w: 288, h: 44 }
++    },
++    /**
++     * 战场补给（第 1 波后金币的唯一消耗口）：战斗中/波间显示在棋盘下方，
++     * 38px 高、120px 宽的点击热区，避开了出怪环（下沿约 636px）与波次预览（712px）。
++     */
++    supply: {
++      repair: { x: 112, y: 656, w: 120, h: 38 },
++      sprint: { x: 248, y: 656, w: 120, h: 38 }
 +    },
 +    /** 波间提示（战斗中/波间休息时显示，位置在棋盘下方、按钮上方） */
 +    preview: { y: 712 },
@@ -3379,7 +3953,7 @@ index 97f6fcc..84e51a9 100644
  
      start: {
        play: { x: 100, y: 566, w: 280, h: 64 },
-@@ -91,8 +199,9 @@
+@@ -91,8 +209,9 @@
      levels: {
        panel: { x: 34, y: 112, w: 412, h: 660 },
        title: { x: 240, y: 150 },
@@ -3391,7 +3965,7 @@ index 97f6fcc..84e51a9 100644
      },
  
      loadout: {
-@@ -107,6 +216,16 @@
+@@ -107,6 +226,16 @@
        ok: { x: 92, y: 566, w: 296, h: 54 }
      },
  
@@ -3408,7 +3982,7 @@ index 97f6fcc..84e51a9 100644
      pause: {
        panel: { x: 70, y: 250, w: 340, h: 336 },
        resume: { x: 104, y: 374, w: 272, h: 54 },
-@@ -115,10 +234,11 @@
+@@ -115,10 +244,11 @@
      },
  
      result: {
@@ -3425,7 +3999,7 @@ index 97f6fcc..84e51a9 100644
  
      hero: { x: 352, y: 608 }
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
-index f328a9a..0fa5032 100644
+index f328a9a..5e335a9 100644
 --- a/game-Douyin/ember-watch/src/render/painter.js
 +++ b/game-Douyin/ember-watch/src/render/painter.js
 @@ -201,15 +201,25 @@
@@ -3757,7 +4331,7 @@ index f328a9a..0fa5032 100644
          '#c8fff8', 'center', '700');
      }
  
-@@ -1993,7 +2069,11 @@
+@@ -1993,10 +2069,56 @@
      // 篝火血球
      drawBaseOrb(ctx, app);
  
@@ -3765,12 +4339,57 @@ index f328a9a..0fa5032 100644
 +    // 波次预览 + 准备阶段商店 + mock 商业化入口 + 引导/提示
 +    drawWavePreview(ctx, app);
 +    drawShop(ctx, app);
++    drawSupply(ctx, app);
 +    drawAdButtons(ctx, app);
 +    drawTutorial(ctx, app);
      drawHint(ctx, app);
    }
  
-@@ -2073,23 +2153,231 @@
++  /**
++   * 战场补给（第 1 波后商店关闭，金币的消耗口在这里）：
++   * 修补篝火 / 疾风加速，各有关卡内次数上限与冷却，禁用时写明原因。
++   */
++  function drawSupply(ctx, app) {
++    var battle = app.battle;
++    if (!battle || battle.state === 'prep' || battle.isTerminal()) return;
++    for (var i = 0; i < C.SUPPLY_ORDER.length; i++) {
++      var id = C.SUPPLY_ORDER[i];
++      var def = C.SUPPLIES[id];
++      var rect = UI.supply[id];
++      if (!rect) continue;
++      var state = battle.supplyState(id);
++      var spent = state.uses >= def.limit;
++      var cooling = !spent && state.cd > 0;
++      var enabled = state.ok;
++      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 15,
++        spent ? 'rgba(32,30,24,0.55)'
++          : (enabled ? 'rgba(34,46,27,0.94)' : 'rgba(36,32,24,0.86)'));
++      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 15,
++        enabled ? alphaColor(def.color, 0.85) : 'rgba(104,96,74,0.5)', enabled ? 1.6 : 1);
++      txt(ctx, def.name, rect.x + 11, rect.y + 16, 11.5,
++        enabled ? '#eaf6d8' : 'rgba(196,188,166,0.6)', 'left', '700');
++      var sub;
++      if (spent) sub = '本关已用完';
++      else if (cooling) sub = '冷却 ' + state.cd.toFixed(1) + 's';
++      else if (state.reason === 'coins') sub = '余烬不足 · 需 ' + def.cost;
++      else sub = '余烬 ' + def.cost + ' · 剩 ' + state.left + ' 次';
++      txt(ctx, sub, rect.x + 11, rect.y + 30, 9,
++        enabled ? 'rgba(212,232,192,0.85)' : 'rgba(172,164,142,0.7)', 'left', '600');
++      // 冷却进度：底部细条从右往左收
++      if (cooling) {
++        var ratio = 1 - state.cd / def.cooldown;
++        fillRoundRect(ctx, rect.x + 8, rect.y + rect.h - 5, rect.w - 16, 3, 1.5,
++          'rgba(20,18,12,0.7)');
++        fillRoundRect(ctx, rect.x + 8, rect.y + rect.h - 5,
++          (rect.w - 16) * C.clamp(ratio, 0, 1), 3, 1.5, alphaColor(def.color, 0.8));
++      }
++    }
++  }
++
+   function drawHornButton(ctx, app) {
+     var h = UI.horn;
+     var ready = app.battle.hornCooldown <= 0;
+@@ -2073,23 +2195,254 @@
    function drawWaveStatus(ctx, app) {
      var w = UI.hud.waveStatus;
      var battle = app.battle;
@@ -3925,6 +4544,29 @@ index f328a9a..0fa5032 100644
 +      }
 +    }
 +
++    // 出售撤销 / 操作提示带（卡片区与「立即开战」之间）
++    var undo = shop.undo;
++    if (battle.lastSell && battle.lastSell.timer > 0) {
++      var last = battle.lastSell;
++      var lastDef = C.SIGILS[last.type];
++      fillRoundRect(ctx, undo.x, undo.y, undo.w, undo.h, 14, 'rgba(76,54,24,0.95)');
++      strokeRoundRect(ctx, undo.x, undo.y, undo.w, undo.h, 14,
++        'rgba(232,185,85,0.85)', 1.3);
++      txt(ctx, '撤销出售 ' + lastDef.name, undo.x + undo.w / 2, undo.y + 13, 10.5,
++        '#ffe2a0', 'center', '700');
++      txt(ctx, '−' + last.refund + ' 币 · ' + Math.ceil(last.timer) + 's',
++        undo.x + undo.w / 2, undo.y + 26, 8.5, 'rgba(238,220,186,0.8)', 'center', '600');
++    } else {
++      txt(ctx, '点选符印可出售 · 拖动同种同阶可合成',
++        240, undo.y + 13, 9.5,
++        'rgba(198,182,150,0.6)', 'center', '500');
++      // 波末利息说明：让「花掉 vs 留着」的取舍在准备阶段就能看到
++      var interest = C.interestOf(battle.coins);
++      txt(ctx, '波末利息 +' + interest + '（每 20 币 +1，上限 ' + C.INTEREST.cap + '）',
++        240, undo.y + 26, 9,
++        interest > 0 ? 'rgba(232,196,120,0.85)' : 'rgba(186,172,142,0.55)', 'center', '600');
++    }
++
 +    // 立即开始：引导没走完时禁点（倒计时也暂停，不会打断引导）
 +    var canStart = app.canStartWave();
 +    var btn = shop.start;
@@ -4011,7 +4653,7 @@ index f328a9a..0fa5032 100644
      var tips = [
        '守夜人踩上符印格 +1 充能，充满才会开火',
        '拖动两个同种同阶符印合成（充能按比例合并）',
-@@ -2386,10 +2674,20 @@
+@@ -2386,10 +2739,20 @@
          unlocked ? '#f0cf8b' : 'rgba(150,140,120,0.45)', 'center', '700');
        txt(ctx, level.name, row.x + 48, row.y + 22, 15,
          unlocked ? '#f1e3c4' : 'rgba(160,150,130,0.55)', 'left', '700');
@@ -4033,7 +4675,7 @@ index f328a9a..0fa5032 100644
        for (var k = 0; k < level.pool.length; k++) {
          var type = level.pool[k];
          var def = C.SIGILS[type];
-@@ -2419,6 +2717,20 @@
+@@ -2419,6 +2782,20 @@
        }
      }
  
@@ -4054,7 +4696,7 @@ index f328a9a..0fa5032 100644
      txt(ctx, '返回', UI.levels.back.x + UI.levels.back.w / 2,
        UI.levels.back.y + 16, 13, 'rgba(214,194,154,0.7)', 'center', '600');
    }
-@@ -2488,9 +2800,11 @@
+@@ -2488,9 +2865,11 @@
  
      txt(ctx, '点卡片 +1 · 点右上角 − 减一 · 至少携带 1 枚', 240, 630, 10,
        'rgba(200,184,150,0.6)', 'center', '500');
@@ -4069,7 +4711,7 @@ index f328a9a..0fa5032 100644
  
      drawButton(ctx, UI.loadout.start, '开始守夜', 'primary');
      txt(ctx, '返回', UI.loadout.back.x + UI.loadout.back.w / 2,
-@@ -2613,6 +2927,19 @@
+@@ -2613,6 +2992,19 @@
          'rgba(200,184,150,0.55)', 'center', '500');
      }
  
@@ -4089,7 +4731,7 @@ index f328a9a..0fa5032 100644
      drawButton(ctx, UI.result.again, '重玩本关', 'ghost');
      if (app.canNextLevel()) {
        drawButton(ctx, UI.result.next, '下一关', 'primary');
-@@ -2670,6 +2997,7 @@
+@@ -2670,6 +3062,7 @@
        if (app.screen === 'result') {
          drawResult(ctx, app);
        }
@@ -4097,7 +4739,7 @@ index f328a9a..0fa5032 100644
        if (app.toast) drawToast(ctx, app);
        return;
      }
-@@ -2689,10 +3017,10 @@
+@@ -2689,10 +3082,10 @@
      ctx.globalAlpha = alpha;
      ctx.font = font(12.5, '600');
      var w = ctx.measureText(toast.text).width + 34;
@@ -4112,7 +4754,7 @@ index f328a9a..0fa5032 100644
      ctx.restore();
    }
 diff --git a/game-Douyin/ember-watch/test/bots.js b/game-Douyin/ember-watch/test/bots.js
-index 8538b5b..7a101e6 100644
+index 8538b5b..3313d89 100644
 --- a/game-Douyin/ember-watch/test/bots.js
 +++ b/game-Douyin/ember-watch/test/bots.js
 @@ -1,11 +1,13 @@
@@ -4163,7 +4805,7 @@ index 8538b5b..7a101e6 100644
  function uniqueCount(list) {
    var seen = {};
    var n = 0;
-@@ -52,30 +31,87 @@ function uniqueCount(list) {
+@@ -52,30 +31,101 @@ function uniqueCount(list) {
    return n;
  }
  
@@ -4233,6 +4875,10 @@ index 8538b5b..7a101e6 100644
    }
 -  return -1;
 +  return best;
++}
++
++function boardCap(battle) {
++  return Math.min(battle.level.countLimit, battle.layout.placeable.length);
  }
  
 -function buyIfPossible(battle, wanted) {
@@ -4242,8 +4888,18 @@ index 8538b5b..7a101e6 100644
 -  var res = battle.buy(free);
 -  if (res.ok && wanted) wanted(res.type);
 -  return res.ok;
-+function boardCap(battle) {
-+  return Math.min(battle.level.countLimit, battle.layout.placeable.length);
++/** 手生玩家：在能买的符印里随手点一个（不看阵容搭配，也不合成） */
++function pickCheapest(battle) {
++  var pool = [];
++  for (var i = 0; i < battle.shopTypes.length; i++) {
++    var type = battle.shopTypes[i];
++    if (battle.buyBlockReason(type)) continue;
++    if (battle.coins < Config.priceOf(type)) continue;
++    pool.push(type);
++  }
++  if (!pool.length) return null;
++  // 用战斗内确定性 rng，保证同种子可复现
++  return pool[battle.rng.int(pool.length)];
  }
  
 -function mergeOnce(battle, sameTypeFirst) {
@@ -4265,7 +4921,7 @@ index 8538b5b..7a101e6 100644
      if (score > bestLevel) {
        bestLevel = score;
        best = pairs[i];
-@@ -85,61 +121,93 @@ function mergeOnce(battle, sameTypeFirst) {
+@@ -85,61 +135,104 @@ function mergeOnce(battle, sameTypeFirst) {
  }
  
  /**
@@ -4294,7 +4950,7 @@ index 8538b5b..7a101e6 100644
 -    }
 +  aoe: {
 +    name: 'aoe',
-+    prefer: ['flame', 'frost', 'spear', 'herb', 'bow', 'haste'],
++    prefer: ['flame', 'frost', 'herb', 'haste', 'spear'],
 +    merge: true,
 +    waitTicks: 3,
 +    loadout: function (level) { return loadoutFor(level, this.prefer); }
@@ -4313,7 +4969,7 @@ index 8538b5b..7a101e6 100644
 -    }
 +  single: {
 +    name: 'single',
-+    prefer: ['spear', 'bow', 'frost', 'herb', 'flame', 'haste'],
++    prefer: ['spear', 'bow', 'herb', 'haste', 'frost'],
 +    merge: true,
 +    waitTicks: 3,
 +    loadout: function (level) { return loadoutFor(level, this.prefer); }
@@ -4351,6 +5007,7 @@ index 8538b5b..7a101e6 100644
 -      buyIfPossible(battle);
 -      if (battle.hornCooldown <= 0 && battle.baseHp <= battle.maxHp * 0.5) {
 -        battle.useHorn();
++    // 手生：会按推荐买、但从不合成、也不等钱生钱，马上开波
 +    prefer: ['spear', 'bow', 'frost', 'flame', 'herb', 'haste'],
 +    merge: false,
 +    waitTicks: 0,
@@ -4380,17 +5037,17 @@ index 8538b5b..7a101e6 100644
 +        continue;
        }
 +      var prefer = strategyPrefer(strategy, battle);
-+      var picked = pickAffordable(battle, prefer);
++      var picked = strategy.cheapest ? pickCheapest(battle) : pickAffordable(battle, prefer);
 +      if (picked && buyType(battle, picked)) { acted = true; continue; }
 +      break;
-     }
++    }
 +    battle._botIdle = acted ? 0 : (battle._botIdle || 0) + 1;
 +    var full = battle.board.items().length >= boardCap(battle);
 +    var settled = !acted && battle._botIdle > strategy.waitTicks;
 +    if (full || settled) {
 +      battle._botIdle = 0;
 +      battle.startWave();
-+    }
+     }
 +  } else if (strategy.merge && canMergeNow(battle)) {
 +    mergeOnce(battle);
    }
@@ -4400,11 +5057,21 @@ index 8538b5b..7a101e6 100644
 +    && (battle.enemies.length >= 4 || battle.baseHp <= battle.maxHp * 0.7)) {
 +    battle.useHorn();
 +  }
++
++  // 战场补给：第 1 波后金币的唯一消耗口。熟练打法会把余烬花在修补/疾风上，
++  // 手生打法（casual）不会用——这也是两种玩家的真实差距之一。
++  if (strategy.useSupplies !== false && battle.state !== 'prep' && !battle.isTerminal()) {
++    if (battle.baseHp <= battle.maxHp * 0.55 && battle.supplyState('repair').ok) {
++      battle.useSupply('repair');
++    }
++    var threat = battle.enemies.length >= 5 || !!battle.boss();
++    if (threat && battle.supplyState('sprint').ok) battle.useSupply('sprint');
++  }
 +}
  
  function runOne(strategyName, levelIndex, seed, maxSeconds) {
    var strategy = STRATEGIES[strategyName];
-@@ -149,32 +217,29 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
+@@ -149,32 +242,29 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
    var battle = new Battle({ seed: seed, levelIndex: levelIndex, loadout: loadout });
    var timer = 0;
    var failWave = 0;
@@ -4444,7 +5111,7 @@ index 8538b5b..7a101e6 100644
    return summary;
  }
  
-@@ -225,13 +290,16 @@ function report(options) {
+@@ -225,13 +315,16 @@ function report(options) {
        rows.push({
          level: levelIndex + 1,
          levelName: Config.LEVELS[levelIndex].name,
@@ -4461,7 +5128,7 @@ index 8538b5b..7a101e6 100644
          avgBought: +avg(results.map(function (r) {
            var n = 0;
            for (var k in r.bought) n += r.bought[k];
-@@ -258,17 +326,18 @@ function printReport(rows) {
+@@ -258,17 +351,18 @@ function printReport(rows) {
      while (text.length < width) text += ' ';
      return text;
    };
@@ -4484,7 +5151,7 @@ index 8538b5b..7a101e6 100644
    });
  }
  
-@@ -290,4 +359,7 @@ function main() {
+@@ -290,4 +384,7 @@ function main() {
  
  if (require.main === module) main();
  
@@ -4494,7 +5161,7 @@ index 8538b5b..7a101e6 100644
 +  printReport: printReport, tickStrategy: tickStrategy
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
-index 220f008..7e36f09 100644
+index 220f008..d714482 100644
 --- a/game-Douyin/ember-watch/test/run-tests.js
 +++ b/game-Douyin/ember-watch/test/run-tests.js
 @@ -1,7 +1,7 @@
@@ -4569,19 +5236,19 @@ index 220f008..7e36f09 100644
 +    if (onTick && i % 6 === 0) onTick(battle, i / 60);
 +    battle.update(1 / 60);
 +    if (battle.isTerminal()) break;
-   }
--  return battle.getSummary();
- }
- 
--/** 清空棋盘后只放一枚指定符印在 0 号格，方便做充能断言 */
++  }
++}
++
 +function emptyCell(battle, from) {
 +  var cells = battle.layout.placeable;
 +  for (var i = from || 0; i < cells.length; i++) {
 +    if (battle.board.isEmpty(cells[i])) return cells[i];
-+  }
+   }
+-  return battle.getSummary();
 +  return -1;
-+}
-+
+ }
+ 
+-/** 清空棋盘后只放一枚指定符印在 0 号格，方便做充能断言 */
 +/** 清空棋盘后只放一枚指定符印，方便做充能断言 */
  function soloSigil(type, levelIndex) {
    var battle = new Battle({ seed: 3, levelIndex: levelIndex || 0, loadout: [type] });
@@ -4598,7 +5265,7 @@ index 220f008..7e36f09 100644
  }
  
  function target(battle, x, y) {
-@@ -94,65 +95,126 @@ function target(battle, x, y) {
+@@ -94,65 +95,155 @@ function target(battle, x, y) {
    return e;
  }
  
@@ -4637,7 +5304,7 @@ index 220f008..7e36f09 100644
 +  assertEqual(Config.priceOf('spear'), Config.SIGILS.spear.price, 'priceOf 一致');
 +});
 +
-+test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 带障碍 4×3）', function () {
++test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 林障带障碍）', function () {
 +  var ids = {};
 +  var shapes = {};
 +  Config.LAYOUTS.forEach(function (layout) {
@@ -4660,8 +5327,8 @@ index 220f008..7e36f09 100644
 +  var cross = Config.layoutOf('cross');
 +  assertEqual(cross.placeable.length, 4, '十字阵有 4 个可放置格');
 +  var hedge = Config.layoutOf('hedge');
-+  assertEqual(hedge.placeable.length, 8, '林障 4×3 有 8 个可放置格');
-+  assert(hedge.cols === 4 && hedge.rows === 3, '林障是 4×3');
++  assertEqual(hedge.placeable.length, 6, '林障 3×3 有 6 个可放置格');
++  assert(hedge.cols === 3 && hedge.rows === 3, '林障是 3×3（原来的 4×3 格子只有 38px）');
 +});
 +
 +test('布局：巡逻路线连续、不穿障碍、覆盖全部合法格、首尾闭合', function () {
@@ -4690,6 +5357,35 @@ index 220f008..7e36f09 100644
 +      assert(Math.abs(p.x % 1) < 1e-9 && Math.abs(p.y % 1) < 1e-9, '格心在整数坐标');
 +    });
 +  });
++});
++
++test('布局：所有布局的格子 ≥44px，四面出怪环完整落在安全区内', function () {
++  Config.LAYOUTS.forEach(function (layout) {
++    Layout.setLayout(layout.id);
++    var board = Layout.board;
++    assert(board.cell >= 44, layout.id + ' 格子可读（≥44px），实际=' + board.cell);
++    var square = Layout.spawnSquare();
++    assert(square.y >= Layout.safe.top - 1,
++      layout.id + ' 出怪环不压 HUD，上沿=' + square.y.toFixed(1));
++    assert(square.y + square.h <= Layout.safe.bottom,
++      layout.id + ' 出怪环不压底部按钮，下沿=' + (square.y + square.h).toFixed(1));
++    assert(square.x >= 0 && square.x + square.w <= Config.WIDTH,
++      layout.id + ' 出怪环不越出屏幕');
++  });
++  Layout.setLayout('full3');
++});
++
++test('交互：战场补给与撤销按钮的点击热区 ≥36px 且不压波次预览', function () {
++  Config.SUPPLY_ORDER.forEach(function (id) {
++    var rect = Layout.supply[id];
++    assert(rect, id + ' 有布局');
++    assert(rect.h >= 36 && rect.w >= 96, id + ' 热区足够大: ' + rect.w + '×' + rect.h);
++    assert(rect.y + rect.h <= Layout.preview.y - 12, id + ' 不压波次预览');
++  });
++  var undo = Layout.shop.undo;
++  assert(undo.h >= 30 && undo.w >= 120, '撤销按钮热区足够大');
++  assert(undo.y > Layout.shop.card.y + Layout.shop.card.h, '撤销按钮在卡片下方');
++  assert(undo.y + undo.h <= Layout.shop.start.y, '撤销按钮不压「立即开战」');
 +});
 +
 +test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () {
@@ -4743,7 +5439,7 @@ index 220f008..7e36f09 100644
  });
  
  test('随机：同种子序列一致，不同种子不同', function () {
-@@ -168,7 +230,7 @@ test('随机：同种子序列一致，不同种子不同', function () {
+@@ -168,7 +259,7 @@ test('随机：同种子序列一致，不同种子不同', function () {
  
  /* --------------------------------- 棋盘 --------------------------------- */
  
@@ -4752,19 +5448,20 @@ index 220f008..7e36f09 100644
    var board = new Board();
    assertEqual(board.slots.length, 9, '9 格');
    assert(board.isCampfire(Config.CAMPFIRE_INDEX), '中心是篝火');
-@@ -176,6 +238,19 @@ test('棋盘：初始化中心为篝火，其余为空', function () {
+@@ -176,6 +267,20 @@ test('棋盘：初始化中心为篝火，其余为空', function () {
    assert(!board.isEmpty(Config.CAMPFIRE_INDEX), '篝火格不可放置');
  });
  
 +test('棋盘：切换布局会重建格子，障碍格不可放置/不可交换', function () {
 +  var board = new Board('hedge');
-+  assertEqual(board.slots.length, 12, '4×3 共 12 格');
-+  assert(board.isBlocked(0), '0 号是障碍');
++  assertEqual(board.slots.length, 9, '林障 3×3 共 9 格');
++  assert(board.isBlocked(0) && board.isBlocked(8), '对角两处灌木是障碍');
 +  assert(!board.isEmpty(0), '障碍不可放置');
 +  assertEqual(board.place(0, board.createItem('spear', 1)), false, '放置障碍失败');
 +  assertEqual(board.move(0, 1).reason, 'blocked', '障碍不可移动');
++  assert(board.isEmpty(1), '林障 1 号可放置');
 +  board.setLayout('cross');
-+  assertEqual(board.slots.length, 9, '切回 3×3');
++  assertEqual(board.slots.length, 9, '切到十字阵仍是 3×3');
 +  assert(board.isBlocked(0) && board.isBlocked(8), '十字阵四角是障碍');
 +  assert(board.isEmpty(1), '十字阵 1 号可放置');
 +});
@@ -4772,7 +5469,7 @@ index 220f008..7e36f09 100644
  test('棋盘：同种同阶合成升级，源格清空', function () {
    var board = new Board();
    board.place(0, board.createItem('spear', 1));
-@@ -221,6 +296,239 @@ test('棋盘：拖到空格移动，拖到道具交换', function () {
+@@ -221,6 +326,239 @@ test('棋盘：拖到空格移动，拖到道具交换', function () {
    assertEqual(board.at(8).type, 'herb', '8 格是月光草');
  });
  
@@ -5012,7 +5709,7 @@ index 220f008..7e36f09 100644
  /* ------------------------------ 合成充能规则 ------------------------------ */
  
  test('合成充能：按比例合并（平均取整），上限 need-1，绝不溢出', function () {
-@@ -229,9 +537,6 @@ test('合成充能：按比例合并（平均取整），上限 need-1，绝不
+@@ -229,9 +567,6 @@ test('合成充能：按比例合并（平均取整），上限 need-1，绝不
    assertEqual(Sigils.mergeCharge('spear', 1, 1), 1, '1+1 → 1');
    assertEqual(Sigils.mergeCharge('flame', 2, 2), 2, '2+2 → 2（不超过 need-1）');
    assertEqual(Sigils.mergeCharge('flame', 1, 2), 1, '1+2 → 1');
@@ -5022,7 +5719,7 @@ index 220f008..7e36f09 100644
    Config.SIGIL_ORDER.forEach(function (type) {
      var need = Config.SIGILS[type].need;
      for (var a = 0; a <= need; a++) {
-@@ -260,77 +565,20 @@ test('合成充能：棋盘合成会写入合并后的充能', function () {
+@@ -260,77 +595,20 @@ test('合成充能：棋盘合成会写入合并后的充能', function () {
  
  /* --------------------------------- 战斗 --------------------------------- */
  
@@ -5102,7 +5799,7 @@ index 220f008..7e36f09 100644
  test('充能：不同符印需求不同，恰好第 need 次开火', function () {
    var needs = {};
    Config.SIGIL_ORDER.forEach(function (type) {
-@@ -340,11 +588,10 @@ test('充能：不同符印需求不同，恰好第 need 次开火', function ()
+@@ -340,11 +618,10 @@ test('充能：不同符印需求不同，恰好第 need 次开火', function ()
      var need = Config.SIGILS[type].need;
      needs[need] = true;
      target(battle, 0.3, -1.1);
@@ -5116,7 +5813,7 @@ index 220f008..7e36f09 100644
      assertEqual(battle.fires, 1, type + ' 第 ' + need + ' 次开火');
      assertEqual(item.charge, 0, type + ' 开火后清空');
    });
-@@ -355,11 +602,11 @@ test('充能：满充但没目标时待命，出现目标后立即开火', funct
+@@ -355,11 +632,11 @@ test('充能：满充但没目标时待命，出现目标后立即开火', funct
    var setup = soloSigil('bow');
    var battle = setup.battle;
    var item = setup.item;
@@ -5130,7 +5827,7 @@ index 220f008..7e36f09 100644
    assertEqual(battle.fires, 1, '出现目标即开火');
  });
  
-@@ -367,10 +614,10 @@ test('治疗符：充满后修复篝火，满耐久时待命', function () {
+@@ -367,10 +644,10 @@ test('治疗符：充满后修复篝火，满耐久时待命', function () {
    var setup = soloSigil('herb');
    var battle = setup.battle;
    battle.baseHp = battle.maxHp;
@@ -5143,7 +5840,7 @@ index 220f008..7e36f09 100644
    assert(battle.baseHp > 40, '修复篝火');
    assert(battle.baseHp <= battle.maxHp, '不超过上限');
  });
-@@ -379,12 +626,10 @@ test('疾行符：充满后给守夜人加速，到时恢复', function () {
+@@ -379,12 +656,10 @@ test('疾行符：充满后给守夜人加速，到时恢复', function () {
    var setup = soloSigil('haste');
    var battle = setup.battle;
    var stats = Config.sigilStats('haste', 1);
@@ -5157,7 +5854,7 @@ index 220f008..7e36f09 100644
    battle.board.reset();
    advance(battle, stats.buffTime + 0.3);
    assertEqual(battle.heroBuffTimer, 0, 'buff 到点结束');
-@@ -394,8 +639,6 @@ test('疾行符：充满后给守夜人加速，到时恢复', function () {
+@@ -394,8 +669,6 @@ test('疾行符：充满后给守夜人加速，到时恢复', function () {
  test('疾行符：加速期间踩格更快（连锁）', function () {
    function entriesIn(seconds, buffed) {
      var battle = new Battle({ seed: 8, levelIndex: 5, loadout: ['spear'] });
@@ -5166,7 +5863,7 @@ index 220f008..7e36f09 100644
      if (buffed) {
        battle.heroBuffTimer = seconds;
        battle.heroBuffScale = Config.sigilStats('haste', 1).buffScale;
-@@ -413,7 +656,7 @@ test('霜纹符：冻结范围内敌人并造成伤害', function () {
+@@ -413,7 +686,7 @@ test('霜纹符：冻结范围内敌人并造成伤害', function () {
    var battle = setup.battle;
    var enemy = target(battle, 0.4, -1.2);
    var hpBefore = enemy.hp;
@@ -5175,7 +5872,7 @@ index 220f008..7e36f09 100644
    assert(battle.frostTimer > 0, '进入霜冻状态');
    assert(hpBefore - enemy.hp > 0, '造成伤害');
    assert(enemy.frozen > 0, '敌人被标记冻结');
-@@ -434,7 +677,6 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同',
+@@ -434,7 +707,6 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同',
      seenSpeed[def.speed] = true;
      seenDamage[def.damage] = true;
      seenInterval[def.attackInterval] = true;
@@ -5183,7 +5880,7 @@ index 220f008..7e36f09 100644
      var stats = Config.enemyStats(type, 1, 1);
      assert(stats.hp > 0 && stats.speed > 0 && stats.damage > 0, type + ' 基础属性有效');
    });
-@@ -447,30 +689,76 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同',
+@@ -447,30 +719,76 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同',
    assert(Object.keys(seenInterval).length >= 4, '攻击间隔有区分');
  });
  
@@ -5276,7 +5973,7 @@ index 220f008..7e36f09 100644
    assertEqual(enemy.state, 'attack', '抵达结界后停下');
    assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
    advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
-@@ -484,11 +772,12 @@ test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function ()
+@@ -484,11 +802,12 @@ test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function ()
  test('篝火耐久归零判负', function () {
    var battle = new Battle({ seed: 8, levelIndex: 0 });
    battle.board.reset();
@@ -5291,7 +5988,7 @@ index 220f008..7e36f09 100644
    enemy.y = 0;
    advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
    assertEqual(battle.state, 'defeat', '篝火熄灭');
-@@ -498,10 +787,11 @@ test('篝火耐久归零判负', function () {
+@@ -498,10 +817,11 @@ test('篝火耐久归零判负', function () {
  test('贴脸怪物会被篝火反灼（防止永久僵持）', function () {
    var battle = new Battle({ seed: 15, levelIndex: 0 });
    battle.board.reset();
@@ -5305,7 +6002,70 @@ index 220f008..7e36f09 100644
    enemy.y = 0;
    var hp0 = enemy.hp;
    advance(battle, 1.2);
-@@ -554,36 +844,34 @@ test('通关：清空本关最后一波后判定胜利', function () {
+@@ -530,6 +850,62 @@ test('击退：普通怪被推开，首领抗性更高', function () {
+   assert(bossPush < mitePush * 0.5, '首领击退抗性更高');
+ });
+ 
++test('减速抗性：首领不会被霜纹符永久钉在森林里', function () {
++  var battle = new Battle({ seed: 18, levelIndex: 5 });
++  battle.frostTimer = 4;
++  battle.frostFactor = 0.35;
++  var mite = battle.spawnEnemy('mite', 0);
++  var boss = battle.spawnEnemy('treant', 0);
++  assertEqual(mite.slowResist, 0, '普通怪没有减速抗性');
++  assert(boss.slowResist > 0.5, '首领有减速抗性');
++  var miteStart = mite.y;
++  var bossStart = boss.y;
++  battle.enemies = [mite, boss];
++  battle.updateEnemies(1);
++  var miteMove = Math.abs(mite.y - miteStart);
++  var bossMove = Math.abs(boss.y - bossStart);
++  assert(bossMove > miteMove, '同一秒内首领走得更远（减速更少）: boss=' + bossMove + ' mite=' + miteMove);
++});
++
++test('首领腐化：首领在场时篝火治疗减半', function () {
++  var setup = function (withBoss) {
++    var solo = soloSigil('herb', 0);
++    solo.battle.baseHp = 40;
++    if (withBoss) {
++      var boss = solo.battle.spawnEnemy('treant');
++      boss.x = 1.8;
++      boss.y = 0;
++      boss.hp = 99999;
++      boss.maxHp = 99999;
++    }
++    solo.item.charge = Config.SIGILS.herb.need - 1;
++    solo.battle.onHeroEnter({ index: solo.cell });
++    return solo.battle.baseHp - 40;
++  };
++  var normal = setup(false);
++  var corrupted = setup(true);
++  assert(normal > 0, '没有首领时正常治疗');
++  assert(corrupted > 0 && corrupted < normal, '首领在场时治疗减半: 正常=' + normal + ' 腐化=' + corrupted);
++  assertClose(corrupted, Math.round(Config.SIGILS.herb.heal * Config.BOSS_CORRUPT_HEAL), 1, '按配置减半');
++});
++
++test('首领狂暴：在场过久后伤害提升并发出事件', function () {
++  var battle = new Battle({ seed: 19, levelIndex: 5 });
++  var boss = battle.spawnEnemy('treant');
++  boss.x = 1.8;
++  boss.y = 0;
++  boss.hp = 99999;
++  boss.maxHp = 99999;
++  battle.enemies = [boss];
++  var baseDamage = boss.damage;
++  assertEqual(boss.enraged, false, '初始未狂暴');
++  battle.updateEnemies(Config.ENEMIES.treant.enrageAfter + 0.2);
++  assert(boss.enraged, '超时后狂暴');
++  assert(boss.damage > baseDamage, '冲撞伤害提升');
++  var events = battle.drainEvents();
++  assert(events.some(function (e) { return e.t === 'bossEnrage'; }), '发出 bossEnrage 事件');
++});
++
+ test('号角：减速敌人并进入冷却', function () {
+   var battle = new Battle({ seed: 4, levelIndex: 0 });
+   var first = battle.useHorn();
+@@ -554,36 +930,148 @@ test('通关：清空本关最后一波后判定胜利', function () {
    assert(battle.getScore() >= 600, '含通关奖励');
  });
  
@@ -5318,21 +6078,131 @@ index 220f008..7e36f09 100644
 -  assertEqual(summaryA.baseHp, summaryB.baseHp, '血量一致');
 -  assertEqual(summaryA.kills, summaryB.kills, '击杀一致');
 -  assertEqual(summaryA.waveReached, summaryB.waveReached, '波次一致');
--});
--
++/* ------------------------------ 第 1 波后的金币消耗口 ------------------------------ */
++
++test('补给：准备阶段不可用，开波后可用且扣金币', function () {
++  var battle = new Battle({ seed: 11, levelIndex: 5 });
++  assertEqual(battle.supplyState('repair').reason, 'phase', '准备阶段禁用补给');
++  battle.coins = 60;
++  battle.baseHp = 60;
++  battle.startWave();
++  var before = battle.coins;
++  var result = battle.useSupply('repair');
++  assert(result.ok, '开波后可用修补');
++  assert(result.heal === Config.SUPPLIES.repair.heal, '回复量按配置');
++  assertEqual(battle.coins, before - Config.SUPPLIES.repair.cost, '扣金币');
++  assertEqual(battle.baseHp, 60 + Config.SUPPLIES.repair.heal, '篝火回复');
++  assert(battle.supplyState('repair').reason === 'cooldown', '进入冷却');
+ });
+ 
 -test('整局模拟：第一关机器人可以通关', function () {
 -  var battle = new Battle({ seed: 1, levelIndex: 0 });
 -  var summary = playBot(battle, 300);
 -  assert(summary.victory, '机器人通关，实际=' + JSON.stringify(summary));
 -  assert(summary.charges > 10, '充能循环在跑，实际=' + summary.charges);
 -  assert(summary.fires > 5, '符印有开火，实际=' + summary.fires);
--});
--
++test('补给：次数上限 / 冷却 / 金币不足都会被拒绝', function () {
++  var battle = new Battle({ seed: 12, levelIndex: 5 });
++  battle.startWave();
++  battle.coins = 999;
++  var def = Config.SUPPLIES.sprint;
++  for (var i = 0; i < def.limit; i++) {
++    battle.supplies.sprint.cd = 0;
++    assert(battle.useSupply('sprint').ok, '第 ' + (i + 1) + ' 次可用');
++  }
++  assertEqual(battle.supplyState('sprint').reason, 'limit', '超过次数上限');
++  battle.supplies.repair.cd = 0;
++  battle.coins = 0;
++  assertEqual(battle.supplyState('repair').reason, 'coins', '金币不足');
++  battle.coins = 999;
++  battle.baseHp = battle.maxHp;
++  assertEqual(battle.supplyState('repair').reason, 'full', '耐久满时不需要修补');
++  battle.baseHp = 40;
++  battle.supplies.repair.cd = 0;
++  battle.useSupply('repair');
++  advanceReal(battle, Config.SUPPLIES.repair.cooldown + 0.2);
++  assertEqual(battle.supplyState('repair').ok, true, '冷却结束后恢复可用');
+ });
+ 
 -test('整局模拟：场上一枚符印都没有时必定失败', function () {
 -  var battle = new Battle({ seed: 1, levelIndex: 0 });
 -  battle.board.reset();                 // 空场：只靠篝火反灼撑不住
 -  advance(battle, 240);
 -  assert(battle.state === 'defeat', '没有符印会失败，实际=' + battle.state);
++test('补给：疾风让守夜人加速，计时结束恢复', function () {
++  var battle = new Battle({ seed: 13, levelIndex: 5 });
++  battle.startWave();
++  battle.coins = 999;
++  var result = battle.useSupply('sprint');
++  assert(result.ok, '疾风可用');
++  assertClose(battle.heroBuffScale, Config.SUPPLIES.sprint.buffScale, 0.001, '加速倍率');
++  assertClose(battle.heroBuffTimer, Config.SUPPLIES.sprint.buffTime, 0.1, '持续时间');
++  advance(battle, Config.SUPPLIES.sprint.buffTime + 0.3);
++  assertClose(battle.heroBuffScale, 1, 0.001, '到时恢复');
++});
++
++test('补给：金币花在补给上会记入结算统计', function () {
++  var battle = new Battle({ seed: 14, levelIndex: 5 });
++  battle.startWave();
++  battle.coins = 100;
++  battle.baseHp = 50;
++  battle.useSupply('repair');
++  var summary = battle.getSummary();
++  assertEqual(summary.supplyUses, 1, '补给使用 1 次');
++  assertEqual(summary.supplies.repair, 1, '修补 1 次');
++  assertEqual(summary.supplySpent, Config.SUPPLIES.repair.cost, '补给花费统计');
++});
++
++test('出售撤销：准备阶段 5 秒内可恢复，开波后失效', function () {
++  var battle = new Battle({ seed: 15, levelIndex: 1 });
++  var cell = battle.layout.placeable[0];
++  battle.coins = 60;
++  var bought = battle.buy(battle.shopTypes[0], cell);
++  assert(bought.ok, '买到符印');
++  var coinsAfterBuy = battle.coins;
++  var sold = battle.sell(cell);
++  assert(sold.ok, '出售成功');
++  assert(battle.canUndoSell(), '可以撤销');
++  var undo = battle.undoSell();
++  assert(undo.ok, '撤销成功');
++  assertEqual(battle.coins, coinsAfterBuy, '退款扣回');
++  assert(battle.board.at(cell), '符印回到原位');
++  assertEqual(battle.sold, 0, '出售计数回滚');
++  assertEqual(battle.canUndoSell(), false, '撤销只能一次');
++
++  battle.sell(cell);
++  battle.startWave();
++  assertEqual(battle.undoSell().reason, 'phase', '开波后不能再撤销');
++});
++
++test('出售撤销：窗口过期后失败', function () {
++  var battle = new Battle({ seed: 16, levelIndex: 1 });
++  var cell = battle.layout.placeable[0];
++  battle.coins = 60;
++  battle.buy(battle.shopTypes[0], cell);
++  battle.sell(cell);
++  advanceReal(battle, Config.SELL_UNDO_TIME + 0.3);
++  assertEqual(battle.undoSell().reason, 'expired', '超过 5 秒撤销窗口');
++});
++
++test('波末利息：按持有金币结算，有单波上限', function () {
++  var battle = new Battle({ seed: 17, levelIndex: 1 });
++  battle.wave = 1;
++  battle.coins = 100;
++  var before = battle.coins;
++  battle.spawnQueue = [];
++  battle.enemies = [];
++  battle.waveTotal = 1;
++  battle.state = 'fighting';
++  battle.clearWave();
++  var expected = Config.interestOf(before);
++  assertEqual(expected, Config.INTEREST.cap, '上限生效');
++  assertEqual(battle.coins - before, 6 + 1 * 3 + expected, '波次奖励 + 利息');
++  assertEqual(battle.interestEarned, expected, '利息统计');
++  battle.coins = 5;
++  assertEqual(Config.interestOf(battle.coins), 0, '金币少时没有利息');
++});
++
 +/* ------------------------------ 巡逻 / 布局 ------------------------------ */
 +
 +test('巡逻：三种布局都能连续走完所有合法格，且不穿障碍', function () {
@@ -5366,7 +6236,7 @@ index 220f008..7e36f09 100644
    var lastX = battle.hero.x;
    var lastY = battle.hero.y;
    var still = 0;
-@@ -605,13 +893,11 @@ test('巡逻：连续移动，格心不停顿（最多 1 帧静止）', function
+@@ -605,13 +1093,11 @@ test('巡逻：连续移动，格心不停顿（最多 1 帧静止）', function
      lastY = battle.hero.y;
    }
    assert(maxStill <= 1, '没有格心停顿，最长静止帧=' + maxStill);
@@ -5381,7 +6251,7 @@ index 220f008..7e36f09 100644
    battle.update(1 / 60);
    var hero = battle.hero;
    assert(battle.alpha >= 0 && battle.alpha < 1.0001, 'alpha 合法，实际=' + battle.alpha);
-@@ -619,104 +905,206 @@ test('巡逻：渲染插值 alpha 在 0..1，主角 prevX 跟随逻辑步', func
+@@ -619,104 +1105,209 @@ test('巡逻：渲染插值 alpha 在 0..1，主角 prevX 跟随逻辑步', func
    assert(moved <= 0.2, '单步位移不会跳格，实际=' + moved);
  });
  
@@ -5649,9 +6519,9 @@ index 220f008..7e36f09 100644
 +  assert(battle.state === 'defeat', '没有符印会失败，实际=' + battle.state);
 +});
 +
-+test('平衡：不同买法结果不同（群伤 / 单体 / 控制治疗 / 手生）', function () {
++test('平衡：首领关不同买法结果不同（群伤 / 单体 / 控制治疗 / 手生）', function () {
 +  var bots = require(path.join(__dirname, 'bots.js'));
-+  var rows = bots.report({ seeds: 4, level: 3, strategies: ['aoe', 'single', 'support', 'casual'] });
++  var rows = bots.report({ seeds: 6, level: 5, strategies: ['aoe', 'single', 'support', 'casual'] });
 +  var rates = {};
 +  rows.forEach(function (row) { rates[row.strategy] = row.winRate; });
 +  var values = Object.keys(rates).map(function (key) { return rates[key]; });
@@ -5659,6 +6529,9 @@ index 220f008..7e36f09 100644
 +    '策略之间有胜率差异: ' + JSON.stringify(rates));
 +  assert(values.some(function (v) { return v > 0; }), '不是所有策略都 0%');
 +  assert(values.some(function (v) { return v < 1; }), '不是所有策略都 100%');
++  // 手生（不合成、不挑选）明显低于熟练打法，但也不是必败
++  assert(rates.casual < rates.aoe || rates.casual < rates.support,
++    '手生打法应该更难通关: ' + JSON.stringify(rates));
 +});
 +
 +test('平衡：第 6 关在熟练机器人手里可以通关', function () {
@@ -5853,7 +6726,7 @@ index 385d0b3..12cc0d6 100644
  assert(app.battle.fires > 0, '符印充满后开火，实际=' + app.battle.fires);
  assert(app.battle.kills > 0, '战斗中有击杀');
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
-index bf3c5b8..dbe4647 100644
+index bf3c5b8..2b25ad7 100644
 --- a/game-Douyin/ember-watch/tools/capture-screens.js
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
 @@ -171,6 +171,21 @@ async function main() {
@@ -5878,7 +6751,7 @@ index bf3c5b8..dbe4647 100644
    console.log('开始浏览器端到端验证…');
    await send('Page.navigate', { url: URL });
    await sleep(1200);
-@@ -209,140 +224,228 @@ async function main() {
+@@ -209,140 +224,265 @@ async function main() {
    check('未解锁关卡被拦住', s.screen === 'levels', s.screen);
  
    // 进入第一关的携带界面
@@ -6128,10 +7001,47 @@ index bf3c5b8..dbe4647 100644
 +  await evaluate('window.__QA__.openLoadout(3)');
 +  await sleep(300);
 +  await click(240, 690, 700);
++  s = await state();
++  check('第四关使用带障碍的林障布局', s.layout === 'hedge', s.layout);
++  var hedgeCells = await evaluate('window.__QA__.app.battle.layout.placeable.length');
++  check('林障 3×3 有 6 个可放置格（格子拉大到 48px）', hedgeCells === 6, hedgeCells);
++  var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
++  check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
++  await screenshot('13-layout-hedge.png');
++
++  // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
++  await evaluate('window.__QA__.selectShop(window.__QA__.app.battle.shopTypes[0])');
++  await evaluate('(function(){var b=window.__QA__.app.battle;' +
++    'window.__QA__.placeAt(b.layout.placeable[0]);})()');
++  var afterBuyCoins = (await state()).coins;
++  await evaluate('(function(){var b=window.__QA__.app.battle;' +
++    'window.__QA__.sellAt(b.layout.placeable[0]);})()');
++  s = await state();
++  check('出售写着可撤销', !!s.lastSell, s.lastSell);
++  check('出售返还金币', s.coins > afterBuyCoins, { before: afterBuyCoins, after: s.coins });
++  await screenshot('27-undo-sell.png');
++  await evaluate('window.__QA__.undoSell()');
++  s = await state();
++  check('撤销出售后金币扣回', s.coins === afterBuyCoins, { coins: s.coins, want: afterBuyCoins });
++  var restored = await evaluate('(function(){var b=window.__QA__.app.battle;' +
++    'return !!b.board.at(b.layout.placeable[0]);})()');
++  check('撤销出售后符印回到原位', restored === true, restored);
++  check('撤销后出售计数回滚', s.sold === 0, s.sold);
++
++  // 战场补给：第 1 波后金币的消耗口（修补篝火）
++  await evaluate('window.__QA__.startWave()');
++  s = await state();
++  check('林障关开波后商店关闭', s.shopOpen === false, s.shopOpen);
++  await evaluate('(function(){var b=window.__QA__.app.battle;b.baseHp=60;b.coins=40;})()');
++  var coinsBeforeSupply = (await state()).coins;
++  await click(172, 675, 300);
    s = await state();
 -  check('第二关进入战斗', s.screen === 'playing' && s.level === 2, s);
-+  check('第四关使用带障碍 4×3 布局', s.layout === 'hedge', s.layout);
-+  await screenshot('13-layout-hedge.png');
++  check('点「紧急修补」消耗金币', s.coins <= coinsBeforeSupply - 10,
++    { before: coinsBeforeSupply, after: s.coins });
++  check('修补记入补给次数', s.supplyUses >= 1, s.supplyUses);
++  check('修补进入冷却', s.supplies.repair.cd > 0, s.supplies.repair);
++  await screenshot('26-supply.png');
 +
 +  // 失败 + mock 广告复活
    await evaluate('window.__QA__.bareBattle(4242)');
@@ -6191,7 +7101,7 @@ index bf3c5b8..dbe4647 100644
    await click(240, 401, 300);
    s = await state();
    check('继续按钮恢复游戏', s.paused === false, s);
-@@ -409,7 +512,7 @@ async function main() {
+@@ -409,7 +549,7 @@ async function main() {
      if (summary && summary.victory) {
        check('第 6 关通关后结算页显示胜利', s.screen === 'result' && s.summary
          && s.summary.victory, s.screen);
@@ -6200,7 +7110,7 @@ index bf3c5b8..dbe4647 100644
      }
    }
  
-@@ -422,11 +525,11 @@ async function main() {
+@@ -422,11 +562,11 @@ async function main() {
    check('主角在棋盘内圈巡逻', !!s.hero && s.hero.entries >= 1, s.hero);
    check('场景带加速 buff', s.heroBuff > 0, s.heroBuff);
    check('场景处于霜冻状态', s.frost > 0, s.frost);
@@ -6214,7 +7124,7 @@ index bf3c5b8..dbe4647 100644
  
    // 先清空帧时间采样，避免把 autoplay/截图的长帧算进来
    await evaluate('window.__QA__.resetPerf()');
-@@ -444,8 +547,8 @@ async function main() {
+@@ -444,8 +584,8 @@ async function main() {
    check('游戏逻辑单帧耗时 < 4ms（模拟+绘制）', perf.simMs + perf.drawMs < 4,
      +(perf.simMs + perf.drawMs).toFixed(2));
    check('p95 帧时间 <= 34ms（headless 软件光栅的下限）', perf.p95 <= 34, perf.p95);
@@ -6225,7 +7135,7 @@ index bf3c5b8..dbe4647 100644
  
    // 连续移动采样：逐帧记录守夜人位置，统计最长静止时间
    var move = await evaluate('new Promise(function(resolve){' +
-@@ -468,12 +571,12 @@ async function main() {
+@@ -468,12 +608,12 @@ async function main() {
    var hitsBefore = s.campfireHits;
    s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 12000, '篝火受击');
    check('篝火被怪物冲撞（耐久跳字/震屏）', s.campfireHits > hitsBefore, s.campfireHits);
