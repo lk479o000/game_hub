@@ -1,7 +1,8 @@
 /**
- * 机器人平衡模拟（主动购买版）：5 种打法 × 多个种子 × 6 关。
- * 机器人在准备阶段从商店买符印、放到合法空格、合成，然后自己点「开始波次」，
- * 输出胜率 / 通关时间 / 篝火剩余 / 金币花费 / 符印使用 / 失败波次。
+ * 机器人平衡模拟（首波前商店版）：5 种打法 × 多个种子 × 6 关。
+ * 机器人在第一波前的 30 秒准备阶段从商店买符印、放到合法空格、合成，然后自己点「立即开战」；
+ * 第 1 波开始后商店关闭，之后波次之间只有 2.5 秒间隔，机器人只能继续合成。
+ * 输出胜率 / 通关时间（模拟秒与真实秒）/ 篝火剩余 / 金币花费 / 符印使用 / 失败波次。
  *
  * 用法：
  *   node test/bots.js                # 全量报告（5 策略 × 6 关 × 12 种子）
@@ -216,8 +217,8 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
   var battle = new Battle({ seed: seed, levelIndex: levelIndex, loadout: loadout });
   var timer = 0;
   var failWave = 0;
-  var prepWaits = 0;
-  var lastPrep = battle.state === 'prep';
+  var intermissions = 0;
+  var lastState = battle.state;
 
   while (!battle.isTerminal() && battle.elapsed < (maxSeconds || 240)) {
     timer += STEP_DT;
@@ -225,8 +226,8 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
       timer = 0;
       tickStrategy(strategy, battle);
     }
-    if (battle.state === 'prep' && !lastPrep) prepWaits++;
-    lastPrep = battle.state === 'prep';
+    if (battle.state === 'intermission' && lastState !== 'intermission') intermissions++;
+    lastState = battle.state;
     battle.update(STEP_DT);
     if (battle.isTerminal() && battle.state === 'defeat') failWave = battle.wave;
   }
@@ -238,7 +239,7 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
     return entry.item.type + 'L' + entry.item.level;
   });
   summary.failWave = failWave;
-  summary.prepWaits = prepWaits;
+  summary.intermissions = intermissions;
   return summary;
 }
 
@@ -294,6 +295,7 @@ function report(options) {
         games: results.length,
         winRate: +(wins.length / results.length).toFixed(2),
         avgTime: +avg(times).toFixed(1),
+        avgReal: +(avg(times) / Config.TIME_SCALE).toFixed(1),
         p90Time: +percentile(times, 0.9).toFixed(1),
         avgHp: +avg(hps).toFixed(0),
         avgSpent: +avg(results.map(function (r) { return r.spent; })).toFixed(0),
@@ -324,7 +326,7 @@ function printReport(rows) {
     while (text.length < width) text += ' ';
     return text;
   };
-  console.log('关卡  布局    策略        胜率   通关均时  P90    剩余耐久 花费 返还 购买 均阶  失败波次');
+  console.log('关卡  布局    策略        胜率   模拟均时 真实均时 P90    剩余耐久 花费 返还 购买 均阶  失败波次');
   rows.forEach(function (r) {
     var fails = Object.keys(r.failures).length
       ? Object.keys(r.failures).map(function (w) { return w + '波×' + r.failures[w]; }).join(' ')
@@ -332,6 +334,7 @@ function printReport(rows) {
     console.log(pad('L' + r.level, 6) + pad(r.layout, 8) + pad(r.strategy, 12)
       + pad((r.winRate * 100).toFixed(0) + '%', 7)
       + pad(r.avgTime ? r.avgTime + 's' : '-', 9)
+      + pad(r.avgReal ? r.avgReal + 's' : '-', 9)
       + pad(r.p90Time ? r.p90Time + 's' : '-', 7)
       + pad(r.avgHp, 9) + pad(r.avgSpent, 5) + pad(r.avgRefunded, 5)
       + pad(r.avgBought, 5) + pad(r.avgLevel, 6) + fails);

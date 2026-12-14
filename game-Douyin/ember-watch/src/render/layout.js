@@ -2,7 +2,8 @@
  * 逻辑坐标下的 UI 布局（480×854）。渲染与点击命中共用同一份矩形，避免错位。
  *
  * 棋盘尺寸由布局数据驱动（cols/rows），以篝火格为屏幕中心自动缩放：
- * 3×3 用 62px 格子，4×3 / 3×4 自动缩小到安全区域内。
+ * 缩放同时受「四面出怪环」约束 —— 出生方环必须完整落在安全区内（不压 HUD、不压底部按钮），
+ * 因此大棋盘（4×3）的格子会更小，但进场路径长度在所有布局上一致。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -14,22 +15,24 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
   'use strict';
 
-  var AREA = { cx: 240, cy: 384, maxW: 256, maxH: 236 };
-  var GAP = 8;
-  var MAX_CELL = 62;
+  // 安全区：上沿避开 HUD（约 148px），下沿避开波间提示（712px）
+  var AREA = { cx: 240, cy: 415, halfW: 224, halfH: 286 };
+  var GAP = 4;
+  var MAX_STEP = 58;
 
   var state = {
-    layout: null, board: null, center: { x: AREA.cx, y: AREA.cy }, worldScale: 70
+    layout: null, board: null, center: { x: AREA.cx, y: AREA.cy }, worldScale: 54
   };
 
   function computeBoard(layout) {
     var lay = C.layoutOf(layout);
-    var cell = Math.floor(Math.min(
-      MAX_CELL,
-      (AREA.maxW - GAP * (lay.cols - 1)) / lay.cols,
-      (AREA.maxH - GAP * (lay.rows - 1)) / lay.rows
+    // 出生方环半边长（含参差抖动），必须整圈落在安全区内
+    var extent = C.spawnHalf(lay) + C.SPAWN_JITTER;
+    var step = Math.floor(Math.min(
+      MAX_STEP, AREA.halfW / extent, AREA.halfH / extent
     ));
-    var step = cell + GAP;
+    step = Math.max(24, step);
+    var cell = step - GAP;
     var width = cell * lay.cols + GAP * (lay.cols - 1);
     var height = cell * lay.rows + GAP * (lay.rows - 1);
     var x = AREA.cx - (lay.origin.col * step + cell / 2);
@@ -88,6 +91,18 @@
     return dx * dx + dy * dy <= circle.r * circle.r;
   }
 
+  /** 四面出怪的出生方环在屏幕上的外接矩形（测试用来断言不压 UI） */
+  function spawnSquare() {
+    var half = (C.spawnHalf(state.layout) + C.SPAWN_JITTER) * state.worldScale;
+    return {
+      x: state.center.x - half,
+      y: state.center.y - half,
+      w: half * 2,
+      h: half * 2,
+      half: half
+    };
+  }
+
   /** 关卡选择里的小型棋盘形状预览：返回每格的中心点与是否障碍 */
   function shapePreview(layout, cx, cy, cellSize) {
     var lay = C.layoutOf(layout);
@@ -135,6 +150,10 @@
     pointInRect: pointInRect,
     pointInCircle: pointInCircle,
     shapePreview: shapePreview,
+    spawnSquare: spawnSquare,
+
+    /** 战斗安全区：出生环、怪物与弹道都不应该压到 HUD / 底部按钮 */
+    safe: { top: 148, bottom: 700, left: 0, right: 480 },
 
     hud: {
       title: { x: 18, y: 30 },
@@ -149,16 +168,17 @@
     baseOrb: { x: 426, y: 774, r: 38 },
     hint: { x: 240, y: 824 },
 
-    /** 准备阶段商店（战斗中也显示，但按钮禁用） */
+    /** 第一波前的准备商店（之后永久关闭） */
     shop: {
-      panel: { x: 14, y: 514, w: 452, h: 236 },
-      header: { x: 26, y: 522, w: 250, h: 20 },
-      sell: { x: 330, y: 518, w: 126, h: 26 },
-      card: { x: 24, y: 550, w: 139, h: 68, gapX: 8, gapY: 8, cols: 3 },
-      start: { x: 96, y: 700, w: 288, h: 42 },
-      locked: { x: 96, y: 700, w: 288, h: 42 }
+      panel: { x: 14, y: 508, w: 452, h: 238 },
+      header: { x: 28, y: 522, w: 250, h: 20 },
+      timer: { x: 262, y: 512, w: 194, h: 26 },
+      sell: { x: 330, y: 516, w: 126, h: 24 },
+      card: { x: 24, y: 552, w: 139, h: 64, gapX: 8, gapY: 8, cols: 3 },
+      start: { x: 96, y: 692, w: 288, h: 44 }
     },
-    preview: { y: 502 },
+    /** 波间提示（战斗中/波间休息时显示，位置在棋盘下方、按钮上方） */
+    preview: { y: 712 },
     ads: {
       coins: { x: 100, y: 762, w: 126, h: 34 },
       month: { x: 236, y: 762, w: 132, h: 34 }

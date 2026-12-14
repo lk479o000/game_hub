@@ -65,10 +65,17 @@
     this.baseHp = C.BASE_HP;
     this.maxHp = C.BASE_HP;
     this.wave = 1;
-    this.state = 'prep';           // prep | fighting | victory | defeat
+    this.state = 'prep';           // prep | fighting | intermission | victory | defeat
+    // 第一波前只有一次准备阶段：30 秒真实倒计时，商店可用，可随时「立即开始」
+    this.prepTimer = C.PREP_FIRST;
+    this.prepPaused = false;       // 引导卡片/逐字引导没走完时暂停倒计时
+    this.settleTimer = 0;          // 波间自动开波倒计时（真实秒）
+    this.shopClosed = false;       // 第 1 波开始后商店永久关闭
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnInterval = C.SPAWN_INTERVAL;
+    this.spawnSideBag = [];
+    this.spawnSideCount = { top: 0, right: 0, bottom: 0, left: 0 };
     this.waveTotal = C.waveSize(this.levelIndex, 1);
     this.enemies = [];
     this.projectiles = [];
@@ -82,6 +89,7 @@
     this.refunded = 0;
     this.bought = {};
     this.elapsed = 0;
+    this.realElapsed = 0;
     this.acc = 0;
     this.alpha = 0;
     this.slowTimer = 0;
@@ -264,22 +272,43 @@
     return result;
   };
 
-  /** 玩家点「开始波次」：准备阶段 → 战斗 */
+  /** 商店只在第一波前的准备阶段开放；开波后永久关闭 */
+  Battle.prototype.shopOpen = function () {
+    return this.state === 'prep' && !this.shopClosed;
+  };
+
+  /** 准备倒计时剩余秒数（真实时间） */
+  Battle.prototype.prepRemaining = function () {
+    return this.state === 'prep' ? Math.max(0, this.prepTimer) : 0;
+  };
+
+  /** 玩家点「立即开始」：准备阶段 → 战斗 */
   Battle.prototype.startWave = function () {
     if (this.isTerminal()) return { ok: false, reason: 'ended' };
     if (this.state !== 'prep') return { ok: false, reason: 'phase' };
+    return this.beginWave(false);
+  };
+
+  /** 真正开一波：准备阶段（手动/倒计时到点）与波间间隔都会走到这里 */
+  Battle.prototype.beginWave = function (auto) {
     this.state = 'fighting';
+    this.shopClosed = true;
+    this.prepTimer = 0;
+    this.settleTimer = 0;
     this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
     this.waveTotal = this.spawnQueue.length;
     this.spawnTimer = 0;
     this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
-    this.events.push({ t: 'waveStart', wave: this.wave, total: this.waveTotal });
-    return { ok: true, wave: this.wave, total: this.waveTotal };
+    this.events.push({
+      t: 'waveStart', wave: this.wave, total: this.waveTotal, auto: !!auto
+    });
+    return { ok: true, wave: this.wave, total: this.waveTotal, auto: !!auto };
   };
 
-  /** 波次预览：下一波（准备阶段就是当前波）的构成 */
+  /** 波次预览：准备阶段/波间休息显示即将开始的一波，战斗中显示下一波 */
   Battle.prototype.nextWavePreview = function () {
-    var wave = this.state === 'prep'
+    var waiting = this.state === 'prep' || this.state === 'intermission';
+    var wave = waiting
       ? this.wave
       : Math.min(this.totalWaves, this.wave + 1);
     // 每帧都会读预览：按波次缓存，避免持续分配对象
@@ -308,7 +337,19 @@
   Battle.prototype.update = function (dt) {
     if (this.isTerminal()) return;
     if (!(dt > 0)) return;
-    this.acc += Math.min(dt, 0.25);
+    this.realElapsed += dt;
+
+    // 倒计时用真实时间：30 秒准备 / 2.5 秒波间间隔，读秒不会被 TIME_SCALE 放慢
+    if (this.state === 'prep' && !this.prepPaused) {
+      this.prepTimer = Math.max(0, this.prepTimer - dt);
+      if (this.prepTimer <= 0) this.beginWave(true);
+    } else if (this.state === 'intermission') {
+      this.settleTimer = Math.max(0, this.settleTimer - dt);
+      if (this.settleTimer <= 0) this.beginWave(true);
+    }
+
+    // 战斗模拟统一放慢：守夜人、怪物、弹道、攻击间隔都按 TIME_SCALE 走
+    this.acc += Math.min(dt * C.TIME_SCALE, 0.25);
     var guard = 0;
     while (this.acc >= STEP && guard < 64) {
       this.acc -= STEP;
@@ -478,11 +519,27 @@
     return out;
   };
 
-  Battle.prototype.spawnEnemy = function (type) {
+  /** 四方出怪：每 4 只怪把四个方向各走一遍，保证任何一波都是四面夹击 */
+  Battle.prototype.nextSpawnSide = function () {
+    if (!this.spawnSideBag.length) {
+      var bag = [0, 1, 2, 3];
+      for (var i = bag.length - 1; i > 0; i--) {
+        var k = this.rng.int(i + 1);
+        var tmp = bag[i];
+        bag[i] = bag[k];
+        bag[k] = tmp;
+      }
+      this.spawnSideBag = bag;
+    }
+    return this.spawnSideBag.shift();
+  };
+
+  Battle.prototype.spawnEnemy = function (type, side) {
     var stats = C.enemyStats(type, this.wave, this.level.hpScale);
-    var angle = this.rng.range(C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
-    var x = Math.cos(angle) * C.SPAWN_RX;
-    var y = Math.sin(angle) * C.SPAWN_RY;
+    var pick = side === undefined || side === null ? this.nextSpawnSide() : side;
+    var point = C.spawnPoint(this.layout, this.rng, pick);
+    var x = point.x;
+    var y = point.y;
     var enemy = {
       id: this.nextEnemyId++,
       type: type,
@@ -492,6 +549,9 @@
       y: y,
       px: x,
       py: y,
+      spawnX: x,
+      spawnY: y,
+      spawnSide: point.side,
       hp: stats.hp,
       maxHp: stats.hp,
       speed: stats.speed,
@@ -512,8 +572,10 @@
       alive: true
     };
     this.enemies.push(enemy);
+    this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
     this.events.push({
-      t: 'spawn', x: x, y: y, type: type, tier: stats.tier, id: enemy.id
+      t: 'spawn', x: x, y: y, type: type, tier: stats.tier, id: enemy.id,
+      side: point.side, distance: +point.distance.toFixed(2)
     });
     return enemy;
   };
@@ -685,11 +747,14 @@
       this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
       return;
     }
-    // 回到准备阶段：不自动开波，等玩家买/放/合成后点「开始波次」
+    // 波间只留短暂间隔，倒计时结束自动开下一波（商店已在第 1 波开始后关闭）
     this.wave += 1;
-    this.state = 'prep';
+    this.state = 'intermission';
+    this.settleTimer = C.INTERMISSION;
     this.waveTotal = C.waveSize(this.levelIndex, this.wave);
-    this.events.push({ t: 'prep', wave: this.wave });
+    this.events.push({
+      t: 'intermission', wave: this.wave, seconds: C.INTERMISSION
+    });
   };
 
   /** mock 广告复活：篝火恢复耐久，当前波敌人退回森林重新走 */
@@ -700,11 +765,14 @@
     this.revives += 1;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
-      var angle = this.rng.range(C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
-      e.x = Math.cos(angle) * C.SPAWN_RX;
-      e.y = Math.sin(angle) * C.SPAWN_RY;
+      var point = C.spawnPoint(this.layout, this.rng, this.nextSpawnSide());
+      e.x = point.x;
+      e.y = point.y;
       e.px = e.x;
       e.py = e.y;
+      e.spawnX = e.x;
+      e.spawnY = e.y;
+      e.spawnSide = point.side;
       e.state = 'march';
       e.atkTimer = 0;
       e.burnTimer = C.CAMPFIRE_BURN_INTERVAL;
@@ -768,6 +836,10 @@
       campfireHits: this.campfireHits,
       charges: this.charges,
       fires: this.fires,
+      spawnSideCount: {
+        top: this.spawnSideCount.top, right: this.spawnSideCount.right,
+        bottom: this.spawnSideCount.bottom, left: this.spawnSideCount.left
+      },
       spent: this.spent,
       refunded: this.refunded,
       sold: this.sold,
@@ -776,6 +848,9 @@
       adCoins: this.adCoins,
       revives: this.revives,
       elapsed: this.elapsed,
+      realElapsed: +this.realElapsed.toFixed(2),
+      timeScale: C.TIME_SCALE,
+      shopClosed: this.shopClosed,
       seed: this.seed
     };
   };

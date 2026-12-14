@@ -201,15 +201,25 @@
       drawTree(ctx, trees[i][0], trees[i][1], trees[i][2], i % 2);
     }
 
-    // 左右边缘树影
+    // 左右边缘树影（四面出怪：侧面的怪物也从这条树线里走出来）
     drawTree(ctx, -16, 236, 0.95, 0);
     drawTree(ctx, 496, 262, 1.0, 1);
     drawTree(ctx, -20, 438, 0.85, 1);
     drawTree(ctx, 500, 468, 0.9, 0);
+    drawTree(ctx, -18, 560, 0.9, 0);
+    drawTree(ctx, 498, 586, 0.95, 1);
     drawBush(ctx, 26, 162, 0.65);
     drawBush(ctx, 454, 188, 0.6);
     drawBush(ctx, 12, 620, 0.7);
     drawBush(ctx, 470, 596, 0.65);
+    drawBush(ctx, 22, 340, 0.6);
+    drawBush(ctx, 458, 380, 0.62);
+
+    // 底部树线（下侧出怪的入口）
+    drawBush(ctx, 40, 694, 0.9);
+    drawBush(ctx, 150, 700, 0.8);
+    drawBush(ctx, 300, 698, 0.85);
+    drawBush(ctx, 440, 692, 0.9);
 
     // 底部灌木
     drawBush(ctx, 8, 838, 1.3);
@@ -1248,6 +1258,8 @@
   function drawTile(ctx, rect, index, battle, mergeable, app) {
     var item = battle.board.at(index);
     var t = app.time;
+    // 格子可能比 3×3 小（4×3 布局 + 长进场路径），内部元素按比例缩放
+    var k = Math.max(0.62, Math.min(1.1, rect.w / 52));
 
     if (!item) {
       fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13, '#2b2419');
@@ -1255,20 +1267,21 @@
       fillRoundRect(ctx, rect.x + 3, rect.y + 3, rect.w - 6, rect.h * 0.34, 10, 'rgba(255,255,255,0.035)');
       // 加号
       ctx.strokeStyle = 'rgba(150,126,86,0.75)';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * k;
       ctx.lineCap = 'round';
+      var plus = 11 * k;
       ctx.beginPath();
-      ctx.moveTo(rect.x + rect.w / 2 - 11, rect.y + rect.h / 2);
-      ctx.lineTo(rect.x + rect.w / 2 + 11, rect.y + rect.h / 2);
-      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h / 2 - 11);
-      ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h / 2 + 11);
+      ctx.moveTo(rect.x + rect.w / 2 - plus, rect.y + rect.h / 2);
+      ctx.lineTo(rect.x + rect.w / 2 + plus, rect.y + rect.h / 2);
+      ctx.moveTo(rect.x + rect.w / 2, rect.y + rect.h / 2 - plus);
+      ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h / 2 + plus);
       ctx.stroke();
-      // 空位提示：准备阶段显示「放 XX」/「选商店符印」，战斗中不可购买
+      // 空位提示：准备阶段显示「放 XX」/「选符印」，战斗中只提示可拖动合成
       var canPlace = battle.state === 'prep';
       var hintText = canPlace
-        ? (app.shopType ? '放 ' + C.SIGILS[app.shopType].name : '选商店符印')
-        : '战斗中';
-      txt(ctx, hintText, rect.x + rect.w / 2, rect.y + rect.h - 12, canPlace ? 8.6 : 8,
+        ? (app.shopType ? '放' + C.SIGILS[app.shopType].name : '选符印')
+        : '战斗';
+      txt(ctx, hintText, rect.x + rect.w / 2, rect.y + rect.h - 12, Math.max(7, 8.6 * k),
         canPlace ? (app.shopType ? 'rgba(255,226,150,0.95)' : 'rgba(186,164,120,0.72)')
           : 'rgba(150,140,120,0.45)', 'center', '600');
       if (canPlace && app.shopType) {
@@ -1308,15 +1321,19 @@
       mergeable[index] ? 'rgba(255,226,150,0.9)' : alphaColor(def.accent, 0.4), 1.6);
 
     // 图标
-    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 4, 34, false);
+    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 4,
+      Math.round(34 * k), false);
 
     // 攻击动作（突刺 / 连射 / 火环 / 治疗脉冲 / 疾行 / 冻结）
     var anim = app.attackAnims && app.attackAnims[index];
     if (anim) drawAttackAnim(ctx, rect, anim);
 
     // 等级
-    fillRoundRect(ctx, rect.x + 4, rect.y + 4, 25, 14, 7, 'rgba(20,15,9,0.82)');
-    txt(ctx, item.level + '阶', rect.x + 16.5, rect.y + 11.5, 8.5, def.accent, 'center', '700');
+    var levelW = 25 * k;
+    var levelH = 14 * k;
+    fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k, 'rgba(20,15,9,0.82)');
+    txt(ctx, item.level + '阶', rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6.5, 8.5 * k),
+      def.accent, 'center', '700');
 
     // 充能进度：need 段小格 + 右上角 x/need
     var need = stats.need;
@@ -1333,8 +1350,12 @@
       fillRoundRect(ctx, barX + s * (segW + gap), barY, segW, 5, 2.5,
         filled ? (full ? '#ffe27a' : def.accent) : 'rgba(64,58,44,0.75)');
     }
-    fillRoundRect(ctx, rect.x + rect.w - 29, rect.y + 4, 24, 14, 7, 'rgba(20,15,9,0.8)');
-    txt(ctx, charge + '/' + need, rect.x + rect.w - 17, rect.y + 11.5, 8.5,
+    var chargeW = 24 * k;
+    var chargeH = 14 * k;
+    fillRoundRect(ctx, rect.x + rect.w - chargeW - 5, rect.y + 4, chargeW, chargeH, 7 * k,
+      'rgba(20,15,9,0.8)');
+    txt(ctx, charge + '/' + need, rect.x + rect.w - chargeW / 2 - 5,
+      rect.y + 4 + chargeH / 2, Math.max(6.5, 8.5 * k),
       full ? '#ffe9a8' : 'rgba(198,232,246,0.92)', 'center', '700');
 
     // 满充待发：整格描边呼吸
@@ -1350,14 +1371,14 @@
     // 踩格瞬间的充能脉冲
     var cp = app.chargePulse && app.chargePulse[index];
     if (cp) {
-      var k = 1 - cp.life / cp.maxLife;
+      var pk = 1 - cp.life / cp.maxLife;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = (1 - k) * (cp.full ? 0.85 : 0.5);
+      ctx.globalAlpha = (1 - pk) * (cp.full ? 0.85 : 0.5);
       ctx.strokeStyle = cp.full ? '#ffe27a' : def.accent;
       ctx.lineWidth = cp.full ? 3 : 2;
       ctx.beginPath();
-      ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, 10 + k * 26, 0, Math.PI * 2);
+      ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, (10 + pk * 26) * k, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1365,11 +1386,12 @@
 
   function drawCampfireCell(ctx, rect, app) {
     var battle = app.battle;
+    var k = Math.max(0.62, Math.min(1.1, rect.w / 52));
     fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, '#2a2118');
     strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, 'rgba(140,108,62,0.75)', 2);
     fillRoundRect(ctx, rect.x + 4, rect.y + 4, rect.w - 8, rect.h - 8, 11, 'rgba(58,45,28,0.55)');
 
-    drawFire(ctx, rect.x + rect.w / 2, rect.y + rect.h / 2 + 22, 1.0, app.time, 0.85);
+    drawFire(ctx, rect.x + rect.w / 2, rect.y + rect.h / 2 + 22 * k, k, app.time, 0.85);
 
     // 篝火血条
     var ratio = C.clamp(battle.baseHp / battle.maxHp, 0, 1);
@@ -1694,34 +1716,44 @@
     ctx.restore();
   }
 
-  /** 森林边缘的雾气与出生弧：让「从森林走到结界」的路径一眼能看清 */
+  /**
+   * 四面出怪的树线：上下左右各有一条虚线出生环 + 雾气，
+   * 让「从哪一侧的森林走进来」一眼能看清。
+   */
   function drawApproachMist(ctx, t) {
     var b = UI.worldToScreen(0, 0);
-    var rx = C.SPAWN_RX * UI.worldScale;
-    var ry = C.SPAWN_RY * UI.worldScale;
+    var half = (C.spawnHalf(UI.layout) + C.SPAWN_JITTER) * UI.worldScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (var i = 0; i < 4; i++) {
-      var ph = t * (0.16 + i * 0.05) + i * 1.7;
-      var x = b.x + Math.sin(ph) * rx * 0.5;
-      var y = b.y - ry * (0.7 + 0.07 * Math.cos(ph * 0.7));
-      var g = ctx.createRadialGradient(x, y, 4, x, y, 70);
-      g.addColorStop(0, 'rgba(126,186,126,0.06)');
-      g.addColorStop(1, 'rgba(90,150,90,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 70, 38, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // 四边的雾团：上/右/下/左各两团，缓慢漂移
+    for (var s = 0; s < 4; s++) {
+      for (var i = 0; i < 2; i++) {
+        var ph = t * (0.14 + i * 0.06) + s * 1.9 + i * 2.3;
+        var along = (i === 0 ? -0.45 : 0.4) * half + Math.sin(ph) * half * 0.18;
+        var depth = half * 0.94 + Math.cos(ph * 0.8) * 10;
+        var x = b.x;
+        var y = b.y;
+        if (s === 0) { x += along; y -= depth; }
+        else if (s === 1) { x += depth; y += along; }
+        else if (s === 2) { x += along; y += depth; }
+        else { x -= depth; y += along; }
+        var g = ctx.createRadialGradient(x, y, 4, x, y, 64);
+        g.addColorStop(0, 'rgba(126,186,126,0.055)');
+        g.addColorStop(1, 'rgba(90,150,90,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 64, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(158,214,146,0.13)';
+    ctx.strokeStyle = 'rgba(158,214,146,0.14)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 12]);
     ctx.lineDashOffset = -t * 16;
-    ctx.beginPath();
-    ctx.ellipse(b.x, b.y, rx, ry, 0, C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
+    roundRectPath(ctx, b.x - half, b.y - half, half * 2, half * 2, 34);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
@@ -1737,9 +1769,9 @@
     // 守夜人身上的加速 buff 同时用一条状态条提示（不遮挡符印）
     if (battle.heroBuffTimer > 0) {
       var chipW = 108;
-      fillRoundRect(ctx, 240 - chipW / 2, 474, chipW, 20, 10, 'rgba(18,52,56,0.9)');
-      strokeRoundRect(ctx, 240 - chipW / 2, 474, chipW, 20, 10, 'rgba(150,240,235,0.8)', 1.2);
-      txt(ctx, '疾行加速 ' + battle.heroBuffTimer.toFixed(1) + 's', 240, 484.5, 10,
+      fillRoundRect(ctx, 244, 730, chipW, 20, 10, 'rgba(18,52,56,0.9)');
+      strokeRoundRect(ctx, 244, 730, chipW, 20, 10, 'rgba(150,240,235,0.8)', 1.2);
+      txt(ctx, '疾行加速 ' + battle.heroBuffTimer.toFixed(1) + 's', 244 + chipW / 2, 740.5, 10,
         '#c8fff8', 'center', '700');
     }
 
@@ -2121,31 +2153,40 @@
   function drawWaveStatus(ctx, app) {
     var w = UI.hud.waveStatus;
     var battle = app.battle;
-    var status = battle.state === 'prep'
-      ? (app.canStartWave && app.canStartWave() ? '准备阶段 · 点击开始' : '准备阶段 · 完成引导')
-      : '剩余 ' + battle.waveRemaining();
+    var status;
+    var progress;
+    if (battle.state === 'prep') {
+      // 顶部只放短状态，倒计时细节在商店面板里，避免压住暂停/倍速按钮
+      status = battle.prepPaused ? '引导中·暂停' : '准备 ' + battle.prepRemaining().toFixed(1) + 's';
+      progress = 1 - battle.prepRemaining() / C.PREP_FIRST;
+    } else if (battle.state === 'intermission') {
+      status = battle.settleTimer.toFixed(1) + 's 后开波';
+      progress = 1 - battle.settleTimer / C.INTERMISSION;
+    } else {
+      status = '剩余 ' + battle.waveRemaining();
+      progress = battle.waveProgress();
+    }
     var text = '第 ' + battle.wave + '/' + battle.totalWaves + ' 波 · ' + status;
     txt(ctx, text, w.x, w.y, 10.5,
-      battle.state === 'prep' ? '#e8c77f' : 'rgba(232,220,190,0.88)',
+      battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f',
       'center', '600', 'rgba(10,8,5,0.7)');
 
-    var progress = battle.state === 'prep'
-      ? (app.canStartWave && app.canStartWave() ? 1 : 0)
-      : battle.waveProgress();
     fillRoundRect(ctx, w.x - w.barW / 2, w.barY, w.barW, 3.5, 2, 'rgba(60,50,32,0.75)');
-    fillRoundRect(ctx, w.x - w.barW / 2, w.barY, Math.max(0.001, w.barW * progress), 3.5, 2,
-      battle.state === 'prep' ? '#d4a74e' : '#8fc96b');
+    fillRoundRect(ctx, w.x - w.barW / 2, w.barY,
+      Math.max(0.001, w.barW * C.clamp(progress, 0, 1)), 3.5, 2,
+      battle.state === 'fighting' ? '#8fc96b' : '#d4a74e');
   }
 
-  /** 下一波预览：让玩家在准备阶段针对性买/放 */
+  /** 波次预览：准备阶段写进商店面板，战斗/波间显示在棋盘下方 */
   function drawWavePreview(ctx, app) {
     var battle = app.battle;
+    if (!battle || battle.state === 'prep') return;
     var preview = battle.nextWavePreview();
     var parts = preview.parts.map(function (part) {
       return part.name + '×' + part.count;
     });
-    var label = battle.state === 'prep'
-      ? '下一波 ' + preview.wave + '/' + battle.totalWaves + ' 波'
+    var label = battle.state === 'intermission'
+      ? '下一波 ' + preview.wave + '/' + battle.totalWaves + ' 波（' + battle.settleTimer.toFixed(1) + 's）'
       : '本波剩余 ' + battle.waveRemaining();
     var text = label + ' · ' + parts.join(' · ');
     ctx.save();
@@ -2156,20 +2197,19 @@
     txt(ctx, text, 240, UI.preview.y, 10, 'rgba(226,214,182,0.92)', 'center', '600');
     // 首领波高亮
     var hasBoss = preview.parts.some(function (part) { return part.tier === 'boss'; });
-    if (hasBoss && battle.state === 'prep') {
+    if (hasBoss) {
       txt(ctx, '首领波', 240 + w / 2 - 6, UI.preview.y - 14, 8.5, '#ff9a7a', 'center', '700');
     }
   }
 
-  /** 准备阶段商店：价格 / 剩余数量 / 效果 / 出售 */
+  /** 第一波前的准备商店：价格 / 上限 / 效果 / 出售 / 倒计时（之后永久关闭） */
   function drawShop(ctx, app) {
     var battle = app.battle;
+    if (!battle || battle.state !== 'prep') return;
     var shop = UI.shop;
-    var prep = battle.state === 'prep';
     var panel = shop.panel;
-    fillRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20, 'rgba(20,17,11,0.86)');
-    strokeRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20,
-      prep ? 'rgba(200,160,86,0.6)' : 'rgba(110,100,78,0.4)', 1.6);
+    fillRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20, 'rgba(20,17,11,0.9)');
+    strokeRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20, 'rgba(200,160,86,0.6)', 1.6);
 
     var cap = Math.min(battle.level.countLimit, battle.layout.placeable.length);
     var items = battle.board.items();
@@ -2177,21 +2217,40 @@
     txt(ctx, '守夜商店', panel.x + 14, panel.y + 16, 12.5, '#f0d8a4', 'left', '700');
     txt(ctx, '符印 ' + items.length + '/' + cap + ' · 种类 ' + types.length + '/'
       + battle.level.typeLimit + ' · 余烬 ' + battle.coins,
-      panel.x + 92, panel.y + 16, 9.5,
-      prep ? 'rgba(224,206,172,0.85)' : 'rgba(150,140,120,0.6)', 'left', '600');
+      panel.x + 78, panel.y + 16, 9.5, 'rgba(224,206,172,0.85)', 'left', '600');
 
-    // 出售按钮：选中棋盘上的符印时才出现
+    // 倒计时（出售按钮出现时让位，倒计时在顶部状态条也能看到）
     var selected = app.selection !== null && app.selection !== undefined
       ? battle.board.at(app.selection) : null;
     if (selected) {
       var sellRect = shop.sell;
       fillRoundRect(ctx, sellRect.x, sellRect.y, sellRect.w, sellRect.h, 13,
-        prep ? 'rgba(96,64,28,0.95)' : 'rgba(60,52,36,0.7)');
+        'rgba(96,64,28,0.95)');
       strokeRoundRect(ctx, sellRect.x, sellRect.y, sellRect.w, sellRect.h, 13,
-        prep ? 'rgba(232,185,85,0.85)' : 'rgba(120,108,82,0.5)', 1.2);
+        'rgba(232,185,85,0.85)', 1.2);
       txt(ctx, '出售 +' + C.sellValue(selected.type, selected.level),
-        sellRect.x + sellRect.w / 2, sellRect.y + 17, 10.5,
-        prep ? '#ffe2a0' : 'rgba(180,168,140,0.6)', 'center', '700');
+        sellRect.x + sellRect.w / 2, sellRect.y + 16, 10.5, '#ffe2a0', 'center', '700');
+    } else {
+      var paused = !!battle.prepPaused;
+      var timerText = paused
+        ? '引导中 · 倒计时暂停'
+        : '自动开战 ' + battle.prepRemaining().toFixed(1) + 's';
+      fillRoundRect(ctx, shop.timer.x, shop.timer.y, shop.timer.w, shop.timer.h, 13,
+        paused ? 'rgba(44,52,30,0.92)' : 'rgba(58,40,16,0.92)');
+      strokeRoundRect(ctx, shop.timer.x, shop.timer.y, shop.timer.w, shop.timer.h, 13,
+        paused ? 'rgba(150,200,120,0.6)' : 'rgba(232,185,85,0.7)', 1.1);
+      txt(ctx, timerText, shop.timer.x + shop.timer.w / 2, shop.timer.y + 17, 10.5,
+        paused ? '#cfeaa8' : '#ffe0a0', 'center', '700');
+    }
+
+    // 下一波预览（准备阶段直接写在商店里，避免和棋盘抢位置）
+    var preview = battle.nextWavePreview();
+    var previewText = '下一波 ' + preview.wave + '/' + battle.totalWaves + ' 波 · '
+      + preview.parts.map(function (part) { return part.name + '×' + part.count; }).join(' · ');
+    txt(ctx, previewText, panel.x + 14, panel.y + 34, 9.5,
+      'rgba(214,198,166,0.86)', 'left', '600');
+    if (preview.parts.some(function (part) { return part.tier === 'boss'; })) {
+      txt(ctx, '首领波', panel.x + panel.w - 16, panel.y + 34, 9, '#ff9a7a', 'right', '700');
     }
 
     var card = shop.card;
@@ -2208,7 +2267,7 @@
       var price = C.priceOf(type);
       var block = battle.buyBlockReason(type);
       var affordable = battle.coins >= price;
-      var usable = prep && !block;
+      var usable = !block;
       var picked = app.shopType === type;
 
       fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12,
@@ -2219,38 +2278,33 @@
 
       ctx.save();
       if (!usable) ctx.globalAlpha = 0.5;
-      fillRoundRect(ctx, rect.x + 7, rect.y + 8, 34, 34, 9, alphaColor(def.dark, 0.95));
-      drawItemIcon(ctx, type, rect.x + 24, rect.y + 25, 26, false);
-      txt(ctx, def.name, rect.x + 46, rect.y + 17, 11.5, def.accent, 'left', '700');
-      txt(ctx, def.tag, rect.x + 46, rect.y + 31, 8.5, 'rgba(202,186,150,0.75)', 'left', '500');
-      drawCoinIcon(ctx, rect.x + 12, rect.y + 52, 7);
-      txt(ctx, String(price), rect.x + 22, rect.y + 55, 11,
+      fillRoundRect(ctx, rect.x + 7, rect.y + 7, 32, 32, 9, alphaColor(def.dark, 0.95));
+      drawItemIcon(ctx, type, rect.x + 23, rect.y + 23, 24, false);
+      txt(ctx, def.name, rect.x + 43, rect.y + 15, 11, def.accent, 'left', '700');
+      txt(ctx, def.tag, rect.x + 43, rect.y + 28, 8.5, 'rgba(202,186,150,0.75)', 'left', '500');
+      drawCoinIcon(ctx, rect.x + 12, rect.y + 49, 7);
+      txt(ctx, String(price), rect.x + 22, rect.y + 52, 11,
         affordable ? '#ffe6a8' : '#e08a70', 'left', '700');
-      txt(ctx, '充能 ' + def.need + ' 次', rect.x + rect.w - 8, rect.y + 55, 8.5,
+      txt(ctx, '充能 ' + def.need + ' 次', rect.x + rect.w - 8, rect.y + 52, 8.5,
         'rgba(196,182,150,0.7)', 'right', '500');
       ctx.restore();
 
-      if (prep && block) {
+      if (block) {
         txt(ctx, block === 'limitCount' ? '数量已满' : '种类已满',
-          rect.x + rect.w - 8, rect.y + 17, 8.5, 'rgba(226,120,90,0.85)', 'right', '700');
+          rect.x + rect.w - 8, rect.y + 15, 8.5, 'rgba(226,120,90,0.85)', 'right', '700');
       }
     }
 
-    // 准备阶段：开始波次按钮 / 战斗阶段：提示
-    if (prep) {
-      var canStart = app.canStartWave();
-      var btn = shop.start;
-      if (canStart) {
-        drawButton(ctx, btn, '开始第 ' + battle.wave + ' 波', 'primary');
-      } else {
-        fillRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(58,48,30,0.9)');
-        strokeRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(140,120,80,0.6)', 1.4);
-        txt(ctx, '先完成引导：买 → 放 → 合', btn.x + btn.w / 2, btn.y + btn.h / 2 + 1,
-          13, 'rgba(220,200,160,0.8)', 'center', '600');
-      }
+    // 立即开始：引导没走完时禁点（倒计时也暂停，不会打断引导）
+    var canStart = app.canStartWave();
+    var btn = shop.start;
+    if (canStart) {
+      drawButton(ctx, btn, '立即开战（' + battle.prepRemaining().toFixed(0) + 's 后自动）', 'primary');
     } else {
-      txt(ctx, '战斗中 · 下一波开始前可以继续购买', 240, shop.start.y + 20, 11,
-        'rgba(206,190,158,0.75)', 'center', '600');
+      fillRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(58,48,30,0.9)');
+      strokeRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(140,120,80,0.6)', 1.4);
+      txt(ctx, '先完成引导：买 → 放 → 合', btn.x + btn.w / 2, btn.y + btn.h / 2 + 1,
+        12.5, 'rgba(220,200,160,0.8)', 'center', '600');
     }
   }
 

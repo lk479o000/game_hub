@@ -14,6 +14,7 @@ var Sigils = require(path.join(__dirname, '../src/core/sigils.js'));
 var Battle = require(path.join(__dirname, '../src/core/battle.js'));
 var Tutorial = require(path.join(__dirname, '../src/core/tutorial.js'));
 var Monetize = require(path.join(__dirname, '../src/core/monetize.js'));
+var Layout = require(path.join(__dirname, '../src/render/layout.js'));
 
 var passed = 0;
 var failed = 0;
@@ -39,12 +40,27 @@ function assertClose(actual, expected, tolerance, message) {
   }
 }
 
+/**
+ * 推进模拟：参数是「模拟秒」。一个逻辑步（1/60）需要 1/60/TIME_SCALE 真实秒，
+ * 这样放慢系数不会影响「几秒后该发生什么」的断言。
+ */
+var SIM_DT = (1 / 60) / Config.TIME_SCALE;
+
 function advance(battle, seconds, onTick) {
-  var dt = 1 / 60;
-  var steps = Math.round(seconds / dt);
+  var steps = Math.round(seconds * 60);
   for (var i = 0; i < steps; i++) {
-    if (onTick && i % 6 === 0) onTick(battle, i * dt);
-    battle.update(dt);
+    if (onTick && i % 6 === 0) onTick(battle, i / 60);
+    battle.update(SIM_DT);
+    if (battle.isTerminal()) break;
+  }
+}
+
+/** 推进真实时间：准备倒计时 / 波间间隔用真实秒 */
+function advanceReal(battle, seconds, onTick) {
+  var steps = Math.round(seconds * 60);
+  for (var i = 0; i < steps; i++) {
+    if (onTick && i % 6 === 0) onTick(battle, i / 60);
+    battle.update(1 / 60);
     if (battle.isTerminal()) break;
   }
 }
@@ -392,34 +408,109 @@ test('出售：战斗阶段拒绝，空格/篝火给出明确原因', function (
 
 /* ------------------------------ 准备阶段 / 波次 ------------------------------ */
 
-test('准备阶段：开始不刷怪，点开始波次才进入战斗', function () {
+test('准备阶段：30 秒真实倒计时，期间不刷怪，可随时立即开始', function () {
   var battle = new Battle({ seed: 19, levelIndex: 1, loadout: ['spear', 'bow'] });
   assertEqual(battle.state, 'prep', '初始准备阶段');
-  advance(battle, 3);
+  assertEqual(Config.PREP_FIRST, 30, '第一波前准备 30 秒');
+  assertEqual(battle.prepRemaining(), 30, '倒计时从 30 秒开始');
+  assertEqual(battle.shopOpen(), true, '准备阶段商店开放');
+  advanceReal(battle, 4);
+  assertClose(battle.prepRemaining(), 26, 0.1, '倒计时按真实时间走');
   assertEqual(battle.enemies.length, 0, '准备阶段不刷怪');
   assertEqual(battle.charges, 0, '没有符印，充能数为 0');
   var started = battle.startWave();
-  assert(started.ok, '可以开始波次');
+  assert(started.ok, '可以立即开始');
   assertEqual(battle.state, 'fighting', '进入战斗');
   assert(battle.spawnQueue.length > 0, '生成刷怪队列');
   assertEqual(battle.startWave().reason, 'phase', '战斗中不能重复开始');
 });
 
-test('准备阶段：清空一波后回到准备阶段，而不是自动下一波', function () {
+test('准备阶段：倒计时结束自动开第 1 波，之后商店永久关闭', function () {
+  var battle = new Battle({ seed: 23, levelIndex: 1, loadout: ['spear', 'bow'] });
+  var before = battle.board.items().length;
+  advanceReal(battle, Config.PREP_FIRST + 0.5);
+  assertEqual(battle.state, 'fighting', '倒计时结束自动进入战斗');
+  assertEqual(battle.wave, 1, '自动开的是第 1 波');
+  assertEqual(battle.shopClosed, true, '第 1 波开始后商店关闭');
+  assertEqual(battle.shopOpen(), false, 'shopOpen 为 false');
+  var cell = battle.layout.placeable[0];
+  var bought = battle.buy('spear', cell);
+  assertEqual(bought.ok, false, '战斗阶段不能购买');
+  assertEqual(bought.reason, 'phase', '购买被阶段拦下');
+  assertEqual(battle.board.items().length, before, '棋盘没有被改动');
+  assertEqual(battle.sell(cell).reason, 'phase', '战斗阶段不能出售');
+});
+
+test('准备阶段：引导未完成时倒计时暂停，完成后继续', function () {
+  var battle = new Battle({ seed: 24, levelIndex: 0, loadout: ['spear'] });
+  battle.prepPaused = true;
+  advanceReal(battle, 8);
+  assertClose(battle.prepRemaining(), Config.PREP_FIRST, 0.001, '暂停期间倒计时不动');
+  assertEqual(battle.state, 'prep', '仍然停在准备阶段');
+  battle.prepPaused = false;
+  advanceReal(battle, 2);
+  assert(battle.prepRemaining() < Config.PREP_FIRST - 1.5, '取消暂停后继续走');
+});
+
+test('节奏：战斗模拟统一放慢（0.75–0.8 倍），准备倒计时仍按真实时间', function () {
+  assert(Config.TIME_SCALE >= 0.75 && Config.TIME_SCALE <= 0.8,
+    'TIME_SCALE 落在 0.75–0.8：' + Config.TIME_SCALE);
+  var battle = new Battle({ seed: 26, levelIndex: 1, loadout: ['spear'] });
+  advanceReal(battle, 1);
+  assertClose(battle.elapsed, Config.TIME_SCALE, 0.05, '1 真实秒只推进 TIME_SCALE 模拟秒');
+  assertClose(battle.prepRemaining(), Config.PREP_FIRST - 1, 0.05, '倒计时按真实秒减少');
+  battle.startWave();
+  var t0 = battle.elapsed;
+  advanceReal(battle, 2);
+  assertClose(battle.elapsed - t0, 2 * Config.TIME_SCALE, 0.05,
+    '战斗时钟 2 真实秒只推进 2×TIME_SCALE 模拟秒');
+  // 守夜人的真实移动速度也应该按同一系数放慢
+  var heroStart = { x: battle.hero.x, y: battle.hero.y };
+  advance(battle, 1);
+  var moved = Math.hypot(battle.hero.x - heroStart.x, battle.hero.y - heroStart.y);
+  assert(moved > 2, '1 模拟秒的巡逻位移符合速度设置：' + moved.toFixed(2));
+});
+
+test('波间：清空一波后进入 2.5 秒间隔并自动开下一波', function () {
   var battle = new Battle({ seed: 20, levelIndex: 0, loadout: ['spear'] });
   battle.startWave();
   battle.spawnQueue = [];
   battle.enemies = [];
   battle.step(1 / 60);
-  assertEqual(battle.state, 'prep', '回到准备阶段');
-  assertEqual(battle.wave, 2, '进入第 2 波准备');
+  assertEqual(battle.state, 'intermission', '清空后进入波间休息');
+  assertEqual(battle.wave, 2, '波次推进到第 2 波');
+  assertClose(battle.settleTimer, Config.INTERMISSION, 0.001, '间隔 2.5 秒');
   var events = battle.drainEvents();
-  assert(events.some(function (e) { return e.t === 'prep'; }), '产出 prep 事件');
-  battle.startWave();
-  assertEqual(battle.state, 'fighting', '再次手动开波');
+  assert(events.some(function (e) { return e.t === 'intermission'; }), '产出 intermission 事件');
+  assertEqual(battle.shopOpen(), false, '波间也没有商店');
+  assertEqual(battle.buy('spear', battle.layout.placeable[0]).ok, false, '波间不能买');
+  advanceReal(battle, Config.INTERMISSION - 0.4);
+  assertEqual(battle.state, 'intermission', '间隔没到不开波');
+  advanceReal(battle, 0.6);
+  assertEqual(battle.state, 'fighting', '间隔结束自动开下一波');
+  assertEqual(battle.wave, 2, '开的是第 2 波');
 });
 
-test('波次预览：准备阶段显示当前波构成，战斗中显示下一波', function () {
+test('战斗中：不能买/卖，但仍可以拖动合成', function () {
+  var battle = new Battle({ seed: 25, levelIndex: 1, loadout: ['spear'] });
+  var cells = battle.layout.placeable;
+  var a = battle.board.createItem('spear', 1);
+  var b = battle.board.createItem('spear', 1);
+  battle.board.place(cells[0], a);
+  battle.board.place(cells[1], b);
+  battle.startWave();
+  advanceReal(battle, 0.2);
+  assertEqual(battle.state, 'fighting', '已经开战');
+  assertEqual(battle.buy('spear', cells[2]).reason, 'phase', '战斗中不能买');
+  assertEqual(battle.sell(cells[0]).reason, 'phase', '战斗中不能卖');
+  var merged = battle.merge(cells[0], cells[1]);
+  assert(merged.ok, '战斗中仍可合成');
+  assertEqual(battle.board.at(cells[1]).level, 2, '合成到 2 阶');
+  var moved = battle.move(cells[1], cells[2]);
+  assert(moved.ok, '战斗中可拖动换位');
+});
+
+test('波次预览：准备阶段显示第 1 波，波间与战斗中显示下一波', function () {
   var battle = new Battle({ seed: 21, levelIndex: 3, loadout: ['spear'] });
   var preview = battle.nextWavePreview();
   assertEqual(preview.wave, 1, '准备阶段预览第 1 波');
@@ -431,6 +522,11 @@ test('波次预览：准备阶段显示当前波构成，战斗中显示下一�
   });
   battle.startWave();
   assertEqual(battle.nextWavePreview().wave, 2, '战斗中预览下一波');
+  battle.spawnQueue = [];
+  battle.enemies = [];
+  battle.step(1 / 60);
+  assertEqual(battle.state, 'intermission', '进入波间');
+  assertEqual(battle.nextWavePreview().wave, 2, '波间预览即将开始的第 2 波');
 });
 
 /* ------------------------------ 合成充能规则 ------------------------------ */
@@ -593,18 +689,64 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', 
   assert(Object.keys(seenInterval).length >= 4, '攻击间隔有区分');
 });
 
-test('怪物：进场路径明显变长（从森林边缘到结界）', function () {
-  var battle = new Battle({ seed: 5, levelIndex: 0 });
-  var minPath = 999;
-  for (var i = 0; i < 40; i++) {
-    var e = battle.spawnEnemy('mite');
-    battle.enemies.pop();
-    var dist = Math.sqrt(e.x * e.x + e.y * e.y);
-    assertEqual(e.y < 0, true, '从森林边缘（上半圈）出场');
-    minPath = Math.min(minPath, dist - battle.layout.leakRadius);
+test('出怪：四面都有，出生点不在棋盘内 / 不在 UI 下 / 进场 ≥ 2 格', function () {
+  Config.LAYOUTS.forEach(function (layoutDef) {
+    var battle = new Battle({ seed: 5, levelIndex: 0, loadout: ['spear'] });
+    battle.board.setLayout(layoutDef.id);
+    battle.layout = Config.layoutOf(layoutDef.id);
+    battle.hero.reset(battle.layout);
+    Layout.setLayout(layoutDef.id);
+    var sq = Layout.spawnSquare();
+    assert(sq.y >= Layout.safe.top, layoutDef.id + ' 顶部出生点不压 HUD：' + sq.y.toFixed(1));
+    assert(sq.y + sq.h <= Layout.safe.bottom,
+      layoutDef.id + ' 底部出生点不压按钮：' + (sq.y + sq.h).toFixed(1));
+    assert(sq.x >= Layout.safe.left && sq.x + sq.w <= Layout.safe.right,
+      layoutDef.id + ' 左右出生点不超出屏幕');
+
+    var sides = {};
+    var minClear = 999;
+    var minBoardGap = 999;
+    var halfBoard = layoutDef.cols / 2;
+    for (var i = 0; i < 60; i++) {
+      var e = battle.spawnEnemy('mite');
+      battle.enemies.pop();
+      sides[e.spawnSide] = (sides[e.spawnSide] || 0) + 1;
+      var ring = Math.max(Math.abs(e.x), Math.abs(e.y));
+      minClear = Math.min(minClear, ring - battle.layout.leakRadius);
+      minBoardGap = Math.min(minBoardGap, ring);
+    }
+    assertEqual(Object.keys(sides).length, 4, layoutDef.id + ' 四个方向都有出怪');
+    ['top', 'right', 'bottom', 'left'].forEach(function (side) {
+      assert(sides[side] >= 10, layoutDef.id + ' ' + side + ' 侧出怪数量够：' + sides[side]);
+    });
+    assert(minClear >= 2, layoutDef.id + ' 进场距离 ≥ 2 格，最短=' + minClear.toFixed(2));
+    assert(minBoardGap > halfBoard, layoutDef.id + ' 出生点不在棋盘内');
+  });
+});
+
+test('出怪：连续 4 只怪覆盖四个方向（四面夹击），且不卡在边界', function () {
+  var battle = new Battle({ seed: 77, levelIndex: 5, loadout: ['spear'] });
+  for (var round = 0; round < 5; round++) {
+    var sides = {};
+    for (var i = 0; i < 4; i++) {
+      var e = battle.spawnEnemy('runner');
+      sides[e.spawnSide] = true;
+    }
+    assertEqual(Object.keys(sides).length, 4, '第 ' + (round + 1) + ' 组四只覆盖四边');
   }
-  assert(minPath >= 2, '进场路径足够长，最短=' + minPath.toFixed(2));
-  assert(Config.SPAWN_RY > battle.layout.leakRadius * 2, '出生点远离结界');
+
+  // 让一整波走完：所有怪物都必须离开出生环、进入结界攻击位
+  battle.enemies = [];
+  battle.startWave();
+  advance(battle, 26, null);
+  assert(battle.enemies.length > 0, '场上还有怪物');
+  var stuck = battle.enemies.filter(function (enemy) {
+    var d = Math.max(Math.abs(enemy.x), Math.abs(enemy.y));
+    return d > battle.layout.leakRadius + 0.05 && enemy.walk < 0.5;
+  });
+  assertEqual(stuck.length, 0, '没有怪物卡在出生点/边界');
+  var arrived = battle.enemies.filter(function (enemy) { return enemy.state === 'attack'; });
+  assert(arrived.length > 0, '有怪物成功抵达结界并驻留');
 });
 
 test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function () {
@@ -616,7 +758,7 @@ test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function ()
   var enemy = battle.spawnEnemy('mite');
   enemy.x = battle.layout.leakRadius - 0.01;
   enemy.y = 0;
-  battle.update(1 / 60);
+  battle.update(SIM_DT);
   assertEqual(enemy.state, 'attack', '抵达结界后停下');
   assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
   advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);

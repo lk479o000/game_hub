@@ -54,7 +54,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     ended: '这一局已经结束了',
     limitCount: '已达到本关的符印数量上限',
     limitType: '已达到本关的符印种类上限',
-    phase: '战斗结束后才能购买/出售',
+    phase: '商店只在第一波开战前开放',
     blocked: '这里是障碍，放不了符印',
     pool: '本关商店不提供这种符印',
     empty: '这里没有符印',
@@ -229,6 +229,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
 
     // 引导卡片会暂停战斗，讲完再继续
     if (this.screen === 'playing' && !this.paused && !this.introCard && !this.ad) {
+      // 第一关分步引导没走完时暂停准备倒计时，避免玩家被倒计时打断学习
+      this.battle.prepPaused = !!(this.tutorialActive() && !this.tutorial.done);
       this.battle.update(dt * this.speed);
       this.consumeEvents();
       if (this.endTimer > 0) {
@@ -497,17 +499,17 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       return;
     }
 
-    // 准备阶段操作：开始波次 / 出售 / 商店选符印
+    // 准备阶段操作：开始波次 / 出售 / 商店选符印（第 1 波后商店永久关闭）
     if (this.battle.state === 'prep' && UI.pointInRect(p.x, p.y, UI.shop.start)) {
       this.startWave();
       return;
     }
-    if (this.selection !== null && this.selection !== undefined
+    if (this.battle.state === 'prep' && this.selection !== null && this.selection !== undefined
       && UI.pointInRect(p.x, p.y, UI.shop.sell)) {
       this.sellSelected();
       return;
     }
-    var shopIndex = this.shopCardAt(p.x, p.y);
+    var shopIndex = this.battle.shopOpen() ? this.shopCardAt(p.x, p.y) : -1;
     if (shopIndex >= 0) {
       var type = this.battle.shopTypes[shopIndex];
       if (!type) return;
@@ -600,7 +602,9 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         battle.move(this.selection, index);
         this.selection = null;
       } else {
-        this.showToast('先在下方商店选一种守夜符', 'warn');
+        this.showToast(battle.shopOpen()
+          ? '先在下方商店选一种守夜符'
+          : '商店已关闭 · 可以拖动符印合成', 'warn');
       }
       this.consumeEvents();
       return;
@@ -1077,6 +1081,11 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.showToast('准备阶段 · 买/放/合成后开始第 ' + e.wave + ' 波');
           break;
         }
+        case 'intermission': {
+          this.shopType = null;
+          this.showToast('第 ' + e.wave + ' 波 · ' + e.seconds.toFixed(1) + ' 秒后自动开始');
+          break;
+        }
         case 'doubleBonus': {
           this.showToast('MOCK 双倍奖励 · 本波 +' + e.bonus + ' 余烬币');
           break;
@@ -1188,7 +1197,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           break;
         }
         case 'waveStart': {
-          this.showToast('第 ' + e.wave + ' 波 · 夜袭来袭');
+          this.shopType = null;
+          this.showToast('第 ' + e.wave + ' 波 · ' + (e.auto ? '倒计时结束，自动开始' : '夜袭来袭'));
           this.playSound('wave');
           break;
         }

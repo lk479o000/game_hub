@@ -236,10 +236,20 @@ async function main() {
   s = await state();
   check('进入第一关战斗', s.screen === 'playing' && s.level === 1, s);
   check('开局进入准备阶段', s.battleState === 'prep', s.battleState);
+  check('准备倒计时从 30 秒开始', s.prepRemaining > 25 && s.prepRemaining <= 30, s.prepRemaining);
+  check('准备阶段商店开放', s.shopOpen === true, s.shopOpen);
   check('不再预置符印', s.items.length === 0, s.items);
   check('第一关出现分步引导', s.tutorial.active === true && s.tutorial.step === 'buy', s.tutorial);
   check('合成前开始波次被门控', s.tutorial.canStart === false, s.tutorial);
   await screenshot('05-prep-empty.png');
+
+  // 引导没走完时倒计时暂停，玩家不会被打断
+  var prepBefore = s.prepRemaining;
+  await sleep(1200);
+  s = await state();
+  check('引导期间倒计时暂停', Math.abs(s.prepRemaining - prepBefore) < 0.05,
+    { before: prepBefore, after: s.prepRemaining });
+  check('倒计时暂停状态可读', s.prepPaused === true, s.prepPaused);
 
   // 引导第 1 步：商店选中守夜矛；第 2 步：点空格放下
   await shopCard(0);
@@ -277,7 +287,7 @@ async function main() {
   // 出售：选中后点出售按钮（返还部分金币）
   var coinsBeforeSell = s.coins;
   await clickCell(cells0[1]);
-  await click(393, 531, 350);
+  await click(393, 528, 350);
   s = await state();
   check('出售返还金币并空出格子', s.items.length === 0 && s.coins > coinsBeforeSell, s);
 
@@ -301,14 +311,50 @@ async function main() {
   }), s.items);
   await screenshot('08-charge-full.png');
 
-  await click(240, 721, 400);
+  await click(240, 714, 400);
   s = await state();
-  check('点「开始波次」进入战斗', s.battleState === 'fighting', s.battleState);
+  check('点「立即开战」进入战斗', s.battleState === 'fighting', s.battleState);
+  check('第 1 波开始后商店关闭', s.shopOpen === false && s.shopClosed === true,
+    { shopOpen: s.shopOpen, shopClosed: s.shopClosed });
+  // 商店原来的位置再点一次不应该再买到东西
+  var itemsAfterStart = s.items.length;
+  await shopCard(0);
+  await clickCell(cells0[3]);
+  s = await state();
+  check('商店关闭后点卡片/空格不会再购买', s.items.length === itemsAfterStart, s.items);
   s = await waitFor(function (st) { return st.fires > 0 && st.enemies > 0; }, 12000, '开火/敌人');
   check('战斗中出现敌人并开火', s.enemies > 0 && s.fires > 0, {
     enemies: s.enemies, fires: s.fires
   });
   await screenshot('09-wave.png');
+
+  // 四面出怪：同一波里至少三个方向，且出生点都在结界外 ≥ 2 格
+  var spawnInfo = await waitFor(function (st) {
+    return st.spawnSideCount && Object.keys(st.spawnSideCount).filter(function (side) {
+      return st.spawnSideCount[side] > 0;
+    }).length >= 3;
+  }, 15000, '四面出怪');
+  var sideSet = {};
+  Object.keys(spawnInfo.spawnSideCount || {}).forEach(function (side) {
+    if (spawnInfo.spawnSideCount[side] > 0) sideSet[side] = spawnInfo.spawnSideCount[side];
+  });
+  check('怪物从多个方向出现（≥ 3 个方向）', Object.keys(sideSet).length >= 3, sideSet);
+  var minClearance = Math.min.apply(null, spawnInfo.spawnClearance || [99]);
+  check('出生点在结界外 ≥ 2 格', minClearance >= 2, minClearance);
+  await screenshot('24-four-sides.png');
+
+  // 波间：清空当前波 → 2.5 秒后自动开下一波（无商店）
+  await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'b.spawnQueue.length=0;b.enemies.length=0;})()');
+  s = await waitFor(function (st) { return st.battleState === 'intermission'; }, 4000, '波间');
+  check('清空一波后进入波间休息', s.battleState === 'intermission', s.battleState);
+  check('波间没有商店', s.shopOpen === false, s.shopOpen);
+  check('波间倒计时 2.5 秒左右', s.settleTimer > 0 && s.settleTimer <= 2.6, s.settleTimer);
+  await screenshot('25-intermission.png');
+  s = await waitFor(function (st) { return st.battleState === 'fighting' && st.wave >= 2; },
+    6000, '自动开下一波');
+  check('波间结束自动开下一波', s.battleState === 'fighting' && s.wave >= 2,
+    { state: s.battleState, wave: s.wave });
 
   // mock 广告：点「广告 +12」→ 3 秒本地遮罩 → 金币到账并记录次数
   var adCoinsBefore = s.coins;

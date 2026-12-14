@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.2.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -25,8 +25,15 @@
   var MAX_LEVEL = 5;
   var BASE_HP = 100;
 
-  var PREP_FIRST = 6;      // 第一波前的准备时间（秒）
-  var PREP_TIME = 4;       // 波次之间的准备时间
+  /**
+   * 全局放慢系数：只作用于战斗模拟（守夜人巡逻、怪物移动、弹道、攻击间隔）。
+   * 准备倒计时与波间间隔用真实时间，玩家读秒不会被放慢。
+   * 0.78 ≈ 原来的 78% 速度，接近「一格约 0.3 秒」的可读节奏。
+   */
+  var TIME_SCALE = 0.78;
+
+  var PREP_FIRST = 30;     // 第一波前的准备倒计时（真实秒，仅此一次，商店可用）
+  var INTERMISSION = 2.5;  // 之后波次之间的自动间隔（真实秒，无商店）
   var SPAWN_INTERVAL = 0.9;
 
   var HORN_COOLDOWN = 20;  // 守夜号角冷却
@@ -35,11 +42,13 @@
 
   // 结界（棋盘外方环）半径：棋盘缩小后怪物的进场路径明显变长
   var LEAK_RADIUS = 1.75;
-  // 森林边缘的出生椭圆（只在上半圈出场，路径从森林一路走到结界）
-  var SPAWN_RX = 3.05;
-  var SPAWN_RY = 4.9;
-  var SPAWN_ANGLE_FROM = -Math.PI + 0.7;
-  var SPAWN_ANGLE_TO = -0.7;
+  /**
+   * 四面出怪：出生点在结界外的方形环上（上下左右四边各有一段树线），
+   * SPAWN_CLEAR 是出生点到结界边的垂直距离（世界单位 = 格子），保证进场路径 ≥ 2 格。
+   */
+  var SPAWN_CLEAR = 2.1;
+  var SPAWN_JITTER = 0.4;  // 树线参差：向外随机一点，避免一条直线
+  var SPAWN_SIDES = ['top', 'right', 'bottom', 'left'];
 
   // 击退：命中时沿远离篝火方向推开的距离（世界单位），再乘怪物抗性
   var KNOCKBACK = { spear: 0.5, bow: 0.2, flame: 0.1, ember: 0, frost: 0 };
@@ -56,42 +65,42 @@
   var SIGILS = {
     spear: {
       id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
-      damage: 95, growth: 1.9, range: 3.4, projectileSpeed: 9.5, pierce: 2,
+      damage: 95, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
       effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
       chargeTip: '守夜人踩过符印 2 次后掷矛'
     },
     bow: {
       id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
-      damage: 28, growth: 1.9, range: 3.9, projectileSpeed: 11, shots: 3,
+      damage: 28, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
       effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
       chargeTip: '守夜人踩过符印 2 次后连射'
     },
     flame: {
       id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
-      damage: 60, growth: 1.9, radius: 3,
+      damage: 60, growth: 2.25, radius: 3,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
       effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
       chargeTip: '守夜人踩过符印 3 次后爆开火环'
     },
     herb: {
       id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
-      heal: 16, growth: 1.5,
+      heal: 20, growth: 1.8,
       color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc',
       effect: '向篝火注入月光，恢复篝火耐久',
       chargeTip: '守夜人踩过符印 3 次后治疗篝火'
     },
     haste: {
       id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
-      buffTime: 4.5, buffScale: 1.65,
+      buffTime: 4.6, buffScale: 1.7,
       color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
       effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
       chargeTip: '守夜人踩过符印 4 次后摇铃加速'
     },
     frost: {
       id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
-      radius: 4.2, slowFactor: 0.4, slowTime: 3.6, damage: 24, growth: 1.9,
+      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 34, growth: 2.25,
       color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
       effect: '冻结结界外围，范围内的敌人短时间减速',
       chargeTip: '守夜人踩过符印 3 次后冻结外围'
@@ -145,7 +154,7 @@
     },
     treant: {
       id: 'treant', name: '古树守卫', tier: 'boss',
-      hp: 520, speed: 0.3, damage: 20, attackInterval: 2,
+      hp: 560, speed: 0.3, damage: 20, attackInterval: 2,
       radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
       color: '#7fae5b'
     }
@@ -248,6 +257,39 @@
     return decorateLayout(LAYOUTS[0]);
   }
 
+  /** 出生方环的半边长（世界单位）：结界半径 + 进场距离 */
+  function spawnHalf(layout) {
+    return layoutOf(layout).leakRadius + SPAWN_CLEAR;
+  }
+
+  /**
+   * 四面出怪：在结界外的方形树线上取一个出生点。
+   * side = 0 上 / 1 右 / 2 下 / 3 左；不传则随机（由 rng 决定，保持确定性）。
+   * 返回值里的 side 名与 distance 供渲染与测试使用。
+   */
+  function spawnPoint(layout, rng, side) {
+    var lay = layoutOf(layout);
+    var half = lay.leakRadius + SPAWN_CLEAR;
+    var pick = (side === undefined || side === null)
+      ? rng.int(SPAWN_SIDES.length)
+      : ((side % SPAWN_SIDES.length) + SPAWN_SIDES.length) % SPAWN_SIDES.length;
+    var along = rng.range(-half + 0.45, half - 0.45);
+    var depth = half + rng.range(0, SPAWN_JITTER);
+    var x = 0;
+    var y = 0;
+    if (pick === 0) { x = along; y = -depth; }
+    else if (pick === 1) { x = depth; y = along; }
+    else if (pick === 2) { x = along; y = depth; }
+    else { x = -depth; y = along; }
+    return {
+      x: x,
+      y: y,
+      side: SPAWN_SIDES[pick],
+      index: pick,
+      distance: Math.max(Math.abs(x), Math.abs(y)) - lay.leakRadius
+    };
+  }
+
   /** 网格索引 → 以篝火为原点的世界坐标 */
   function worldOf(index, layout) {
     var lay = layout || layoutOf();
@@ -298,7 +340,7 @@
       id: 'L1', name: '初火', subtitle: '第一夜的篝火',
       tip: '只有守夜矛可用：买 → 放 → 合 → 开始波次',
       pool: ['spear'], typeLimit: 1, countLimit: 2, layout: 'full3',
-      startCoins: 14, hpScale: 0.95, flow: '教学',
+      startCoins: 18, hpScale: 0.95, flow: '教学',
       waves: [
         { mite: 4 },
         { mite: 5, runner: 1 },
@@ -309,7 +351,7 @@
       id: 'L2', name: '双焰', subtitle: '弓与矛的配合',
       tip: '两种符印可以同时上阵，注意种类上限',
       pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3, layout: 'full3',
-      startCoins: 24, hpScale: 1.15, flow: '升压',
+      startCoins: 32, hpScale: 1.15, flow: '升压',
       waves: [
         { mite: 5 },
         { mite: 4, runner: 3 },
@@ -321,7 +363,7 @@
       id: 'L3', name: '药烟', subtitle: '学会修补篝火',
       tip: '十字阵：四臂才放得下符印，月光草能修补篝火',
       pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4, layout: 'cross',
-      startCoins: 30, hpScale: 1.35, flow: '回落',
+      startCoins: 44, hpScale: 1.35, flow: '回落',
       waves: [
         { mite: 6, runner: 2 },
         { spore: 3, runner: 3, mite: 3 },
@@ -333,7 +375,7 @@
       id: 'L4', name: '霜夜', subtitle: '控场与爆发',
       tip: '林障 4×3：障碍旁的空位更值钱，霜纹符能冻住一整片',
       pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
-      startCoins: 38, hpScale: 1.35, flow: '峰值',
+      startCoins: 66, hpScale: 2.0, flow: '峰值',
       waves: [
         { mite: 6, runner: 3 },
         { spore: 4, runner: 3, brute: 1 },
@@ -347,7 +389,7 @@
       tip: '十字阵 + 疾行铃：守夜人跑得越快，全盘充能越猛',
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
       layout: 'cross',
-      startCoins: 42, hpScale: 0.9, flow: '缓冲',
+      startCoins: 64, hpScale: 0.9, flow: '缓冲',
       waves: [
         { mite: 6, runner: 4 },
         { spore: 4, runner: 4, shaman: 1 },
@@ -361,13 +403,13 @@
       tip: '全部符印解锁：带上你最顺手的组合',
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
       typeLimit: 5, countLimit: 7, layout: 'hedge',
-      startCoins: 62, hpScale: 1.7, flow: '首领',
+      startCoins: 120, hpScale: 2.1, flow: '首领',
       waves: [
         { mite: 7, runner: 5 },
         { spore: 6, runner: 6, brute: 1 },
         { runner: 9, spore: 5 },
         { brute: 3, shaman: 2, spore: 5 },
-        { brute: 2, shaman: 2, runner: 6, mite: 5 },
+        { brute: 2, shaman: 2, runner: 8, mite: 6 },
         { treant: 1, brute: 2, shaman: 2, runner: 5, spore: 4 }
       ]
     }
@@ -575,17 +617,19 @@
     CAMPFIRE_INDEX: CAMPFIRE_INDEX,
     MAX_LEVEL: MAX_LEVEL,
     BASE_HP: BASE_HP,
+    TIME_SCALE: TIME_SCALE,
     PREP_FIRST: PREP_FIRST,
-    PREP_TIME: PREP_TIME,
+    INTERMISSION: INTERMISSION,
     SPAWN_INTERVAL: SPAWN_INTERVAL,
     HORN_COOLDOWN: HORN_COOLDOWN,
     HORN_SLOW_TIME: HORN_SLOW_TIME,
     HORN_SLOW_FACTOR: HORN_SLOW_FACTOR,
     LEAK_RADIUS: LEAK_RADIUS,
-    SPAWN_RX: SPAWN_RX,
-    SPAWN_RY: SPAWN_RY,
-    SPAWN_ANGLE_FROM: SPAWN_ANGLE_FROM,
-    SPAWN_ANGLE_TO: SPAWN_ANGLE_TO,
+    SPAWN_CLEAR: SPAWN_CLEAR,
+    SPAWN_JITTER: SPAWN_JITTER,
+    SPAWN_SIDES: SPAWN_SIDES,
+    spawnHalf: spawnHalf,
+    spawnPoint: spawnPoint,
     KNOCKBACK: KNOCKBACK,
     CAMPFIRE_BURN_DAMAGE: CAMPFIRE_BURN_DAMAGE,
     CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,

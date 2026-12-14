@@ -263,6 +263,18 @@
         wave: battle ? battle.wave : null,
         totalWaves: battle ? battle.totalWaves : null,
         battleState: battle ? battle.state : null,
+        prepRemaining: battle ? +battle.prepRemaining().toFixed(2) : 0,
+        prepPaused: battle ? !!battle.prepPaused : false,
+        shopOpen: battle ? battle.shopOpen() : false,
+        shopClosed: battle ? !!battle.shopClosed : false,
+        settleTimer: battle ? +battle.settleTimer.toFixed(2) : 0,
+        spawnSides: battle ? battle.enemies.map(function (e) { return e.spawnSide; }) : [],
+        spawnSideCount: battle ? battle.spawnSideCount : null,
+        spawnClearance: battle ? battle.enemies.map(function (e) {
+          var sx = e.spawnX === undefined ? e.x : e.spawnX;
+          var sy = e.spawnY === undefined ? e.y : e.spawnY;
+          return +(Math.max(Math.abs(sx), Math.abs(sy)) - battle.layout.leakRadius).toFixed(2);
+        }) : [],
         enemies: battle ? battle.enemies.length : 0,
         tiers: battle ? battle.enemies.map(function (e) { return e.tier; }) : [],
         projectiles: battle ? battle.projectiles.length : 0,
