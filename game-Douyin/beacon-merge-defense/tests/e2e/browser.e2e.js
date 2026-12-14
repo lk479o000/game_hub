@@ -1,0 +1,226 @@
+/*
+ * 浏览器端 E2E：真实 Chrome + 真实指针拖拽
+ * node tests/e2e/browser.e2e.js
+ */
+'use strict';
+
+const { chromium } = require('playwright-core');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const CHROME = process.env.CHROME_PATH || '/opt/google/chrome/chrome';
+const OUT = path.join(ROOT, 'artifacts', 'shots');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png'
+};
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, extra) {
+  if (cond) { pass++; console.log('  ✓ ' + name); }
+  else { fail++; failures.push(name + (extra ? ' → ' + extra : '')); console.log('  ✗ ' + name + (extra ? '  →  ' + extra : '')); }
+}
+
+function serve(port) {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      let p = decodeURIComponent(req.url.split('?')[0]);
+      if (p === '/') p = '/index.html';
+      const file = path.normalize(path.join(ROOT, p));
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(port, '127.0.0.1', () => resolve(server));
+  });
+}
+
+(async () => {
+  const port = 5183;
+  const server = await serve(port);
+  const browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required']
+  });
+  const page = await browser.newPage({ viewport: { width: 414, height: 896 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push('console: ' + m.text()); });
+
+  fs.mkdirSync(OUT, { recursive: true });
+  console.log('\n[烽火·赤壁] 浏览器 E2E');
+
+  await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__BMD_DEBUG__, null, { timeout: 8000 });
+  await page.waitForTimeout(700);
+
+  await page.evaluate(() => {
+    window.__S = (dx, dy) => {
+      const v = window.__BMD_DEBUG__.app.view;
+      return { x: dx * v.scale + v.offX, y: dy * v.scale + v.offY };
+    };
+  });
+
+  check('页面加载无 JS 报错', errors.length === 0, errors.join(' | '));
+  check('标题页已渲染', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'title'));
+
+  // 画布非空白（采样中心与四角像素）
+  const painted = await page.evaluate(() => {
+    const c = window.__BMD_DEBUG__.platform.canvas;
+    const ctx = c.getContext('2d');
+    const pts = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]];
+    return pts.map(([x, y]) => {
+      const d = ctx.getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1).data;
+      return d[0] + ',' + d[1] + ',' + d[2];
+    });
+  });
+  check('画布已绘制内容', new Set(painted).size > 1 && !painted.every((p) => p === '0,0,0'), painted.join(' / '));
+  await page.screenshot({ path: path.join(OUT, '00-title.png') });
+
+  // 开始游戏（真实指针点击）
+  const startBtn = await page.evaluate(() => window.__S(360, 668));
+  await page.mouse.click(startBtn.x, startBtn.y);
+  await page.waitForTimeout(400);
+  check('点击「开始征战」进入战斗', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'battle'));
+
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: path.join(OUT, '01-battle-start.png') });
+
+  // 拖拽手牌到棋盘（真实鼠标拖放）
+  async function dragPiece(slot, lane, col) {
+    const pts = await page.evaluate(({ slot, lane, col }) => {
+      const v = window.__BMD_DEBUG__.app.view;
+      const L = window.BMD.Config.LAYOUT;
+      const S2 = (dx, dy) => ({ x: dx * v.scale + v.offX, y: dy * v.scale + v.offY });
+      return {
+        from: S2(L.tray.x + slot * (L.tray.slot + L.tray.gap) + L.tray.slot / 2, L.tray.y + L.tray.h / 2),
+        to: S2(L.board.x + col * L.board.cell + L.board.cell / 2, L.board.y + lane * L.board.cell + L.board.cell / 2)
+      };
+    }, { slot, lane, col });
+    await page.mouse.move(pts.from.x, pts.from.y);
+    await page.mouse.down();
+    await page.mouse.move((pts.from.x + pts.to.x) / 2, (pts.from.y + pts.to.y) / 2, { steps: 4 });
+    await page.mouse.move(pts.to.x, pts.to.y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(160);
+  }
+
+  const units0 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  await dragPiece(0, 3, 1);
+  const units1 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  check('拖拽布阵：棋盘部队 +1', units1 === units0 + 1, units0 + ' → ' + units1);
+
+  await dragPiece(1, 2, 1);
+  const units2 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  check('第二支部队落位', units2 === units1 + 1, units1 + ' → ' + units2);
+
+  // 合成：给两张同阶同兵种，叠放后升阶
+  const merged = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    g.tray[0] = { uid: 9001, kind: 'unit', type: 'blade', level: 1 };
+    g.tray[1] = { uid: 9002, kind: 'unit', type: 'blade', level: 1 };
+    g.board[3 * 7 + 3] = null;
+    g.unlocked[3 * 7 + 3] = true;
+    return true;
+  });
+  await dragPiece(0, 3, 3);
+  await dragPiece(1, 3, 3);
+  const level = await page.evaluate(() => {
+    const u = window.__BMD_DEBUG__.game.board[3 * 7 + 3];
+    return u ? u.level : -1;
+  });
+  check('同兵种同阶合成升到 2 阶', merged && level === 2, 'level=' + level);
+
+  // 征兵按钮
+  await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
+  const trayBefore = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+  const recruitBtn = await page.evaluate(() => window.__S(360, 952));
+  await page.mouse.click(recruitBtn.x, recruitBtn.y);
+  await page.waitForTimeout(200);
+  const trayAfter = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+  check('点击征兵补充手牌', trayAfter === trayBefore + 1, trayBefore + ' → ' + trayAfter);
+
+  // 推进战斗，观察敌人出现
+  await page.evaluate(() => {
+    for (let i = 0; i < 60 * 18; i++) window.__BMD_DEBUG__.step(1 / 60);
+  });
+  const enemies = await page.evaluate(() => window.__BMD_DEBUG__.game.enemies.length);
+  check('18 秒内有敌人进场', enemies > 0, 'enemies=' + enemies);
+  await page.screenshot({ path: path.join(OUT, '02-battle-enemies.png') });
+
+  // 技能：点击后进入冷却 + 画面出现粒子
+  await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
+  const skillBtn = await page.evaluate(() => window.__S(74, 952));
+  await page.mouse.click(skillBtn.x, skillBtn.y);
+  await page.waitForTimeout(150);
+  const cd = await page.evaluate(() => window.__BMD_DEBUG__.game.skillCd);
+  check('主动技能进入冷却', cd > 0, 'cd=' + cd);
+  await page.screenshot({ path: path.join(OUT, '03-skill.png') });
+
+  // 暂停 / 继续
+  await page.evaluate(() => window.__BMD_DEBUG__.step(1 / 60));
+  const pauseBtn = await page.evaluate(() => window.__S(51, 49));
+  await page.mouse.click(pauseBtn.x, pauseBtn.y);
+  await page.waitForTimeout(200);
+  check('暂停按钮进入暂停', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'pause'));
+  await page.screenshot({ path: path.join(OUT, '04-pause.png') });
+  const resumeBtn = await page.evaluate(() => window.__S(360, 526));
+  await page.mouse.click(resumeBtn.x, resumeBtn.y);
+  await page.waitForTimeout(200);
+  check('继续按钮回到战斗', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'battle'));
+
+  // 结算
+  await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.game.baseHp = 2;
+    d.game._finish(true);
+    d.step(1 / 60);
+    d.render();
+  });
+  await page.waitForTimeout(300);
+  check('胜利后进入结算页', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'result'));
+  await page.screenshot({ path: path.join(OUT, '05-result.png') });
+
+  // 本地纪录落盘
+  const stored = await page.evaluate(() => localStorage.getItem('bmd.records.v1'));
+  check('结算写入本地纪录', !!stored && JSON.parse(stored).bestScore > 0, stored);
+
+  // 重开
+  const againBtn = await page.evaluate(() => window.__S(250, 807));
+  await page.mouse.click(againBtn.x, againBtn.y);
+  await page.waitForTimeout(300);
+  const restarted = await page.evaluate(() => ({ screen: window.__BMD_DEBUG__.app.screen, wave: window.__BMD_DEBUG__.game.wave.id }));
+  check('再来一局回到第 1 波', restarted.screen === 'battle' && restarted.wave === 1, JSON.stringify(restarted));
+
+  // 引导页
+  await page.evaluate(() => { window.__BMD_DEBUG__.setScreen('guide'); window.__BMD_DEBUG__.render(); });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(OUT, '06-guide.png') });
+
+  // 响应式：切到小屏 / 平板比例不报错
+  for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 1024 }, { width: 360, height: 800 }]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__BMD_DEBUG__.render());
+  }
+  check('响应式尺寸切换无报错', errors.length === 0, errors.join(' | '));
+  check('全程无未捕获异常', errors.length === 0, errors.join(' | '));
+
+  console.log('\n通过 ' + pass + ' / ' + (pass + fail));
+  await browser.close();
+  server.close();
+  if (fail) {
+    failures.forEach((f) => console.log('  - ' + f));
+    process.exit(1);
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

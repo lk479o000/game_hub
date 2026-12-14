@@ -1,0 +1,784 @@
+/*
+ * 局内状态机 —— 纯逻辑，不碰 canvas / DOM / tt。
+ * 输入：tick(dt) + 玩家操作（recruit / deploy / move / dig / skill / upgrade）
+ * 输出：this.events 事件队列（渲染、音效、粒子都从这里消费）
+ */
+;(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./config.js'), require('./rng.js'), require('./rules.js'));
+  } else {
+    root.BMD = root.BMD || {};
+    root.BMD.Game = factory(root.BMD.Config, root.BMD.Rng, root.BMD.Rules);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, R) {
+  'use strict';
+
+  var B = C.LAYOUT.board;
+
+  function cx(col) { return B.x + col * B.cell + B.cell / 2; }
+  function cy(lane) { return B.y + lane * B.cell + B.cell / 2; }
+
+  function Game(opts) {
+    opts = opts || {};
+    this.seed = (opts.seed === undefined ? (Date.now() % 2147483647) : opts.seed) >>> 0;
+    this.uid = 1;
+    this.events = [];
+    this.reset();
+  }
+
+  Game.prototype.reset = function () {
+    this.rng = Rng.create(this.seed);
+    this.events = [];
+    this.phase = 'battle';
+    this.elapsed = 0;
+    this.waveIndex = 0;
+    this.wave = C.WAVES[0];
+    this.wavePhase = 'intro';
+    this.waveT = 0;
+    this.introT = 0;
+    this.clearT = 0;
+    this.queue = [];
+    this.spawned = 0;
+    this.wavesCleared = 0;
+    this.baseHp = C.BASE.hp;
+    this.baseMax = C.BASE.hp;
+    this.gold = C.ECON.startGold;
+    this.merit = 0;
+    this.kills = 0;
+    this.recruitCount = 0;
+    this.passive = { blade: 0, drill: 0, wall: 0 };
+    this.skillCd = C.SKILL.startReady ? 0 : C.SKILL.cd;
+    this.skillUses = 0;
+    this.enemies = [];
+    this.enemySeq = 1;
+    this.unlocked = [];
+    this.board = [];
+    this.tray = [];
+    this.adSupplyUsed = false;
+    this.revives = 0;
+    this.boss = null;
+    this.bossAddT = 0;
+    this.totalDamage = 0;
+    this.score = 0;
+    this.rating = null;
+    this.won = false;
+    this.deaths = 0;
+    this.hint = null;
+
+    var i;
+    for (i = 0; i < B.lanes * B.cols; i++) {
+      var col = i % B.cols;
+      this.unlocked.push(col < C.UNLOCK.startCols);
+      this.board.push(null);
+    }
+    for (i = 0; i < C.LAYOUT.tray.count; i++) this.tray.push(null);
+
+    // 起手给两枚兵牌，保证第一波能立刻上手
+    this.tray[0] = this._piece('unit', 'blade', 1);
+    this.tray[1] = this._piece('unit', 'bow', 1);
+    this._startWave(0);
+    return this;
+  };
+
+  Game.prototype.restart = function (seed) {
+    if (seed !== undefined) this.seed = seed >>> 0;
+    this.uid = 1;
+    this.events = [];
+    return this.reset();
+  };
+
+  Game.prototype._emit = function (ev) {
+    ev.t = this.elapsed;
+    this.events.push(ev);
+    return ev;
+  };
+
+  Game.prototype._piece = function (kind, type, level, frag) {
+    return { uid: this.uid++, kind: kind, type: type, level: level || 1, frag: frag };
+  };
+
+  // ---------- 波次 ----------
+  Game.prototype._startWave = function (idx) {
+    this.waveIndex = idx;
+    this.wave = C.WAVES[idx];
+    this.wavePhase = 'intro';
+    this.introT = 0;
+    this.waveT = 0;
+    this.queue = R.buildWaveQueue(this.wave, this.rng);
+    this.spawned = 0;
+    this.bossAddT = 0;
+    this._emit({ type: 'waveStart', wave: this.wave.id, title: this.wave.title, boss: !!this.wave.boss });
+  };
+
+  Game.prototype._spawnEnemy = function (lane, kind) {
+    var base = C.ENEMIES[kind];
+    var maxHp = Math.round(base.hp * (this.wave.scale || 1));
+    var e = {
+      uid: this.enemySeq++,
+      kind: kind,
+      glyph: base.glyph,
+      lane: lane,
+      x: B.x + B.cols * B.cell + 34,
+      hp: maxHp,
+      maxHp: maxHp,
+      speed: base.speed,
+      dmg: base.dmg,
+      interval: 1 / base.rate,
+      cd: 0.35,
+      range: base.range,
+      blocks: true,
+      bounty: base.bounty,
+      boss: !!base.boss,
+      ranged: !!base.ranged,
+      hurt: 0,
+      step: this.rng.range(0, 6.28),
+      target: 0,
+      stun: 0
+    };
+    if (e.boss) {
+      e.stompCd = base.stomp.cd;
+      e.summonCd = base.summon.cd;
+      this.boss = e;
+      this._emit({ type: 'bossSpawn', lane: lane });
+    }
+    this.enemies.push(e);
+    return e;
+  };
+
+  Game.prototype._advanceWave = function () {
+    if (this.waveIndex + 1 >= C.WAVES.length) {
+      this._finish(true);
+      return;
+    }
+    this._emit({ type: 'waveEnd', wave: this.wave.id });
+    this._startWave(this.waveIndex + 1);
+  };
+
+  Game.prototype._finish = function (won) {
+    if (this.phase !== 'battle') return;
+    this.phase = won ? 'won' : 'lost';
+    this.won = won;
+    this.score = R.computeScore({
+      elapsed: this.elapsed,
+      wavesCleared: this.wavesCleared,
+      baseHp: this.baseHp,
+      kills: this.kills,
+      gold: this.gold,
+      won: won
+    });
+    if (!won) this.score = Math.round(this.score);
+    this.rating = R.ratingFor(this.score);
+    this._emit({ type: won ? 'win' : 'lose', score: this.score, rating: this.rating.key });
+  };
+
+  // ---------- 主循环 ----------
+  Game.prototype.tick = function (dt) {
+    if (this.phase !== 'battle') return;
+    if (dt > 0.05) dt = 0.05;
+    this.elapsed += dt;
+
+    if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
+
+    if (this.wavePhase === 'intro') {
+      this.introT += dt;
+      if (this.introT >= 1.9) {
+        this.wavePhase = 'fight';
+        this.introT = 0;
+      }
+    } else if (this.wavePhase === 'clear') {
+      this.clearT += dt;
+      if (this.clearT >= 1.6) this._advanceWave();
+    } else {
+      this.waveT += dt;
+      this._spawnTick(dt);
+    }
+
+    this._updateEnemies(dt);
+    this._updateUnits(dt);
+    this._checkWaveClear();
+    if (this.baseHp <= 0 && this.phase === 'battle') this._finish(false);
+  };
+
+  Game.prototype._spawnTick = function (dt) {
+    while (this.spawned < this.queue.length && this.queue[this.spawned].t <= this.waveT) {
+      var q = this.queue[this.spawned++];
+      this._spawnEnemy(q.lane, q.kind);
+    }
+    // 首领波：持续增援，直到首领被击杀
+    if (this.wave.bossAdds && this.boss && this.boss.hp > 0) {
+      this.bossAddT += dt;
+      if (this.bossAddT >= this.wave.bossAdds.interval) {
+        this.bossAddT = 0;
+        for (var i = 0; i < this.wave.bossAdds.count; i++) {
+          this._spawnEnemy(this.rng.pick([1, 2, 3, 4, 5]), this.wave.bossAdds.kind);
+        }
+        this._emit({ type: 'reinforce' });
+      }
+    }
+    if (this.wave.boss && !this.boss && this.spawned === 0 && this.waveT > 1.2) {
+      // 首领波开场即出王
+      this._spawnEnemy(3, 'boss');
+      this.spawned = 1;
+    }
+  };
+
+  // ---------- 敌人 ----------
+  Game.prototype._findBlocker = function (e) {
+    var best = null, bestX = -1;
+    for (var i = 0; i < this.board.length; i++) {
+      var u = this.board[i];
+      if (!u || !u.blocks) continue;
+      if (Math.floor(i / B.cols) !== e.lane) continue;
+      var ux = cx(i % B.cols);
+      if (ux > e.x) continue;
+      if (e.x - ux > B.cell * 1.02) continue;
+      if (ux > bestX) { bestX = ux; best = u; }
+    }
+    return best;
+  };
+
+  Game.prototype._findTargetUnit = function (e) {
+    var best = null, bestX = -1;
+    var reach = e.range * B.cell;
+    for (var i = 0; i < this.board.length; i++) {
+      var u = this.board[i];
+      if (!u || u.isFrag) continue;
+      if (Math.floor(i / B.cols) !== e.lane) continue;
+      var ux = cx(i % B.cols);
+      if (ux > e.x) continue;
+      if (e.x - ux > reach) continue;
+      if (ux > bestX) { bestX = ux; best = u; }
+    }
+    return best;
+  };
+
+  Game.prototype._updateEnemies = function (dt) {
+    for (var i = this.enemies.length - 1; i >= 0; i--) {
+      var e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      if (e.hurt > 0) e.hurt -= dt;
+      if (e.burn) {
+        e.burn.t -= dt;
+        e.hp -= e.burn.dps * dt;
+        if (e.burn.t <= 0) e.burn = null;
+        if (e.hp <= 0) { this._killEnemy(e, i); continue; }
+      }
+      if (e.stun > 0) { e.stun -= dt; continue; }
+
+      // 首领：践踏 + 召唤
+      if (e.boss) {
+        e.stompCd -= dt;
+        e.summonCd -= dt;
+        if (e.stompCd <= 0) {
+          e.stompCd = C.ENEMIES.boss.stomp.cd;
+          this._bossStomp(e);
+        }
+        if (e.summonCd <= 0) {
+          e.summonCd = C.ENEMIES.boss.summon.cd;
+          this._spawnEnemy(Math.max(0, e.lane - 1), 'foot');
+          this._spawnEnemy(Math.min(B.lanes - 1, e.lane + 1), 'foot');
+          this._emit({ type: 'summon', x: e.x, y: cy(e.lane) });
+        }
+      }
+
+      var blocker = this._findBlocker(e);
+      var target = null;
+      if (blocker) target = blocker;
+      else if (e.ranged) target = this._findTargetUnit(e);
+
+      if (target) {
+        e.cd -= dt;
+        if (e.cd <= 0) {
+          e.cd = e.interval;
+          this._damageUnit(target, e.dmg, e);
+          this._emit({
+            type: 'enemyAttack', kind: e.kind, lane: e.lane,
+            x: target._x, y: target._y, boss: e.boss, ranged: e.ranged
+          });
+        }
+      } else {
+        e.x -= e.speed * dt;
+      }
+
+      if (e.x <= C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6) {
+        var hearts = e.boss ? 3 : 1;
+        this.baseHp -= hearts;
+        this._emit({ type: 'baseHit', hearts: hearts, lane: e.lane });
+        this._removeEnemyAt(i);
+      }
+    }
+  };
+
+  Game.prototype._bossStomp = function (boss) {
+    var radius = C.ENEMIES.boss.stomp.radius * B.cell;
+    var i;
+    for (i = 0; i < this.board.length; i++) {
+      var u = this.board[i];
+      if (!u || u.isFrag) continue;
+      var lane = Math.floor(i / B.cols);
+      if (Math.abs(lane - boss.lane) > 1) continue;
+      if (Math.abs(cx(i % B.cols) - boss.x) > radius) continue;
+      this._damageUnit(u, C.ENEMIES.boss.stomp.dmg, boss);
+    }
+    this._emit({ type: 'stomp', x: boss.x, y: cy(boss.lane) });
+  };
+
+  Game.prototype._damageUnit = function (u, dmg, from) {
+    if (!u || u.isFrag) return;
+    u.hp -= dmg;
+    u.hurt = 0.16;
+    this._emit({ type: 'hurt', x: u._x, y: u._y, value: Math.round(dmg) });
+    if (u.hp <= 0) {
+      var idx = this.board.indexOf(u);
+      if (idx >= 0) {
+        this.board[idx] = null;
+        this.deaths++;
+        this._emit({ type: 'unitDead', lane: Math.floor(idx / B.cols), col: idx % B.cols, x: u._x, y: u._y, level: u.level, hero: u.hero });
+      }
+    }
+  };
+
+  Game.prototype._killEnemy = function (e, idx) {
+    this._removeEnemyAt(idx);
+    this.kills += 1;
+    this.gold += e.bounty;
+    if (this.boss === e) { this.boss = null; this._emit({ type: 'bossDown', x: e.x, y: cy(e.lane) }); }
+    this._emit({ type: 'enemyDead', x: e.x, y: cy(e.lane), kind: e.kind, bounty: e.bounty, boss: e.boss });
+  };
+
+  Game.prototype._removeEnemyAt = function (i) {
+    var e = this.enemies[i];
+    if (!e) return;
+    this.enemies.splice(i, 1);
+    if (this.boss === e) this.boss = null;
+  };
+
+  // ---------- 我方 ----------
+  Game.prototype._unitAttackTarget = function (u, idx) {
+    var lane = Math.floor(idx / B.cols);
+    var ux = u._x;
+    var best = null, bestX = Infinity;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.hp <= 0 || e.lane !== lane) continue;
+      var dx = e.x - ux;
+      if (dx < -B.cell * 0.5) continue;
+      if (dx > u.range * B.cell) continue;
+      if (e.x < bestX) { bestX = e.x; best = e; }
+    }
+    return best;
+  };
+
+  Game.prototype._updateUnits = function (dt) {
+    for (var i = 0; i < this.board.length; i++) {
+      var u = this.board[i];
+      if (!u || u.isFrag) continue;
+      if (u.hurt > 0) u.hurt -= dt;
+      if (u.flash > 0) u.flash -= dt;
+      u.cd -= dt;
+      if (u.hero) {
+        u.skillCd -= dt;
+        if (u.skillCd <= 0) {
+          var alive = this.enemies.some(function (e) { return e.hp > 0; });
+          if (alive) this._heroSkill(u, i);
+        }
+      }
+      if (u.cd > 0) continue;
+      var target = this._unitAttackTarget(u, i);
+      if (!target) { u.cd = 0; continue; }
+      var stats = this._liveStats(u);
+      u.cd = 1 / stats.rate;
+
+      var dmg = stats.dmg;
+      if (u.type === 'rider' && u.chargeTarget !== target.uid) {
+        u.chargeTarget = target.uid;
+        dmg *= 2.4;
+        this._emit({ type: 'charge', x: u._x, y: u._y });
+      }
+      this._hitEnemy(target, dmg, u);
+      u.flash = 0.22;
+      this._emit({
+        type: 'unitAttack', anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
+        from: { x: u._x, y: u._y }, to: { x: target.x, y: cy(target.lane) },
+        dmg: Math.round(dmg), hero: u.hero || null
+      });
+    }
+  };
+
+  Game.prototype._liveStats = function (u) {
+    if (u.hero) return R.heroStats(u.hero, this.passive);
+    return R.unitStats(u.type, u.level, this.passive);
+  };
+
+  Game.prototype._hitEnemy = function (e, dmg, from) {
+    e.hp -= dmg;
+    e.hurt = 0.14;
+    this.totalDamage += dmg;
+    this._emit({ type: 'dmg', x: e.x, y: cy(e.lane) - 8, value: Math.round(dmg), kind: e.kind });
+    if (e.hp <= 0) {
+      var idx = this.enemies.indexOf(e);
+      if (idx >= 0) this._killEnemy(e, idx);
+    }
+  };
+
+  Game.prototype._heroSkill = function (u, idx) {
+    var st = this._liveStats(u);
+    var sk = st.skill;
+    var lane = Math.floor(idx / B.cols);
+    u.skillCd = sk.cd;
+    var self = this;
+    if (sk.kind === 'lane') {
+      for (var h = 0; h < sk.hits; h++) {
+        var list = this.enemies.filter(function (e) { return e.hp > 0 && e.lane === lane; });
+        list.forEach(function (e) { self._hitEnemy(e, sk.dmg, u); });
+      }
+      this._emit({ type: 'heroSkill', hero: u.hero, kind: 'lane', lane: lane, x: u._x, y: u._y });
+    } else if (sk.kind === 'cleave') {
+      var near = this.enemies
+        .filter(function (e) { return e.hp > 0 && Math.abs(e.lane - lane) <= 1 && e.x > u._x - B.cell; })
+        .sort(function (a, b) { return a.x - b.x; })
+        .slice(0, 4);
+      near.forEach(function (e) { self._hitEnemy(e, sk.dmg, u); e.stun = 0.5; });
+      this._emit({ type: 'heroSkill', hero: u.hero, kind: 'cleave', lane: lane, x: u._x, y: u._y });
+    } else {
+      var all = this.enemies.filter(function (e) { return e.hp > 0; });
+      for (var k = 0; k < 8; k++) {
+        if (!all.length) break;
+        var t = all[this.rng.int(0, all.length - 1)];
+        this._hitEnemy(t, sk.dmg, u);
+      }
+      this._emit({ type: 'heroSkill', hero: u.hero, kind: 'volley', lane: lane, x: u._x, y: u._y });
+    }
+  };
+
+  Game.prototype._checkWaveClear = function () {
+    if (this.phase !== 'battle') return;
+    if (this.wavePhase !== 'fight') return;
+    var pending = this.spawned < this.queue.length;
+    if (pending) return;
+    if (this.enemies.length > 0) return;
+    if (this.wave.boss && this.boss) return;
+
+    this.wavesCleared += 1;
+    var reward = this.wave.reward || {};
+    if (reward.gold) this.gold += reward.gold;
+    if (reward.merit) this.merit += reward.merit;
+    if (reward.shovel) this._grantPiece('shovel');
+    this._emit({ type: 'waveClear', wave: this.wave.id, gold: reward.gold || 0, merit: reward.merit || 0 });
+    if (this.waveIndex + 1 >= C.WAVES.length) {
+      this._finish(true);
+      return;
+    }
+    this.wavePhase = 'clear';
+    this.clearT = 0;
+  };
+
+  // ---------- 玩家操作 ----------
+  Game.prototype.recruitCost = function () {
+    var c = C.ECON.recruitBase + C.ECON.recruitStep * this.recruitCount - C.ECON.recruitDecayPerWave * this.wavesCleared;
+    return Math.max(C.ECON.recruitMin, Math.round(c));
+  };
+
+  Game.prototype.freeSlot = function () {
+    for (var i = 0; i < this.tray.length; i++) if (!this.tray[i]) return i;
+    return -1;
+  };
+
+  Game.prototype.recruit = function () {
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    var slot = this.freeSlot();
+    if (slot < 0) return { ok: false, reason: 'full' };
+    var cost = this.recruitCost();
+    if (this.gold < cost) return { ok: false, reason: 'gold' };
+    this.gold -= cost;
+    this.recruitCount += 1;
+    var piece = this._rollPiece();
+    this.tray[slot] = piece;
+    this._emit({ type: 'recruit', piece: piece, cost: cost, slot: slot });
+    return { ok: true, piece: piece, cost: cost, slot: slot };
+  };
+
+  Game.prototype._rollPiece = function () {
+    var pick = this.rng.weighted([
+      ['unit', C.DRAW.base],
+      ['shovel', C.DRAW.shovel],
+      ['frag', this.wavesCleared >= C.DRAW.fragmentFromWave ? C.DRAW.fragment : 0]
+    ]);
+    if (pick === 'shovel') return this._piece('shovel');
+    if (pick === 'frag') {
+      var lefts = [], rights = [];
+      Object.keys(C.FRAGMENTS).forEach(function (k) {
+        if (C.FRAGMENTS[k].index === 0) lefts.push(k); else rights.push(k);
+      });
+      var pool = this.rng.chance(0.68) ? lefts : rights;
+      return this._piece('frag', null, 1, this.rng.pick(pool));
+    }
+    var type = this.rng.pick(C.UNIT_ORDER);
+    var lvl = 1;
+    if (this.rng.chance(C.DRAW.level3Chance)) lvl = 3;
+    else if (this.rng.chance(C.DRAW.level2Chance)) lvl = 2;
+    if (this.wavesCleared >= 5 && lvl === 1 && this.rng.chance(0.18)) lvl = 2;
+    return this._piece('unit', type, lvl);
+  };
+
+  Game.prototype._grantPiece = function (kind) {
+    var slot = this.freeSlot();
+    if (slot < 0) { this.gold += 12; return -1; }
+    this.tray[slot] = this._piece(kind);
+    return slot;
+  };
+
+  Game.prototype._makeUnit = function (type, level, frag, hero) {
+    if (frag) {
+      // 字牌：不是作战单位，不可被攻击、不拦截敌人
+      return {
+        uid: this.uid++, isFrag: true, frag: frag, type: null, level: 1,
+        hp: 0, maxHp: 0, blocks: false, cd: 0, flash: 0, hurt: 0,
+        born: this.elapsed
+      };
+    }
+    var stats = hero ? R.heroStats(hero, this.passive) : null;
+    if (!stats) stats = R.unitStats(type, level, this.passive);
+    var u = {
+      uid: this.uid++,
+      type: type,
+      level: level,
+      frag: frag,
+      hero: hero || null,
+      hp: stats.maxHp,
+      maxHp: stats.maxHp,
+      cd: 0.2,
+      flash: 0,
+      hurt: 0,
+      blocks: stats.blocks,
+      anim: stats.anim,
+      range: stats.range,
+      skillCd: hero ? C.HEROES[hero].skill.cd * 0.5 : 0,
+      chargeTarget: 0,
+      born: this.elapsed
+    };
+    return u;
+  };
+
+  Game.prototype._place = function (u, lane, col) {
+    var idx = R.cellIndex(lane, col, B.cols);
+    this.board[idx] = u;
+    u._x = cx(col);
+    u._y = cy(lane);
+    u.lane = lane;
+    u.col = col;
+    return idx;
+  };
+
+  Game.prototype.deploy = function (slotIndex, lane, col) {
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    var piece = this.tray[slotIndex];
+    if (!piece) return { ok: false, reason: 'empty' };
+    if (lane < 0 || lane >= B.lanes || col < 0 || col >= B.cols) return { ok: false, reason: 'bounds' };
+    var idx = R.cellIndex(lane, col, B.cols);
+
+    if (piece.kind === 'shovel') {
+      if (this.unlocked[idx]) return this._reject('铲子只能挖开未解锁的格子');
+      if (!R.canDig(this.unlocked, lane, col, B.lanes, B.cols)) return this._reject('只能从已解锁的格子向外挖');
+      this.unlocked[idx] = true;
+      this.tray[slotIndex] = null;
+      this._emit({ type: 'dig', lane: lane, col: col, x: cx(col), y: cy(lane) });
+      return { ok: true, kind: 'dig' };
+    }
+
+    if (!this.unlocked[idx]) return this._reject('该格尚未解锁，先用铲子挖开');
+
+    var cell = this.board[idx];
+    if (piece.kind === 'frag') {
+      if (!cell) {
+        var fu = this._makeUnit(null, 1, piece.frag, null);
+        this._place(fu, lane, col);
+        this.tray[slotIndex] = null;
+        this._emit({ type: 'place', lane: lane, col: col, frag: piece.frag });
+        return { ok: true, kind: 'frag' };
+      }
+      var fm = R.fragmentMerge(cell, { frag: piece.frag });
+      if (!fm) return this._reject('字牌需与同一位武将的另一半合体');
+      if (fm.error === 'order') return this._reject('顺序不对：先把左字落在格内，再叠右字');
+      var hero = fm.hero;
+      var hu = this._makeUnit(C.HEROES[hero].type, C.LEVELS.max, undefined, hero);
+      this._place(hu, lane, col);
+      this.tray[slotIndex] = null;
+      this._emit({ type: 'heroForm', hero: hero, lane: lane, col: col, x: cx(col), y: cy(lane) });
+      return { ok: true, kind: 'hero', hero: hero };
+    }
+
+    // 兵牌
+    if (!cell) {
+      var u = this._makeUnit(piece.type, piece.level, undefined, null);
+      this._place(u, lane, col);
+      this.tray[slotIndex] = null;
+      this._emit({ type: 'place', lane: lane, col: col, type: piece.type, level: piece.level });
+      return { ok: true, kind: 'place' };
+    }
+    if (cell.frag !== undefined) return this._reject('字牌格不能放兵');
+    if (!R.canMergeUnit(cell, { type: piece.type, level: piece.level })) {
+      if (cell.level >= C.LEVELS.max) return this._reject('已是最高阶，不能再合成');
+      return this._reject('需同兵种同阶才能合成');
+    }
+    cell.level += 1;
+    var st = R.unitStats(cell.type, cell.level, this.passive);
+    cell.maxHp = st.maxHp;
+    cell.hp = st.maxHp;
+    cell.flash = 0.4;
+    this.tray[slotIndex] = null;
+    this._emit({ type: 'merge', lane: lane, col: col, level: cell.level, unitType: cell.type });
+    return { ok: true, kind: 'merge', level: cell.level };
+  };
+
+  // 棋盘内拖动：移动或合成
+  Game.prototype.moveUnit = function (fromLane, fromCol, toLane, toCol) {
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    var fi = R.cellIndex(fromLane, fromCol, B.cols);
+    var ti = R.cellIndex(toLane, toCol, B.cols);
+    if (fi === ti) return { ok: false, reason: 'same' };
+    var src = this.board[fi];
+    if (!src) return { ok: false, reason: 'empty' };
+    if (!this.unlocked[ti]) return this._reject('该格尚未解锁');
+    var dst = this.board[ti];
+    if (!dst) {
+      this.board[fi] = null;
+      this._place(src, toLane, toCol);
+      this._emit({ type: 'moveUnit', lane: toLane, col: toCol });
+      return { ok: true, kind: 'move' };
+    }
+    if (dst === src) return { ok: false, reason: 'same' };
+    var merged = false;
+    if (src.frag !== undefined && dst.frag !== undefined) {
+      var fm = R.fragmentMerge(dst, src);
+      if (fm && !fm.error) {
+        var hu = this._makeUnit(C.HEROES[fm.hero].type, C.LEVELS.max, undefined, fm.hero);
+        this.board[fi] = null;
+        this._place(hu, toLane, toCol);
+        merged = true;
+        this._emit({ type: 'heroForm', hero: fm.hero, lane: toLane, col: toCol, x: cx(toCol), y: cy(toLane) });
+        return { ok: true, kind: 'hero', hero: fm.hero };
+      }
+    }
+    if (R.canMergeUnit(dst, src)) {
+      dst.level += 1;
+      var st = R.unitStats(dst.type, dst.level, this.passive);
+      dst.maxHp = st.maxHp;
+      dst.hp = st.maxHp;
+      dst.flash = 0.4;
+      this.board[fi] = null;
+      this._emit({ type: 'merge', lane: toLane, col: toCol, level: dst.level, unitType: dst.type });
+      return { ok: true, kind: 'merge', level: dst.level };
+    }
+    return this._reject('需同兵种同阶才能合成');
+  };
+
+  Game.prototype._reject = function (msg) {
+    this.hint = { text: msg, t: 1.4 };
+    this._emit({ type: 'reject', text: msg });
+    return { ok: false, reason: 'rule', text: msg };
+  };
+
+  Game.prototype.castSkill = function () {
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    if (this.skillCd > 0) return { ok: false, reason: 'cd' };
+    if (!this.enemies.length) return { ok: false, reason: 'noEnemy' };
+    this.skillCd = C.SKILL.cd;
+    this.skillUses += 1;
+    var self = this;
+    this.enemies.slice().forEach(function (e) {
+      if (e.hp <= 0) return;
+      self._hitEnemy(e, C.SKILL.dmg, null);
+      if (e.hp > 0) e.burn = { dps: C.SKILL.burn.dps, t: C.SKILL.burn.dur };
+    });
+    this._emit({ type: 'skill' });
+    return { ok: true };
+  };
+
+  Game.prototype.upgradeInfo = function (key) {
+    var def = null;
+    for (var i = 0; i < C.UPGRADES.length; i++) if (C.UPGRADES[i].key === key) def = C.UPGRADES[i];
+    if (!def) return null;
+    var lv = this.passive[key] || 0;
+    return {
+      def: def, level: lv, max: def.max,
+      cost: lv < def.max ? def.cost[lv] : 0,
+      ready: lv < def.max && this.merit >= def.cost[lv]
+    };
+  };
+
+  Game.prototype.buyUpgrade = function (key) {
+    var info = this.upgradeInfo(key);
+    if (!info) return { ok: false, reason: 'unknown' };
+    if (info.level >= info.max) return { ok: false, reason: 'max' };
+    if (this.merit < info.cost) return this._reject('军功不足');
+    this.merit -= info.cost;
+    this.passive[key] += 1;
+    if (key === 'wall') {
+      this.baseMax = Math.min(C.BASE.maxHp, this.baseMax + 1);
+      this.baseHp = Math.min(this.baseMax, this.baseHp + 1);
+    }
+    this._emit({ type: 'upgrade', key: key, level: this.passive[key] });
+    return { ok: true, level: this.passive[key] };
+  };
+
+  Game.prototype.claimAdSupply = function () {
+    if (this.adSupplyUsed) return { ok: false, reason: 'used' };
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    this.adSupplyUsed = true;
+    this.gold += C.ECON.adSupplyGold;
+    this._emit({ type: 'adSupply', gold: C.ECON.adSupplyGold });
+    return { ok: true, gold: C.ECON.adSupplyGold };
+  };
+
+  Game.prototype.revive = function () {
+    if (this.phase !== 'lost') return { ok: false, reason: 'phase' };
+    if (this.revives >= 1) return { ok: false, reason: 'used' };
+    this.revives += 1;
+    this.phase = 'battle';
+    this.baseHp = Math.min(this.baseMax, C.ECON.reviveHp);
+    this.enemies.length = 0;
+    this.boss = null;
+    this.skillCd = 0;
+    this.wavePhase = 'fight';
+    this.waveT = Math.max(this.waveT, 1);
+    this._emit({ type: 'revive' });
+    return { ok: true };
+  };
+
+  Game.prototype.waveProgress = function () {
+    return {
+      spawned: this.spawned,
+      total: this.queue.length,
+      alive: this.enemies.length
+    };
+  };
+
+  Game.prototype.snapshot = function () {
+    return {
+      phase: this.phase,
+      wave: this.wave.id,
+      waveTitle: this.wave.title,
+      wavePhase: this.wavePhase,
+      baseHp: this.baseHp,
+      baseMax: this.baseMax,
+      gold: this.gold,
+      merit: this.merit,
+      kills: this.kills,
+      wavesCleared: this.wavesCleared,
+      recruitCost: this.recruitCost(),
+      skillCd: this.skillCd,
+      skillReady: this.skillCd <= 0,
+      passive: { blade: this.passive.blade, drill: this.passive.drill, wall: this.passive.wall },
+      elapsed: this.elapsed,
+      score: this.score,
+      rating: this.rating ? this.rating.key : null,
+      tray: this.tray.map(function (p) { return p ? { kind: p.kind, type: p.type, level: p.level, frag: p.frag } : null; }),
+      progress: this.waveProgress(),
+      revives: this.revives,
+      adSupplyUsed: this.adSupplyUsed
+    };
+  };
+
+  return { Game: Game, cx: cx, cy: cy, BOARD: B };
+});

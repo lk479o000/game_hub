@@ -1,0 +1,197 @@
+/* 纯规则：属性计算、合成判定、波次排程、计分评级 —— 不依赖渲染，可 headless 测试 */
+;(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./config.js'));
+  } else {
+    root.BMD = root.BMD || {};
+    root.BMD.Rules = factory(root.BMD.Config);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
+  'use strict';
+
+  // 被动加成：三路升级的累计等级
+  function passiveFactor(passive) {
+    passive = passive || {};
+    return {
+      dmg: 1 + 0.15 * (passive.blade || 0),
+      rate: 1 + 0.12 * (passive.drill || 0),
+      wall: passive.wall || 0
+    };
+  }
+
+  function unitStats(typeKey, level, passive) {
+    var base = C.UNITS[typeKey];
+    var i = Math.max(0, Math.min(C.LEVELS.max - 1, (level || 1) - 1));
+    var f = passiveFactor(passive);
+    var rate = base.rate * C.LEVELS.rateMult[i] * f.rate;
+    return {
+      type: typeKey,
+      glyph: base.glyph,
+      level: level,
+      maxHp: Math.round(base.hp * C.LEVELS.hpMult[i]),
+      dmg: base.dmg * C.LEVELS.dmgMult[i] * f.dmg,
+      rate: rate,
+      interval: 1 / rate,
+      range: base.range,
+      blocks: base.blocks,
+      anim: base.anim,
+      accent: base.accent
+    };
+  }
+
+  function heroStats(heroKey, passive) {
+    var h = C.HEROES[heroKey];
+    var s = unitStats(h.type, C.LEVELS.max, passive);
+    return {
+      type: h.type,
+      glyph: h.chars.join(''),
+      hero: heroKey,
+      name: h.name,
+      level: C.LEVELS.max,
+      maxHp: Math.round(s.maxHp * h.hpMult),
+      dmg: s.dmg * h.dmgMult,
+      rate: s.rate,
+      interval: s.interval,
+      range: s.range,
+      blocks: s.blocks,
+      anim: s.anim,
+      accent: h.color,
+      skill: h.skill
+    };
+  }
+
+  function canMergeUnit(a, b) {
+    if (!a || !b) return false;
+    if (a.hero || b.hero) return false;
+    if (a.frag !== undefined || b.frag !== undefined) return false;
+    if (a.type !== b.type) return false;
+    if (a.level !== b.level) return false;
+    return a.level < C.LEVELS.max;
+  }
+
+  // 碎片合体：已落格的是左字，新拖入的是右字；顺序反了则拒绝
+  function fragmentMerge(a, b) {
+    if (!a || !b) return null;
+    if (a.frag === undefined || b.frag === undefined) return null;
+    var fa = C.FRAGMENTS[a.frag], fb = C.FRAGMENTS[b.frag];
+    if (!fa || !fb) return null;
+    if (fa.hero !== fb.hero) return null;
+    if (fa.index !== 0 || fb.index !== 1) return { error: 'order' };
+    return { hero: fa.hero };
+  }
+
+  function cellIndex(lane, col, cols) { return lane * cols + col; }
+
+  // 铲子开格：必须与已解锁格上下左右相邻
+  function canDig(unlocked, lane, col, lanes, cols) {
+    if (unlocked[cellIndex(lane, col, cols)]) return false;
+    var dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (var i = 0; i < dirs.length; i++) {
+      var l = lane + dirs[i][0], c = col + dirs[i][1];
+      if (l < 0 || l >= lanes || c < 0 || c >= cols) continue;
+      if (unlocked[cellIndex(l, c, cols)]) return true;
+    }
+    return false;
+  }
+
+  /*
+   * 波次排程：确定性生成 [{t, lane, kind}]。
+   * 规则：按剩余数量加权抽取兵种；开局前 leadMelee 个只出近战；
+   * 同一路不连续刷同一条线（多路时），避免单路堆叠过陡。
+   */
+  function buildWaveQueue(wave, rng) {
+    var out = [];
+    var remaining = wave.plan.map(function (p) { return { kind: p.kind, left: p.count }; });
+    var lanes = wave.lanes && wave.lanes.length ? wave.lanes : [3];
+    var recent = {};
+    lanes.forEach(function (l) { recent[l] = 0; });
+    var t = wave.firstDelay;
+    var lastLane = -1;
+    var spawned = 0;
+    var leadMelee = wave.leadMelee === undefined ? 2 : wave.leadMelee;
+    var guard = 0;
+
+    while (guard++ < 500) {
+      var pool = remaining.filter(function (p) { return p.left > 0; });
+      if (!pool.length) break;
+      var pairs = [];
+      for (var i = 0; i < pool.length; i++) {
+        var p = pool[i];
+        var isRanged = C.ENEMIES[p.kind].ranged;
+        if (spawned < leadMelee && isRanged && pool.length > 1) continue;
+        pairs.push([p, p.left]);
+      }
+      if (!pairs.length) pairs.push([pool[0], pool[0].left]);
+      var chosen = rng.weighted(pairs);
+      chosen.left -= 1;
+
+      var candidates = lanes.length > 1 ? lanes.filter(function (l) { return l !== lastLane; }) : lanes;
+      var wpairs = candidates.map(function (l) { return [l, 1 / (1 + recent[l] * 1.4)]; });
+      var lane = lanes.length > 1 ? rng.weighted(wpairs) : lanes[0];
+
+      out.push({ t: t, lane: lane, kind: chosen.kind });
+      recent[lane] += 1;
+      lastLane = lane;
+      spawned += 1;
+      t += rng.range(wave.gap[0], wave.gap[1]);
+    }
+    out.sort(function (a, b) { return a.t - b.t; });
+    return out;
+  }
+
+  function planCount(wave) {
+    var n = 0;
+    (wave.plan || []).forEach(function (p) { n += p.count; });
+    return n;
+  }
+
+  // 波次"血压"：敌人总有效血量，用来验证难度不是线性递增
+  function wavePressure(wave) {
+    var enemyHp = 0, bossHp = 0;
+    (wave.plan || []).forEach(function (p) {
+      enemyHp += C.ENEMIES[p.kind].hp * p.count;
+    });
+    if (wave.boss) bossHp = C.ENEMIES.boss.hp;
+    var adds = wave.bossAdds ? C.ENEMIES[wave.bossAdds.kind].hp * wave.bossAdds.count * 6 : 0;
+    return (enemyHp + bossHp + adds) * (wave.scale || 1);
+  }
+
+  function computeScore(s) {
+    var timeBonus = Math.max(0, 360 - (s.elapsed || 0)) * 3;
+    var waveBonus = (s.wavesCleared || 0) * 300;
+    var hpBonus = Math.max(0, s.baseHp || 0) * 150;
+    var killBonus = (s.kills || 0) * 10;
+    var goldBonus = Math.round((s.gold || 0) * 0.8);
+    var mult = s.won ? 1 : 0.6;
+    return Math.round((timeBonus + waveBonus + hpBonus + killBonus + goldBonus) * mult);
+  }
+
+  function ratingFor(score) {
+    for (var i = 0; i < C.RATING.length; i++) {
+      if (score >= C.RATING[i].min) return C.RATING[i];
+    }
+    return C.RATING[C.RATING.length - 1];
+  }
+
+  // 评级顺序：数字越小越好
+  function ratingRank(key) {
+    for (var i = 0; i < C.RATING.length; i++) if (C.RATING[i].key === key) return i;
+    return C.RATING.length;
+  }
+
+  return {
+    passiveFactor: passiveFactor,
+    unitStats: unitStats,
+    heroStats: heroStats,
+    canMergeUnit: canMergeUnit,
+    fragmentMerge: fragmentMerge,
+    cellIndex: cellIndex,
+    canDig: canDig,
+    buildWaveQueue: buildWaveQueue,
+    planCount: planCount,
+    wavePressure: wavePressure,
+    computeScore: computeScore,
+    ratingFor: ratingFor,
+    ratingRank: ratingRank
+  };
+});
