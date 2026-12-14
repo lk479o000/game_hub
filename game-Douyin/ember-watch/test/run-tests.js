@@ -300,29 +300,76 @@ test('关卡机制 · 空投增援：L3 每 2 波空投一枚符印（放不下�
   assertEqual(full.reinforceCount, 0, '满棋盘时空投跳过');
 });
 
-test('关卡机制 · 霜纹共鸣：L4 的霜纹符范围/减速/伤害都加强', function () {
-  function fireFrost(levelIndex) {
-    var battle = new Battle({ seed: 24, levelIndex: levelIndex });
-    var cell = battle.layout.placeable[0];
-    battle.board.place(cell, battle.board.createItem('frost', 1));
-    var enemy = battle.spawnEnemy('mite', 0);
-    enemy.x = 1.6;
-    enemy.y = 0;
-    battle.enemies = [enemy];
-    battle.drainEvents();
-    battle.onHeroEnter({ index: cell });
-    battle.onHeroEnter({ index: cell });
-    battle.onHeroEnter({ index: cell });
-    var events = battle.drainEvents();
-    var fire = events.filter(function (e) { return e.t === 'sigilFire'; })[0];
-    return { fire: fire, hp: enemy.hp, maxHp: enemy.maxHp };
+test('关卡机制 · 夜袭冲锋：被点名一侧的怪更快更疼，另一侧正常', function () {
+  var battle = new Battle({ seed: 28, levelIndex: 1 });
+  battle.chargeSide = 'left';
+  var charged = battle.spawnEnemy('mite', 3);
+  var normal = battle.spawnEnemy('mite', 1);
+  assert(charged.charged, '左侧怪带冲锋标记');
+  assert(charged.speed > normal.speed, '冲锋侧移速更高: ' + charged.speed + ' > ' + normal.speed);
+  assert(charged.damage > normal.damage, '冲锋侧伤害更高: ' + charged.damage + ' > ' + normal.damage);
+  assertEqual(normal.charged, false, '另一侧不受影响');
+});
+
+test('关卡机制 · 空投堵塞：满棋盘时压住符印 6 秒，期间不充能', function () {
+  var battle = new Battle({ seed: 29, levelIndex: 2 });
+  var cells = battle.layout.placeable;
+  for (var i = 0; i < Math.min(cells.length, battle.level.countLimit); i++) {
+    battle.board.place(cells[i], battle.board.createItem('spear', 1));
   }
-  var l1 = fireFrost(0);   // 无加成的关卡（L1 池子里没有霜纹，但棋盘允许放置）
-  var l4 = fireFrost(3);
-  assert(l4.fire && l1.fire, '两边都开火');
-  assert(l4.fire.radius > l1.fire.radius, 'L4 范围更大: ' + l4.fire.radius + ' > ' + l1.fire.radius);
-  assert(l4.fire.seconds > l1.fire.seconds, 'L4 减速更久');
-  assert(l4.fire.factor < l1.fire.factor, 'L4 减速更强');
+  battle.wave = 2;
+  battle.state = 'intermission';
+  battle.beginWave(true);
+  var events = battle.drainEvents();
+  assert(events.some(function (e) { return e.t === 'reinforceBlocked'; }), '发出堵塞事件');
+  assertEqual(battle.reinforceCount, 0, '没有白送符印');
+  var locked = battle.board.items().filter(function (it) { return it.item.lockTimer > 0; });
+  assertEqual(locked.length, 2, '压住两枚符印（lockCount=2）');
+  var index = locked[0].index;
+  var beforeCharge = battle.board.at(index).charge;
+  battle.onHeroEnter({ index: index });
+  assertEqual(battle.board.at(index).charge, beforeCharge, '堵塞期间踩了也不充能');
+  advanceReal(battle, 10.4);
+  assertEqual(battle.board.at(index).lockTimer, 0, '10 秒后解除');
+  battle.onHeroEnter({ index: index });
+  assert(battle.board.at(index).charge > beforeCharge, '解除后恢复充能');
+});
+
+test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
+  var battle = new Battle({ seed: 30, levelIndex: 4 });
+  var brute = battle.spawnEnemy('brute', 0);
+  brute.hp = 10;
+  var before = battle.enemies.length;
+  battle.hitEnemy(brute, 999, 'spear');
+  var mites = battle.enemies.filter(function (e) { return e.type === 'mite'; });
+  assertEqual(mites.length, 3, '裂成三只苔团');
+  assert(battle.enemies.length > before, '场上敌人变多');
+  var base = Config.enemyStats('mite', battle.wave, Config.LEVELS[4].hpScale).hp;
+  assert(mites[0].maxHp < base, '分裂出的苔团血量更低: ' + mites[0].maxHp + ' < ' + base);
+  var events = battle.drainEvents();
+  assert(events.some(function (e) { return e.t === 'split'; }), '发出 split 事件');
+});
+
+test('关卡机制 · 寒霜易感：L4 没被冻住的怪跑得更快，冻住后恢复正常', function () {
+  function march(levelIndex, frozen) {
+    var battle = new Battle({ seed: 24, levelIndex: levelIndex });
+    var enemy = battle.spawnEnemy('mite', 0);
+    enemy.x = 3.2;
+    enemy.y = 0;
+    enemy.frozen = frozen;
+    battle.enemies = [enemy];
+    battle.frostTimer = frozen > 0 ? frozen : 0;
+    battle.frostFactor = frozen > 0 ? 0.35 : 1;
+    battle.updateEnemies(1);
+    return 3.2 - enemy.x;
+  }
+  var l4Rush = march(3, 0);
+  var l4Chilled = march(3, 3);
+  var l1 = march(0, 0);
+  assert(l4Rush > l1 * 1.4,
+    'L4 未被冻住时明显更快: L4=' + l4Rush.toFixed(2) + ' L1=' + l1.toFixed(2));
+  assert(l4Chilled < l4Rush * 0.6,
+    '被霜纹命中后恢复正常（甚至更慢）: 冻结=' + l4Chilled.toFixed(2) + ' 未冻=' + l4Rush.toFixed(2));
 });
 
 test('关卡机制 · 兽潮：L5 篝火上限 70，敌人更多更薄', function () {
@@ -966,10 +1013,13 @@ test('击退：普通怪被推开，首领抗性更高', function () {
 
 test('减速抗性：首领不会被霜纹符永久钉在森林里', function () {
   var battle = new Battle({ seed: 18, levelIndex: 5 });
-  battle.frostTimer = 4;
-  battle.frostFactor = 0.35;
   var mite = battle.spawnEnemy('mite', 0);
   var boss = battle.spawnEnemy('treant', 0);
+  // 霜纹符现在是「命中谁减速谁」：手动给两只怪上同等的冻结
+  mite.frozen = 4;
+  mite.frozenFactor = 0.35;
+  boss.frozen = 4;
+  boss.frozenFactor = 0.35;
   assertEqual(mite.slowResist, 0, '普通怪没有减速抗性');
   assert(boss.slowResist > 0.5, '首领有减速抗性');
   var miteStart = mite.y;

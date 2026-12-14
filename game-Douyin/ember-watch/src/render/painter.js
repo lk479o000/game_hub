@@ -656,6 +656,31 @@
 
     if (tier !== 'normal') drawTierAura(ctx, sx, sy, r, tier, t, enemy.id);
 
+    // L2 夜袭冲锋：被点名侧的怪有红色冲锋环
+    if (enemy.charged) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,120,70,' + (0.5 + 0.3 * Math.sin(t * 10 + enemy.id)) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // L4 寒霜易感：没被冻住的怪画速度线
+    if (enemy.rushing) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(170,220,255,0.55)';
+      ctx.lineWidth = 1.4;
+      for (var rl = 0; rl < 3; rl++) {
+        var off = (t * 90 + rl * 7) % 16;
+        ctx.beginPath();
+        ctx.moveTo(sx - r * 0.6 - off, sy - r + rl * 5);
+        ctx.lineTo(sx - r * 0.6 - off - 6, sy - r + rl * 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(sx + Math.cos(ang) * lunge, sy + Math.sin(ang) * lunge + bob);
     if (enemy.knockAnim > 0) {
@@ -1357,6 +1382,17 @@
     txt(ctx, charge + '/' + need, rect.x + rect.w - chargeW / 2 - 5,
       rect.y + 4 + chargeH / 2, Math.max(6.5, 8.5 * k),
       full ? '#ffe9a8' : 'rgba(198,232,246,0.92)', 'center', '700');
+
+    // 被空投箱压住：整格变暗 + 倒计时，明确告诉玩家「这枚暂时不充能」
+    if (item.lockTimer > 0) {
+      fillRoundRect(ctx, rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, 12,
+        'rgba(18,14,10,0.62)');
+      var lockW = 50 * Math.max(0.8, k);
+      fillRoundRect(ctx, rect.x + rect.w / 2 - lockW / 2, rect.y + rect.h / 2 - 10, lockW, 20, 10,
+        'rgba(96,62,30,0.94)');
+      txt(ctx, '堵塞 ' + Math.ceil(item.lockTimer) + 's', rect.x + rect.w / 2,
+        rect.y + rect.h / 2, Math.max(7, 9 * k), '#ffd79a', 'center', '700');
+    }
 
     // 满充待发：整格描边呼吸
     if (full) {

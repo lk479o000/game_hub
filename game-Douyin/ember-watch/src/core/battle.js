@@ -87,6 +87,9 @@
     this.waveCleared = 0;
     this.buyCount = 0;
     this.reinforceCount = 0;
+    this.supplyBlocks = 0;
+    this.chargeSide = null;
+    this.chargeCount = 0;
     this.sold = 0;
     this.spent = 0;
     this.refunded = 0;
@@ -322,11 +325,27 @@
       t: 'waveStart', wave: this.wave, total: this.waveTotal, auto: !!auto
     });
 
-    // 关卡机制「空投增援」：每 N 波开始时白送一枚随机符印（不花钱、不占商店）
     var rule = this.level.rule || {};
+    // L2「夜袭冲锋」：开波时决定这一波哪一侧被点名（左右各 50%，可读但不可躲）
+    this.chargeSide = null;
+    if (rule.chargeChance && this.wave > 1 && this.rng.range(0, 1) < rule.chargeChance) {
+      var sides = rule.spawnSides && rule.spawnSides.length ? rule.spawnSides : C.SPAWN_SIDES;
+      this.chargeSide = sides[this.rng.int(sides.length)];
+      this.chargeCount += 1;
+      this.events.push({
+        t: 'laneCharge', side: this.chargeSide, wave: this.wave,
+        speed: rule.chargeSpeed || 1, damage: rule.chargeDamage || 1
+      });
+    }
+    // 关卡机制「空投增援」：每 N 波开始时白送一枚随机符印（不花钱、不占商店）
     if (rule.reinforceEvery && this.wave > 1 && this.wave % rule.reinforceEvery === 0) {
       var free = this.dropReinforcement();
-      if (free) {
+      if (free && free.blocked) {
+        this.events.push({
+          t: 'reinforceBlocked', type: free.type, index: free.index,
+          lock: free.lock, wave: this.wave
+        });
+      } else if (free) {
         this.events.push({
           t: 'reinforce', type: free.type, index: free.index, wave: this.wave
         });
@@ -339,13 +358,31 @@
   Battle.prototype.dropReinforcement = function () {
     var items = this.board.items();
     var cap = Math.min(this.level.countLimit, this.layout.placeable.length);
-    if (items.length >= cap) return null;
     var empties = [];
     for (var i = 0; i < this.layout.placeable.length; i++) {
       var idx = this.layout.placeable[i];
       if (this.board.isEmpty(idx)) empties.push(idx);
     }
-    if (!empties.length) return null;
+    // 没有空格（或已达数量上限）：箱子砸在已有符印上，该符印一段时间不能充能。
+    // 于是「留一格」或「先卖掉一枚」才是正解，而不是把空投当白送。
+    if (items.length >= cap || !empties.length) {
+      if (!items.length) return null;
+      var rule = this.level.rule || {};
+      var lock = rule.lockTime || 6;
+      var lockCount = Math.min(rule.lockCount || 1, items.length);
+      var pool = items.slice();
+      var first = null;
+      for (var l = 0; l < lockCount; l++) {
+        var pick = pool.splice(this.rng.int(pool.length), 1)[0];
+        pick.item.lockTimer = lock;
+        if (!first) first = pick;
+      }
+      this.supplyBlocks += 1;
+      return {
+        blocked: true, index: first.index, type: first.item.type,
+        lock: lock, count: lockCount
+      };
+    }
     var present = this.typesOnBoard();
     var pool = [];
     for (var p = 0; p < this.level.pool.length; p++) {
@@ -403,6 +440,14 @@
     for (var sid in this.supplies) {
       var sup = this.supplies[sid];
       if (sup.cd > 0) sup.cd = Math.max(0, sup.cd - dt);
+    }
+    // 空投箱压住的符印按真实秒解除（和玩家看到的倒计时一致）
+    var lockSlots = this.board.slots;
+    for (var li = 0; li < lockSlots.length; li++) {
+      var lockedItem = lockSlots[li];
+      if (lockedItem && lockedItem.lockTimer > 0) {
+        lockedItem.lockTimer = Math.max(0, lockedItem.lockTimer - dt);
+      }
     }
 
     // 倒计时用真实时间：30 秒准备 / 2.5 秒波间间隔，读秒不会被 TIME_SCALE 放慢
@@ -476,6 +521,8 @@
     if (!item || this.board.isCampfire(event.index)) return;
     var stats = C.sigilStats(item.type, item.level);
     if (!stats) return;
+    // 被空投箱压住的符印暂时不能充能（L3 机制）
+    if (item.lockTimer > 0) return;
 
     // 每踩一次 +1 充能；合成的收益是「单次伤害更高」，并额外给一点点充能速度，
     // 让合并后腾出的格子不至于白亏（否则合并反而降低总输出）。
@@ -511,10 +558,10 @@
     if (stats.kind === 'frost') radius *= frostBoost;
     var targets;
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
-      targets = this.findTargets(origin.x, origin.y, range, stats.shots, false);
+      targets = this.findTargets(origin.x, origin.y, range, stats.shots, false, index);
       if (!targets.length) return false;
     } else if (stats.kind === 'aoe' || stats.kind === 'frost') {
-      targets = this.enemiesInRadius(radius);
+      targets = this.enemiesInRadius(radius, index);
       if (!targets.length) return false;
     } else if (stats.kind === 'heal') {
       if (this.baseHp >= this.maxHp) return false;
@@ -577,6 +624,7 @@
       this.frostFactor = slowFactor;
       for (var f = 0; f < targets.length; f++) {
         targets[f].frozen = slowTime;
+        targets[f].frozenFactor = slowFactor;
         if (stats.damage > 0) {
           this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
         }
@@ -594,14 +642,29 @@
    * 范围效果以「方形结界环」判定（切比雪夫距离），
    * 这样大棋盘（4×3）上停在环角的怪物也在火环/霜冻范围内。
    */
-  Battle.prototype.enemiesInRadius = function (radius) {
+  Battle.prototype.enemiesInRadius = function (radius, index) {
     var out = [];
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (!e.alive) continue;
+      if (index !== undefined && !this.canHit(e, index)) continue;
       if (Math.max(Math.abs(e.x), Math.abs(e.y)) <= radius) out.push(e);
     }
     return out;
+  };
+
+  /** 符印所在半场（用于 L2 的「黑暗夜袭」：只有同侧符印能命中） */
+  Battle.prototype.laneOfIndex = function (index) {
+    var origin = C.worldOf(index, this.layout);
+    if (origin.x < 0) return 'left';
+    if (origin.x > 0) return 'right';
+    return 'center';
+  };
+
+  /** 未被点名的怪正常受击；被夜袭点名的怪处于黑暗中，只有同侧符印能命中 */
+  Battle.prototype.canHit = function (enemy, index) {
+    if (!enemy.shadow) return true;
+    return this.laneOfIndex(index) === enemy.spawnSide;
   };
 
   /** 四方出怪：每 4 只怪把四个方向各走一遍，保证任何一波都是四面夹击 */
@@ -631,7 +694,11 @@
 
   Battle.prototype.spawnEnemy = function (type, side) {
     var stats = C.enemyStats(type, this.wave, this.level.hpScale);
-    var pick = side === undefined || side === null ? this.nextSpawnSide() : side;
+    // 夜袭波：整波都从被点名的一侧压过来（玩家在波次开始时已经收到预警，可拖符印补防）
+    var pick = side;
+    if (pick === undefined || pick === null) {
+      pick = this.chargeSide ? C.SPAWN_SIDES.indexOf(this.chargeSide) : this.nextSpawnSide();
+    }
     var point = C.spawnPoint(this.layout, this.rng, pick);
     var x = point.x;
     var y = point.y;
@@ -669,20 +736,30 @@
       frozen: 0,
       burnTimer: C.CAMPFIRE_BURN_INTERVAL,
       walk: 0,
-      alive: true
+      alive: true,
+      charged: false,
+      rushing: false
     };
+    // L2「夜袭冲锋」：被点名的一侧移速/伤害提升（读得出来、也躲不掉，只能提前布防）
+    var chargeRule = this.level.rule || {};
+    if (chargeRule.chargeChance && this.chargeSide === point.side) {
+      enemy.speed *= chargeRule.chargeSpeed || 1;
+      enemy.damage = Math.round(enemy.damage * (chargeRule.chargeDamage || 1));
+      enemy.charged = true;
+      enemy.shadow = !!chargeRule.shadowLane;
+      enemy.color = '#ff8a5a';
+    }
     this.enemies.push(enemy);
     this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
     this.events.push({
       t: 'spawn', x: x, y: y, type: type, tier: stats.tier, id: enemy.id,
-      side: point.side, distance: +point.distance.toFixed(2)
+      side: point.side, charged: enemy.charged, distance: +point.distance.toFixed(2)
     });
     return enemy;
   };
 
   Battle.prototype.updateEnemies = function (dt) {
     var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
-    var frostBase = this.frostTimer > 0 ? this.frostFactor : 1;
     var leak = this.layout.leakRadius;
     for (var i = this.enemies.length - 1; i >= 0; i--) {
       var e = this.enemies[i];
@@ -690,8 +767,9 @@
         this.enemies.splice(i, 1);
         continue;
       }
-      // 减速抗性：首领几乎无视霜纹符，不会被永久钉在森林里
+      // 霜纹符只减速「被霜环命中过」的敌人：新刷出来的怪不在覆盖内，会按原速冲
       var resist = e.slowResist || 0;
+      var frostBase = e.frozen > 0 ? (e.frozenFactor || 1) : 1;
       var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
       var slowFactor = Math.min(hornSlow, frostSlow);
       e.px = e.x;
@@ -742,8 +820,12 @@
       }
 
       e.state = 'march';
+      // L4「寒霜易感」：没被冻住的怪移速大幅提升，霜纹覆盖断了就会漏
+      var rushRule = this.level.rule && this.level.rule.chillRush;
+      e.rushing = !!(rushRule && e.frozen <= 0 && (e.slowResist || 0) < 0.5);
+      var rushScale = e.rushing ? rushRule : 1;
       var dist = Math.sqrt(e.x * e.x + e.y * e.y) || 1;
-      var step = e.speed * slowFactor * dt;
+      var step = e.speed * rushScale * slowFactor * dt;
       e.x -= (e.x / dist) * step;
       e.y -= (e.y / dist) * step;
       e.walk += step;
@@ -771,11 +853,12 @@
     }
   };
 
-  Battle.prototype.findTargets = function (x, y, range, count, pad) {
+  Battle.prototype.findTargets = function (x, y, range, count, pad, index) {
     var candidates = [];
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (!e.alive) continue;
+      if (index !== undefined && !this.canHit(e, index)) continue;
       var d = Math.sqrt((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y));
       if (d <= range) candidates.push({ enemy: e, d: d });
     }
@@ -842,6 +925,36 @@
       this.events.push({
         t: 'kill', x: e.x, y: e.y, type: e.type, tier: e.tier,
         reward: e.reward, id: e.id
+      });
+      var split = this.level.rule && this.level.rule.splitOnDeath;
+      if (split && split.type === e.type) this.splitEnemy(e, split);
+    }
+  };
+
+  /** 关卡机制「兽潮分裂」：精英倒下裂成若干小怪（纯单体打法的溢出伤害会被浪费） */
+  Battle.prototype.splitEnemy = function (parent, split) {
+    var count = split.count || 2;
+    for (var i = 0; i < count; i++) {
+      var stats = C.enemyStats(split.into, this.wave, this.level.hpScale);
+      var offsetX = (i === 0 ? -0.16 : 0.16);
+      var x = parent.x + offsetX;
+      var y = parent.y + (i === 0 ? 0.05 : -0.05);
+      var child = {
+        id: this.nextEnemyId++, type: split.into, name: stats.name, tier: stats.tier,
+        x: x, y: y, px: x, py: y, spawnX: x, spawnY: y, spawnSide: parent.spawnSide,
+        hp: Math.max(1, Math.round(stats.hp * (split.hpScale || 0.5))),
+        maxHp: Math.max(1, Math.round(stats.hp * (split.hpScale || 0.5))),
+        speed: stats.speed, damage: stats.damage, attackInterval: stats.attackInterval,
+        standoff: stats.standoff, knockResist: stats.knockResist,
+        slowResist: stats.slowResist || 0, enrageAfter: 0,
+        aliveTime: 0, enraged: false, radius: stats.radius,
+        reward: 1, color: stats.color, state: 'march', atkTimer: 0,
+        atkAnim: 0, knockAnim: 0, frozen: 0, burnTimer: C.CAMPFIRE_BURN_INTERVAL,
+        walk: 0, alive: true, charged: false, rushing: false, split: true
+      };
+      this.enemies.push(child);
+      this.events.push({
+        t: 'split', x: x, y: y, type: split.into, from: parent.type, id: child.id
       });
     }
   };

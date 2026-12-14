@@ -1156,6 +1156,27 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           }
           break;
         }
+        case 'laneCharge': {
+          var sideName = { left: '左', right: '右', top: '上', bottom: '下' }[e.side] || e.side;
+          this.showToast('夜袭冲锋 · ' + sideName + '侧来怪加速（移速 ×' + e.speed + '）');
+          this.effects.flash(0.14, '226,90,60');
+          this.playSound('wave');
+          this.adapter.vibrate('medium');
+          break;
+        }
+        case 'reinforceBlocked': {
+          var bc = UI.cellCenter(e.index);
+          this.effects.ring(bc.x, bc.y, 32, '#ffb066', 0.5, 3);
+          this.effects.text(bc.x, bc.y - 30, '堵塞 ' + e.lock + 's', '#ffb066', 11, -28);
+          this.playSound('error');
+          this.showToast('没有空格 · 空投箱压住了符印，' + e.lock + ' 秒不能充能');
+          break;
+        }
+        case 'split': {
+          this.effects.ring(pos.x, pos.y, 20, '#b7d47a', 0.35, 2);
+          this.playSound('hit');
+          break;
+        }
         case 'reinforce': {
           var rc = UI.cellCenter(e.index);
           this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);

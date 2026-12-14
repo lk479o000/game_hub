@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.4.0';
+  var VERSION = '2.5.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -163,7 +163,7 @@
     },
     treant: {
       id: 'treant', name: '古树守卫', tier: 'boss',
-      hp: 640, speed: 0.3, damage: 20, attackInterval: 1.85,
+      hp: 640, speed: 0.3, damage: 20, attackInterval: 1.95,
       radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8, slowResist: 0.7, enrageAfter: 40,
       color: '#7fae5b'
     }
@@ -365,7 +365,11 @@
       rule: {
         id: 'dual-lane', name: '双线夜袭',
         spawnSides: ['left', 'right'],
-        tip: '这一关只从左右两条树线出怪，守夜人要先照顾两翼'
+        chargeChance: 1,
+        chargeSpeed: 1.35,
+        chargeDamage: 1.3,
+        shadowLane: true,
+        tip: '只从左右出怪；被点名的一侧进入「黑暗夜袭」：只有同侧符印能命中它，另一侧照常'
       },
       pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3, layout: 'full3',
       startCoins: 32, hpScale: 1.15, flow: '升压',
@@ -382,33 +386,35 @@
       rule: {
         id: 'supply-drop', name: '空投增援',
         reinforceEvery: 2,
-        tip: '每 2 波开始时，若还有空格会空投一枚本关池子的符印'
+        lockTime: 10,
+        lockCount: 2,
+        tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子砸在 2 枚符印上，10 秒不能充能'
       },
       pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4, layout: 'cross',
       startCoins: 44, hpScale: 1.35, flow: '回落',
       waves: [
-        { mite: 6, runner: 2 },
-        { spore: 3, runner: 3, mite: 3 },
-        { mite: 4, spore: 3 },
-        { runner: 4, spore: 3, shaman: 1, brute: 1 }
+        { mite: 7, runner: 3 },
+        { spore: 4, runner: 4, mite: 4 },
+        { mite: 5, spore: 3, runner: 2 },
+        { runner: 5, spore: 4, shaman: 1, brute: 2 }
       ]
     },
     {
       id: 'L4', name: '霜夜', subtitle: '控场与爆发',
-      tip: '林障 3×3 + 霜纹共鸣：霜纹符范围与减速 +35%，用控场拖住精英',
+      tip: '林障 3×3 + 寒霜易感：没被冻住的怪移速 ×3.2，霜纹覆盖断了就会漏怪',
       rule: {
-        id: 'frost', name: '霜纹共鸣',
-        frostScale: 1.35,
-        tip: '这一关霜纹符更强：范围、减速时长与伤害都提高 35%'
+        id: 'frost', name: '寒霜易感',
+        chillRush: 3.2,
+        tip: '这一关的怪物「没被冻住就跑得飞快」（移速 ×3.2）：霜纹覆盖断了就会漏怪'
       },
       pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
       startCoins: 66, hpScale: 2.0, flow: '峰值',
       waves: [
         { mite: 6, runner: 3 },
         { spore: 4, runner: 3, brute: 1 },
-        { runner: 5, spore: 2 },
-        { mite: 5, spore: 4, shaman: 2 },
-        { brute: 2, shaman: 1, runner: 3, mite: 3 }
+        { runner: 8, spore: 4 },
+        { mite: 8, spore: 6, shaman: 4 },
+        { brute: 4, shaman: 3, runner: 7, mite: 6 }
       ]
     },
     {
@@ -417,7 +423,8 @@
       rule: {
         id: 'swarm', name: '兽潮',
         maxHp: 70,
-        tip: '篝火只有 70 耐久，敌人数量更多、血量更低：考的是清场速度'
+        splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
+        tip: '篝火只有 70 耐久；石背獾倒下会裂成两只苔团，纯单体很难清干净'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
       layout: 'cross',
@@ -435,7 +442,7 @@
       tip: '长夜 + 首领强攻：首领冲撞伤害与频率提升，要在它拆掉篝火前击杀',
       rule: {
         id: 'long-night', name: '长夜强攻',
-        bossDamageScale: 1.25,
+        bossDamageScale: 1.12,
         tip: '首领冲撞更狠、来得更快：这一关考的是「在它拆掉篝火前结束战斗」'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],

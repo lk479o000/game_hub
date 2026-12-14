@@ -476,6 +476,35 @@ async function main() {
   check('兽潮篝火上限 70', s.maxHp === 70, s.maxHp);
   await screenshot('30-rule-swarm.png');
 
+  // 关卡机制：L2 夜袭整波压在单侧 + 黑暗（只有同侧符印能命中）
+  await evaluate('window.__QA__.openLoadout(1)');
+  await sleep(250);
+  await click(240, 690, 700);
+  await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=3;b.state="intermission";' +
+    'b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
+  var charge = await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'var e=b.spawnEnemy("mite");return {side:b.chargeSide,spawn:e.spawnSide,shadow:!!e.shadow,' +
+    'charged:!!e.charged};})()');
+  check('夜袭波整波从被点名的一侧出怪', charge.spawn === charge.side && charge.charged,
+    charge);
+  check('夜袭怪进入黑暗（只有同侧符印能命中）', charge.shadow === true, charge);
+  await screenshot('31-rule-lane-charge.png');
+
+  // 关卡机制：L3 满棋盘时空投箱压住两枚符印（10 秒不能充能）
+  await evaluate('window.__QA__.openLoadout(2)');
+  await sleep(250);
+  await click(240, 690, 700);
+  await evaluate('(function(){var b=window.__QA__.app.battle;var cells=b.layout.placeable;' +
+    'for(var i=0;i<Math.min(cells.length,b.level.countLimit);i++){' +
+    'b.board.place(cells[i],b.board.createItem("spear",1));}' +
+    'b.wave=2;b.state="intermission";b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
+  var locks = await evaluate('window.__QA__.app.battle.board.items()' +
+    '.filter(function(it){return it.item.lockTimer>0;}).length');
+  check('满棋盘时空投压住 2 枚符印', locks === 2, locks);
+  var lockEvents = await evaluate('window.__QA__.app.battle.supplyBlocks');
+  check('记录空投堵塞次数', lockEvents === 1, lockEvents);
+  await screenshot('32-rule-supply-block.png');
+
   // 失败 + mock 广告复活
   await evaluate('window.__QA__.bareBattle(4242)');
   await evaluate('window.__QA__.idle(220)');
