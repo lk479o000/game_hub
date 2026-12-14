@@ -3,8 +3,9 @@
  * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
  *
  * 核心循环：
- *   守夜人在棋盘内圈巡逻 → 进入符印格 +1 充能 → 充满后符印攻击/生效 → 清空重新充能。
- * 疾行符充满后给守夜人加速，踩格变快，所有符印的充能一起加速（连锁）。
+ *   准备阶段（暂停刷怪）→ 玩家用余烬币买符印并放到合法空格 → 点「开始波次」
+ *   → 守夜人沿布局巡逻环踩格 +1 充能 → 充满后符印攻击/生效 → 清空重新充能。
+ * 波次清空后回到准备阶段，可以继续买/卖/合成，再手动开始下一波。
  *
  * 怪物抵达结界后不再消失，而是停在环上按 attackInterval 反复冲撞篝火；
  * 被命中会被击退（精英/首领抗性更高），击退后需要重新走近。
@@ -26,25 +27,17 @@
 
   var STEP = 1 / 60;
 
-  // 携带符印的上场顺序：先四角再十字，视觉更对称
-  var PLACE_ORDER = [0, 2, 6, 8, 1, 3, 5, 7];
-
-  function cellWorldPos(index) {
-    var col = index % C.GRID;
-    var row = Math.floor(index / C.GRID);
-    return { x: col - 1, y: row - 1 };
-  }
-
   function Battle(options) {
     options = options || {};
     this.seed = (options.seed === undefined || options.seed === null)
       ? (Date.now() >>> 0)
       : (options.seed >>> 0);
     this.rng = new Rng(this.seed);
-    this.board = new Board();
-    this.hero = new Hero();
-    this.events = [];
     this.levelIndex = C.clamp(options.levelIndex || 0, 0, C.LEVELS.length - 1);
+    this.layout = C.layoutOf(C.LEVELS[this.levelIndex]);
+    this.board = new Board(this.layout);
+    this.hero = new Hero(this.layout);
+    this.events = [];
     this.loadout = options.loadout ? options.loadout.slice() : null;
     this.reset(this.levelIndex, this.loadout);
   }
@@ -54,19 +47,25 @@
       levelIndex === undefined ? this.levelIndex : levelIndex, 0, C.LEVELS.length - 1
     );
     this.level = C.LEVELS[this.levelIndex];
+    this.layout = C.layoutOf(this.level);
+    this.board.setLayout(this.layout);
+    this.hero.reset(this.layout);
     this.totalWaves = this.level.waves.length;
-    this.loadout = loadout && loadout.length
+
+    var used = loadout && loadout.length
       ? loadout.slice()
       : Sigils.defaultLoadout(this.level);
+    if (!Sigils.validateLoadout(this.level, used).ok) {
+      used = Sigils.defaultLoadout(this.level);
+    }
+    this.loadout = used;
+    this.shopTypes = this.shopTypesFor(used);
 
-    this.board.reset();
-    this.hero.reset();
     this.coins = this.level.startCoins;
     this.baseHp = C.BASE_HP;
     this.maxHp = C.BASE_HP;
     this.wave = 1;
     this.state = 'prep';           // prep | fighting | victory | defeat
-    this.phaseTimer = C.PREP_FIRST;
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnInterval = C.SPAWN_INTERVAL;
@@ -78,7 +77,9 @@
     this.bossKills = 0;
     this.waveCleared = 0;
     this.buyCount = 0;
+    this.sold = 0;
     this.spent = 0;
+    this.refunded = 0;
     this.bought = {};
     this.elapsed = 0;
     this.acc = 0;
@@ -97,24 +98,34 @@
     this.campfireHits = 0;
     this.nextEnemyId = 1;
     this.introShown = {};
+    this._previewWave = -1;
+    this._previewCache = null;
+    // mock 商业化：只记录次数，奖励由 monetize 模块结算
+    this.adUses = { coins: 0, revive: 0, double: 0 };
+    this.adCoins = 0;
+    this.revives = 0;
+    this.doubleBonus = 0;
     this.events.length = 0;
-
-    this.placeLoadout();
   };
 
-  /** 把本关携带的符印摆上棋盘，并为本局首次出现的符印产出引导事件 */
-  Battle.prototype.placeLoadout = function () {
-    for (var i = 0; i < this.loadout.length && i < PLACE_ORDER.length; i++) {
-      var type = this.loadout[i];
+  /** 商店可买的种类 = 本关携带（去重），空携带时回落到本关池 */
+  Battle.prototype.shopTypesFor = function (loadout) {
+    var source = (loadout && loadout.length) ? loadout : this.level.pool;
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < source.length; i++) {
+      var type = source[i];
       if (!Sigils.isSigil(type)) continue;
-      var index = PLACE_ORDER[i];
-      if (!this.board.isEmpty(index)) continue;
-      var item = this.board.createItem(type, 1);
-      this.board.place(index, item);
-      this.noteSigilIntro(type, index);
+      if (this.level.pool.indexOf(type) < 0) continue;
+      if (seen[type]) continue;
+      seen[type] = true;
+      out.push(type);
+      if (out.length >= this.level.typeLimit) break;
     }
+    return out.length ? out : this.level.pool.slice(0, this.level.typeLimit);
   };
 
+  /** 本局首次买到的符印 → 产出一次引导事件（存档层保证只出现一次） */
   Battle.prototype.noteSigilIntro = function (type, index) {
     if (this.introShown[type]) return;
     this.introShown[type] = true;
@@ -125,8 +136,12 @@
     return this.state === 'victory' || this.state === 'defeat';
   };
 
-  Battle.prototype.buyCost = function () {
-    return C.buyCost(this.buyCount);
+  Battle.prototype.inPrep = function () {
+    return this.state === 'prep';
+  };
+
+  Battle.prototype.priceOf = function (type) {
+    return C.priceOf(type);
   };
 
   Battle.prototype.waveRemaining = function () {
@@ -153,10 +168,141 @@
   /** 本关的携带上限是否还允许再放一枚 type */
   Battle.prototype.buyBlockReason = function (type) {
     var items = this.board.items();
-    if (items.length >= this.level.countLimit) return 'limitCount';
+    var cap = Math.min(this.level.countLimit, this.layout.placeable.length);
+    if (items.length >= cap) return 'limitCount';
     var types = this.typesOnBoard();
     if (types.indexOf(type) < 0 && types.length >= this.level.typeLimit) return 'limitType';
     return null;
+  };
+
+  /** 买一枚并放到指定格：商店选中 type → 点空格 */
+  Battle.prototype.buy = function (type, index) {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    if (this.state !== 'prep') {
+      this.events.push({ t: 'reject', reason: 'phase' });
+      return { ok: false, reason: 'phase' };
+    }
+    if (!Sigils.isSigil(type)) return { ok: false, reason: 'type' };
+    if (!this.board.inBounds(index)) return { ok: false, reason: 'invalid' };
+    if (this.board.isCampfire(index)) return { ok: false, reason: 'campfire' };
+    if (this.board.isBlocked(index)) {
+      this.events.push({ t: 'reject', reason: 'blocked' });
+      return { ok: false, reason: 'blocked' };
+    }
+    if (this.board.at(index)) return { ok: false, reason: 'occupied' };
+    if (this.shopTypes.indexOf(type) < 0) {
+      this.events.push({ t: 'reject', reason: 'pool' });
+      return { ok: false, reason: 'pool' };
+    }
+    var limit = this.buyBlockReason(type);
+    if (limit) {
+      this.events.push({ t: 'reject', reason: limit, limit: this.level.countLimit });
+      return { ok: false, reason: limit };
+    }
+    var cost = C.priceOf(type);
+    if (this.coins < cost) {
+      this.events.push({ t: 'reject', reason: 'coins', cost: cost });
+      return { ok: false, reason: 'coins', cost: cost };
+    }
+
+    var item = this.board.createItem(type, 1);
+    this.board.place(index, item);
+    this.noteSigilIntro(type, index);
+    this.coins -= cost;
+    this.buyCount += 1;
+    this.spent += cost;
+    this.bought[type] = (this.bought[type] || 0) + 1;
+    this.events.push({ t: 'buy', index: index, type: type, level: 1, cost: cost });
+    return { ok: true, item: item, cost: cost, type: type };
+  };
+
+  /** 出售：返还 60%（按等级），空出格子与种类名额 */
+  Battle.prototype.sell = function (index) {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    if (this.state !== 'prep') {
+      this.events.push({ t: 'reject', reason: 'phase' });
+      return { ok: false, reason: 'phase' };
+    }
+    if (!this.board.inBounds(index)) return { ok: false, reason: 'invalid' };
+    if (this.board.isCampfire(index)) return { ok: false, reason: 'campfire' };
+    if (this.board.isBlocked(index)) return { ok: false, reason: 'blocked' };
+    var item = this.board.at(index);
+    if (!item) return { ok: false, reason: 'empty' };
+    var refund = C.sellValue(item.type, item.level);
+    this.board.remove(index);
+    this.coins += refund;
+    this.refunded += refund;
+    this.sold += 1;
+    this.events.push({
+      t: 'sell', index: index, type: item.type, level: item.level, refund: refund
+    });
+    return { ok: true, refund: refund, type: item.type, level: item.level };
+  };
+
+  Battle.prototype.merge = function (from, to) {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    var result = this.board.merge(from, to);
+    if (!result.ok) {
+      this.events.push({ t: 'reject', reason: result.reason });
+      return result;
+    }
+    this.events.push({
+      t: 'merge', from: from, to: to, type: result.type, level: result.level,
+      charge: result.charge, chargeFrom: result.chargeFrom
+    });
+    return result;
+  };
+
+  Battle.prototype.move = function (from, to) {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    var result = this.board.move(from, to);
+    if (result.ok) {
+      this.events.push({ t: 'move', from: from, to: to, swapped: !!result.swapped });
+    } else {
+      this.events.push({ t: 'reject', reason: result.reason });
+    }
+    return result;
+  };
+
+  /** 玩家点「开始波次」：准备阶段 → 战斗 */
+  Battle.prototype.startWave = function () {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    if (this.state !== 'prep') return { ok: false, reason: 'phase' };
+    this.state = 'fighting';
+    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
+    this.waveTotal = this.spawnQueue.length;
+    this.spawnTimer = 0;
+    this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
+    this.events.push({ t: 'waveStart', wave: this.wave, total: this.waveTotal });
+    return { ok: true, wave: this.wave, total: this.waveTotal };
+  };
+
+  /** 波次预览：下一波（准备阶段就是当前波）的构成 */
+  Battle.prototype.nextWavePreview = function () {
+    var wave = this.state === 'prep'
+      ? this.wave
+      : Math.min(this.totalWaves, this.wave + 1);
+    // 每帧都会读预览：按波次缓存，避免持续分配对象
+    if (this._previewWave !== wave || !this._previewCache) {
+      this._previewWave = wave;
+      this._previewCache = this.previewWave(wave);
+    }
+    return this._previewCache;
+  };
+
+  Battle.prototype.previewWave = function (wave) {
+    var w = C.clamp(wave, 1, this.totalWaves);
+    var comp = C.waveComp(this.levelIndex, w);
+    var parts = [];
+    var total = 0;
+    for (var i = 0; i < C.ENEMY_ORDER.length; i++) {
+      var type = C.ENEMY_ORDER[i];
+      if (!comp[type]) continue;
+      var def = C.ENEMIES[type];
+      parts.push({ type: type, name: def.name, tier: def.tier, count: comp[type] });
+      total += comp[type];
+    }
+    return { wave: w, total: total, parts: parts };
   };
 
   Battle.prototype.update = function (dt) {
@@ -185,11 +331,7 @@
     }
     this.hero.speedScale = this.heroBuffTimer > 0 ? this.heroBuffScale : 1;
 
-    if (this.state === 'prep') {
-      this.phaseTimer -= dt;
-      if (this.phaseTimer <= 0) this.startWave();
-    }
-
+    // 准备阶段不刷怪，守夜人继续巡逻充能（否则准备阶段没有可观察的变化）
     if (this.state === 'fighting') {
       this.spawnTimer -= dt;
       var guard = 0;
@@ -206,7 +348,7 @@
     this.updateEnemies(dt);
     if (this.isTerminal()) return;
 
-    // 守夜人巡逻：进入格子时结算充能（本轮的核心循环）
+    // 守夜人巡逻：进入格子时结算充能（核心循环）
     var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
     for (var h = 0; h < heroEvents.length; h++) {
       this.events.push(heroEvents[h]);
@@ -244,13 +386,17 @@
 
   /** 充满后开火；没有有效目标时保持满充待命，不浪费充能 */
   Battle.prototype.fireSigil = function (index, item, stats) {
-    var origin = cellWorldPos(index);
+    var origin = C.worldOf(index, this.layout);
+    // 大棋盘的结界更远：射程/范围按布局的 reachScale 等比放大
+    var reach = this.layout.reachScale || 1;
+    var range = stats.range * reach;
+    var radius = stats.radius * reach;
     var targets;
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
-      targets = this.findTargets(origin.x, origin.y, stats.range, stats.shots, false);
+      targets = this.findTargets(origin.x, origin.y, range, stats.shots, false);
       if (!targets.length) return false;
     } else if (stats.kind === 'aoe' || stats.kind === 'frost') {
-      targets = this.enemiesInRadius(stats.radius);
+      targets = this.enemiesInRadius(radius);
       if (!targets.length) return false;
     } else if (stats.kind === 'heal') {
       if (this.baseHp >= this.maxHp) return false;
@@ -284,7 +430,7 @@
       for (var k = 0; k < targets.length; k++) this.hitEnemy(targets[k], stats.damage, 'flame');
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
-        x: 0, y: 0, radius: stats.radius, hits: targets.length
+        x: 0, y: 0, radius: radius, hits: targets.length
       });
     } else if (stats.kind === 'heal') {
       var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
@@ -311,30 +457,25 @@
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'frost',
-        x: 0, y: 0, radius: stats.radius, seconds: stats.slowTime,
+        x: 0, y: 0, radius: radius, seconds: stats.slowTime,
         factor: stats.slowFactor, hits: targets.length
       });
     }
     return true;
   };
 
+  /**
+   * 范围效果以「方形结界环」判定（切比雪夫距离），
+   * 这样大棋盘（4×3）上停在环角的怪物也在火环/霜冻范围内。
+   */
   Battle.prototype.enemiesInRadius = function (radius) {
     var out = [];
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (!e.alive) continue;
-      if (Math.sqrt(e.x * e.x + e.y * e.y) <= radius) out.push(e);
+      if (Math.max(Math.abs(e.x), Math.abs(e.y)) <= radius) out.push(e);
     }
     return out;
-  };
-
-  Battle.prototype.startWave = function () {
-    this.state = 'fighting';
-    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
-    this.waveTotal = this.spawnQueue.length;
-    this.spawnTimer = 0;
-    this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
-    this.events.push({ t: 'waveStart', wave: this.wave, total: this.waveTotal });
   };
 
   Battle.prototype.spawnEnemy = function (type) {
@@ -381,6 +522,7 @@
     var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
     var frostSlow = this.frostTimer > 0 ? this.frostFactor : 1;
     var slowFactor = Math.min(hornSlow, frostSlow);
+    var leak = this.layout.leakRadius;
     for (var i = this.enemies.length - 1; i >= 0; i--) {
       var e = this.enemies[i];
       if (!e.alive) {
@@ -393,7 +535,7 @@
       if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
       if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
 
-      var stopRadius = C.LEAK_RADIUS + (e.standoff || 0);
+      var stopRadius = leak + (e.standoff || 0);
       var ringDist = Math.max(Math.abs(e.x), Math.abs(e.y));
 
       // 已抵达结界：停在环上，按攻击间隔反复冲撞篝火
@@ -529,7 +671,12 @@
   };
 
   Battle.prototype.clearWave = function () {
-    var bonus = 4 + this.wave * 2;
+    var bonus = 6 + this.wave * 3;
+    if (this.doubleBonus > 0) {
+      bonus *= 2;
+      this.doubleBonus -= 1;
+      this.events.push({ t: 'doubleBonus', wave: this.wave, bonus: bonus });
+    }
     this.coins += bonus;
     this.waveCleared = this.wave;
     this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
@@ -538,88 +685,34 @@
       this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
       return;
     }
+    // 回到准备阶段：不自动开波，等玩家买/放/合成后点「开始波次」
     this.wave += 1;
     this.state = 'prep';
-    this.phaseTimer = C.PREP_TIME;
     this.waveTotal = C.waveSize(this.levelIndex, this.wave);
-    this.events.push({ t: 'prep', wave: this.wave, seconds: C.PREP_TIME });
+    this.events.push({ t: 'prep', wave: this.wave });
   };
 
-  Battle.prototype.buy = function (index) {
-    if (this.isTerminal()) return { ok: false, reason: 'ended' };
-    if (!this.board.inBounds(index)) return { ok: false, reason: 'invalid' };
-    if (this.board.isCampfire(index)) return { ok: false, reason: 'campfire' };
-    if (this.board.at(index)) return { ok: false, reason: 'occupied' };
-    var cost = this.buyCost();
-    if (this.coins < cost) {
-      this.events.push({ t: 'reject', reason: 'coins', cost: cost });
-      return { ok: false, reason: 'coins', cost: cost };
-    }
-
-    // 只能召唤本关携带、且没超过种类/数量上限的符印
-    var candidates = [];
-    for (var i = 0; i < this.loadout.length; i++) {
-      var type = this.loadout[i];
-      if (this.buyBlockReason(type)) continue;
-      candidates.push(type);
-    }
-    if (!candidates.length) {
-      var reason = this.board.items().length >= this.level.countLimit ? 'limitCount' : 'limitType';
-      this.events.push({ t: 'reject', reason: reason, limit: this.level.countLimit });
-      return { ok: false, reason: reason };
-    }
-
-    // 优先给棋盘上「已有 1 阶同类」的符印补一枚，让合成能持续滚起来
-    var mergeFriendly = [];
-    var items = this.board.items();
-    for (var m = 0; m < candidates.length; m++) {
-      for (var n = 0; n < items.length; n++) {
-        if (items[n].item.type === candidates[m] && items[n].item.level === 1
-          && items[n].item.level < C.MAX_LEVEL) {
-          mergeFriendly.push(candidates[m]);
-          break;
-        }
-      }
-    }
-    var picked = (mergeFriendly.length ? mergeFriendly : candidates)[
-      this.rng.int((mergeFriendly.length ? mergeFriendly : candidates).length)
-    ];
-    var item = this.board.createItem(picked, 1);
-    this.board.place(index, item);
-    this.noteSigilIntro(picked, index);
-    this.coins -= cost;
-    this.buyCount += 1;
-    this.spent += cost;
-    this.bought[picked] = (this.bought[picked] || 0) + 1;
-    this.events.push({
-      t: 'buy', index: index, type: picked, level: 1, cost: cost
-    });
-    return { ok: true, item: item, cost: cost, type: picked };
-  };
-
-  Battle.prototype.merge = function (from, to) {
-    if (this.isTerminal()) return { ok: false, reason: 'ended' };
-    var result = this.board.merge(from, to);
-    if (!result.ok) {
-      this.events.push({ t: 'reject', reason: result.reason });
-      return result;
+  /** mock 广告复活：篝火恢复耐久，当前波敌人退回森林重新走 */
+  Battle.prototype.revive = function (hp) {
+    if (this.state !== 'defeat') return { ok: false, reason: 'state' };
+    this.state = 'fighting';
+    this.baseHp = Math.min(this.maxHp, Math.max(1, hp || C.AD_PLACEMENTS.revive.hp));
+    this.revives += 1;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      var angle = this.rng.range(C.SPAWN_ANGLE_FROM, C.SPAWN_ANGLE_TO);
+      e.x = Math.cos(angle) * C.SPAWN_RX;
+      e.y = Math.sin(angle) * C.SPAWN_RY;
+      e.px = e.x;
+      e.py = e.y;
+      e.state = 'march';
+      e.atkTimer = 0;
+      e.burnTimer = C.CAMPFIRE_BURN_INTERVAL;
     }
     this.events.push({
-      t: 'merge', from: from, to: to, type: result.type, level: result.level,
-      charge: result.charge, chargeFrom: result.chargeFrom
+      t: 'revive', hp: this.baseHp, wave: this.wave, enemies: this.enemies.length
     });
-    return result;
-  };
-
-  Battle.prototype.move = function (from, to) {
-    if (this.isTerminal()) return { ok: false, reason: 'ended' };
-    var result = this.board.move(from, to);
-    if (result.ok) {
-      this.events.push({ t: 'move', from: from, to: to, swapped: !!result.swapped });
-    } else {
-      this.events.push({ t: 'reject', reason: result.reason });
-    }
-    return result;
+    return { ok: true, hp: this.baseHp };
   };
 
   Battle.prototype.useHorn = function () {
@@ -662,6 +755,8 @@
       levelIndex: this.levelIndex,
       levelId: this.level.id,
       levelName: this.level.name,
+      layout: this.layout.id,
+      layoutName: this.layout.name,
       waveReached: this.wave,
       totalWaves: this.totalWaves,
       wavesCleared: this.waveCleared,
@@ -673,6 +768,13 @@
       campfireHits: this.campfireHits,
       charges: this.charges,
       fires: this.fires,
+      spent: this.spent,
+      refunded: this.refunded,
+      sold: this.sold,
+      bought: this.bought,
+      adUses: this.adUses,
+      adCoins: this.adCoins,
+      revives: this.revives,
       elapsed: this.elapsed,
       seed: this.seed
     };
@@ -685,7 +787,6 @@
   };
 
   Battle.STEP = STEP;
-  Battle.PLACE_ORDER = PLACE_ORDER;
-  Battle.cellWorldPos = cellWorldPos;
+  Battle.cellWorldPos = function (index, layout) { return C.worldOf(index, layout); };
   return Battle;
 }));

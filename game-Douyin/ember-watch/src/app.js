@@ -8,6 +8,8 @@
       require('./core/config'),
       require('./core/sigils'),
       require('./core/battle'),
+      require('./core/tutorial'),
+      require('./core/monetize'),
       require('./render/layout'),
       require('./render/effects'),
       require('./render/painter')
@@ -18,19 +20,23 @@
       root.EmberWatch.Config,
       root.EmberWatch.Sigils,
       root.EmberWatch.Battle,
+      root.EmberWatch.Tutorial,
+      root.EmberWatch.Monetize,
       root.EmberWatch.Layout,
       root.EmberWatch.Effects,
       root.EmberWatch.Painter
     );
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this,
-function (C, Sigils, Battle, UI, Effects, Painter) {
+function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
   'use strict';
 
   var STORAGE_MUTED = 'ember:muted';
   var STORAGE_GUIDE = 'ember:guide';
   var STORAGE_SEEN = 'ember:sigilSeen';
   var STORAGE_PROGRESS = 'ember:progress';
+  var STORAGE_TUTORIAL = 'ember:tutorial';
+  var STORAGE_MONTHCARD = 'ember:monthcard';
 
   function bestKey(levelId) {
     return 'ember:best:' + levelId;
@@ -47,7 +53,13 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     invalid: '这里放不了',
     ended: '这一局已经结束了',
     limitCount: '已达到本关的符印数量上限',
-    limitType: '已达到本关的符印种类上限'
+    limitType: '已达到本关的符印种类上限',
+    phase: '战斗结束后才能购买/出售',
+    blocked: '这里是障碍，放不了符印',
+    pool: '本关商店不提供这种符印',
+    empty: '这里没有符印',
+    'ad-limit': '这个广告奖励本关已经用完了',
+    'ad-state': '现在还不能用这个奖励'
   };
 
   function App(adapter) {
@@ -84,6 +96,15 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     this.unlocked = C.clamp(this.readNumber(STORAGE_PROGRESS, 0), 0, C.LEVELS.length - 1);
     this.seenSigils = Sigils.parseSeen(this.adapter.storage.get(STORAGE_SEEN));
     this.levelBest = {};
+
+    // 主动购买：商店选中的符印类型（点卡片 → 点空格放下）
+    this.shopType = null;
+    // 第一关分步引导（买 → 放 → 合 → 开波 → 充能），只出现一次
+    this.tutorialSeen = !Tutorial.shouldShow(this.adapter.storage.get(STORAGE_TUTORIAL));
+    this.tutorial = Tutorial.create();
+    // mock 广告遮罩（本地倒计时，不发真实请求）
+    this.ad = null;
+    this.monthCard = Monetize.parseMonthCard(this.adapter.storage.get(STORAGE_MONTHCARD));
 
     this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
     this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
@@ -200,8 +221,14 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
       if (this.heroPulse.life <= 0) this.heroPulse = null;
     }
 
+    // mock 广告：本地倒计时结束后才发奖，期间暂停战斗
+    if (this.ad) {
+      this.ad.remaining -= dt;
+      if (this.ad.remaining <= 0) this.finishAd();
+    }
+
     // 引导卡片会暂停战斗，讲完再继续
-    if (this.screen === 'playing' && !this.paused && !this.introCard) {
+    if (this.screen === 'playing' && !this.paused && !this.introCard && !this.ad) {
       this.battle.update(dt * this.speed);
       this.consumeEvents();
       if (this.endTimer > 0) {
@@ -327,6 +354,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
         else this.showToast('先通过上一关再解锁', 'warn');
         return;
       }
+      if (UI.pointInRect(p.x, p.y, UI.levels.month)) {
+        this.playSound('click');
+        this.monthCardAction();
+        return;
+      }
       if (UI.pointInRect(p.x, p.y, UI.levels.back)) {
         this.playSound('click');
         this.screen = 'start';
@@ -368,6 +400,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     }
 
     if (this.screen === 'result') {
+      if (this.ad) return;
+      if (this.lastSummary && this.lastSummary.defeat
+        && UI.pointInRect(p.x, p.y, UI.result.revive)) {
+        this.startAd('revive');
+        return;
+      }
       if (UI.pointInRect(p.x, p.y, UI.result.again)) {
         this.playSound('click');
         this.startBattle(this.levelIndex, this.loadout);
@@ -392,6 +430,9 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     }
 
     if (this.screen !== 'playing') return;
+
+    // mock 广告播放期间不接受任何操作（倒计时结束自动发奖）
+    if (this.ad) return;
 
     if (this.introCard) {
       if (UI.pointInRect(p.x, p.y, UI.intro.ok)) {
@@ -439,8 +480,47 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
       return;
     }
 
+    // mock 商业化入口（全部本地模拟，不发真实请求）
+    if (UI.pointInRect(p.x, p.y, UI.ads.coins)) {
+      this.startAd('coins');
+      return;
+    }
+    if (UI.pointInRect(p.x, p.y, UI.ads.month)) {
+      this.playSound('click');
+      this.monthCardAction();
+      return;
+    }
+
+    // 第一关引导：随时可以跳过
+    if (this.tutorialActive() && UI.pointInRect(p.x, p.y, UI.tutorial.skip)) {
+      this.skipTutorial();
+      return;
+    }
+
+    // 准备阶段操作：开始波次 / 出售 / 商店选符印
+    if (this.battle.state === 'prep' && UI.pointInRect(p.x, p.y, UI.shop.start)) {
+      this.startWave();
+      return;
+    }
+    if (this.selection !== null && this.selection !== undefined
+      && UI.pointInRect(p.x, p.y, UI.shop.sell)) {
+      this.sellSelected();
+      return;
+    }
+    var shopIndex = this.shopCardAt(p.x, p.y);
+    if (shopIndex >= 0) {
+      var type = this.battle.shopTypes[shopIndex];
+      if (!type) return;
+      this.shopType = this.shopType === type ? null : type;
+      if (this.shopType) {
+        this.playSound('click');
+        this.advanceTutorial('select');
+      }
+      return;
+    }
+
     var cell = this.cellAt(p.x, p.y);
-    if (cell >= 0 && cell !== C.CAMPFIRE_INDEX) {
+    if (cell >= 0) {
       this.press = {
         cell: cell,
         startX: p.x,
@@ -449,6 +529,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
       };
     } else {
       this.selection = null;
+      this.shopType = null;
     }
   };
 
@@ -480,7 +561,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     var point = this.toLogical(px, py);
     var target = this.cellAt(point.x, point.y);
     var from = press.cell;
-    if (target >= 0 && target !== from && target !== C.CAMPFIRE_INDEX) {
+    if (target >= 0 && target !== from) {
       if (this.battle.board.canMerge(from, target)) {
         this.battle.merge(from, target);
       } else {
@@ -494,17 +575,37 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
   App.prototype.onCellTap = function (index) {
     var battle = this.battle;
     if (!battle) return;
+    if (battle.board.isBlocked(index) || battle.board.isCampfire(index)) {
+      this.selection = null;
+      return;
+    }
     var item = battle.board.at(index);
+
+    // 空位：商店已选中类型 → 买下并放到这里
     if (!item) {
-      if (this.selection !== null && this.selection >= 0) {
+      if (this.shopType) {
+        var bought = battle.buy(this.shopType, index);
+        if (bought.ok) {
+          this.playSound('buy');
+          this.shopType = null;
+          this.advanceTutorial('place');
+        } else {
+          this.playSound('error');
+          this.showToast(REJECT_TEXT[bought.reason] || '这里放不了', 'warn');
+        }
+        this.consumeEvents();
+        return;
+      }
+      if (this.selection !== null && this.selection !== undefined) {
         battle.move(this.selection, index);
         this.selection = null;
       } else {
-        battle.buy(index);
+        this.showToast('先在下方商店选一种守夜符', 'warn');
       }
       this.consumeEvents();
       return;
     }
+
     if (this.selection === null || this.selection === undefined) {
       this.selection = index;
       this.playSound('click');
@@ -516,6 +617,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     }
     if (battle.board.canMerge(this.selection, index)) {
       battle.merge(this.selection, index);
+      this.advanceTutorial('merge');
       this.selection = null;
       this.consumeEvents();
       return;
@@ -535,8 +637,28 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
   };
 
   App.prototype.cellAt = function (x, y) {
-    for (var i = 0; i < C.GRID * C.GRID; i++) {
+    var size = this.battle ? this.battle.layout.size : UI.layout.size;
+    for (var i = 0; i < size; i++) {
+      if (this.battle && (this.battle.board.isBlocked(i) || this.battle.board.isCampfire(i))) continue;
       if (UI.pointInRect(x, y, UI.cellRect(i))) return i;
+    }
+    return -1;
+  };
+
+  /** 商店卡片命中：返回 shopTypes 的下标 */
+  App.prototype.shopCardAt = function (x, y) {
+    var battle = this.battle;
+    if (!battle) return -1;
+    var card = UI.shop.card;
+    for (var i = 0; i < battle.shopTypes.length; i++) {
+      var col = i % card.cols;
+      var row = Math.floor(i / card.cols);
+      var rect = {
+        x: card.x + col * (card.w + card.gapX),
+        y: card.y + row * (card.h + card.gapY),
+        w: card.w, h: card.h
+      };
+      if (UI.pointInRect(x, y, rect)) return i;
     }
     return -1;
   };
@@ -564,6 +686,139 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     return { x: rect.x + rect.w - 36, y: rect.y + 2, w: 34, h: 28 };
   };
 
+  /* ------------------------------ 准备阶段 / 主动购买 ------------------------------ */
+
+  App.prototype.tutorialActive = function () {
+    return this.screen === 'playing' && !!this.battle
+      && this.battle.levelIndex === 0 && !this.tutorialSeen;
+  };
+
+  App.prototype.tutorialCurrent = function () {
+    return Tutorial.current(this.tutorial);
+  };
+
+  App.prototype.monthCardStatus = function () {
+    return Monetize.status(this.monthCard);
+  };
+
+  App.prototype.advanceTutorial = function (event) {
+    if (!this.tutorialActive()) return;
+    var result = Tutorial.advance(this.tutorial, event);
+    if (result.completed) this.saveTutorial();
+  };
+
+  App.prototype.saveTutorial = function () {
+    this.tutorialSeen = true;
+    this.adapter.storage.set(STORAGE_TUTORIAL, '1');
+  };
+
+  App.prototype.skipTutorial = function () {
+    Tutorial.skip(this.tutorial);
+    this.saveTutorial();
+    this.playSound('click');
+    this.showToast('已跳过第一关引导');
+  };
+
+  /** 开始波次：第一关引导要求先完成「买 → 放 → 合」 */
+  App.prototype.canStartWave = function () {
+    if (!this.battle || this.battle.state !== 'prep') return false;
+    if (!this.tutorialActive()) return true;
+    return Tutorial.canStartWave(this.tutorial);
+  };
+
+  App.prototype.startWave = function () {
+    if (!this.battle || this.battle.state !== 'prep') return;
+    if (!this.canStartWave()) {
+      this.playSound('error');
+      this.showToast('先跟着引导：买 → 放 → 合', 'warn');
+      return;
+    }
+    var result = this.battle.startWave();
+    if (result.ok) {
+      this.advanceTutorial('start');
+      this.shopType = null;
+      this.consumeEvents();
+    }
+  };
+
+  App.prototype.sellSelected = function () {
+    var battle = this.battle;
+    if (!battle || this.selection === null || this.selection === undefined) return;
+    var result = battle.sell(this.selection);
+    this.selection = null;
+    if (result.ok) {
+      this.playSound('buy');
+      this.showToast('出售 ' + C.SIGILS[result.type].name + ' · +' + result.refund + ' 余烬币');
+    }
+    this.consumeEvents();
+  };
+
+  /* ------------------------------ mock 商业化 ------------------------------ */
+
+  App.prototype.startAd = function (kind) {
+    if (!this.battle) return;
+    if (this.ad) return;
+    var check = Monetize.canUse(this.battle, kind);
+    if (!check.ok) {
+      this.playSound('error');
+      this.showToast(REJECT_TEXT['ad-' + check.reason] || '现在还不能用这个奖励', 'warn');
+      return;
+    }
+    this.playSound('click');
+    var wait = Monetize.adWaitSeconds(this.monthCard);
+    this.ad = { kind: kind, remaining: wait, total: Math.max(0.001, wait) };
+    if (wait <= 0.001) this.finishAd();
+  };
+
+  App.prototype.finishAd = function () {
+    var ad = this.ad;
+    this.ad = null;
+    if (!ad || !this.battle) return;
+    var result = Monetize.apply(this.battle, ad.kind);
+    if (!result.ok) {
+      this.showToast('奖励不可用', 'warn');
+      return;
+    }
+    if (ad.kind === 'coins') {
+      this.showToast('MOCK 广告奖励 · +' + result.coins + ' 余烬币');
+    } else if (ad.kind === 'double') {
+      this.showToast('下一波波次奖励翻倍');
+    } else if (ad.kind === 'revive') {
+      this.screen = 'playing';
+      this.lastSummary = null;
+      this.endTimer = 0;
+      this.paused = false;
+      this.showToast('篝火复燃 · 敌人退回森林');
+    }
+    this.playSound('clear');
+    this.consumeEvents();
+  };
+
+  /** 月卡：未开通 → mock 开通；未领 → 领每日金币；已领 → 切去广告 */
+  App.prototype.monthCardAction = function () {
+    var status = Monetize.status(this.monthCard);
+    if (!status.owned) {
+      var bought = Monetize.purchase(this.monthCard);
+      if (bought.ok) {
+        this.adapter.storage.set(STORAGE_MONTHCARD, Monetize.serializeMonthCard(this.monthCard));
+        this.showToast('MOCK 月卡已开通（¥0，不接支付）');
+      }
+      return;
+    }
+    if (status.claimable) {
+      var claim = Monetize.claim(this.monthCard);
+      if (claim.ok) {
+        if (this.battle) this.battle.coins += claim.coins;
+        this.adapter.storage.set(STORAGE_MONTHCARD, Monetize.serializeMonthCard(this.monthCard));
+        this.showToast('MOCK 月卡每日 +' + claim.coins + ' 余烬币');
+      }
+      return;
+    }
+    var toggled = Monetize.toggleNoAds(this.monthCard);
+    this.adapter.storage.set(STORAGE_MONTHCARD, Monetize.serializeMonthCard(this.monthCard));
+    if (toggled.ok) this.showToast('MOCK 月卡免广告：' + (toggled.noAds ? '开' : '关'));
+  };
+
   /* ------------------------------ 流程 ------------------------------ */
 
   App.prototype.openLevels = function () {
@@ -571,11 +826,13 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     this.battle = null;
     this.paused = false;
     this.selection = null;
+    this.shopType = null;
     this.drag = null;
     this.press = null;
     this.introCard = null;
     this.introQueue.length = 0;
     this.endTimer = 0;
+    this.ad = null;
     this.attackAnims = {};
     this.chargePulse = {};
     this.heroPulse = null;
@@ -588,9 +845,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     this.screen = 'loadout';
     this.battle = null;
     this.paused = false;
+    this.shopType = null;
     this.introCard = null;
     this.introQueue.length = 0;
     this.loadout = Sigils.defaultLoadout(C.LEVELS[this.levelIndex]);
+    UI.setLayout(C.LEVELS[this.levelIndex]);
     this.effects.clear();
     this.toast = null;
   };
@@ -639,10 +898,12 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
       levelIndex: this.levelIndex,
       loadout: this.loadout
     });
+    UI.setLayout(level);
     this.screen = 'playing';
     this.paused = false;
     this.speed = 1;
     this.selection = null;
+    this.shopType = null;
     this.press = null;
     this.drag = null;
     this.hoverCell = -1;
@@ -657,6 +918,8 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     this.heroPulse = null;
     this.introCard = null;
     this.introQueue.length = 0;
+    this.ad = null;
+    this.tutorial = Tutorial.create();
     this.effects.clear();
     this.toast = null;
     this.consumeEvents();
@@ -691,9 +954,11 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     this.paused = false;
     this.introCard = null;
     this.selection = null;
+    this.shopType = null;
     this.drag = null;
     this.press = null;
     this.endTimer = 0;
+    this.ad = null;
     this.adapter.vibrate('heavy');
   };
 
@@ -799,6 +1064,32 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
           this.effects.sparks(cc.x, cc.y, e.full ? '#ffe27a' : cdef.accent, e.full ? 6 : 2, 52);
           if (e.full) this.effects.text(cc.x, cc.y - 34, '充能完成', '#ffe9a8', 11);
           this.playSound('charge');
+          this.advanceTutorial('charge');
+          break;
+        }
+        case 'sell': {
+          var sc = UI.cellCenter(e.index);
+          this.effects.text(sc.x, sc.y - 30, '+' + e.refund, '#ffd76e', 12, -36);
+          this.effects.sparks(sc.x, sc.y, '#d9c08a', 5, 70);
+          break;
+        }
+        case 'prep': {
+          this.showToast('准备阶段 · 买/放/合成后开始第 ' + e.wave + ' 波');
+          break;
+        }
+        case 'doubleBonus': {
+          this.showToast('MOCK 双倍奖励 · 本波 +' + e.bonus + ' 余烬币');
+          break;
+        }
+        case 'revive': {
+          var rc = UI.worldToScreen(0, 0);
+          this.effects.ring(rc.x, rc.y, 120, '#a8e07a', 0.8, 5);
+          this.effects.flash(0.2, '150,220,110');
+          this.adapter.vibrate('heavy');
+          break;
+        }
+        case 'adReward': {
+          this.showToast('MOCK 广告奖励 · ' + e.kind);
           break;
         }
         case 'hit': {

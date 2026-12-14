@@ -134,15 +134,27 @@ assert.strictEqual(app.screen, 'loadout', '点关卡进入携带界面');
 assert.strictEqual(app.loadout.length, Config.LEVELS[0].countLimit, '默认带满数量上限');
 assert.strictEqual(Config.LEVELS[0].pool.indexOf(app.loadout[0]) >= 0, true, '携带来自本关池');
 
-// 携带 -> 游玩
+// 携带 -> 游玩：主动购买，开局不预置符印
 tapRect(UI.loadout.start);
 assert.strictEqual(app.screen, 'playing', '携带确认后进入战斗');
 assert.strictEqual(app.battle.coins, Config.LEVELS[0].startCoins, '初始余烬币来自关卡');
-assert.strictEqual(app.battle.board.items().length, Config.LEVELS[0].countLimit,
-  '携带的符印已上场');
+assert.strictEqual(app.battle.board.items().length, 0, '开局不再预置符印');
+assert.strictEqual(app.battle.state, 'prep', '开局进入准备阶段');
+assert.strictEqual(app.tutorialActive(), true, '第一关出现分步引导');
+assert.strictEqual(app.canStartWave(), false, '合成前不能开始波次（引导门控）');
+
+// 买 + 放：点商店卡片选中守夜矛 → 点空格放下
+var card = UI.shop.card;
+tapLogical(card.x + card.w / 2, card.y + card.h / 2);
+assert.strictEqual(app.shopType, 'spear', '商店选中的是守夜矛');
+var cellA = app.battle.layout.placeable[0];
+var coinsBefore = app.battle.coins;
+tapLogical(UI.cellCenter(cellA).x, UI.cellCenter(cellA).y);
+assert.strictEqual(app.battle.board.at(cellA).type, 'spear', '符印放到指定空格');
+assert.strictEqual(app.battle.coins, coinsBefore - Config.priceOf('spear'), '扣除金币');
 
 // 新符印引导卡片：暂停式，只出现一次
-assert(app.introCard && app.introCard.type === 'spear', '首次出现守夜矛应弹引导');
+assert(app.introCard && app.introCard.type === 'spear', '首次买到守夜矛应弹引导');
 var hpBeforeIntro = app.battle.elapsed;
 var introClock = clock;
 for (var f = 0; f < 30; f++) {
@@ -154,10 +166,28 @@ tapRect(UI.intro.ok);
 assert.strictEqual(app.introCard, null, '关闭引导卡片');
 assert(app.seenSigils.indexOf('spear') >= 0, '已记录看过的符印');
 
-// 掌上符印数量受限：本关上限 2，已带满时再召唤会被拒绝
-var buyBefore = app.battle.board.items().length;
-tapLogical(UI.cellCenter(1).x, UI.cellCenter(1).y);
-assert.strictEqual(app.battle.board.items().length, buyBefore, '数量上限内不会再召唤');
+// 再买一枚并合成（第 3 步门控）
+tapLogical(card.x + card.w / 2, card.y + card.h / 2);
+var cellB = app.battle.layout.placeable[1];
+tapLogical(UI.cellCenter(cellB).x, UI.cellCenter(cellB).y);
+assert.strictEqual(app.battle.board.items().length, 2, '两枚守夜矛');
+tapLogical(UI.cellCenter(cellA).x, UI.cellCenter(cellA).y);
+tapLogical(UI.cellCenter(cellB).x, UI.cellCenter(cellB).y);
+assert.strictEqual(app.battle.board.items().length, 1, '合成后剩一枚');
+assert.strictEqual(app.battle.board.at(cellB).level, 2, '合成到 2 阶');
+assert.strictEqual(app.canStartWave(), true, '合成后解锁开始波次');
+
+// 出售：选中后点出售按钮
+var sellCell = cellB;
+tapLogical(UI.cellCenter(sellCell).x, UI.cellCenter(sellCell).y);
+var beforeSell = app.battle.coins;
+tapRect(UI.shop.sell);
+assert.strictEqual(app.battle.board.at(sellCell), null, '出售后格子空出');
+assert(app.battle.coins > beforeSell, '出售返还金币');
+// 重新买回，保证后面有符印开火
+tapLogical(card.x + card.w / 2, card.y + card.h / 2);
+tapLogical(UI.cellCenter(sellCell).x, UI.cellCenter(sellCell).y);
+assert(app.battle.board.at(sellCell), '重新买回');
 
 // 暂停 / 继续
 tapRect(UI.hud.pause);
@@ -165,14 +195,16 @@ assert.strictEqual(app.paused, true, '暂停按钮应生效');
 tapRect(UI.pause.resume);
 assert.strictEqual(app.paused, false, '继续按钮应恢复');
 
-// 跑过准备时间，确认敌人出场、主角踩格充能、符印开火
+// 开始波次（准备阶段按钮）
+tapRect(UI.shop.start);
+assert.strictEqual(app.battle.state, 'fighting', '点开始波次后进入战斗');
+
+// 跑一段时间，确认敌人出场、主角踩格充能、符印开火
 var timestamp = clock;
 for (var i = 0; i < 1800; i++) {
   timestamp += 16.7;
   app.frame(timestamp);
 }
-assert(app.battle.state === 'fighting' || app.battle.wave > 1,
-  '准备时间结束后应进入战斗');
 assert(app.battle.charges > 0, '主角踩符印格产生充能，实际=' + app.battle.charges);
 assert(app.battle.fires > 0, '符印充满后开火，实际=' + app.battle.fires);
 assert(app.battle.kills > 0, '战斗中有击杀');

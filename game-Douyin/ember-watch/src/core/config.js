@@ -55,43 +55,43 @@
    */
   var SIGILS = {
     spear: {
-      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2,
-      damage: 48, growth: 1.6, range: 3.4, projectileSpeed: 9.5, pierce: 2,
+      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
+      damage: 95, growth: 1.9, range: 3.4, projectileSpeed: 9.5, pierce: 2,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
       effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
       chargeTip: '守夜人踩过符印 2 次后掷矛'
     },
     bow: {
-      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2,
-      damage: 16, growth: 1.55, range: 3.9, projectileSpeed: 11, shots: 3,
+      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
+      damage: 28, growth: 1.9, range: 3.9, projectileSpeed: 11, shots: 3,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
       effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
       chargeTip: '守夜人踩过符印 2 次后连射'
     },
     flame: {
-      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3,
-      damage: 54, growth: 1.6, radius: 3,
+      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
+      damage: 60, growth: 1.9, radius: 3,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
       effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
       chargeTip: '守夜人踩过符印 3 次后爆开火环'
     },
     herb: {
-      id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3,
-      heal: 20, growth: 1.5,
+      id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
+      heal: 16, growth: 1.5,
       color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc',
       effect: '向篝火注入月光，恢复篝火耐久',
       chargeTip: '守夜人踩过符印 3 次后治疗篝火'
     },
     haste: {
-      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4,
+      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
       buffTime: 4.5, buffScale: 1.65,
       color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
       effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
       chargeTip: '守夜人踩过符印 4 次后摇铃加速'
     },
     frost: {
-      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3,
-      radius: 4.2, slowFactor: 0.4, slowTime: 3.6, damage: 20, growth: 1.55,
+      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
+      radius: 4.2, slowFactor: 0.4, slowTime: 3.6, damage: 24, growth: 1.9,
       color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
       effect: '冻结结界外围，范围内的敌人短时间减速',
       chargeTip: '守夜人踩过符印 3 次后冻结外围'
@@ -157,6 +157,137 @@
   var SPEED_SCALE_PER_WAVE = 0.045;
 
   /**
+   * 棋盘布局（数据驱动）：
+   *   cols/rows  = 网格尺寸
+   *   blocked    = 不可放置、不可通行的障碍格
+   *   campfire   = 篝火格（世界原点，永远是棋盘中心）
+   *   patrol     = 守夜人的环形巡逻路线（必须相邻、覆盖所有合法格）
+   * 世界坐标以篝火格为原点，因此战斗与渲染不需要关心具体网格尺寸。
+   */
+  var LAYOUTS = [
+    {
+      id: 'full3', name: '全 3×3', shape: 'square', cols: 3, rows: 3,
+      campfire: 4, blocked: [],
+      patrol: [0, 1, 2, 5, 8, 7, 6, 3],
+      note: '8 个合法格，守夜人沿外圈顺时针巡逻'
+    },
+    {
+      id: 'cross', name: '十字阵', shape: 'cross', cols: 3, rows: 3,
+      campfire: 4, blocked: [0, 2, 6, 8],
+      patrol: [1, 4, 5, 4, 7, 4, 3, 4],
+      note: '四角是石墙，只有十字四臂能放符印，守夜人绕篝火往返各臂'
+    },
+    {
+      id: 'hedge', name: '林障 4×3', shape: 'rect', cols: 4, rows: 3,
+      campfire: 5, blocked: [0, 7, 8],
+      patrol: [3, 2, 1, 5, 4, 5, 9, 10, 11, 10, 6, 5, 6, 2],
+      note: '4×3 带三处灌木障碍，守夜人绕行，可放格最多的一关'
+    }
+  ];
+
+  var layoutCache = {};
+
+  /** 把原始布局补齐成可直接使用的对象（缓存，保证引用稳定） */
+  function decorateLayout(raw) {
+    if (layoutCache[raw.id]) return layoutCache[raw.id];
+    var blockedMap = {};
+    for (var b = 0; b < raw.blocked.length; b++) blockedMap[raw.blocked[b]] = true;
+    var cells = [];
+    var passable = [];
+    var placeable = [];
+    var size = raw.cols * raw.rows;
+    var originCol = raw.campfire % raw.cols;
+    var originRow = Math.floor(raw.campfire / raw.cols);
+    var maxDist = 0;
+    for (var i = 0; i < size; i++) {
+      cells.push(i);
+      if (blockedMap[i]) continue;
+      passable.push(i);
+      if (i === raw.campfire) continue;
+      placeable.push(i);
+      var col = i % raw.cols;
+      var row = Math.floor(i / raw.cols);
+      maxDist = Math.max(maxDist,
+        Math.abs(col - originCol), Math.abs(row - originRow));
+    }
+    var layout = {
+      id: raw.id,
+      name: raw.name,
+      shape: raw.shape,
+      note: raw.note,
+      cols: raw.cols,
+      rows: raw.rows,
+      size: size,
+      campfire: raw.campfire,
+      blocked: raw.blocked.slice(),
+      blockedMap: blockedMap,
+      cells: cells,
+      passable: passable,
+      placeable: placeable,
+      patrol: raw.patrol.slice(),
+      origin: { col: originCol, row: originRow },
+      // 结界半径：棋盘最远格心 + 0.75，保证怪物绕在棋盘外侧
+      leakRadius: maxDist + 0.75
+    };
+    // 大棋盘的结界更远，符印射程/范围按比例放大，保证不同布局的覆盖面一致
+    layout.reachScale = +(layout.leakRadius / 1.75).toFixed(3);
+    layoutCache[raw.id] = layout;
+    return layout;
+  }
+
+  /** 兼容四种入参：布局对象本身 / 关卡对象 / 布局 id / 空值（默认第一套） */
+  function layoutOf(source) {
+    if (source && typeof source === 'object' && source.cols && source.patrol) {
+      return source;
+    }
+    var id = source;
+    if (source && typeof source === 'object') id = source.layout;
+    for (var i = 0; i < LAYOUTS.length; i++) {
+      if (LAYOUTS[i].id === id) return decorateLayout(LAYOUTS[i]);
+    }
+    return decorateLayout(LAYOUTS[0]);
+  }
+
+  /** 网格索引 → 以篝火为原点的世界坐标 */
+  function worldOf(index, layout) {
+    var lay = layout || layoutOf();
+    var col = index % lay.cols;
+    var row = Math.floor(index / lay.cols);
+    return { x: col - lay.origin.col, y: row - lay.origin.row };
+  }
+
+  /** 巡逻路线自检：相邻、不穿障碍、覆盖所有合法格（供测试与调试用） */
+  function validatePatrol(layout) {
+    var lay = layout && layout.patrol ? layout : layoutOf(layout);
+    var issues = [];
+    var covered = {};
+    for (var i = 0; i < lay.patrol.length; i++) {
+      var index = lay.patrol[i];
+      if (index < 0 || index >= lay.size) {
+        issues.push('越界: ' + index);
+        continue;
+      }
+      if (lay.blockedMap[index]) issues.push('穿过障碍: ' + index);
+      covered[index] = true;
+      if (i === 0) continue;
+      var prev = lay.patrol[i - 1];
+      var dx = Math.abs(prev % lay.cols - index % lay.cols);
+      var dy = Math.abs(Math.floor(prev / lay.cols) - Math.floor(index / lay.cols));
+      if (dx + dy !== 1) issues.push('不连续: ' + prev + '→' + index);
+    }
+    var first = lay.patrol[0];
+    var last = lay.patrol[lay.patrol.length - 1];
+    var fx = Math.abs(first % lay.cols - last % lay.cols);
+    var fy = Math.abs(Math.floor(first / lay.cols) - Math.floor(last / lay.cols));
+    if (fx + fy !== 1) issues.push('首尾不闭合: ' + last + '→' + first);
+    // 覆盖所有可放置格（篝火格本身不是合法放置格，允许只在部分布局中穿过）
+    for (var k = 0; k < lay.placeable.length; k++) {
+      if (!covered[lay.placeable[k]]) issues.push('漏掉合法格: ' + lay.placeable[k]);
+    }
+    return issues;
+  }
+
+  /**
    * 关卡序列：难度按心流曲线排布（升压 → 小回落 → 高峰），不是线性堆怪。
    * pool = 本关允许出现的符印种类；typeLimit = 同时存在的种类上限；
    * countLimit = 棋盘上符印数量上限；startCoins = 开局余烬币；
@@ -165,9 +296,9 @@
   var LEVELS = [
     {
       id: 'L1', name: '初火', subtitle: '第一夜的篝火',
-      tip: '只有守夜矛可用：先学会踩格充能',
-      pool: ['spear'], typeLimit: 1, countLimit: 2,
-      startCoins: 10, hpScale: 0.95, flow: '教学',
+      tip: '只有守夜矛可用：买 → 放 → 合 → 开始波次',
+      pool: ['spear'], typeLimit: 1, countLimit: 2, layout: 'full3',
+      startCoins: 14, hpScale: 0.95, flow: '教学',
       waves: [
         { mite: 4 },
         { mite: 5, runner: 1 },
@@ -177,8 +308,8 @@
     {
       id: 'L2', name: '双焰', subtitle: '弓与矛的配合',
       tip: '两种符印可以同时上阵，注意种类上限',
-      pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3,
-      startCoins: 14, hpScale: 1.15, flow: '升压',
+      pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3, layout: 'full3',
+      startCoins: 24, hpScale: 1.15, flow: '升压',
       waves: [
         { mite: 5 },
         { mite: 4, runner: 3 },
@@ -188,9 +319,9 @@
     },
     {
       id: 'L3', name: '药烟', subtitle: '学会修补篝火',
-      tip: '月光草充满后治疗篝火，别无脑叠输出',
-      pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4,
-      startCoins: 16, hpScale: 1.45, flow: '回落',
+      tip: '十字阵：四臂才放得下符印，月光草能修补篝火',
+      pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4, layout: 'cross',
+      startCoins: 30, hpScale: 1.35, flow: '回落',
       waves: [
         { mite: 6, runner: 2 },
         { spore: 3, runner: 3, mite: 3 },
@@ -200,9 +331,9 @@
     },
     {
       id: 'L4', name: '霜夜', subtitle: '控场与爆发',
-      tip: '霜纹符能冻住一整片，火种负责收割',
-      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 4,
-      startCoins: 18, hpScale: 1.85, flow: '峰值',
+      tip: '林障 4×3：障碍旁的空位更值钱，霜纹符能冻住一整片',
+      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
+      startCoins: 38, hpScale: 1.35, flow: '峰值',
       waves: [
         { mite: 6, runner: 3 },
         { spore: 4, runner: 3, brute: 1 },
@@ -213,9 +344,10 @@
     },
     {
       id: 'L5', name: '疾行', subtitle: '加速连锁',
-      tip: '疾行铃让守夜人跑得更快，全盘充能跟着加速',
-      pool: ['spear', 'bow', 'flame', 'haste', 'frost'], typeLimit: 3, countLimit: 5,
-      startCoins: 20, hpScale: 1.65, flow: '缓冲',
+      tip: '十字阵 + 疾行铃：守夜人跑得越快，全盘充能越猛',
+      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
+      layout: 'cross',
+      startCoins: 42, hpScale: 0.9, flow: '缓冲',
       waves: [
         { mite: 6, runner: 4 },
         { spore: 4, runner: 4, shaman: 1 },
@@ -228,10 +360,10 @@
       id: 'L6', name: '长夜', subtitle: '古树守卫',
       tip: '全部符印解锁：带上你最顺手的组合',
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
-      typeLimit: 4, countLimit: 6,
-      startCoins: 26, hpScale: 2.2, flow: '首领',
+      typeLimit: 5, countLimit: 7, layout: 'hedge',
+      startCoins: 62, hpScale: 1.7, flow: '首领',
       waves: [
-        { mite: 9, runner: 6 },
+        { mite: 7, runner: 5 },
         { spore: 6, runner: 6, brute: 1 },
         { runner: 9, spore: 5 },
         { brute: 3, shaman: 2, spore: 5 },
@@ -242,20 +374,53 @@
   ];
 
   /**
-   * 守夜人巡逻：沿 3×3 棋盘内圈（8 个外格，顺时针）走动，
+   * 守夜人巡逻：沿布局给出的巡逻环走动（见 LAYOUTS.patrol），
    * 只有「进入格子」事件会触发反应与符印充能。
    */
   var HERO = {
-    path: [0, 1, 2, 5, 8, 7, 6, 3],
-    speed: 4.0,         // 世界单位 / 秒（一圈约 2 秒，连续移动不停顿）
+    speed: 4.0,         // 世界单位 / 秒（连续移动不停顿）
     reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
     stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
-    reactRange: 2.2,    // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
-    startIndex: 0
+    reactRange: 2.2     // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
   };
 
   // 合成时充能按比例合并（见 Sigils.mergeCharge）
   var MERGE_CHARGE_RULE = 'proportional';
+
+  // 出售返还比例：返还 60% 投入（按 1 阶价格 × 等级估算）
+  var SELL_RATIO = 0.6;
+
+  /**
+   * mock 商业化：不接真实广告网络、不发真实请求。
+   * MOCK_ADS = true 时两端都只走 3 秒本地模拟（抖音不调用 createRewardedVideoAd）。
+   */
+  var MOCK_ADS = true;
+  var MOCK_AD_SECONDS = 3;
+  var AD_UNIT_ID = 'mock-adunit-0000000000';
+
+  var AD_PLACEMENTS = {
+    coins: {
+      id: 'coins', label: '看广告 +12 余烬币', short: '广告 +12',
+      coins: 12, limit: 2, note: '每关最多 2 次'
+    },
+    revive: {
+      id: 'revive', label: '看广告复活篝火', short: '广告复活',
+      hp: 40, limit: 1, note: '每关 1 次，复活后敌人退回森林'
+    },
+    double: {
+      id: 'double', label: '看广告 · 下一波双倍奖励', short: '双倍奖励',
+      limit: 2, note: '每关最多 2 次，只影响下一次波次结算'
+    }
+  };
+
+  var MONTH_CARD = {
+    id: 'mock-month',
+    label: 'Mock 月卡',
+    dailyCoins: 25,
+    noAds: true,
+    price: '¥0（Mock，不接支付）',
+    note: '模拟月卡：每日领取 25 余烬币，并跳过 mock 广告等待'
+  };
 
   function clamp(value, min, max) {
     return value < min ? min : (value > max ? max : value);
@@ -325,9 +490,17 @@
     };
   }
 
-  /** 购买价格随购买次数缓慢上涨，避免无限铺满 */
-  function buyCost(buyCount) {
-    return Math.min(16, 6 + 2 * Math.floor((buyCount || 0) / 3));
+  /** 商店价格：固定单价（不同符印价格不同，玩家能提前算账） */
+  function priceOf(type) {
+    var def = SIGILS[type];
+    return def ? def.price : 0;
+  }
+
+  /** 出售返还：按 1 阶价格 × 等级 × 60% 向下取整，至少 1 */
+  function sellValue(type, level) {
+    var price = priceOf(type);
+    if (!price) return 0;
+    return Math.max(1, Math.floor(price * clamp(level || 1, 1, MAX_LEVEL) * SELL_RATIO));
   }
 
   function waveComp(levelIndex, wave) {
@@ -422,13 +595,24 @@
     ENEMIES: ENEMIES,
     ENEMY_ORDER: ENEMY_ORDER,
     LEVELS: LEVELS,
+    LAYOUTS: LAYOUTS,
+    layoutOf: layoutOf,
+    worldOf: worldOf,
+    validatePatrol: validatePatrol,
     HERO: HERO,
     MERGE_CHARGE_RULE: MERGE_CHARGE_RULE,
+    SELL_RATIO: SELL_RATIO,
+    MOCK_ADS: MOCK_ADS,
+    MOCK_AD_SECONDS: MOCK_AD_SECONDS,
+    AD_UNIT_ID: AD_UNIT_ID,
+    AD_PLACEMENTS: AD_PLACEMENTS,
+    MONTH_CARD: MONTH_CARD,
     COLORS: COLORS,
     clamp: clamp,
     sigilStats: sigilStats,
     enemyStats: enemyStats,
-    buyCost: buyCost,
+    priceOf: priceOf,
+    sellValue: sellValue,
     waveComp: waveComp,
     waveSize: waveSize,
     buildWave: buildWave

@@ -1,5 +1,5 @@
 /**
- * 3×3 合成棋盘（中心格为篝火，不参与合成）。
+ * 合成棋盘（数据驱动布局）：中心格为篝火，障碍格不可放置，不参与合成。
  * 只负责格子、道具与合成规则，不关心金币、战斗与渲染。
  */
 (function (root, factory) {
@@ -12,20 +12,32 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Sigils) {
   'use strict';
 
-  function Board() {
+  function Board(layout) {
+    this.layout = C.layoutOf(layout);
     this.slots = [];
     this.nextUid = 1;
     this.reset();
   }
 
+  Board.prototype.setLayout = function (layout) {
+    var next = C.layoutOf(layout);
+    if (this.layout && next.id === this.layout.id && this.slots.length === next.size) return;
+    this.layout = next;
+    this.reset();
+  };
+
   Board.prototype.reset = function () {
     this.slots = [];
-    for (var i = 0; i < C.GRID * C.GRID; i++) this.slots.push(null);
+    for (var i = 0; i < this.layout.size; i++) this.slots.push(null);
     this.nextUid = 1;
   };
 
   Board.prototype.isCampfire = function (index) {
-    return index === C.CAMPFIRE_INDEX;
+    return index === this.layout.campfire;
+  };
+
+  Board.prototype.isBlocked = function (index) {
+    return !!this.layout.blockedMap[index];
   };
 
   Board.prototype.inBounds = function (index) {
@@ -33,7 +45,8 @@
   };
 
   Board.prototype.isEmpty = function (index) {
-    return this.inBounds(index) && !this.isCampfire(index) && this.slots[index] === null;
+    return this.inBounds(index) && !this.isCampfire(index)
+      && !this.isBlocked(index) && this.slots[index] === null;
   };
 
   Board.prototype.at = function (index) {
@@ -67,6 +80,7 @@
   Board.prototype.canMerge = function (from, to) {
     if (!this.inBounds(from) || !this.inBounds(to) || from === to) return false;
     if (this.isCampfire(from) || this.isCampfire(to)) return false;
+    if (this.isBlocked(from) || this.isBlocked(to)) return false;
     var a = this.at(from);
     var b = this.at(to);
     if (!a || !b) return false;
@@ -82,6 +96,7 @@
       var a = this.at(from);
       var b = this.at(to);
       if (this.isCampfire(from) || this.isCampfire(to)) reason = 'campfire';
+      else if (this.isBlocked(from) || this.isBlocked(to)) reason = 'blocked';
       else if (!a || !b) reason = 'empty';
       else if (a.type !== b.type) reason = 'type';
       else if (a.level !== b.level) reason = 'level';
@@ -114,6 +129,9 @@
     }
     if (this.isCampfire(from) || this.isCampfire(to)) {
       return { ok: false, reason: 'campfire' };
+    }
+    if (this.isBlocked(from) || this.isBlocked(to)) {
+      return { ok: false, reason: 'blocked' };
     }
     var a = this.at(from);
     if (!a) return { ok: false, reason: 'empty' };

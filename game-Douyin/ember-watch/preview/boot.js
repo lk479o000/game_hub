@@ -13,28 +13,65 @@
   window.__EMBER__ = { app: app, adapter: adapter, canvas: canvas };
   var C = window.EmberWatch.Config;
 
+  function firstEmpty(battle) {
+    for (var i = 0; i < battle.layout.placeable.length; i++) {
+      if (battle.board.isEmpty(battle.layout.placeable[i])) return battle.layout.placeable[i];
+    }
+    return -1;
+  }
+
+  function pickType(battle) {
+    // 先补齐场上没有的种类，再按商店顺序补数量（和机器人策略一致）
+    var counts = {};
+    battle.board.items().forEach(function (entry) {
+      counts[entry.item.type] = (counts[entry.item.type] || 0) + 1;
+    });
+    var best = null;
+    var bestScore = 1e9;
+    battle.shopTypes.forEach(function (type, index) {
+      if (battle.buyBlockReason(type)) return;
+      if (battle.coins < C.priceOf(type)) return;
+      var score = (counts[type] || 0) * 10 + index;
+      if (score < bestScore) {
+        bestScore = score;
+        best = type;
+      }
+    });
+    return best;
+  }
+
+  /** 主动购买版自动操作：准备阶段买/放/合，钱花不出去再开波；战斗中只放号角 */
   function autoPlay(battle) {
-    if (battle.coins >= battle.buyCost()) {
-      for (var i = 0; i < 9; i++) {
-        if (battle.board.isEmpty(i)) {
-          battle.buy(i);
+    if (battle.state === 'prep') {
+      var cap = Math.min(battle.level.countLimit, battle.layout.placeable.length);
+      var acted = false;
+      var guard = 0;
+      while (guard < 16) {
+        guard++;
+        if (battle.board.items().length >= cap) {
+          var pairs = battle.board.mergeablePairs();
+          if (pairs.length && battle.merge(pairs[0][0], pairs[0][1]).ok) {
+            acted = true;
+            continue;
+          }
           break;
         }
+        var type = pickType(battle);
+        var cell = firstEmpty(battle);
+        if (!type || cell < 0) break;
+        if (!battle.buy(type, cell).ok) break;
+        acted = true;
       }
-    }
-    var pairs = battle.board.mergeablePairs();
-    if (pairs.length > 0) {
-      var best = pairs[0];
-      var bestLevel = -1;
-      for (var j = 0; j < pairs.length; j++) {
-        var item = battle.board.at(pairs[j][0]);
-        if (item.level > bestLevel) {
-          bestLevel = item.level;
-          best = pairs[j];
-        }
+      battle._autoIdle = acted ? 0 : (battle._autoIdle || 0) + 1;
+      var full = battle.board.items().length >= cap;
+      if (full || battle._autoIdle > 1) {
+        battle._autoIdle = 0;
+        battle.startWave();
       }
-      battle.merge(best[0], best[1]);
+      return;
     }
+    var pairs2 = battle.board.mergeablePairs();
+    if (pairs2.length) battle.merge(pairs2[0][0], pairs2[0][1]);
     if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
   }
 
@@ -64,6 +101,56 @@
     startLevel: function (levelIndex, loadout, seed) {
       app.startBattle(levelIndex, loadout, seed);
       return app.battle.getSummary();
+    },
+    /** 主动购买流程：选商店符印 → 点空格放下 → 开始波次 */
+    selectShop: function (type) {
+      app.shopType = type;
+      app.advanceTutorial('select');
+      return app.shopType;
+    },
+    placeAt: function (index) {
+      app.onCellTap(index);
+      return app.battle ? app.battle.board.at(index) : null;
+    },
+    startWave: function () {
+      app.startWave();
+      return app.battle ? app.battle.state : null;
+    },
+    sellAt: function (index) {
+      app.selection = index;
+      app.sellSelected();
+      return app.battle ? app.battle.coins : null;
+    },
+    tutorialState: function () {
+      return {
+        active: app.tutorialActive(),
+        step: app.tutorialCurrent(),
+        seen: app.tutorialSeen,
+        canStart: app.canStartWave()
+      };
+    },
+    skipTutorial: function () {
+      app.skipTutorial();
+      return app.tutorialSeen;
+    },
+    /** mock 广告：返回剩余倒计时（0 表示已立即结算） */
+    playAd: function (kind) {
+      app.startAd(kind);
+      return app.ad ? app.ad.remaining : 0;
+    },
+    adState: function () {
+      return app.ad ? { kind: app.ad.kind, remaining: app.ad.remaining } : null;
+    },
+    finishAd: function () {
+      app.finishAd();
+      return app.battle ? app.battle.getSummary() : null;
+    },
+    monthCard: function () {
+      app.monthCardAction();
+      return app.monthCardStatus();
+    },
+    monthCardStatus: function () {
+      return app.monthCardStatus();
     },
     dismissIntro: function () {
       app.dismissIntro();
@@ -105,6 +192,8 @@
       var dt = 1 / 30;
       var elapsed = 0;
       while (!battle.isTerminal() && elapsed < seconds) {
+        // 准备阶段不自动开波：挂机脚本直接点开始，模拟“什么都不买就开打”
+        if (battle.state === 'prep') battle.startWave();
         battle.update(dt);
         elapsed += dt;
       }
@@ -135,6 +224,7 @@
       app.startBattle(app.levelIndex, app.loadout, seed || 4242);
       clearIntro();
       app.battle.board.reset();
+      app.battle.startWave();
       app.battle.drainEvents();
     },
     state: function () {
@@ -153,6 +243,21 @@
         levelBest: app.lastSummary
           ? app.lastSummary.score
           : (app.levelBestOf ? app.levelBestOf(C.LEVELS[app.levelIndex]) : 0),
+        layout: battle ? battle.layout.id : null,
+        layoutName: battle ? battle.layout.name : null,
+        shopTypes: battle ? battle.shopTypes.slice() : [],
+        shopType: app.shopType,
+        tutorial: {
+          active: app.tutorialActive(),
+          step: app.tutorialCurrent() ? app.tutorialCurrent().id : null,
+          seen: app.tutorialSeen,
+          canStart: app.canStartWave()
+        },
+        ad: app.ad ? { kind: app.ad.kind, remaining: +app.ad.remaining.toFixed(2) } : null,
+        adUses: battle ? battle.adUses : null,
+        monthCard: app.monthCardStatus(),
+        sold: battle ? battle.sold : 0,
+        refunded: battle ? battle.refunded : 0,
         coins: battle ? battle.coins : null,
         baseHp: battle ? battle.baseHp : null,
         wave: battle ? battle.wave : null,
@@ -185,11 +290,20 @@
       app.startBattle(5, ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], 987654321);
       var battle = app.battle;
       clearIntro();
+
+      // 用「主动购买」摆出 5~7 枚符印（截图里能看到商店上限与价格）
+      battle.coins = 90;
+      var want = battle.shopTypes.concat(battle.shopTypes, battle.shopTypes);
+      for (var wi = 0; wi < want.length; wi++) {
+        if (wi >= battle.layout.placeable.length) break;
+        if (battle.buyBlockReason(want[wi])) continue;
+        battle.buy(want[wi], battle.layout.placeable[wi]);
+      }
+
       battle.wave = 6;
       battle.waveCleared = 5;
       battle.waveTotal = 40;
       battle.state = 'fighting';
-      battle.phaseTimer = 0;
       battle.spawnQueue = [];
       battle.spawnInterval = 1.2;
       battle.coins = 42;
@@ -201,21 +315,25 @@
       battle.heroBuffTimer = 3.4;
       battle.heroBuffScale = 1.65;
 
-      // 6 枚符印：部分满充待发，部分充能中（截图能看到进度条差异）
-      var charges = { 0: 2, 2: 1, 6: 2, 8: 1, 1: 4, 3: 3 };
-      battle.board.items().forEach(function (entry) {
-        entry.item.charge = charges[entry.index] || 0;
+      // 符印充能：一半满充待发、一半充能中（截图能看到进度条差异）
+      battle.board.items().forEach(function (entry, i) {
+        entry.item.charge = i % 2 === 0 ? C.SIGILS[entry.item.type].need : 1;
       });
 
-      // 主角在棋盘内圈两格之间行走，正好踩在 5 号格上
-      battle.hero.index = 5;
-      battle.hero.pathPos = 3;
-      battle.hero.x = 1;
-      battle.hero.y = -0.6;
-      battle.hero.to = { x: 1, y: 0 };
+      // 主角正在两格之间连续行走
+      var path = battle.layout.patrol;
+      var from = C.worldOf(path[0], battle.layout);
+      var to = C.worldOf(path[1], battle.layout);
+      battle.hero.index = path[0];
+      battle.hero.pathPos = 0;
+      battle.hero.x = from.x;
+      battle.hero.y = from.y;
+      battle.hero.prevX = from.x;
+      battle.hero.prevY = from.y;
+      battle.hero.to = to;
       battle.hero.moving = true;
       battle.hero.facing = 1;
-      battle.hero.pauseTimer = 0.12;
+      battle.hero.holdTimer = 0.1;
 
       // 怪物排成一条长队：还在森林里的、半路的、已经撞在结界上的
       var squad = [
@@ -230,10 +348,11 @@
         ['brute', -1.62, 0.2, 1]
       ];
       battle.enemies = [];
+      var spread = battle.layout.leakRadius / C.LEAK_RADIUS;
       squad.forEach(function (row) {
         var enemy = battle.spawnEnemy(row[0]);
-        enemy.x = row[1];
-        enemy.y = row[2];
+        enemy.x = row[1] * spread;
+        enemy.y = row[2] * spread;
         enemy.maxHp = Math.round(enemy.maxHp * row[3]);
         enemy.hp = Math.round(enemy.maxHp * 0.72);
         enemy.damage = Math.max(1, Math.round(enemy.damage * 0.4));

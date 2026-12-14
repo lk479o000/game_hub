@@ -1,5 +1,5 @@
 /**
- * 守夜人巡逻（纯逻辑）：沿 3×3 棋盘内圈（8 个外格）顺时针走动。
+ * 守夜人巡逻（纯逻辑）：沿当前棋盘布局的巡逻环（LAYOUTS.patrol）连续走动。
  * 走的是格子中心，因此会「踏上」符印格；只有进入格子的事件会触发反应与充能。
  *
  * 移动是**连续**的：到达格心不再停顿，剩余位移直接带入下一段；
@@ -15,31 +15,24 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
   'use strict';
 
-  var GRID = C.GRID;
-
-  function cellCenter(index) {
-    return {
-      x: (index % GRID) - 1,
-      y: Math.floor(index / GRID) - 1
-    };
+  /** 格子中心的世界坐标（以篝火格为原点，因此不同布局都通用） */
+  function cellCenter(index, layout) {
+    return C.worldOf(index, C.layoutOf(layout));
   }
 
-  /** 巡逻点 = 格子中心（棋盘内圈），守夜人因此在棋盘里穿行并踩到符印 */
-  function patrolPoint(index) {
-    return cellCenter(index);
+  function Hero(layout) {
+    this.layout = C.layoutOf(layout);
+    this.reset(this.layout);
   }
 
-  function Hero() {
-    this.reset();
-  }
-
-  Hero.prototype.reset = function () {
-    var path = C.HERO.path;
+  Hero.prototype.reset = function (layout) {
+    if (layout) this.layout = C.layoutOf(layout);
+    var path = this.layout.patrol;
     this.path = path;
     this.pathPos = 0;                       // 当前走向 path 的哪一段
     this.index = path[0];                   // 最近一次进入的格子
-    this.from = patrolPoint(path[0]);
-    this.to = patrolPoint(path[1 % path.length]);
+    this.from = cellCenter(path[0], this.layout);
+    this.to = cellCenter(path[1 % path.length], this.layout);
     this.x = this.from.x;
     this.y = this.from.y;
     this.prevX = this.x;                    // 上一逻辑步的位置（渲染插值用）
@@ -97,7 +90,7 @@
     var board = ctx && ctx.board;
     var item = board ? board.at(this.index) : null;
     if (item) {
-      var center = cellCenter(this.index);
+      var center = cellCenter(this.index, this.layout);
       var toItem = this.dirTo(center.x, center.y);
       this.facingAngle = toItem.angle;
       this.facing = toItem.x < -0.05 ? -1 : 1;
@@ -131,7 +124,7 @@
     this.pathPos = (this.pathPos + 1) % this.path.length;
     this.index = this.path[this.pathPos];
     this.from = { x: this.x, y: this.y };
-    this.to = patrolPoint(this.index);
+    this.to = cellCenter(this.index, this.layout);
     var dir = this.dirTo(this.to.x, this.to.y);
     this.facingAngle = dir.angle;
     this.facing = dir.x < -0.05 ? -1 : 1;
@@ -206,6 +199,6 @@
   };
 
   Hero.cellCenter = cellCenter;
-  Hero.patrolPoint = patrolPoint;
+  Hero.patrolPoint = function (index, layout) { return cellCenter(index, layout); };
   return Hero;
 }));
