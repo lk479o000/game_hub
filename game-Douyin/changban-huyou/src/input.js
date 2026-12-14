@@ -76,6 +76,14 @@
       return;
     }
 
+    if (app.shopOpen) {
+      var SP = L.shopPanel;
+      if (Layout.inCircle(x, y, SP.close)) { app.action('closeShop'); return; }
+      var si = Layout.hitShopItem(x, y);
+      if (si >= 0) { app.action('buyShop', si); return; }
+      return;
+    }
+
     if (app.mockAd && app.mockAd.active) {
       if (app.mockAd.remain <= 0 && Layout.inRect(x, y, L.mockAd.skip)) {
         app.action('mockAdClaim');
@@ -149,8 +157,21 @@
       app.action('skill', 'taunt');
       return;
     }
+    if (Layout.inRect(x, y, L.recruit)) {
+      app.action('recruit');
+      return;
+    }
+    var slot = Layout.hitTray(x, y);
+    if (slot >= 0) {
+      app.action('trayTap', slot);
+      return;
+    }
+    if (Layout.inRect(x, y, L.shop)) {
+      app.action('openShop');
+      return;
+    }
     // 摇杆只认第一根手指：第二根手指点战场不会把摇杆抢走
-    if (this.joyId == null && y > 170) {
+    if (this.joyId == null && y > 160 && y < 905) {
       this.joyId = id;
       this.joyOrigin = { x: x, y: y };
       this.updateJoystick(x, y);

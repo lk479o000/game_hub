@@ -111,8 +111,13 @@
     this.lastMoveX = 0;
     this.lastMoveY = 1;
     var adouMax = this.difficulty.adouMax || Config.ADOU.maxHearts;
+    this.coins = Config.MERGE.startCoins;
+    this.tray = [null, null, null, null];
+    this.trayTimer = Config.MERGE.refill;
+    this.companions = [];
+    this.shopUsed = {};
     this.player = {
-      x: 360, y: 840, radius: Config.PLAYER.radius,
+      x: 360, y: 742, radius: Config.PLAYER.radius,
       hp: Config.PLAYER.maxHp, maxHp: Config.PLAYER.maxHp,
       face: -Math.PI / 2,
       attackCd: 0.15,
@@ -129,10 +134,14 @@
       walkPhase: 0
     };
     this.adou = {
-      x: 360, y: 886, radius: Config.ADOU.radius,
+      x: Config.ADOU.camp.x, y: Config.ADOU.camp.y, radius: Config.ADOU.radius,
       hearts: adouMax, max: adouMax,
       invuln: 0, regenCd: Config.ADOU.regenInterval || 35
     };
+    // 开局给两张兵符，玩家第一眼就能看懂合成
+    this.tray[0] = { kind: this.rngTileKind(), level: 1 };
+    this.tray[1] = { kind: this.tray[0].kind, level: 1 };
+    this.tray[2] = { kind: this.rngTileKind(), level: 1 };
   };
 
   GameCore.prototype.emit = function (type, data) {
@@ -149,6 +158,187 @@
     var out = this.events;
     this.events = [];
     return out;
+  };
+
+  /* --------------------------- 兵营 / 合成 / 征兵 --------------------------- */
+  GameCore.prototype.rngTileKind = function () {
+    var kinds = Object.keys(Config.TILE_KINDS);
+    var total = 0;
+    var i;
+    for (i = 0; i < kinds.length; i++) total += Config.TILE_KINDS[kinds[i]].weight;
+    var r = this.rng.next() * total;
+    for (i = 0; i < kinds.length; i++) {
+      r -= Config.TILE_KINDS[kinds[i]].weight;
+      if (r <= 0) return kinds[i];
+    }
+    return kinds[0];
+  };
+
+  GameCore.prototype.addTile = function (kind) {
+    for (var i = 0; i < this.tray.length; i++) {
+      if (!this.tray[i]) {
+        this.tray[i] = { kind: kind || this.rngTileKind(), level: 1 };
+        this.emit('tileAdd', { slot: i, kind: this.tray[i].kind });
+        return i;
+      }
+    }
+    return -1;
+  };
+
+  GameCore.prototype.updateTray = function (dt) {
+    if (this.state !== 'battle') return;
+    this.trayTimer -= dt;
+    if (this.trayTimer <= 0) {
+      this.trayTimer = Config.MERGE.refill;
+      if (this.addTile() >= 0) this.emit('tileRefill', {});
+    }
+  };
+
+  /** 合成：两个同兵种同等级的兵符 → 高一级 */
+  GameCore.prototype.mergeTray = function (i, j) {
+    if (i === j) return false;
+    var a = this.tray[i], b = this.tray[j];
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.level !== b.level || a.level >= Config.MERGE.maxLevel) return false;
+    this.tray[j] = { kind: a.kind, level: a.level + 1 };
+    this.tray[i] = null;
+    this.emit('tileMerge', { slot: j, kind: a.kind, level: a.level + 1 });
+    return true;
+  };
+
+  /** 出阵：把 2 级及以上兵符变成棋盘上的友军 */
+  GameCore.prototype.deployTray = function (i) {
+    var t = this.tray[i];
+    if (!t || t.level < Config.MERGE.deployMinLevel) return false;
+    if (this.companions.length >= Config.COMPANION.homeOffset.length) return false;
+    var def = Config.TILE_KINDS[t.kind];
+    var off = Config.COMPANION.homeOffset[this.companions.length];
+    this.companions.push({
+      kind: t.kind,
+      glyph: def.glyph,
+      level: t.level,
+      x: Config.ADOU.camp.x + off.x,
+      y: Config.ADOU.camp.y + off.y,
+      homeX: Config.ADOU.camp.x + off.x,
+      homeY: Config.ADOU.camp.y + off.y,
+      radius: 22,
+      cd: 0.35,
+      face: -Math.PI / 2,
+      flash: 0
+    });
+    this.tray[i] = null;
+    this.emit('tileDeploy', { kind: t.kind, level: t.level, x: this.companions[this.companions.length - 1].x, y: this.companions[this.companions.length - 1].y });
+    return true;
+  };
+
+  /** 征兵：花金币补一张兵符 */
+  GameCore.prototype.recruit = function () {
+    if (this.state !== 'battle') return false;
+    if (this.coins < Config.MERGE.recruitCost) return false;
+    var slot = this.addTile();
+    if (slot < 0) return false;
+    this.coins -= Config.MERGE.recruitCost;
+    this.emit('recruit', { slot: slot, kind: this.tray[slot].kind, coins: this.coins });
+    return true;
+  };
+
+  /** 神秘商人：金币购买或模拟广告领取，每局每件一次 */
+  GameCore.prototype.buyShop = function (id, freeByAd) {
+    var item = null;
+    for (var i = 0; i < Config.SHOP.length; i++) {
+      if (Config.SHOP[i].id === id) { item = Config.SHOP[i]; break; }
+    }
+    if (!item) return false;
+    if (this.shopUsed[id]) return false;
+    if (!freeByAd && this.coins < item.price) return false;
+    if (id === 'jinang') {
+      this.score += 4;
+      this.adou.hearts = Math.min(this.adou.max, this.adou.hearts + 1);
+      this.emit('adouHeal', { x: this.adou.x, y: this.adou.y, hearts: this.adou.hearts });
+    } else if (id === 'shangyao') {
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 55);
+      this.emit('heal', { x: this.player.x, y: this.player.y, amount: 55 });
+    } else if (id === 'zhangu') {
+      this.stats.damageMul *= 1.12;
+    }
+    if (!freeByAd) this.coins -= item.price;
+    this.shopUsed[id] = true;
+    this.emit('shopBuy', { id: id, coins: this.coins, free: !!freeByAd });
+    return true;
+  };
+
+  /** 营地守军：营门定时向最近的敌人射箭，让「守营」这件事本身有存在感 */
+  GameCore.prototype.updateCamp = function (dt) {
+    if (this.campCd == null) this.campCd = 0.8;
+    this.campCd -= dt;
+    if (this.campCd > 0) return;
+    var camp = Config.ADOU.camp;
+    var target = null;
+    var best = 190;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.dead || e.spawning > 0) continue;
+      var d = dist(camp.x, camp.y, e.x, e.y);
+      if (d < best) { best = d; target = e; }
+    }
+    if (!target) { this.campCd = 0.2; return; }
+    this.campCd = 1.6;
+    var ang = Math.atan2(target.y - (camp.y - 10), target.x - camp.x);
+    this.projectiles.push({
+      x: camp.x, y: camp.y - 10,
+      vx: Math.cos(ang) * 430, vy: Math.sin(ang) * 430,
+      damage: 8, life: 1.2, ally: true, kind: 'camp'
+    });
+    this.emit('campShot', { x: camp.x, y: camp.y - 10 });
+  };
+
+  GameCore.prototype.updateCompanions = function (dt) {
+    if (!this.companions.length) return;
+    for (var i = 0; i < this.companions.length; i++) {
+      var c = this.companions[i];
+      c.flash = Math.max(0, (c.flash || 0) - dt);
+      c.cd -= dt;
+      var def = Config.TILE_KINDS[c.kind];
+      // 敌人压到营地附近时，友军前出迎击；否则守在营前
+      var target = null;
+      var best = def.range + 60;
+      for (var k = 0; k < this.enemies.length; k++) {
+        var e = this.enemies[k];
+        if (e.dead || e.spawning > 0) continue;
+        var d = dist(c.x, c.y, e.x, e.y);
+        if (d < best) { best = d; target = e; }
+      }
+      if (target) {
+        c.face = Math.atan2(target.y - c.y, target.x - c.x);
+        var desired = Math.min(1, (def.range - best + 40) / 80);
+        var tx = c.homeX + Math.cos(c.face) * 26 * desired;
+        var ty = c.homeY + Math.sin(c.face) * 26 * desired;
+        c.x += (tx - c.x) * Math.min(1, dt * 3);
+        c.y += (ty - c.y) * Math.min(1, dt * 3);
+      } else {
+        c.x += (c.homeX - c.x) * Math.min(1, dt * 3);
+        c.y += (c.homeY - c.y) * Math.min(1, dt * 3);
+      }
+      this.clampEntity(c);
+      if (target && c.cd <= 0 && best <= def.range) {
+        c.cd = def.interval;
+        c.flash = 0.14;
+        var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel);
+        if (def.speed > 0) {
+          var ang = Math.atan2(target.y - c.y, target.x - c.x);
+          this.projectiles.push({
+            x: c.x, y: c.y - 10,
+            vx: Math.cos(ang) * def.speed,
+            vy: Math.sin(ang) * def.speed,
+            damage: dmg, life: 1.6, ally: true, kind: 'ally'
+          });
+          this.emit('companionShot', { x: c.x, y: c.y, kind: c.kind });
+        } else {
+          this.damageEnemy(target, dmg, { crit: false, knockback: 50, angle: c.face, source: 'ally' });
+          this.emit('companionShot', { x: c.x, y: c.y, kind: c.kind, melee: true });
+        }
+      }
+    }
   };
 
   GameCore.prototype.startRun = function (seed) {
@@ -334,6 +524,9 @@
     this.updateAdou(dt);
     this.updateSpawns(dt);
     this.updateEnemies(dt);
+    this.updateCompanions(dt);
+    this.updateCamp(dt);
+    this.updateTray(dt);
     this.updateProjectiles(dt);
     this.updateDrops(dt);
     this.separateEnemies();
@@ -527,19 +720,9 @@
 
   GameCore.prototype.updateAdou = function (dt) {
     var a = this.adou;
-    var p = this.player;
     a.invuln = Math.max(0, a.invuln - dt);
 
-    var bx, by;
-    if (p.moveX || p.moveY) {
-      bx = p.x - p.moveX * Config.ADOU.followDist;
-      by = p.y - p.moveY * Config.ADOU.followDist;
-    } else {
-      bx = p.x;
-      by = p.y + Config.ADOU.followDist;
-    }
-
-    // 最近的威胁：阿斗会主动躲开贴脸的敌人，而不是站着挨打
+    // 阿斗守在棋盘底部的「营」里；敌人贴脸时略微缩回，威胁解除后归位
     var threat = null;
     var td = Infinity;
     for (var i = 0; i < this.enemies.length; i++) {
@@ -548,23 +731,25 @@
       var d = dist(e.x, e.y, a.x, a.y);
       if (d < td) { td = d; threat = e; }
     }
-    var fleeing = false;
+    var home = Config.ADOU.camp;
+    var tx = home.x;
+    var ty = home.y;
     if (threat && td < Config.ADOU.safeRadius) {
       var ax = a.x - threat.x;
       var ay = a.y - threat.y;
       var al = Math.sqrt(ax * ax + ay * ay) || 1;
-      a.x += (ax / al) * Config.ADOU.fleeSpeed * dt;
-      a.y += (ay / al) * Config.ADOU.fleeSpeed * dt;
-      fleeing = true;
+      tx = home.x + (ax / al) * 26;
+      ty = home.y + (ay / al) * 26;
+      ty = clamp(ty, home.y - 42, home.y + 8);
+      tx = clamp(tx, home.x - 30, home.x + 30);
     }
-
-    var k = 1 - Math.exp(-Config.ADOU.followLerp * (fleeing ? 0.3 : 1) * dt);
-    a.x += (bx - a.x) * k;
-    a.y += (by - a.y) * k;
+    var k = Math.min(1, dt * 5);
+    a.x += (tx - a.x) * k;
+    a.y += (ty - a.y) * k;
     this.clampEntity(a);
 
-    // 危险状态：残血或被敌人贴身，用于战场提示与 HUD 警示
-    this.adouDanger = a.hearts <= 2 || td < 110;
+    // 危险状态：残血或敌人压到营地附近，用于战场提示与 HUD 警示
+    this.adouDanger = a.hearts <= 2 || td < 150;
 
     var st = this.stats;
     if (a.hearts < a.max && st.adouMax > 0) {
@@ -600,12 +785,14 @@
     var diff = this.difficulty || Config.getDifficulty('normal');
     var x = atX, y = atY;
     if (x == null || y == null) {
-      var s = side || this.pickSide();
-      var inset = 26;
-      if (s === 'top') { x = this.rng.range(a.left + 50, a.right - 50); y = a.top + inset; }
-      else if (s === 'bottom') { x = this.rng.range(a.left + 50, a.right - 50); y = a.bottom - inset; }
-      else if (s === 'left') { x = a.left + inset; y = this.rng.range(a.top + 60, a.bottom - 60); }
-      else { x = a.right - inset; y = this.rng.range(a.top + 60, a.bottom - 60); }
+      // 敌军从棋盘上沿按列压下来，玩家需要回防底部营地
+      var b = Config.BOARD;
+      var colW = (a.right - a.left) / b.cols;
+      var col = Math.floor(this.rng.next() * b.cols);
+      x = a.left + colW * (col + 0.5) + this.rng.range(-16, 16);
+      y = a.top + 24;
+      if (side === 'left') { x = a.left + 24; y = this.rng.range(a.top + 60, a.top + 220); }
+      if (side === 'right') { x = a.right - 24; y = this.rng.range(a.top + 60, a.top + 220); }
     }
     if (type === 'boss') { x = 360; y = a.top + 90; }
     var maxHp = Math.round(def.hp * (diff.enemyHp || 1));
@@ -1013,6 +1200,26 @@
       pr.y += pr.vy * dt;
       pr.life -= dt;
       if (pr.life <= 0) { this.projectiles.splice(i, 1); continue; }
+      if (pr.ally) {
+        var hit = null;
+        var hd = Infinity;
+        for (var h = 0; h < this.enemies.length; h++) {
+          var en = this.enemies[h];
+          if (en.dead || en.spawning > 0) continue;
+          var dd2 = dist(pr.x, pr.y, en.x, en.y);
+          if (dd2 < en.radius + 10 && dd2 < hd) { hd = dd2; hit = en; }
+        }
+        if (hit) {
+          this.damageEnemy(hit, pr.damage, { crit: false, knockback: 26, angle: Math.atan2(pr.vy, pr.vx), source: 'ally' });
+          this.emit('allyHit', { x: pr.x, y: pr.y });
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        if (pr.x < -40 || pr.x > Config.LOGICAL.width + 40 || pr.y < -40 || pr.y > Config.LOGICAL.height + 40) {
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
       if (dist(pr.x, pr.y, p.x, p.y) < p.radius + 8) {
         // 赵云优先挡箭，替阿斗吃伤害（即使处于无敌帧也会消耗箭矢）
         if (p.invuln <= 0 && p.dashTimer <= 0) {
@@ -1116,6 +1323,10 @@
     this.killCount++;
     var gain = Math.round((e.def.score || 1) * (1 + this.wave * 0.04) * (this.difficulty.scoreMul || 1));
     this.score += gain;
+    // 击杀掉落兵符钱：用于征兵，形成「打→招→合」的循环
+    var coinGain = (e.def.score || 1) >= 8 ? 3 : 1;
+    this.coins += coinGain;
+    this.emit('coinGain', { x: e.x, y: e.y - e.radius, amount: coinGain, coins: this.coins });
     this.emit('enemyDeath', {
       x: e.x, y: e.y, enemyType: e.type, score: gain, boss: e.type === 'boss'
     });
@@ -1179,9 +1390,10 @@
       label = '+14';
       this.emit('dropCollect', { x: d.x, y: d.y, drop: 'heal', label: label });
     } else if (d.type === 'coin') {
-      this.score += 5;
-      label = '+5 军功';
-      this.emit('dropCollect', { x: d.x, y: d.y, drop: 'coin', label: label });
+      this.coins += 3;
+      this.score += 2;
+      label = '+3 兵符钱';
+      this.emit('dropCollect', { x: d.x, y: d.y, drop: 'coin', label: label, coins: this.coins });
     } else if (d.type === 'heart') {
       this.adou.hearts = Math.min(this.adou.max, this.adou.hearts + 1);
       label = '阿斗 +1 命';
@@ -1233,7 +1445,8 @@
       }
       this.state = 'upgrade';
       this.upgradeChoices = this.buildUpgradeChoices();
-      this.emit('waveClear', { wave: this.wave, name: this.waveName });
+      this.coins += Config.MERGE.waveBonus;
+      this.emit('waveClear', { wave: this.wave, name: this.waveName, coins: this.coins, bonus: Config.MERGE.waveBonus });
       this.emit('upgradeReady', { choices: this.upgradeChoices.slice() });
     }
   };
@@ -1264,6 +1477,11 @@
       difficulty: this.difficultyId,
       tauntCd: this.player ? this.player.tauntCd : 0,
       tauntActive: this.tauntTimer > 0,
+      coins: this.coins,
+      tray: this.tray.map(function (t) { return t ? { kind: t.kind, level: t.level } : null; }),
+      trayTimer: this.trayTimer,
+      companions: this.companions.map(function (c) { return { kind: c.kind, level: c.level }; }),
+      shopUsed: this.shopUsed,
       buildTags: { attack: this.buildTags.attack, defense: this.buildTags.defense, escort: this.buildTags.escort },
       buildRoute: this.buildRoute(),
       rating: rating,

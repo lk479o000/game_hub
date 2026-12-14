@@ -11,12 +11,20 @@
   'use strict';
 
   var L = {
-    pause: { x: 652, y: 46, r: 26 },
-    dash: { x: 610, y: 1090, r: 56 },
-    shield: { x: 486, y: 1152, r: 46 },
-    taunt: { x: 362, y: 1152, r: 46 },
+    pause: { x: 646, y: 56, r: 26 },
+    dash: { x: 318, y: 1082, r: 50 },
+    shield: { x: 204, y: 1082, r: 50 },
+    taunt: { x: 90, y: 1082, r: 50 },
     joystickDead: 0.12,
     joystickRadius: 72,
+    tray: { y: 914, x0: 40, slot: 106, gap: 8, count: 4 },
+    recruit: { x: 498, y: 914, w: 186, h: 106 },
+    shop: { x: 452, y: 1032, w: 232, h: 100 },
+    shopPanel: {
+      panel: { x: 84, y: 280, w: 552, h: 620 },
+      close: { x: 560, y: 296, r: 26 },
+      items: { y0: 400, h: 124, gap: 16 }
+    },
 
     menu: {
       start: { x: 176, y: 902, w: 368, h: 82 },
@@ -94,6 +102,34 @@
     return -1;
   }
 
+  function traySlotRect(index) {
+    var t = L.tray;
+    return { x: t.x0 + index * (t.slot + t.gap), y: t.y, w: t.slot, h: t.slot };
+  }
+
+  function hitTray(x, y) {
+    for (var i = 0; i < L.tray.count; i++) {
+      if (inRect(x, y, traySlotRect(i))) return i;
+    }
+    return -1;
+  }
+
+  function shopItemRect(index) {
+    var s = L.shopPanel;
+    return { x: s.panel.x + 20, y: s.items.y0 + index * (s.items.h + s.items.gap), w: s.panel.w - 40, h: s.items.h };
+  }
+
+  function hitShopItem(x, y) {
+    for (var i = 0; i < 3; i++) {
+      var r = shopItemRect(i);
+      if (inRect(x, y, r)) {
+        // 只看左半边的「兑换」热区，避免整卡误触
+        return x > r.x + r.w - 168 ? i : -1;
+      }
+    }
+    return -1;
+  }
+
   return {
     L: L,
     inRect: inRect,
@@ -101,6 +137,10 @@
     upgradeCardRect: upgradeCardRect,
     hitUpgrade: hitUpgrade,
     difficultyRect: difficultyRect,
-    hitDifficulty: hitDifficulty
+    hitDifficulty: hitDifficulty,
+    traySlotRect: traySlotRect,
+    hitTray: hitTray,
+    shopItemRect: shopItemRect,
+    hitShopItem: hitShopItem
   };
 });

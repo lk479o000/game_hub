@@ -151,12 +151,12 @@ test('假 tt 环境完整冒烟', async () => {
   assert.ok(state1.enemyCount > 0, '应有敌人入场');
 
   // 技能按钮
-  tap(610, 1090);
+  tap(318, 1082);
   frames(2);
   assert.ok(app.core.player.dashCd > 0, '突刺应进入冷却');
 
   // 暂停 / 恢复
-  tap(652, 54);
+  tap(646, 56);
   frames(2);
   assert.equal(app.core.state, 'paused');
   tap(360, 641);

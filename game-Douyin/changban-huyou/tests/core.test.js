@@ -478,3 +478,104 @@ test('多点触控：摇杆只听第一根手指', () => {
   assert.ok(Layout.L.joystickRadius > 60);
 });
 
+
+/* --------------------------- 棋盘 / 兵营 / 征兵 --------------------------- */
+
+test('兵营：征兵消耗兵符钱，金币不足时失败', () => {
+  const c = new GameCore({ seed: 11 });
+  c.startRun();
+  c.tray = [null, null, null, null];
+  const before = c.coins;
+  assert.ok(c.recruit(), '金币足够时应能征兵');
+  assert.equal(c.coins, before - Config.MERGE.recruitCost);
+  assert.ok(c.tray[0], '应补进一张兵符');
+  c.coins = 0;
+  c.tray = [null, null, null, null];
+  assert.equal(c.recruit(), false, '金币不足时征兵失败');
+});
+
+test('兵营：同兵种同级才能合成，Lv3 封顶', () => {
+  const c = new GameCore({ seed: 12 });
+  c.startRun();
+  c.tray = [{ kind: 'qiang', level: 1 }, { kind: 'qiang', level: 1 }, { kind: 'dao', level: 1 }, null];
+  assert.equal(c.mergeTray(0, 2), false, '不同兵种不能合成');
+  assert.ok(c.mergeTray(0, 1), '同兵种同级可以合成');
+  assert.equal(c.tray[1].level, 2);
+  assert.equal(c.tray[0], null);
+  c.tray[0] = { kind: 'qiang', level: 3 };
+  c.tray[2] = { kind: 'qiang', level: 3 };
+  assert.equal(c.mergeTray(0, 2), false, 'Lv3 已封顶');
+});
+
+test('兵营：Lv2 兵符出阵成为友军并能输出', () => {
+  const c = new GameCore({ seed: 13 });
+  c.startRun();
+  c.enemies = [];
+  c.projectiles = [];
+  c.tray = [{ kind: 'qiang', level: 1 }, { kind: 'qiang', level: 2 }, null, null];
+  assert.equal(c.deployTray(0), false, 'Lv1 不能出阵');
+  assert.ok(c.deployTray(1), 'Lv2 可以出阵');
+  assert.equal(c.companions.length, 1);
+  assert.equal(c.tray[1], null);
+  const e = c.debugSpawnAt('spear', 360, 700);
+  e.spawning = 0;
+  const hp0 = e.hp;
+  sim(c, 3, {});
+  assert.ok(e.dead || e.hp < hp0, '友军应能对敌人造成伤害');
+});
+
+test('击杀与清波都会产出兵符钱', () => {
+  const c = new GameCore({ seed: 14 });
+  c.startRun();
+  c.enemies = [];
+  c.projectiles = [];
+  const coins0 = c.coins;
+  const e = c.debugSpawnAt('spear', 360, 600);
+  e.spawning = 0;
+  c.damageEnemy(e, 999, {});
+  assert.ok(c.coins > coins0, '击杀应获得兵符钱');
+  const coins1 = c.coins;
+  c.debugFinishWave();
+  assert.ok(c.coins >= coins1 + Config.MERGE.waveBonus, '清波应有额外兵符钱');
+});
+
+test('阿斗守在营地，不再跟着赵云跑', () => {
+  const c = new GameCore({ seed: 15 });
+  c.startRun();
+  const camp = Config.ADOU.camp;
+  sim(c, 3, { moveX: 1, moveY: 0 });
+  assert.ok(c.player.x > camp.x + 120, '赵云应已走远');
+  assert.ok(Math.abs(c.adou.x - camp.x) < 40, '阿斗应留在营地横向范围');
+  assert.ok(Math.abs(c.adou.y - camp.y) < 70, '阿斗应留在营地行');
+});
+
+test('敌人从棋盘上方按列压下来', () => {
+  const c = new GameCore({ seed: 16 });
+  c.startRun();
+  const e = c.spawnEnemy('spear');
+  assert.ok(e.y < Config.ARENA.top + 40, '应从上方入场');
+  assert.ok(e.x > Config.ARENA.left && e.x < Config.ARENA.right, '应落在棋盘列内');
+});
+
+test('神秘商人：金币购买扣费且每局一次，模拟广告免费', () => {
+  const c = new GameCore({ seed: 17 });
+  c.startRun();
+  c.coins = 100;
+  c.player.hp = 30;
+  assert.ok(c.buyShop('shangyao', false), '金币足够应能购买');
+  assert.equal(c.coins, 100 - Config.SHOP[1].price);
+  assert.ok(c.player.hp > 30, '伤药应回血');
+  assert.equal(c.buyShop('shangyao', false), false, '每局每件一次');
+  const coins = c.coins;
+  assert.ok(c.buyShop('jinang', true), '模拟广告免费领取');
+  assert.equal(c.coins, coins, '模拟广告不扣兵符钱');
+});
+
+test('兵营托盘的点击区与征兵/商店不重叠', () => {
+  const Layout = require('../src/layout.js');
+  assert.equal(Layout.hitTray(93, 967), 0);
+  assert.equal(Layout.hitTray(207, 967), 1);
+  assert.equal(Layout.hitTray(590, 960), -1, '征兵按钮不应被当成兵符格');
+  assert.ok(Layout.inRect(590, 960, Layout.L.recruit));
+  assert.ok(Layout.inRect(560, 1082, Layout.L.shop));
+});

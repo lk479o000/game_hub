@@ -169,6 +169,12 @@ try {
   check('引导后进入战斗', s.screen === 'battle' && s.state === 'battle' && s.wave === 1, `wave=${s.wave} diff=${s.difficultyId}`);
   check('开局有波次预告构成', Array.isArray(s.waveComposition) && s.waveComposition.length > 0,
     JSON.stringify(s.waveComposition));
+  check('开局有兵符钱与 4 格兵营', s.coins > 0 && Array.isArray(s.tray) && s.tray.length === 4,
+    `coins=${s.coins} tray=${JSON.stringify(s.tray)}`);
+  check('敌军从棋盘上方压下来', s.enemyCount > 0 && await page.evaluate(() => {
+    const c = window.__CBH_APP__.core;
+    return c.enemies.every((e) => e.y < 320);
+  }), `enemies=${s.enemyCount}`);
 
   // 摇杆移动 + 多指不抢摇杆
   const startX = await page.evaluate(() => window.__CBH_APP__.core.player.x);
@@ -211,10 +217,10 @@ try {
   check('第二根手指不会抢走摇杆', multi.before === 11 && multi.after === 11, JSON.stringify(multi));
 
   // 三个技能
-  await clickLogical(610, 1090);
+  await clickLogical(318, 1082);
   const dashCd = await page.evaluate(() => window.__CBH_APP__.core.player.dashCd);
   check('突刺按钮触发技能并进入冷却', dashCd > 0, `dashCd=${dashCd.toFixed(2)}`);
-  await clickLogical(362, 1152);
+  await clickLogical(90, 1082);
   const tauntCd = await page.evaluate(() => window.__CBH_APP__.core.player.tauntCd);
   check('威喝按钮触发嘲讽并进入冷却', tauntCd > 0, `tauntCd=${tauntCd.toFixed(2)}`);
 
@@ -236,14 +242,56 @@ try {
   });
   check('同屏伤害数字有上限', density <= 6, `peak=${density}`);
 
-  await page.waitForTimeout(400);
+  // 摆一个能代表实战的画面：敌军从上方压下来，赵云守在营前
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    app.core.enemies = [];
+    app.core.player.x = 360;
+    app.core.player.y = 770;
+    [[150, 250], [360, 210], [560, 260], [260, 300]].forEach(([x, y], i) => {
+      const e = app.core.debugSpawnAt(i === 2 ? 'archer' : 'spear', x, y);
+      if (e) e.spawning = 0;
+    });
+  });
+  await page.waitForTimeout(700);
   await shot('05-battle.png');
+
+  // 兵营：点两张同兵符合成 → 再点一次出阵
+  await clickLogical(93, 967);
+  await clickLogical(207, 967);
+  s = await state();
+  check('点两张同兵符合成 Lv2', !!(s.tray[1] && s.tray[1].level === 2), JSON.stringify(s.tray));
+  await clickLogical(207, 967);
+  await clickLogical(207, 967);
+  s = await state();
+  check('Lv2 兵符可出阵成友军', s.companions.length === 1, JSON.stringify(s.companions));
+  await shot('06-merge.png');
+
+  // 征兵
+  await page.evaluate(() => window.__CBH_DEBUG__.setCoins(60));
+  const coinsBefore = (await state()).coins;
+  await clickLogical(590, 967);
+  s = await state();
+  check('征兵消耗兵符钱并补充兵符', s.coins === coinsBefore - 10, `${coinsBefore} -> ${s.coins}`);
+
+  // 神秘商人
+  await clickLogical(560, 1082);
+  s = await state();
+  check('打开神秘商人', s.shopOpen === true, String(s.shopOpen));
+  await shot('07-shop.png');
+  await clickLogical(540, 602);
+  s = await state();
+  check('神秘商人可用兵符钱购买', !!s.shopUsed.shangyao && s.coins < 60,
+    JSON.stringify({ used: s.shopUsed, coins: s.coins }));
+  await clickLogical(560, 296);
+  s = await state();
+  check('关闭神秘商人', s.shopOpen === false);
 
   await page.evaluate(() => window.__CBH_DEBUG__.finishWave());
   await page.waitForTimeout(400);
   s = await state();
   check('清波后进入三选一', s.state === 'upgrade' && s.upgradeChoices.length === 3, JSON.stringify(s.upgradeChoices));
-  await shot('06-upgrade.png');
+  await shot('08-upgrade.png');
 
   await clickLogical(360, 457);
   s = await state();
@@ -256,8 +304,8 @@ try {
     app.core.enemies = [];
     app.core.player.x = 360;
     app.core.player.y = 780;
-    app.core.adou.x = 300;
-    app.core.adou.y = 850;
+    app.core.adou.x = 360;
+    app.core.adou.y = 846;
     app.core.adou.hearts = 2;
     app.core.adouDanger = true;
     const hunter = app.core.debugSpawnAt('spear', 452, 900);
@@ -275,7 +323,7 @@ try {
   await page.waitForTimeout(450);
   s = await state();
   check('第 5 波预告包含轻骑', s.waveComposition.some((x) => x.type === 'charge'), JSON.stringify(s.waveComposition));
-  await shot('07-charge-warning.png');
+  await shot('09-charge-warning.png');
 
   // 首领：阶段播报 + 红圈/直线预警
   await page.evaluate(() => {
@@ -285,8 +333,8 @@ try {
     app.core.enemies = [];
     app.core.player.x = 360;
     app.core.player.y = 800;
-    app.core.adou.x = 300;
-    app.core.adou.y = 870;
+    app.core.adou.x = 360;
+    app.core.adou.y = 846;
     const boss = app.core.debugSpawnAt('boss', 360, 380);
     boss.spawning = 0;
     boss.hp = boss.maxHp * 0.55;
@@ -299,13 +347,14 @@ try {
     boss.chargeDirX = 0.1;
     boss.chargeDirY = 1;
   });
+  await page.evaluate(() => { window.__CBH_APP__.core.waveBanner = 0; });
   await page.waitForTimeout(450);
   s = await state();
   check('第六波首领登场', s.wave === 6 && s.waveComposition.some((x) => x.type === 'boss'), `wave=${s.wave}`);
-  await shot('08-boss.png');
+  await shot('10-boss.png');
 
   // 暂停 + 音效开关
-  await clickLogical(652, 54);
+  await clickLogical(646, 56);
   s = await state();
   check('暂停按钮生效', s.state === 'paused', s.state);
   const audioBefore = s.audioEnabled;
@@ -313,7 +362,7 @@ try {
   s = await state();
   check('暂停界面可切换音效', s.audioEnabled === !audioBefore, `audio=${s.audioEnabled}`);
   await clickLogical(524, 522);
-  await shot('09-pause.png');
+  await shot('11-pause.png');
   await clickLogical(360, 641);
   s = await state();
   check('继续战斗恢复', s.state === 'battle', s.state);
@@ -331,12 +380,12 @@ try {
   check('失败结算显示且写明失败来源', s.state === 'lose' && s.loseReason === 'adou' && s.loseSource === 'charge',
     `${s.state}/${s.loseReason}/${s.loseSource}`);
   check('失败也有评级与本地纪录', !!s.rating && !!s.rating.letter && !!s.records.hard, JSON.stringify(s.rating));
-  await shot('10-lose.png');
+  await shot('12-lose.png');
 
   await clickLogical(360, 845);
   s = await state();
   check('Mock 广告开始倒计时', s.mockAd.active === true && s.mockAd.kind === 'revive', JSON.stringify(s.mockAd));
-  await shot('11-mock-ad.png');
+  await shot('13-mock-ad.png');
 
   await page.waitForTimeout(3300);
   await clickLogical(360, 996);
@@ -353,7 +402,7 @@ try {
   check('胜利写入最高军功/最快通关/评级',
     s.records.hard.best > 0 && s.records.hard.bestTime > 0 && !!s.records.hard.bestRating,
     JSON.stringify(s.records.hard));
-  await shot('12-win.png');
+  await shot('14-win.png');
 
   await clickLogical(360, 936);
   s = await state();

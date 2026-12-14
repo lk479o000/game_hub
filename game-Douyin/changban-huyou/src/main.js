@@ -89,6 +89,8 @@
 
     this.input = new InputMod.InputSystem(this);
     this.mockAd = { active: false, kind: '', remain: 0, total: 3 };
+    this.shopOpen = false;
+    this.traySel = -1;
     this.adCoinsUsed = false;
     this.toast = { text: '', t: 0 };
     this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
@@ -126,6 +128,10 @@
         snap.records = self.records;
         snap.difficultyId = self.difficultyId;
         snap.settingsOpen = self.settingsOpen;
+        snap.shopOpen = self.shopOpen;
+        snap.traySel = self.traySel;
+        snap.coins = self.core.coins;
+        snap.tray = self.core.getSnapshot().tray;
         snap.newRecord = self.newRecord;
         snap.lastRating = self.lastRating;
         snap.adCoinsUsed = self.adCoinsUsed;
@@ -153,6 +159,32 @@
       },
       setAdouHearts: function (n) { self.core.adou.hearts = n; },
       setPlayerHp: function (hp) { self.core.player.hp = hp; },
+      setCoins: function (n) { self.core.coins = n; },
+      trayTap: function (slot) { self.onTrayTap(slot); },
+      mergeTray: function (i, j) {
+        var ok = self.core.mergeTray(i, j);
+        self.handleEvents(self.core.drainEvents());
+        return ok;
+      },
+      deployTray: function (i) {
+        var ok = self.core.deployTray(i);
+        self.handleEvents(self.core.drainEvents());
+        return ok;
+      },
+      recruit: function () {
+        var ok = self.core.recruit();
+        self.handleEvents(self.core.drainEvents());
+        return ok;
+      },
+      openShop: function () { self.shopOpen = true; },
+      closeShop: function () { self.shopOpen = false; },
+      buyShop: function (i, free) {
+        var item = Config.SHOP[i];
+        if (!item) return false;
+        var ok = self.core.buyShop(item.id, !!free);
+        self.handleEvents(self.core.drainEvents());
+        return ok;
+      },
       finishWave: function () {
         self.core.debugFinishWave();
         self.handleEvents(self.core.drainEvents());
@@ -263,6 +295,8 @@
     this.fx.settings = this.settings;
     this.screen = 'battle';
     this.settingsOpen = false;
+    this.shopOpen = false;
+    this.traySel = -1;
     this.adCoinsUsed = false;
     this.best = this.currentRecords().best;
     this.prevBest = this.best;
@@ -391,6 +425,40 @@
           this.toastMsg('已获得强化：' + this.upgradeName(id), 2);
         }
         break;
+      case 'recruit':
+        if (this.core.recruit()) {
+          this.handleEvents(this.core.drainEvents());
+          this.play('pickup', 0);
+        } else {
+          this.play('click', 0);
+          this.toastMsg('兵符钱不足，先击杀敌军', 1.4);
+        }
+        break;
+      case 'trayTap':
+        this.onTrayTap(arg);
+        break;
+      case 'openShop':
+        this.shopOpen = true;
+        this.traySel = -1;
+        this.play('click', 0);
+        break;
+      case 'closeShop':
+        this.shopOpen = false;
+        this.play('click', 0);
+        break;
+      case 'buyShop':
+        var item = Config.SHOP[arg];
+        if (!item) break;
+        if (item.ad) {
+          this.startMockAd('shop:' + item.id);
+        } else if (this.core.buyShop(item.id, false)) {
+          this.handleEvents(this.core.drainEvents());
+          this.play('upgrade', 0);
+          this.toastMsg('购得：' + item.name, 1.6);
+        } else {
+          this.toastMsg('兵符钱不足', 1.4);
+        }
+        break;
       case 'mockRevive':
         this.startMockAd('revive');
         break;
@@ -410,6 +478,48 @@
       if (Config.UPGRADES[i].id === id) return Config.UPGRADES[i].name;
     }
     return id;
+  };
+
+  /** 兵营托盘：点第一张选中，点同兵种同级的第二张合成；再点一次 Lv.2+ 出阵 */
+  App.prototype.onTrayTap = function (slot) {
+    var core = this.core;
+    if (core.state !== 'battle') return;
+    var t = core.tray[slot];
+    if (this.traySel === slot) {
+      if (t && t.level >= Config.MERGE.deployMinLevel) {
+        if (core.deployTray(slot)) {
+          this.handleEvents(core.drainEvents());
+          this.play('shout', 0);
+          this.toastMsg('出阵：Lv.' + t.level + ' ' + Config.TILE_KINDS[t.kind].name, 1.6);
+        } else {
+          this.toastMsg('最多同时 4 名友军', 1.5);
+        }
+      } else if (t) {
+        this.toastMsg('合到 Lv.2 才能出阵', 1.6);
+      }
+      this.traySel = -1;
+      return;
+    }
+    var cur = this.traySel >= 0 ? core.tray[this.traySel] : null;
+    if (cur && t && cur.kind === t.kind && cur.level === t.level) {
+      if (core.mergeTray(this.traySel, slot)) {
+        var merged = core.tray[slot];
+        this.handleEvents(core.drainEvents());
+        this.play('upgrade', 80);
+        this.toastMsg('合成 Lv.' + merged.level + ' ' + Config.TILE_KINDS[merged.kind].name + ' · 再点一次出阵', 1.9);
+        this.traySel = -1;
+        return;
+      }
+    }
+    this.traySel = t ? slot : -1;
+    this.play('click', 0);
+  };
+
+  App.prototype.shopItemName = function (id) {
+    for (var i = 0; i < Config.SHOP.length; i++) {
+      if (Config.SHOP[i].id === id) return Config.SHOP[i].name;
+    }
+    return '';
   };
 
   App.prototype.startMockAd = function (kind) {
@@ -436,6 +546,13 @@
         this.handleEvents(this.core.drainEvents());
         this.toastMsg('Mock 广告：赵云再战，阿斗无恙', 2.2);
         this.play('win', 0);
+      }
+    } else if (kind.indexOf('shop:') === 0) {
+      var sid = kind.slice(5);
+      if (this.core.buyShop(sid, true)) {
+        this.handleEvents(this.core.drainEvents());
+        this.toastMsg('模拟广告：' + (this.shopItemName(sid) || '补给') + ' 已到手', 1.9);
+        this.play('upgrade', 0);
       }
     } else {
       this.core.score *= 2;
@@ -481,6 +598,22 @@
           this.platform.vibrate('heavy');
           break;
         case 'dropCollect': this.play('pickup', 80); break;
+        case 'tileMerge':
+          this.play('upgrade', 60);
+          break;
+        case 'tileDeploy':
+          this.play('shout', 60);
+          this.toastMsg('友军出阵：Lv.' + ev.level + ' ' + Config.TILE_KINDS[ev.kind].name, 1.6);
+          break;
+        case 'recruit':
+          this.play('pickup', 60);
+          break;
+        case 'shopBuy':
+          this.play('upgrade', 0);
+          break;
+        case 'coinGain':
+          this.play('pickup', 260);
+          break;
         case 'bossSpawn':
           this.play('boss', 0);
           this.toastMsg('曹军都督登场', 2.2);
@@ -530,6 +663,12 @@
     if (this.toast.t > 0) this.toast.t = Math.max(0, this.toast.t - dt);
 
     if (this.screen === 'battle') {
+      // 神秘商人 / 设置打开时暂停战局，避免看菜单时被打死
+      if (this.shopOpen && this.core.state === 'battle') {
+        this.input.poll();
+        this.fx.update(dt * 0.25);
+        return;
+      }
       if (this.core.state === 'battle') {
         var input = this.input.poll();
         this.core.update(dt, input);

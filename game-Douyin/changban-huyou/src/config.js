@@ -13,8 +13,46 @@
 
   var LOGICAL = { width: 720, height: 1280 };
 
-  // 战场可活动区域（顶部 HUD、底部操作区之外）
-  var ARENA = { left: 42, top: 144, right: 678, bottom: 1150 };
+  // 棋盘外框与可活动区域（顶部军情栏、底部兵营托盘之外）
+  var BOARD = { left: 34, top: 150, right: 686, bottom: 898, cols: 5, rows: 5 };
+  var ARENA = { left: 52, top: 168, right: 668, bottom: 878 };
+
+  // 底部兵营托盘：4 个待合成兵符 + 征兵按钮
+  var TRAY = {
+    y: 914, x0: 40, slot: 106, gap: 8, count: 4,
+    recruit: { x: 498, y: 914, w: 186, h: 106 }
+  };
+
+  // 工具行：威喝 / 护盾 / 突刺 + 神秘商人
+  var TOOLS = {
+    y: 1032, size: 100, x0: 40, gap: 14,
+    shop: { x: 452, y: 1032, w: 232, h: 100 }
+  };
+
+  // 合成 / 征兵经济
+  var MERGE = {
+    refill: 6.5,        // 兵符自然补充间隔
+    maxLevel: 3,
+    recruitCost: 10,
+    startCoins: 15,
+    deployMinLevel: 2,
+    waveBonus: 6
+  };
+
+  var TILE_KINDS = {
+    qiang: { key: 'qiang', glyph: '枪', name: '枪兵', color: '#8d3a2f', weight: 30, damage: 13, range: 250, interval: 1.15, speed: 420 },
+    dao: { key: 'dao', glyph: '刀', name: '刀兵', color: '#5d4a3a', weight: 30, damage: 19, range: 118, interval: 0.95, speed: 260 },
+    gong: { key: 'gong', glyph: '弓', name: '弓兵', color: '#9b6a35', weight: 20, damage: 10, range: 330, interval: 1.0, speed: 480 },
+    qi: { key: 'qi', glyph: '骑', name: '骑兵', color: '#3d6484', weight: 20, damage: 16, range: 150, interval: 1.3, speed: 360 }
+  };
+
+  var COMPANION = {
+    damagePerLevel: 0.6,   // 伤害 = base * (1 + (level-1)*0.6)
+    homeOffset: [
+      { x: -120, y: -8 }, { x: 120, y: -8 }, { x: -64, y: -74 }, { x: 64, y: -74 }
+    ]
+  };
+
 
   var COLORS = {
     ink: '#241c17',
@@ -35,7 +73,7 @@
   };
 
   var PLAYER = {
-    maxHp: 120,
+    maxHp: 135,
     speed: 218,
     radius: 18,
     hitInvuln: 0.5,
@@ -71,13 +109,12 @@
   var ADOU = {
     maxHearts: 5,
     radius: 13,
-    followDist: 62,
-    followLerp: 6.5,
+    // 阿斗守在棋盘底部的「营」中，不再跟随；玩家必须回防
+    camp: { x: 360, y: 846 },
     hitInvuln: 1.8,
     regenInterval: 45,
-    // 阿斗会主动躲开贴脸的敌人（仍可能被更快的枪兵追上）
-    safeRadius: 64,
-    fleeSpeed: 62
+    safeRadius: 88,
+    fleeSpeed: 58
   };
 
   var ENEMIES = {
@@ -90,7 +127,7 @@
       radius: 16,
       score: 2,
       color: '#8d3a2f',
-      contactPlayer: 7,
+      contactPlayer: 6,
       contactAdou: 1,
       contactCd: 0.95
     },
@@ -118,7 +155,7 @@
       score: 8,
       color: '#5d4a3a',
       armor: 0.35,
-      contactPlayer: 9,
+      contactPlayer: 8,
       contactAdou: 1,
       contactCd: 1.1,
       slam: { range: 82, windup: 0.85, radius: 96, damage: 16, cooldown: 2.4 }
@@ -387,6 +424,22 @@
     escort: { name: '护幼', color: '#8a6a20', route: '护幼' }
   };
 
+  // 神秘商人：局内金币消费 + 模拟广告（不接真实广告/支付）
+  var SHOP = [
+    {
+      id: 'jinang', name: '锦囊', glyph: '囊', price: 0, ad: true,
+      desc: '看模拟广告：军功 +4，阿斗回复 1 命'
+    },
+    {
+      id: 'shangyao', name: '伤药', glyph: '药', price: 25,
+      desc: '立刻回复 55 点生命'
+    },
+    {
+      id: 'zhangu', name: '战鼓', glyph: '鼓', price: 40,
+      desc: '本局长枪伤害 +12%'
+    }
+  ];
+
   var SPAWN_WARN = 0.75;
 
   var AUDIO = {
@@ -471,7 +524,14 @@
 
   return {
     LOGICAL: LOGICAL,
+    BOARD: BOARD,
     ARENA: ARENA,
+    TRAY: TRAY,
+    TOOLS: TOOLS,
+    MERGE: MERGE,
+    TILE_KINDS: TILE_KINDS,
+    COMPANION: COMPANION,
+    SHOP: SHOP,
     COLORS: COLORS,
     PLAYER: PLAYER,
     ADOU: ADOU,
