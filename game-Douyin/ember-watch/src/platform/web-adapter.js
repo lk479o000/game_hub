@@ -82,7 +82,7 @@
       });
   };
 
-  WebAudioBackend.prototype.play = function (name) {
+  WebAudioBackend.prototype.play = function (name, options) {
     var ctx = this.ensure();
     if (!ctx) return;
     var buffer = this.buffers[name];
@@ -90,10 +90,11 @@
       this.load(name);
       return;
     }
+    var gainValue = this.volume * ((options && options.gain) || 1);
     var source = ctx.createBufferSource();
     var gain = ctx.createGain();
     var start = ctx.currentTime;
-    gain.gain.setValueAtTime(Math.max(0.0001, this.volume), start);
+    gain.gain.setValueAtTime(Math.max(0.0001, gainValue), start);
     source.buffer = buffer;
     source.connect(gain);
     gain.connect(ctx.destination);

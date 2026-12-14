@@ -78,8 +78,11 @@
     this.bossKills = 0;
     this.waveCleared = 0;
     this.buyCount = 0;
+    this.spent = 0;
+    this.bought = {};
     this.elapsed = 0;
     this.acc = 0;
+    this.alpha = 0;
     this.slowTimer = 0;
     this.hornCooldown = 0;
     this.frostTimer = 0;
@@ -167,6 +170,8 @@
       guard++;
       if (this.isTerminal()) break;
     }
+    // 渲染插值系数：0..1 表示「距离上一个逻辑步」的进度
+    this.alpha = this.acc / STEP;
   };
 
   Battle.prototype.step = function (dt) {
@@ -344,6 +349,8 @@
       tier: stats.tier,
       x: x,
       y: y,
+      px: x,
+      py: y,
       hp: stats.hp,
       maxHp: stats.hp,
       speed: stats.speed,
@@ -380,6 +387,8 @@
         this.enemies.splice(i, 1);
         continue;
       }
+      e.px = e.x;
+      e.py = e.y;
       if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
       if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
       if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
@@ -580,6 +589,8 @@
     this.noteSigilIntro(picked, index);
     this.coins -= cost;
     this.buyCount += 1;
+    this.spent += cost;
+    this.bought[picked] = (this.bought[picked] || 0) + 1;
     this.events.push({
       t: 'buy', index: index, type: picked, level: 1, cost: cost
     });

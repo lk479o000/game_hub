@@ -384,6 +384,8 @@ test('疾行符：充满后给守夜人加速，到时恢复', function () {
   assertClose(battle.hero.speedScale, stats.buffScale, 0.001, '移速提升');
   battle.state = 'prep';
   battle.phaseTimer = 999;
+  // 移除符印，避免守夜人继续踩格把 buff 续上
+  battle.board.reset();
   advance(battle, stats.buffTime + 0.3);
   assertEqual(battle.heroBuffTimer, 0, 'buff 到点结束');
   assertClose(battle.hero.speedScale, 1, 0.001, '移速恢复');
@@ -578,6 +580,67 @@ test('整局模拟：场上一枚符印都没有时必定失败', function () {
   assert(battle.state === 'defeat', '没有符印会失败，实际=' + battle.state);
 });
 
+test('巡逻：连续移动，格心不停顿（最多 1 帧静止）', function () {
+  var battle = new Battle({ seed: 31, levelIndex: 2, loadout: ['spear'] });
+  battle.state = 'prep';
+  battle.phaseTimer = 999;
+  var lastX = battle.hero.x;
+  var lastY = battle.hero.y;
+  var still = 0;
+  var maxStill = 0;
+  var entries = 0;
+  for (var i = 0; i < 180; i++) {
+    var before = battle.hero.entries;
+    battle.update(1 / 60);
+    entries += battle.hero.entries - before;
+    var dx = battle.hero.x - lastX;
+    var dy = battle.hero.y - lastY;
+    if (Math.sqrt(dx * dx + dy * dy) < 1e-7) {
+      still++;
+      if (still > maxStill) maxStill = still;
+    } else {
+      still = 0;
+    }
+    lastX = battle.hero.x;
+    lastY = battle.hero.y;
+  }
+  assert(maxStill <= 1, '没有格心停顿，最长静止帧=' + maxStill);
+  assert(entries >= 7, '3 秒内至少进入 7 个格子，实际=' + entries);
+});
+
+test('巡逻：渲染插值 alpha 在 0..1，主角 prevX 跟随逻辑步', function () {
+  var battle = new Battle({ seed: 32, levelIndex: 0, loadout: ['spear'] });
+  battle.state = 'prep';
+  battle.phaseTimer = 999;
+  battle.update(1 / 60);
+  var hero = battle.hero;
+  assert(battle.alpha >= 0 && battle.alpha < 1.0001, 'alpha 合法，实际=' + battle.alpha);
+  var moved = Math.abs(hero.x - hero.prevX) + Math.abs(hero.y - hero.prevY);
+  assert(moved <= 0.2, '单步位移不会跳格，实际=' + moved);
+});
+
+/* --------------------------- 关卡平衡 --------------------------- */
+
+test('平衡：第 6 关在熟练机器人手里可以通关（不要把首领关做成死墙）', function () {
+  var bots = require(path.join(__dirname, 'bots.js'));
+  var results = [1000, 8919, 16838].map(function (seed) {
+    return bots.runOne('balanced', 5, seed);
+  });
+  var wins = results.filter(function (r) { return r.victory; }).length;
+  assert(wins >= 2, '3 个种子里至少赢 2 次，实际=' + wins);
+  var avgHp = results.reduce(function (a, r) { return a + r.baseHp; }, 0) / results.length;
+  assert(avgHp > 0, '通关时有剩余耐久');
+});
+
+test('平衡：难度曲线不是线性堆怪（第 4 关峰值、第 5 关缓冲）', function () {
+  var level4 = Config.LEVELS[3];
+  var level5 = Config.LEVELS[4];
+  assert(level4.hpScale >= level5.hpScale, '峰值关血量系数不低于缓冲关');
+  assert(level5.pool.length > level4.pool.length, '缓冲关提供更多解法');
+  assert(Config.LEVELS.every(function (l) { return l.pool.length <= 6 && l.countLimit <= 6; }),
+    '关卡池与携带上限在可控范围');
+});
+
 /* --------------------------- 巡逻 / 引导 / 存档辅助 --------------------------- */
 
 test('巡逻：主角在棋盘内圈走动，只按进入格子触发', function () {
@@ -592,7 +655,7 @@ test('巡逻：主角在棋盘内圈走动，只按进入格子触发', function
   var steps = events.filter(function (e) { return e.t === 'heroStep'; });
   assert(enters.length >= 3, '有进入格子事件');
   assert(steps.length >= 1, '有脚步事件');
-  assert(enters.length <= 20, '进入事件不是逐帧触发，实际=' + enters.length);
+  assert(enters.length <= 40, '进入事件不是逐帧触发，实际=' + enters.length);
   enters.forEach(function (e) {
     assert(Config.HERO.path.indexOf(e.index) >= 0, '进入的是内圈格子');
     assert(e.reaction === 'monster' || e.reaction === 'sigil' || e.reaction === 'campfire',

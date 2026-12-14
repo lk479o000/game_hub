@@ -69,6 +69,10 @@
       app.dismissIntro();
     },
     clearIntro: clearIntro,
+    resetPerf: function () {
+      app.perf = null;
+      return true;
+    },
     autoplay: function (seconds) {
       var battle = app.battle;
       if (!battle) return null;
@@ -112,7 +116,7 @@
     },
     /** 让守夜人原地停住一会儿，便于做合成/充能相关的确定性断言 */
     holdHero: function (seconds) {
-      if (app.battle) app.battle.hero.pauseTimer = Math.max(0.2, seconds || 3);
+      if (app.battle) app.battle.hero.holdTimer = Math.max(0.2, seconds || 3);
     },
     /** 在指定格摆同种同阶符印（可指定充能），用于合成规则截图 */
     seedPair: function (type, level, cells, charges) {

@@ -349,6 +349,70 @@ async function main() {
 
   /* ---------------------- 高强度战斗场景：截图 + 录屏 ---------------------- */
 
+
+  /** 录一段 6 秒的守夜人巡逻短片（空场），证明移动是连续的 */
+  async function recordHeroLap(ffmpegOk) {
+    var dir = path.join(OUT_DIR, '.frames-hero');
+    fs.mkdirSync(dir, { recursive: true });
+    await evaluate('window.__QA__.openLoadout(0)');
+    await sleep(200);
+    await evaluate('window.__QA__.app.startBattle(0, window.__QA__.app.loadout, 77)');
+    await sleep(250);
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 480, height: 854, deviceScaleFactor: 1, mobile: true
+    });
+    var frames = 0;
+    var started = Date.now();
+    while (Date.now() - started < 6200 && frames < 64) {
+      var shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, fromSurface: true });
+      fs.writeFileSync(path.join(dir, 'frame_' + String(frames).padStart(3, '0') + '.jpg'),
+        Buffer.from(shot.data, 'base64'));
+      frames++;
+      await sleep(100);
+    }
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 480, height: 854, deviceScaleFactor: 2, mobile: true
+    });
+    var lapFps = Math.max(4, Math.min(15, frames / ((Date.now() - started) / 1000)));
+    console.log('  · 巡逻录制帧数 ' + frames + '（编码 ' + lapFps.toFixed(1) + 'fps）');
+    if (!ffmpegOk) return;
+    try {
+      childProcess.execFileSync('ffmpeg', [
+        '-y', '-framerate', lapFps.toFixed(2), '-i', path.join(dir, 'frame_%03d.jpg'),
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-movflags', '+faststart',
+        path.join(OUT_DIR, 'hero-lap.mp4')
+      ], { stdio: 'ignore' });
+      check('生成连续巡逻 MP4', fs.existsSync(path.join(OUT_DIR, 'hero-lap.mp4')),
+        'hero-lap.mp4');
+    } catch (error) {
+      console.log('  ! 巡逻片段编码失败: ' + error.message);
+    }
+    fs.readdirSync(dir).forEach(function (name) { fs.unlinkSync(path.join(dir, name)); });
+    fs.rmdirSync(dir);
+  }
+
+  /** 第 6 关实战：固定种子跑机器人，验证首领关可通关 */
+  async function level6Victory() {
+    var seeds = [1000, 8919, 16838, 24757];
+    var summary = null;
+    for (var i = 0; i < seeds.length; i++) {
+      await evaluate('window.__QA__.openLoadout(5)');
+      await evaluate('window.__QA__.app.startBattle(5, window.__QA__.app.loadout, ' + seeds[i] + ')');
+      await sleep(200);
+      summary = await evaluate('window.__QA__.autoplay(420)');
+      if (summary && summary.victory) break;
+    }
+    await sleep(300);
+    s = await state();
+    check('第 6 关（首领）机器人可以通关', !!summary && summary.victory,
+      summary && { seed: summary.seed, wave: summary.waveReached, hp: summary.baseHp });
+    if (summary && summary.victory) {
+      check('第 6 关通关后结算页显示胜利', s.screen === 'result' && s.summary
+        && s.summary.victory, s.screen);
+      await screenshot('19-victory-level6.png');
+    }
+  }
+
   console.log('构造战斗场景…');
   await evaluate('window.__QA__.scenario()');
   await sleep(700);
@@ -364,11 +428,42 @@ async function main() {
   check('战斗中可见弹道', s.projectiles > 0, s.projectiles);
   await screenshot('15-projectile.png');
 
+  // 先清空帧时间采样，避免把 autoplay/截图的长帧算进来
+  await evaluate('window.__QA__.resetPerf()');
+  await sleep(400);
   var fps = await evaluate('new Promise(function(resolve){var n=0;var t0=performance.now();' +
     'function step(){n++;var now=performance.now();if(now-t0<1500){requestAnimationFrame(step);}' +
     'else{resolve(Math.round(n/((now-t0)/1000)));}}requestAnimationFrame(step);})');
   console.log('  · 场景帧率 ' + fps + ' fps');
   check('战斗场景帧率达标（浏览器）', fps >= 30, fps);
+
+  var perf = await evaluate('JSON.parse(JSON.stringify(window.__QA__.app.perfReport()))');
+  console.log('  · 帧时间 p50=' + perf.p50 + 'ms p95=' + perf.p95 + 'ms max=' + perf.max
+    + 'ms 掉帧=' + perf.drops + '/' + perf.frames + ' 模拟=' + perf.simMs + 'ms 绘制=' + perf.drawMs
+    + 'ms(峰值 ' + perf.maxDrawMs + 'ms)');
+  check('游戏逻辑单帧耗时 < 4ms（模拟+绘制）', perf.simMs + perf.drawMs < 4,
+    +(perf.simMs + perf.drawMs).toFixed(2));
+  check('p95 帧时间 <= 34ms（headless 软件光栅的下限）', perf.p95 <= 34, perf.p95);
+  check('掉帧比例 <= 15%', perf.frames > 0 && perf.drops / perf.frames <= 0.15,
+    perf.drops + '/' + perf.frames);
+
+  // 连续移动采样：逐帧记录守夜人位置，统计最长静止时间
+  var move = await evaluate('new Promise(function(resolve){' +
+    'var app=window.__QA__.app;var hero=app.battle.hero;' +
+    'var lastX=hero.x,lastY=hero.y,stoppedSince=0,maxStop=0,moved=0,frames=0;' +
+    'var t0=performance.now();' +
+    'function step(){var h=app.battle.hero;var now=performance.now();' +
+    'var dx=h.x-lastX,dy=h.y-lastY;var d=Math.sqrt(dx*dx+dy*dy);' +
+    'if(d<1e-7){if(!stoppedSince)stoppedSince=now;}' +
+    'else{if(stoppedSince){maxStop=Math.max(maxStop,now-stoppedSince);stoppedSince=0;}moved+=d;}' +
+    'lastX=h.x;lastY=h.y;frames++;' +
+    'if(now-t0<1600){requestAnimationFrame(step);}' +
+    'else{resolve({maxStop:Math.round(maxStop),moved:+moved.toFixed(2),frames:frames,entries:h.entries});}}' +
+    'requestAnimationFrame(step);})');
+  console.log('  · 连续移动 1.6s：位移=' + move.moved + ' 格，最长静止=' + move.maxStop
+    + 'ms，进入 ' + move.entries + ' 格');
+  check('守夜人连续移动，格心不停顿（最长静止 < 60ms）', move.maxStop < 60, move);
+  check('1.6 秒内位移超过 3 个世界单位', move.moved > 3, move.moved);
 
   var hitsBefore = s.campfireHits;
   s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 12000, '篝火受击');
@@ -388,7 +483,7 @@ async function main() {
   });
   var frameCount = 0;
   var started = Date.now();
-  while (Date.now() - started < 14800 && frameCount < 100) {
+  while (Date.now() - started < 11000 && frameCount < 80) {
     var shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, fromSurface: true });
     fs.writeFileSync(path.join(FRAME_DIR, 'frame_' + String(frameCount).padStart(3, '0') + '.jpg'),
       Buffer.from(shot.data, 'base64'));
@@ -398,7 +493,9 @@ async function main() {
   await send('Emulation.setDeviceMetricsOverride', {
     width: 480, height: 854, deviceScaleFactor: 2, mobile: true
   });
-  console.log('  · 录制帧数 ' + frameCount);
+  // 按实际采集帧率编码，保证录屏是真实速度而不是快放
+  var clipFps = Math.max(4, Math.min(15, frameCount / ((Date.now() - started) / 1000)));
+  console.log('  · 录制帧数 ' + frameCount + '（编码 ' + clipFps.toFixed(1) + 'fps）');
 
   var ffmpegOk = false;
   try {
@@ -413,18 +510,18 @@ async function main() {
     var palette = path.join(FRAME_DIR, 'palette.png');
     try {
       childProcess.execFileSync('ffmpeg', [
-        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
-        '-vf', 'fps=10,scale=360:-1:flags=lanczos,palettegen=stats_mode=diff',
+        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-vf', 'scale=360:-1:flags=lanczos,palettegen=stats_mode=diff',
         palette
       ], { stdio: 'ignore' });
       childProcess.execFileSync('ffmpeg', [
-        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
         '-i', palette,
-        '-lavfi', 'fps=10,scale=360:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',
+        '-lavfi', 'scale=360:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',
         gifPath
       ], { stdio: 'ignore' });
       childProcess.execFileSync('ffmpeg', [
-        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
+        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-movflags', '+faststart',
         mp4Path
       ], { stdio: 'ignore' });
@@ -432,11 +529,15 @@ async function main() {
         fs.existsSync(gifPath) ? fs.statSync(gifPath).size : 0);
       check('生成战斗 MP4', fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 20000,
         fs.existsSync(mp4Path) ? fs.statSync(mp4Path).size : 0);
+      // 另录一段 6 秒「连续巡逻」短片，用于证明不是一格一停
+      await recordHeroLap(ffmpegOk);
     } catch (error) {
       console.log('  ! ffmpeg 编码失败: ' + error.message);
       failed++;
     }
-    // 清理中间帧
+    await level6Victory();
+
+  // 清理中间帧
     fs.readdirSync(FRAME_DIR).forEach(function (name) {
       fs.unlinkSync(path.join(FRAME_DIR, name));
     });

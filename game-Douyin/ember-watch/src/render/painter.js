@@ -1699,24 +1699,29 @@
         '#c8fff8', 'center', '700');
     }
 
-    // 敌人按纵坐标排序，靠下的在前面
+    // 敌人按纵坐标排序，靠下的在前面；位置用 alpha 插值，避免逻辑步抖动
+    var alpha = battle.alpha === undefined ? 1 : battle.alpha;
     var list = battle.enemies.slice().sort(function (a, b) { return a.y - b.y; });
     for (var i = 0; i < list.length; i++) {
       var e = list[i];
-      var pos = UI.worldToScreen(e.x, e.y);
+      var ex = (e.px === undefined ? e.x : e.px + (e.x - e.px) * alpha);
+      var ey = (e.py === undefined ? e.y : e.py + (e.y - e.py) * alpha);
+      var pos = UI.worldToScreen(ex, ey);
       drawEnemy(ctx, app, e, pos.x, pos.y);
     }
 
     var hero = battle.hero;
     if (hero) {
-      var heroPos = UI.worldToScreen(hero.x, hero.y);
+      var hx0 = (hero.prevX === undefined ? hero.x : hero.prevX + (hero.x - hero.prevX) * alpha);
+      var hy0 = (hero.prevY === undefined ? hero.y : hero.prevY + (hero.y - hero.prevY) * alpha);
+      var heroPos = UI.worldToScreen(hx0, hy0);
       var reactionT = hero.reactionTimer > 0
-        ? C.clamp(hero.reactionTimer / (C.HERO.pause + 0.24), 0, 1) : 0;
+        ? C.clamp(hero.reactionTimer / C.HERO.reactionTime, 0, 1) : 0;
       var buffed = battle.heroBuffTimer > 0;
 
       // 站在格子外角一侧，避免把符印图标和充能条完全挡住
-      var hlen = Math.sqrt(hero.x * hero.x + hero.y * hero.y) || 1;
-      var buffOffset = { x: hero.x / hlen * 11, y: hero.y / hlen * 11 };
+      var hlen = Math.sqrt(hx0 * hx0 + hy0 * hy0) || 1;
+      var buffOffset = { x: hx0 / hlen * 16, y: hy0 / hlen * 16 };
 
       // 加速 buff：脚下青色光环 + 拖影速度线
       if (buffed) {
@@ -1748,7 +1753,7 @@
         }
       }
 
-      drawHero(ctx, heroPos.x + buffOffset.x, heroPos.y + buffOffset.y - 4, 0.52, app.time, {
+      drawHero(ctx, heroPos.x + buffOffset.x, heroPos.y + buffOffset.y - 5, 0.46, app.time, {
         facing: hero.facing,
         walk: hero.walk,
         moving: hero.moving,
@@ -2355,18 +2360,27 @@
     txt(ctx, '已解锁 ' + (app.unlocked + 1) + '/' + C.LEVELS.length + ' · 通关解锁下一关',
       240, 174, 10.5, 'rgba(214,194,154,0.7)', 'center', '600');
 
+    // 下一关提示：第一关还没通关的已解锁关卡标成「推荐」，给玩家明确的下一步
+    var nextIndex = -1;
+    for (var n = 0; n < C.LEVELS.length; n++) {
+      if (app.isUnlocked(n) && app.levelBestOf(C.LEVELS[n]) <= 0) { nextIndex = n; break; }
+    }
+    if (nextIndex < 0) nextIndex = Math.min(app.unlocked, C.LEVELS.length - 1);
+
     for (var i = 0; i < C.LEVELS.length; i++) {
       var level = C.LEVELS[i];
       var row = app.levelRow(i);
       var unlocked = app.isUnlocked(i);
       var best = app.levelBestOf(level);
       var cleared = best > 0;
+      var isNext = unlocked && i === nextIndex;
 
       fillRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
         unlocked ? 'rgba(36,29,19,0.92)' : 'rgba(24,20,15,0.72)');
       strokeRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
-        unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
-          : 'rgba(80,70,54,0.42)', 1.4);
+        isNext ? 'rgba(255,214,130,0.95)'
+          : (unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
+            : 'rgba(80,70,54,0.42)'), isNext ? 2 : 1.4);
 
       txt(ctx, String(i + 1), row.x + 26, row.y + row.h / 2, 20,
         unlocked ? '#f0cf8b' : 'rgba(150,140,120,0.45)', 'center', '700');
@@ -2387,9 +2401,10 @@
 
       txt(ctx, '种类≤' + level.typeLimit + ' · 数量≤' + level.countLimit,
         row.x + row.w - 14, row.y + 64, 9, 'rgba(196,180,148,0.6)', 'right', '500');
-      txt(ctx, cleared ? '最佳 ' + best : (unlocked ? '未通关' : '未解锁'),
+      txt(ctx, cleared ? '最佳 ' + best : (unlocked ? (isNext ? '▶ 推荐' : '未通关') : '未解锁'),
         row.x + row.w - 14, row.y + 22, 11,
-        cleared ? '#e6c479' : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)'),
+        cleared ? '#e6c479' : (isNext ? '#ffe1a0'
+          : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)')),
         'right', '600');
 
       if (!unlocked) {

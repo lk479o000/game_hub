@@ -63,9 +63,12 @@
     }
   };
 
-  TTAudioBackend.prototype.play = function (name) {
+  TTAudioBackend.prototype.play = function (name, options) {
     var context = this.contextFor(name);
     if (!context) return;
+    try {
+      context.volume = Math.max(0.0001, this.volume * ((options && options.gain) || 1));
+    } catch (error) { /* 部分基础库不支持改音量 */ }
     try { context.stop(); } catch (error) { /* 首次播放时 stop 可能失败 */ }
     try { context.seek(0); } catch (error) { /* ignore */ }
     try { context.play(); } catch (error) { /* ignore */ }

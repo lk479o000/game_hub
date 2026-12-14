@@ -25,7 +25,7 @@
     hero_monster: 0.3,
     hero_sigil: 0.3,
     hero_campfire: 0.35,
-    charge: 0.05,
+    charge: 0.1,
     haste: 0.2,
     frost: 0.2,
     click: 0.03
@@ -55,7 +55,9 @@
     if (this.lastPlay[name] && now - this.lastPlay[name] < gap) return false;
     this.lastPlay[name] = now;
     try {
-      this.backend.play(name, options || {});
+      var opts = options || {};
+      if (opts.gain === undefined) opts.gain = (Manifest.gain && Manifest.gain[name]) || 1;
+      this.backend.play(name, opts);
       return true;
     } catch (error) {
       return false;

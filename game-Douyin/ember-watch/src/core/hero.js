@@ -1,7 +1,9 @@
 /**
  * 守夜人巡逻（纯逻辑）：沿 3×3 棋盘内圈（8 个外格）顺时针走动。
  * 走的是格子中心，因此会「踏上」符印格；只有进入格子的事件会触发反应与充能。
- * 渲染层读取公开状态做动画，充能由 battle 在消费事件时结算。
+ *
+ * 移动是**连续**的：到达格心不再停顿，剩余位移直接带入下一段；
+ * 渲染层用 prevX/prevY + battle.alpha 做插值，保证 60Hz 逻辑在高刷/掉帧下都不跳格。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -22,10 +24,7 @@
     };
   }
 
-  /**
-   * 巡逻点 = 格子中心（棋盘内圈）。
-   * 守夜人因此在棋盘里穿行，踩到哪一格就给那一格的符印充能。
-   */
+  /** 巡逻点 = 格子中心（棋盘内圈），守夜人因此在棋盘里穿行并踩到符印 */
   function patrolPoint(index) {
     return cellCenter(index);
   }
@@ -43,9 +42,9 @@
     this.to = patrolPoint(path[1 % path.length]);
     this.x = this.from.x;
     this.y = this.from.y;
-    this.t = 0;
+    this.prevX = this.x;                    // 上一逻辑步的位置（渲染插值用）
+    this.prevY = this.y;
     this.moving = false;
-    this.pauseTimer = 0;
     this.walk = 0;
     this.stepAcc = 0;
     this.foot = 0;
@@ -57,7 +56,8 @@
     this.entries = 0;
     this.lastEnter = -1;
     this.startPending = true;
-    this.speedScale = 1;                    // 疾行咒（被 battle 设置）
+    this.speedScale = 1;                    // 疾行铃（被 battle 设置）
+    this.holdTimer = 0;                     // 调试/引导时暂停巡逻
   };
 
   Hero.prototype.dirTo = function (x, y) {
@@ -115,7 +115,7 @@
     this.lastEnter = this.index;
     this.reactionInfo = this.resolveReaction(ctx);
     this.reaction = this.reactionInfo.kind;
-    this.reactionTimer = C.HERO.pause + 0.24;
+    this.reactionTimer = C.HERO.reactionTime;
     events.push({
       t: 'heroEnter',
       index: this.index,
@@ -126,67 +126,80 @@
     });
   };
 
+  /** 走向路径上的下一格（不做任何停顿） */
+  Hero.prototype.advance = function () {
+    this.pathPos = (this.pathPos + 1) % this.path.length;
+    this.index = this.path[this.pathPos];
+    this.from = { x: this.x, y: this.y };
+    this.to = patrolPoint(this.index);
+    var dir = this.dirTo(this.to.x, this.to.y);
+    this.facingAngle = dir.angle;
+    this.facing = dir.x < -0.05 ? -1 : 1;
+    this.moving = true;
+  };
+
   /** 推进巡逻；返回本帧产生的事件（进入格子 / 脚步） */
   Hero.prototype.update = function (dt, ctx) {
     var events = [];
     if (!(dt > 0)) return events;
 
+    this.prevX = this.x;
+    this.prevY = this.y;
     if (this.reactionTimer > 0) this.reactionTimer = Math.max(0, this.reactionTimer - dt);
+    if (this.holdTimer > 0) {
+      this.holdTimer = Math.max(0, this.holdTimer - dt);
+      this.moving = false;
+      return events;
+    }
 
     if (this.startPending) {
       this.startPending = false;
       this.enterCell(ctx, events);
-      this.pauseTimer = C.HERO.pause;
-      return events;
+      this.advance();
     }
 
-    if (this.pauseTimer > 0) {
-      this.pauseTimer = Math.max(0, this.pauseTimer - dt);
-      this.moving = false;
-      if (this.pauseTimer === 0) {
-        this.pathPos = (this.pathPos + 1) % this.path.length;
-        this.index = this.path[this.pathPos];
-        this.from = { x: this.x, y: this.y };
-        this.to = patrolPoint(this.index);
-        this.moving = true;
-        this.walk = 0;
-        this.stepAcc = 0;
-        var dir = this.dirTo(this.to.x, this.to.y);
-        this.facingAngle = dir.angle;
-        this.facing = dir.x < -0.05 ? -1 : 1;
-      }
-      return events;
-    }
-
-    this.moving = true;
-    var dx = this.to.x - this.x;
-    var dy = this.to.y - this.y;
-    var dist = Math.sqrt(dx * dx + dy * dy);
     var move = C.HERO.speed * (this.speedScale || 1) * dt;
+    var moved = 0;
+    var guard = 0;
 
-    if (dist <= move || dist < 0.0001) {
+    while (move > 0 && guard < 6) {
+      var dx = this.to.x - this.x;
+      var dy = this.to.y - this.y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist > move) {
+        var nx = dx / dist;
+        var ny = dy / dist;
+        this.x += nx * move;
+        this.y += ny * move;
+        this.walk += move;
+        moved += move;
+        this.facingAngle = Math.atan2(ny, nx);
+        this.facing = nx < -0.05 ? -1 : 1;
+        move = 0;
+        break;
+      }
+
+      // 到达格心：结算进入格子，并把剩余位移带进下一段（连续移动，不停顿）
       this.x = this.to.x;
       this.y = this.to.y;
       this.walk += dist;
+      moved += dist;
+      move -= dist;
       this.enterCell(ctx, events);
-      this.pauseTimer = C.HERO.pause;
-      this.moving = false;
-      return events;
+      this.advance();
+      guard++;
     }
 
-    var nx = dx / dist;
-    var ny = dy / dist;
-    this.x += nx * move;
-    this.y += ny * move;
-    this.walk += move;
-    this.facingAngle = Math.atan2(ny, nx);
-    this.facing = nx < -0.05 ? -1 : 1;
+    this.moving = moved > 0;
 
-    this.stepAcc += move;
-    if (this.stepAcc >= C.HERO.stepEvery) {
-      this.stepAcc -= C.HERO.stepEvery;
-      this.foot = this.foot ? 0 : 1;
-      events.push({ t: 'heroStep', x: this.x, y: this.y, foot: this.foot });
+    if (moved > 0) {
+      this.stepAcc += moved;
+      if (this.stepAcc >= C.HERO.stepEvery) {
+        this.stepAcc -= C.HERO.stepEvery;
+        this.foot = this.foot ? 0 : 1;
+        events.push({ t: 'heroStep', x: this.x, y: this.y, foot: this.foot });
+      }
     }
 
     return events;

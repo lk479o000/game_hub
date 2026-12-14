@@ -1,8 +1,8 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
-index fe56a60..5b19f68 100644
+index fe56a60..b720e1d 100644
 --- a/game-Douyin/ember-watch/README.md
 +++ b/game-Douyin/ember-watch/README.md
-@@ -1,45 +1,155 @@
+@@ -1,45 +1,215 @@
  # 篝火守夜人 · Ember Watch
  
 -> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防
@@ -19,7 +19,8 @@ index fe56a60..5b19f68 100644
 -| ![开始页](screenshots/01-start.png) | ![游玩](screenshots/06-wave.png) | ![通关](screenshots/07-victory.png) |
 +| ![战斗](screenshots/14-combat.png) | ![路径](screenshots/17-approach-path.png) | ![携带](screenshots/04-loadout.png) |
 +
-+8–10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
++10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
++> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
 +
 +## 核心循环（本轮重做）
 +
@@ -78,12 +79,12 @@ index fe56a60..5b19f68 100644
 +
 +  | 关 | 名称 | 波数 | 符印池 | 种类上限 | 数量上限 | 开局币 | 血量系数 | 曲线 |
 +  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-+  | 1 | 初火 | 3 | 守夜矛 | 1 | 2 | 10 | 0.85 | 教学 |
-+  | 2 | 双焰 | 4 | 矛、弓 | 2 | 3 | 14 | 0.95 | 升压 |
-+  | 3 | 药烟 | 4 | 矛、弓、草 | 2 | 4 | 16 | 1.00 | 回落（治疗） |
-+  | 4 | 霜夜 | 5 | 矛、火、霜、草 | 3 | 4 | 18 | 0.96 | 峰值（控场） |
-+  | 5 | 疾行 | 5 | 矛、弓、火、疾、霜 | 3 | 5 | 20 | 1.08 | 缓冲（加速连锁） |
-+  | 6 | 长夜 | 6 | 全部 6 种 | 4 | 6 | 24 | 1.15 | 首领 |
++  | 1 | 初火 | 3 | 守夜矛 | 1 | 2 | 10 | 0.95 | 教学 |
++  | 2 | 双焰 | 4 | 矛、弓 | 2 | 3 | 14 | 1.15 | 升压 |
++  | 3 | 药烟 | 4 | 矛、弓、草 | 2 | 4 | 16 | 1.45 | 回落（治疗） |
++  | 4 | 霜夜 | 5 | 矛、火、霜、草 | 3 | 4 | 18 | 1.85 | 峰值（控场） |
++  | 5 | 疾行 | 5 | 矛、弓、火、疾、霜 | 3 | 5 | 20 | 1.65 | 缓冲（加速连锁） |
++  | 6 | 长夜 | 6 | 全部 6 种 | 4 | 6 | 26 | 2.20 | 首领 |
 +
 +- **关前携带**：进入关卡先在携带界面从本关池里选择符印，受「种类上限 / 数量上限」约束；
 +  点卡片 +1、点右上角「−」减一，至少带 1 枚。关卡行会显示符印池、上限、最佳分与锁定状态。
@@ -103,6 +104,7 @@ index fe56a60..5b19f68 100644
 +
 +- 沿 3×3 棋盘**内圈**（8 个外格的格心）顺时针巡逻，有朝向、走路摆腿/披风摆动与脚步音效；
 +  站在格子的外侧一角，尽量不挡符印图标与充能条。
++- **连续移动**：到格心不停顿，位移直接切换到下一格；渲染做了 alpha 插值，所以看起来是匀速绕圈而不是一格一跳。
 +- **只在进入格子时**（`heroEnter` 事件）判定一次，不逐帧触发，优先级：
 +  **怪物相邻 > 该格有符印 > 篝火**。
 +  - 怪物相邻：转向怪物、举矛警戒；
@@ -117,16 +119,77 @@ index fe56a60..5b19f68 100644
 +
 +| 怪物 | 档位 | 血量 | 速度 | 冲撞伤害 | 攻击间隔 | 半径 | 击退抗性 | 赏金 |
 +| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-+| 苔团 mite | 普通 | 30 | 0.62 | 4 | 1.9s | 0.16 | 0 | 2 |
-+| 迅狸 runner | 普通 | 22 | 1.05 | 3 | 1.25s | 0.13 | 0.10 | 2 |
-+| 孢子蛾 spore | 普通 | 26 | 0.74 | 4 | 2.1s | 0.15 | 0.05 | 3 |
-+| 石背獾 brute | 精英 | 150 | 0.42 | 8 | 1.7s | 0.21 | 0.50 | 6 |
-+| 枯枝巫 shaman | 精英 | 116 | 0.54 | 6 | 2.2s | 0.19 | 0.38 | 7 |
-+| 古树守卫 treant | 首领 | 520 | 0.30 | 15 | 2.0s | 0.30 | 0.80 | 24 |
++| 苔团 mite | 普通 | 30 | 0.62 | 5 | 1.9s | 0.16 | 0 | 2 |
++| 迅狸 runner | 普通 | 22 | 1.05 | 4 | 1.25s | 0.13 | 0.10 | 2 |
++| 孢子蛾 spore | 普通 | 26 | 0.74 | 5 | 2.1s | 0.15 | 0.05 | 3 |
++| 石背獾 brute | 精英 | 150 | 0.42 | 10 | 1.7s | 0.21 | 0.50 | 6 |
++| 枯枝巫 shaman | 精英 | 116 | 0.54 | 8 | 2.2s | 0.19 | 0.38 | 7 |
++| 古树守卫 treant | 首领 | 520 | 0.30 | 20 | 2.0s | 0.30 | 0.80 | 24 |
 +
 +- 每波血量 +30%、速度 +4.5%（`HP_SCALE_PER_WAVE` / `SPEED_SCALE_PER_WAVE`），再乘关卡血量系数。
 +- 出场：`SPAWN_ANGLE_FROM = -π+0.7` → `SPAWN_ANGLE_TO = -0.7`（画面上方森林边缘），
 +  椭圆半径 `SPAWN_RX 3.05 / SPAWN_RY 4.9`；出场节奏第 1–2 波每拍 1 只、第 3–4 波 2 只、第 5 波起 3 只。
++
++## 手感与帧率
++
++**移动改成连续插值**，不再一格一停：
++
++- 到达格心不再停顿，剩余位移直接带进下一段（`hero.js` 的 while 循环），一圈 8 格从「2.35s 走 + 0.72s 停」变成 **1.93s 连续移动**。
++- 逻辑仍是固定 1/60 步长，渲染用 `battle.alpha`（`acc / STEP`）+ `hero.prevX/prevY`、怪物 `px/py` 做插值，掉帧/高刷都不会跳格。
++- 充能反馈改成 **0.1s 短脉冲**（满充 0.16s），不再是「停一下」的感觉；脚步间隔从 0.38 拉到 1.0 世界单位（约 0.25s 一次）。
++- 音频分流：脚步/充能/踩符印的增益降到 0.34–0.42，并加了独立节流；战斗音保持原音量。
++
++实测（Chrome DevTools Protocol，960×1708，headless，**无 GPU / 软件光栅**）：
++
++| 指标 | 数值 |
++| --- | --- |
++| 帧率（rAF 实测） | 56–58 fps |
++| 帧时间 p50 / p95 / max | 16.7ms / 33.4ms / 33.5ms |
++| 游戏逻辑单帧（模拟 + 绘制调用） | 0.07ms + 1.05ms（峰值 3.6ms） |
++| 掉帧（>22.2ms） | 8 / 108（7.4%，集中在页面合成抖动） |
++| 守夜人 1.6s 采样 | 位移 6.41 世界单位，最长静止 **0ms**，进入 29 格 |
++
++结论：游戏侧单帧不到 1.2ms，p95 的 33ms 来自 headless 软件光栅合成本身；真机 GPU 下 60fps 有充足余量，但仍需真机复测（见已知限制）。
++动图/录屏：[hero-lap.mp4](screenshots/hero-lap.mp4)（6 秒，按真实帧率编码，可看到连续绕圈、踩格、充能条连续增长）。
++
++## 平衡审计（机器人模拟）
++
++可复跑：
++
++```bash
++node test/bots.js              # 4 种打法 × 6 关 × 12 种子
++node test/bots.js --seeds 16   # 加大样本
++node test/bots.js --level 6    # 只看第 6 关
++```
+ 
+-- 首次开始会进入「守夜指南」，之后可从开始页随时查看。
+-- 底部提示会随进度从「召唤」→「合成」→「守住六波」变化。
+-- 可合成的符印会有金色呼吸描边，拖拽时目标格显示绿/红反馈。
++4 种打法：`balanced`（有钱就买 + 优先高等级合成 + 中段号角）、`merge-first`（先合成再买）、`dps-focus`（进攻向携带、同种合成）、`casual`（只买不合成，作为手生玩家下限）。
++
++**调整后胜率（16 种子，胜/平均通关时间/通关时剩余耐久）**
++
++| 关卡 | balanced | merge-first | dps-focus | casual |
++| --- | --- | --- | --- | --- |
++| L1 初火 | 100% / 31.6s / 98 | 100% / 31.9s / 99 | 100% / 32.3s / 99 | 100% / 31.6s / 99 |
++| L2 双焰 | 100% / 64.2s / 51 | 100% / 64.2s / 48 | 100% / 64.2s / 49 | 94% / 67s / 41 |
++| L3 药烟 | 100% / 63.3s / 73 | 100% / 63s / 73 | 94% / 67s / 48 | 100% / 68.3s / 50 |
++| L4 霜夜 | 69% / 98.2s / 28 | 75% / 97.4s / 38 | 63% / 97.7s / 41 | 6% / 108.4s / 12 |
++| L5 疾行 | 88% / 84s / 50 | 88% / 83.2s / 36 | 100% / 90.1s / 53 | 0% |
++| L6 长夜 | 69% / 158.9s / 93 | 75% / 159.1s / 94 | 50% / 148.6s / 52 | 0% |
++
++失败波次：L4 全部在第 5 波，L5 全部在第 5 波，L6 全部在第 6 波（首领波），L1–L3 只有零星第 4 波。
++曲线上 L4 是峰值（63–75%），L5 是缓冲（88–100%），L6 是首领（50–75%）；`casual`（不合成）从 L5 起全灭，说明「合成」仍是必修课而不是数值墙。
++
++**第 6 关的失败原因与改动**
++
++1. 旧版守夜人**每个格心停 0.09s**，一圈 3.07s，全盘充能吞吐被卡住约 1.6×；第 6 波又是「首领 + 2 精英 + 7 小怪」同时压上，充能跟不上就一路被撞穿。这是「打很多次都过不了」的主因，已通过连续移动修掉。
++2. 连续移动后本关又变得太软（6 关全 100%、L6 通关还剩 98 耐久），所以整体上调了难度而不是只削第 6 关：
++   - 怪物冲撞伤害 +25%（4/3/4/8/6/15 → 5/4/5/10/8/20）；
++   - 各关血量系数 0.85/0.95/1.00/0.96/1.08/1.15 → 0.95/1.15/1.45/1.85/1.65/2.20；
++   - 第 6 关前 5 波敌人数量 +20%，初始金币 24 → 26，让「普通怪漏过来磨耐久」和「首领波」共同构成压力；
++   - 第 2 关第一轮调到 1.3 后比第 3 关还难，回落到 1.15，保证「升压 → 回落」。
++3. 没有削弱符印池：第 6 关仍然给全 6 种（含治疗/减速/加速），缺少治疗的 `dps-focus` 只有 50% 胜率——这就是「带对解」的价值，而不是无解。
 +
 +## 音频
 +
@@ -151,10 +214,7 @@ index fe56a60..5b19f68 100644
 +```bash
 +node tools/gen-audio.js
 +```
- 
--- 首次开始会进入「守夜指南」，之后可从开始页随时查看。
--- 底部提示会随进度从「召唤」→「合成」→「守住六波」变化。
--- 可合成的符印会有金色呼吸描边，拖拽时目标格显示绿/红反馈。
++
 +播放路径：
 +
 +- **浏览器**：`fetch` + `AudioContext.decodeAudioData` 预加载，`AudioBufferSourceNode` 播放；首次触摸后解锁。
@@ -182,7 +242,7 @@ index fe56a60..5b19f68 100644
  
  工程不使用构建步骤：运行时代码是 CommonJS，抖音运行时可直接 `require`；`preview/` 只用于浏览器验证。
  
-@@ -51,25 +161,31 @@ python3 -m http.server 8123
+@@ -51,25 +221,35 @@ python3 -m http.server 8123
  # 打开 http://127.0.0.1:8123/preview/index.html
  ```
  
@@ -192,7 +252,7 @@ index fe56a60..5b19f68 100644
  
  ```bash
 -# 核心规则 headless 测试（19 项）
-+# 核心规则 headless 测试（37 项）
++# 核心规则 headless 测试（41 项）
  node test/run-tests.js
  
 -# 抖音入口 + 适配层冒烟测试（假 tt / 假 canvas）
@@ -205,17 +265,21 @@ index fe56a60..5b19f68 100644
 +# 数值模拟：每关机器人跑完整局
 +node test/simulate.js --level 0
 +node test/simulate.js --level 5 1 42 --idle
++
++# 平衡审计：4 种打法 × 6 关 × N 个种子（胜率 / 通关时间 / 剩余耐久 / 失败波次）
++node test/bots.js --seeds 16
  ```
  
 -### 4. 浏览器端到端验证与截图
 +核心测试覆盖：充能 +1、6 种符印不同需求、「第 need 次才开火」、满充待命、加速 buff 生效与恢复、
 +加速时踩格更快的连锁、霜冻伤害与减速、关前携带三类限制、新符印引导只出现一次、
 +合成充能按比例合并且不溢出、怪物三档数值/攻击间隔/击退抗性、长进场路径、驻环冲撞、
-+篝火耐久归零、通关判定、同种子确定性、第一关机器人通关、空场必败、WAV 文件头校验。
++篝火耐久归零、通关判定、同种子确定性、第一关机器人通关、空场必败、WAV 文件头校验，
++以及本轮的连续移动（最长静止 ≤ 1 帧）、渲染插值 alpha、第 6 关可通关、难度曲线断言。
++
++### 4. 浏览器端到端验证、截图与录屏
  
 -需要本机 Chrome。脚本通过 Chrome DevTools Protocol 发送真实鼠标事件，覆盖开始、引导、购买、拖拽合成、夜袭、通关、失败、重开、暂停。
-+### 4. 浏览器端到端验证、截图与录屏
-+
 +需要本机 Chrome 与 ffmpeg。脚本通过 Chrome DevTools Protocol 发送真实鼠标事件，覆盖
 +开始 → 玩法说明 → 关卡选择（含未解锁拦截）→ 关前携带（增删/上限）→ 新符印引导（暂停验证）
 +→ 踩格充能 → 满充 → 夜袭 → 拖拽合成（充能合并断言）→ 通关 → 下一关 → 失败 → 重玩 → 暂停
@@ -223,7 +287,7 @@ index fe56a60..5b19f68 100644
  
  ```bash
  # 终端 A
-@@ -85,11 +201,7 @@ python3 -m http.server 8123
+@@ -85,11 +265,7 @@ python3 -m http.server 8123
  node tools/capture-screens.js
  ```
  
@@ -236,7 +300,7 @@ index fe56a60..5b19f68 100644
  
  ## 目录结构
  
-@@ -98,67 +210,92 @@ ember-watch/
+@@ -98,67 +274,95 @@ ember-watch/
  ├── game.js                  # 抖音入口
  ├── game.json                # 竖屏 / 状态栏配置
  ├── project.config.json      # 抖音小游戏项目配置（appid 占位）
@@ -278,6 +342,7 @@ index fe56a60..5b19f68 100644
  │   ├── run-tests.js         # 核心规则断言测试
  │   ├── simulate.js          # 整局数值模拟
 -│   └── tt-smoke.js          # 假 tt 运行时冒烟测试
++│   ├── bots.js              # 4 种打法的平衡审计（胜率/时间/耐久/失败波次）
 +│   └── tt-smoke.js          # 假 tt 运行时冒烟测试（含音频）
  ├── tools/
 -│   └── capture-screens.js   # CDP 端到端验证与截图
@@ -304,10 +369,10 @@ index fe56a60..5b19f68 100644
 -- 核心规则测试：19/19 通过（合成条件、经济、波次、治疗、号角、胜负、确定性、整局模拟）。
 -- 抖音入口冒烟：通过（假 `tt` 环境下完成开始页 → 引导 → 游玩 → 购买 → 暂停 → 号角 → 渲染 900 帧）。
 -- 浏览器端到端：16/16 通过，截图 11 张：
-+- **核心规则测试**：37/37 通过（见上）。
++- **核心规则测试**：41/41 通过（见上）。
 +- **抖音入口冒烟**：通过。假 `tt` 环境下走完开始 → 引导 → 选关 → 携带 → 引导卡片 → 暂停 → 号角 → 1800 帧战斗；
 +  验证 `tt.createInnerAudioContext` 被创建、WAV 路径正确、静音后不再播放。
-+- **浏览器端到端**：49/49 通过，帧率 56–58 fps，截图 18 张 + 9.9 秒战斗片段：
++- **浏览器端到端**：57/57 通过，帧率 56–58 fps（p95 33.4ms，逻辑 1.1ms），截图 19 张 + 11 秒战斗片段 + 6 秒巡逻片段：
  
  | 文件 | 内容 |
  | --- | --- |
@@ -340,7 +405,9 @@ index fe56a60..5b19f68 100644
 +| `screenshots/16-campfire-hit.png` | 篝火受击（震屏 / 火花 / 耐久跳字） |
 +| `screenshots/17-approach-path.png` | 怪物长队从森林边缘走向结界 |
 +| `screenshots/18-levels-progress.png` | 关卡进度：第一关最佳分 / 第二关已解锁 |
-+| `screenshots/combat-clip.mp4` / `.gif` | 9.9 秒战斗片段（含 GIF） |
++| `screenshots/19-victory-level6.png` | 第 6 关（首领）机器人通关结算 |
++| `screenshots/combat-clip.mp4` / `.gif` | 11 秒战斗片段（按真实帧率编码，含 GIF） |
++| `screenshots/hero-lap.mp4` | 6 秒连续巡逻片段（证明不是一格一停） |
 +
 +- **音频加载**：浏览器端 23/23 WAV 全部 `decodeAudioData` 成功；抖音端路径为 `assets/audio/*.wav`。
  
@@ -352,10 +419,10 @@ index fe56a60..5b19f68 100644
 -- **内容规模**：6 波、4 类符印、3 类敌人，属于单局 1–2 分钟的小体量玩法；无排行榜、广告、分享、云存档。
 +- **未在真实抖音开发者工具 / 真机运行**：当前环境没有抖音开发者工具，使用浏览器 Canvas + 假 `tt` 适配层做等价验证。
 +  抖音侧仍需确认主画布尺寸、`tt.onTouch*` 坐标、`tt.createInnerAudioContext` 对本地 WAV 的加载行为与音量。
-+- **平衡靠模拟**：难度由 `test/simulate.js` 的机器人（自动购买 + 合成 + 号角）跑通 5 个种子校准，
-+  真人手感仍需真机试玩微调；第六关的机器人在部分种子会失败，属于刻意保留的峰值难度。
-+- **性能**：粒子已限量（240）、已移除高热 `shadowBlur`，headless CDP（无 GPU）实测约 56–58 fps；
-+  低端真机 60fps 未实测，建议在目标机型上再压一压 DPR 或粒子上限。
++- **平衡靠模拟**：难度由 `test/bots.js` 的 4 种打法 × 16 个种子校准（第 6 关 50–75% 胜率），
++  真人手感仍需真机试玩微调；`dps-focus`（不带治疗）在第 6 关只有 50%，属于「带错解」的预期惩罚。
++- **性能**：游戏逻辑单帧约 1.1ms（模拟 0.07ms + 绘制调用 1.05ms），但 headless CDP 无 GPU、软件光栅合成本身
++  把 p95 拉到 33ms（约 56–58 fps）。真机 60fps 需要在目标机型复测；如遇掉帧，优先降 DPR（当前上限 2）或粒子上限。
 +- **音频版权**：全部为程序合成，无外部采样；不同机型扬声器对低频（篝火/脚步）的还原会有差异。
 +- **分辨率**：逻辑分辨率固定 480×854（9:16），超长屏会上下留黑边；未做异形屏安全区偏移。
 +- **内容规模**：6 关 / 6 种符印 / 6 种怪物 / 27 波；无排行榜、广告、分享、云存档。
@@ -455,14 +522,14 @@ new file mode 100644
 index 0000000..4371507
 Binary files /dev/null and b/game-Douyin/ember-watch/assets/audio/win.wav differ
 diff --git a/game-Douyin/ember-watch/package.json b/game-Douyin/ember-watch/package.json
-index 242587e..ceef783 100644
+index 242587e..132f64c 100644
 --- a/game-Douyin/ember-watch/package.json
 +++ b/game-Douyin/ember-watch/package.json
 @@ -1,11 +1,12 @@
  {
    "name": "ember-watch",
 -  "version": "1.0.0",
-+  "version": "2.0.0",
++  "version": "2.1.0",
    "private": true,
    "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
    "scripts": {
@@ -473,7 +540,7 @@ index 242587e..ceef783 100644
      "capture": "node tools/capture-screens.js"
    },
 diff --git a/game-Douyin/ember-watch/preview/boot.js b/game-Douyin/ember-watch/preview/boot.js
-index 50b12f0..338f476 100644
+index 50b12f0..936cf2e 100644
 --- a/game-Douyin/ember-watch/preview/boot.js
 +++ b/game-Douyin/ember-watch/preview/boot.js
 @@ -11,6 +11,7 @@
@@ -484,7 +551,7 @@ index 50b12f0..338f476 100644
  
    function autoPlay(battle) {
      if (battle.coins >= battle.buyCost()) {
-@@ -37,17 +38,45 @@
+@@ -37,17 +38,49 @@
      if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
    }
  
@@ -509,7 +576,7 @@ index 50b12f0..338f476 100644
 +    },
 +    toggleLoadout: function (type) {
 +      app.addLoadout(type);
-     },
++    },
 +    removeLoadout: function (type) {
 +      app.removeLoadout(type);
 +    },
@@ -521,6 +588,10 @@ index 50b12f0..338f476 100644
 +      app.dismissIntro();
 +    },
 +    clearIntro: clearIntro,
++    resetPerf: function () {
++      app.perf = null;
++      return true;
+     },
      autoplay: function (seconds) {
        var battle = app.battle;
        if (!battle) return null;
@@ -532,7 +603,7 @@ index 50b12f0..338f476 100644
        while (!battle.isTerminal() && elapsed < seconds) {
          botTimer += dt;
          if (botTimer >= 0.35) {
-@@ -55,9 +84,11 @@
+@@ -55,9 +88,11 @@
            autoPlay(battle);
          }
          battle.update(dt);
@@ -545,7 +616,7 @@ index 50b12f0..338f476 100644
        app.time += elapsed;
        app.toast = null;
        if (battle.isTerminal() && app.screen === 'playing') app.finish();
-@@ -66,25 +97,41 @@
+@@ -66,25 +101,41 @@
      idle: function (seconds) {
        var battle = app.battle;
        if (!battle) return null;
@@ -566,7 +637,7 @@ index 50b12f0..338f476 100644
 -    seedPair: function (type, level, cells) {
 +    /** 让守夜人原地停住一会儿，便于做合成/充能相关的确定性断言 */
 +    holdHero: function (seconds) {
-+      if (app.battle) app.battle.hero.pauseTimer = Math.max(0.2, seconds || 3);
++      if (app.battle) app.battle.hero.holdTimer = Math.max(0.2, seconds || 3);
 +    },
 +    /** 在指定格摆同种同阶符印（可指定充能），用于合成规则截图 */
 +    seedPair: function (type, level, cells, charges) {
@@ -590,7 +661,7 @@ index 50b12f0..338f476 100644
      },
      state: function () {
        var battle = app.battle;
-@@ -92,21 +139,134 @@
+@@ -92,21 +143,134 @@
          screen: app.screen,
          paused: app.paused,
          speed: app.speed,
@@ -751,11 +822,11 @@ diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/embe
 index 6413480..8c9fa5a 100644
 Binary files a/game-Douyin/ember-watch/screenshots/01-start.png and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
-index 256f824..976fdca 100644
+index 256f824..fe68777 100644
 Binary files a/game-Douyin/ember-watch/screenshots/02-guide.png and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..30baea0
+index 0000000..8d12621
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-play-bought.png b/game-Douyin/ember-watch/screenshots/03-play-bought.png
 deleted file mode 100644
@@ -767,7 +838,7 @@ index 4d7e21b..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/04-before-merge.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..ff46c56
+index 0000000..fc92af1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-merged.png b/game-Douyin/ember-watch/screenshots/05-merged.png
 deleted file mode 100644
@@ -775,11 +846,11 @@ index e66f992..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/05-merged.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-sigil-intro.png b/game-Douyin/ember-watch/screenshots/05-sigil-intro.png
 new file mode 100644
-index 0000000..be7ffbf
+index 0000000..fa75c2a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-charge-full.png b/game-Douyin/ember-watch/screenshots/06-charge-full.png
 new file mode 100644
-index 0000000..e534e32
+index 0000000..4f9d9d2
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-wave.png b/game-Douyin/ember-watch/screenshots/06-wave.png
 deleted file mode 100644
@@ -791,11 +862,11 @@ index eb97bdc..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/07-late-wave.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-wave.png b/game-Douyin/ember-watch/screenshots/07-wave.png
 new file mode 100644
-index 0000000..12880cd
+index 0000000..6b6322e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-before-merge.png b/game-Douyin/ember-watch/screenshots/08-before-merge.png
 new file mode 100644
-index 0000000..a8019f4
+index 0000000..a7a0f7d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-before-merge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-victory.png b/game-Douyin/ember-watch/screenshots/08-victory.png
 deleted file mode 100644
@@ -807,7 +878,7 @@ index 76f19ae..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/09-defeat.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-merged.png b/game-Douyin/ember-watch/screenshots/09-merged.png
 new file mode 100644
-index 0000000..bfb493d
+index 0000000..26892a6
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-restart.png b/game-Douyin/ember-watch/screenshots/10-restart.png
 deleted file mode 100644
@@ -815,11 +886,11 @@ index 78c9683..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/10-restart.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-victory.png b/game-Douyin/ember-watch/screenshots/10-victory.png
 new file mode 100644
-index 0000000..a71617f
+index 0000000..509cdff
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-loadout-level2.png b/game-Douyin/ember-watch/screenshots/11-loadout-level2.png
 new file mode 100644
-index 0000000..8e63f91
+index 0000000..b15e575
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-loadout-level2.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-pause.png b/game-Douyin/ember-watch/screenshots/11-pause.png
 deleted file mode 100644
@@ -827,42 +898,50 @@ index 4dca731..0000000
 Binary files a/game-Douyin/ember-watch/screenshots/11-pause.png and /dev/null differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-defeat.png b/game-Douyin/ember-watch/screenshots/12-defeat.png
 new file mode 100644
-index 0000000..e53ba16
+index 0000000..38c2f4b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-pause.png b/game-Douyin/ember-watch/screenshots/13-pause.png
 new file mode 100644
-index 0000000..ab5dd6d
+index 0000000..4645edc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-combat.png b/game-Douyin/ember-watch/screenshots/14-combat.png
 new file mode 100644
-index 0000000..43d245a
+index 0000000..4bd855e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-projectile.png b/game-Douyin/ember-watch/screenshots/15-projectile.png
 new file mode 100644
-index 0000000..6d780a7
+index 0000000..df4bf7a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-campfire-hit.png b/game-Douyin/ember-watch/screenshots/16-campfire-hit.png
 new file mode 100644
-index 0000000..41189f6
+index 0000000..2faf057
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-approach-path.png b/game-Douyin/ember-watch/screenshots/17-approach-path.png
 new file mode 100644
-index 0000000..589dd4a
+index 0000000..05ed441
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-levels-progress.png b/game-Douyin/ember-watch/screenshots/18-levels-progress.png
 new file mode 100644
-index 0000000..6f4b5ec
+index 0000000..7a26ec5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-levels-progress.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/19-victory-level6.png b/game-Douyin/ember-watch/screenshots/19-victory-level6.png
+new file mode 100644
+index 0000000..fc2ce67
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..563e121
+index 0000000..8de3b5e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..f81ce4e
+index 0000000..48f93dc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
+diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
+new file mode 100644
+index 0000000..7db9cbe
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
-index edb7a4c..143a1ac 100644
+index edb7a4c..3eeae89 100644
 --- a/game-Douyin/ember-watch/src/app.js
 +++ b/game-Douyin/ember-watch/src/app.js
 @@ -1,11 +1,12 @@
@@ -944,7 +1023,64 @@ index edb7a4c..143a1ac 100644
      this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
      this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
      if (this.adapter.sound && this.adapter.sound.setMuted) {
-@@ -115,7 +136,24 @@
+@@ -98,8 +119,56 @@
+     var dt = (now - this.lastTimestamp) / 1000;
+     this.lastTimestamp = now;
+     dt = Math.min(Math.max(dt, 0), 0.05);
++
++    var clock = (typeof performance !== 'undefined' && performance.now)
++      ? performance.now() : Date.now();
+     this.update(dt);
++    var mid = (typeof performance !== 'undefined' && performance.now)
++      ? performance.now() : Date.now();
+     this.render();
++    var end = (typeof performance !== 'undefined' && performance.now)
++      ? performance.now() : Date.now();
++    this.recordPerf(dt, mid - clock, end - mid);
++  };
++
++  /** 帧时间采样：p50/p95 帧时间、掉帧数、模拟/绘制耗时 */
++  App.prototype.recordPerf = function (dt, simMs, drawMs) {
++    if (!this.perf) {
++      this.perf = {
++        frames: 0, samples: [], maxDt: 0, drops: 0,
++        simSum: 0, drawSum: 0, maxDraw: 0, startTime: this.time
++      };
++    }
++    var p = this.perf;
++    p.frames++;
++    p.maxDt = Math.max(p.maxDt, dt);
++    if (dt > 1 / 45) p.drops++;
++    p.simSum += simMs;
++    p.drawSum += drawMs;
++    p.maxDraw = Math.max(p.maxDraw, drawMs);
++    p.samples.push(dt * 1000);
++    if (p.samples.length > 600) p.samples.shift();
++  };
++
++  App.prototype.perfReport = function () {
++    var p = this.perf;
++    if (!p || !p.frames) return { frames: 0 };
++    var sorted = p.samples.slice().sort(function (a, b) { return a - b; });
++    var pick = function (q) {
++      return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] || 0;
++    };
++    return {
++      frames: p.frames,
++      seconds: +(this.time - p.startTime).toFixed(2),
++      p50: +pick(0.5).toFixed(2),
++      p95: +pick(0.95).toFixed(2),
++      max: +(p.maxDt * 1000).toFixed(2),
++      drops: p.drops,
++      fps: +(p.frames / Math.max(0.001, this.time - p.startTime)).toFixed(1),
++      simMs: +(p.simSum / p.frames).toFixed(2),
++      drawMs: +(p.drawSum / p.frames).toFixed(2),
++      maxDrawMs: +p.maxDraw.toFixed(2)
++    };
+   };
+ 
+   App.prototype.update = function (dt) {
+@@ -115,7 +184,24 @@
        if (this.hitFlashes[id] < this.time) delete this.hitFlashes[id];
      }
  
@@ -970,7 +1106,7 @@ index edb7a4c..143a1ac 100644
        this.battle.update(dt * this.speed);
        this.consumeEvents();
        if (this.endTimer > 0) {
-@@ -157,6 +195,41 @@
+@@ -157,6 +243,41 @@
      };
    };
  
@@ -1012,7 +1148,7 @@ index edb7a4c..143a1ac 100644
    /* ------------------------------ 输入 ------------------------------ */
  
    App.prototype.onDown = function (px, py) {
-@@ -170,7 +243,7 @@
+@@ -170,7 +291,7 @@
        }
        if (UI.pointInRect(p.x, p.y, UI.start.play)) {
          this.playSound('click');
@@ -1021,7 +1157,7 @@ index edb7a4c..143a1ac 100644
          else this.screen = 'guide';
          return;
        }
-@@ -187,7 +260,7 @@
+@@ -187,7 +308,7 @@
          this.playSound('click');
          this.guideSeen = true;
          this.adapter.storage.set(STORAGE_GUIDE, '1');
@@ -1030,7 +1166,7 @@ index edb7a4c..143a1ac 100644
          return;
        }
        if (UI.pointInRect(p.x, p.y, UI.guide.back)) {
-@@ -198,15 +271,73 @@
+@@ -198,15 +319,73 @@
        return;
      }
  
@@ -1106,7 +1242,7 @@ index edb7a4c..143a1ac 100644
          return;
        }
        return;
-@@ -214,6 +345,14 @@
+@@ -214,6 +393,14 @@
  
      if (this.screen !== 'playing') return;
  
@@ -1121,7 +1257,7 @@ index edb7a4c..143a1ac 100644
      if (this.paused) {
        if (UI.pointInRect(p.x, p.y, UI.pause.resume)) {
          this.playSound('click');
-@@ -222,12 +361,12 @@
+@@ -222,12 +409,12 @@
        }
        if (UI.pointInRect(p.x, p.y, UI.pause.restart)) {
          this.playSound('click');
@@ -1136,7 +1272,7 @@ index edb7a4c..143a1ac 100644
          return;
        }
        return;
-@@ -260,8 +399,6 @@
+@@ -260,8 +447,6 @@
          startY: p.y,
          moved: false
        };
@@ -1145,7 +1281,7 @@ index edb7a4c..143a1ac 100644
      } else {
        this.selection = null;
      }
-@@ -298,8 +435,6 @@
+@@ -298,8 +483,6 @@
      if (target >= 0 && target !== from && target !== C.CAMPFIRE_INDEX) {
        if (this.battle.board.canMerge(from, target)) {
          this.battle.merge(from, target);
@@ -1154,7 +1290,7 @@ index edb7a4c..143a1ac 100644
        } else {
          this.battle.move(from, target);
        }
-@@ -358,11 +493,103 @@
+@@ -358,11 +541,103 @@
      return -1;
    };
  
@@ -1260,7 +1396,7 @@ index edb7a4c..143a1ac 100644
      });
      this.screen = 'playing';
      this.paused = false;
-@@ -374,35 +601,47 @@
+@@ -374,35 +649,47 @@
      this.endTimer = 0;
      this.lastSummary = null;
      this.isNewBest = false;
@@ -1321,7 +1457,7 @@ index edb7a4c..143a1ac 100644
      this.selection = null;
      this.drag = null;
      this.press = null;
-@@ -443,14 +682,28 @@
+@@ -443,14 +730,28 @@
      this.toast = { text: text, tone: tone || 'info', life: 1.9 };
    };
  
@@ -1355,7 +1491,7 @@ index edb7a4c..143a1ac 100644
    App.prototype.consumeEvents = function () {
      if (!this.battle) return;
      var events = this.battle.drainEvents();
-@@ -460,8 +713,8 @@
+@@ -460,8 +761,8 @@
        switch (e.t) {
          case 'buy': {
            var cell = UI.cellCenter(e.index);
@@ -1366,7 +1502,7 @@ index edb7a4c..143a1ac 100644
            this.effects.sparks(cell.x, cell.y, def.accent, 5, 70);
            this.playSound('buy');
            this.tipStage = Math.max(this.tipStage, 1);
-@@ -469,10 +722,10 @@
+@@ -469,10 +770,10 @@
          }
          case 'merge': {
            var target = UI.cellCenter(e.to);
@@ -1380,7 +1516,7 @@ index edb7a4c..143a1ac 100644
            this.playSound('merge');
            this.adapter.vibrate('light');
            this.tipStage = Math.max(this.tipStage, 2);
-@@ -483,46 +736,116 @@
+@@ -483,46 +784,116 @@
            this.playSound('error');
            break;
          }
@@ -1394,7 +1530,7 @@ index edb7a4c..143a1ac 100644
 +          var cc = UI.cellCenter(e.index);
 +          var cdef = C.SIGILS[e.type];
 +          this.chargePulse[e.index] = {
-+            life: e.full ? 0.5 : 0.28, maxLife: e.full ? 0.5 : 0.28, full: !!e.full
++            life: e.full ? 0.16 : 0.1, maxLife: e.full ? 0.16 : 0.1, full: !!e.full
 +          };
 +          this.effects.sparks(cc.x, cc.y, e.full ? '#ffe27a' : cdef.accent, e.full ? 6 : 2, 52);
 +          if (e.full) this.effects.text(cc.x, cc.y - 34, '充能完成', '#ffe9a8', 11);
@@ -1483,7 +1619,7 @@ index edb7a4c..143a1ac 100644
 +            this.heroPulse = {
 +              x: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).x,
 +              y: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).y,
-+              kind: 'haste', life: 0.7, maxLife: 0.7
++              kind: 'haste', life: 0.45, maxLife: 0.45
 +            };
 +            this.effects.ring(fc.x, fc.y, 40, '#d6fffb', 0.5, 3);
 +            this.playSound('haste');
@@ -1515,12 +1651,12 @@ index edb7a4c..143a1ac 100644
 +            this.playSound('hero_campfire');
 +          }
 +          this.heroPulse = {
-+            x: pos.x, y: pos.y, kind: e.reaction, life: 0.42, maxLife: 0.42
++            x: pos.x, y: pos.y, kind: e.reaction, life: 0.3, maxLife: 0.3
 +          };
            break;
          }
          case 'waveStart': {
-@@ -536,8 +859,8 @@
+@@ -536,8 +907,8 @@
            break;
          }
          case 'horn': {
@@ -1533,10 +1669,10 @@ index edb7a4c..143a1ac 100644
            this.showToast('号角吹响 · 敌人减速');
 diff --git a/game-Douyin/ember-watch/src/audio/bank.js b/game-Douyin/ember-watch/src/audio/bank.js
 new file mode 100644
-index 0000000..04d7c6b
+index 0000000..1dfcf78
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/audio/bank.js
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,69 @@
 +/**
 + * 音效库：统一 play/setMuted/unlock 接口，具体播放交给平台 backend。
 + * backend 需实现 play(name, options)；可选 unlock()、setVolume(0..1)。
@@ -1564,7 +1700,7 @@ index 0000000..04d7c6b
 +    hero_monster: 0.3,
 +    hero_sigil: 0.3,
 +    hero_campfire: 0.35,
-+    charge: 0.05,
++    charge: 0.1,
 +    haste: 0.2,
 +    frost: 0.2,
 +    click: 0.03
@@ -1594,7 +1730,9 @@ index 0000000..04d7c6b
 +    if (this.lastPlay[name] && now - this.lastPlay[name] < gap) return false;
 +    this.lastPlay[name] = now;
 +    try {
-+      this.backend.play(name, options || {});
++      var opts = options || {};
++      if (opts.gain === undefined) opts.gain = (Manifest.gain && Manifest.gain[name]) || 1;
++      this.backend.play(name, opts);
 +      return true;
 +    } catch (error) {
 +      return false;
@@ -1606,10 +1744,10 @@ index 0000000..04d7c6b
 +}));
 diff --git a/game-Douyin/ember-watch/src/audio/manifest.js b/game-Douyin/ember-watch/src/audio/manifest.js
 new file mode 100644
-index 0000000..4d286ab
+index 0000000..cab3fa4
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/audio/manifest.js
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,59 @@
 +/**
 + * 音效清单：生成器 (tools/gen-audio.js) 与运行时音效库共用。
 + * 修改后需要重新运行 `node tools/gen-audio.js`。
@@ -1650,14 +1788,27 @@ index 0000000..4d286ab
 +    'hero_campfire' // 主角靠近篝火
 +  ];
 +
++  // 高频音效的独立音量（避免脚步/充能盖过战斗音）
++  var GAIN = {
++    step: 0.42,
++    charge: 0.34,
++    hero_sigil: 0.4,
++    hero_campfire: 0.36,
++    hero_monster: 0.6,
++    hit: 0.5,
++    kill: 0.62,
++    click: 0.55
++  };
++
 +  return {
 +    sampleRate: 22050,
 +    files: FILES,
++    gain: GAIN,
 +    volume: 0.55
 +  };
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
-index c215bcc..02f7169 100644
+index c215bcc..1b38b58 100644
 --- a/game-Douyin/ember-watch/src/core/battle.js
 +++ b/game-Douyin/ember-watch/src/core/battle.js
 @@ -1,19 +1,34 @@
@@ -1728,7 +1879,7 @@ index c215bcc..02f7169 100644
      this.baseHp = C.BASE_HP;
      this.maxHp = C.BASE_HP;
      this.wave = 1;
-@@ -42,21 +70,52 @@
+@@ -42,21 +70,55 @@
      this.spawnQueue = [];
      this.spawnTimer = 0;
      this.spawnInterval = C.SPAWN_INTERVAL;
@@ -1741,8 +1892,11 @@ index c215bcc..02f7169 100644
 +    this.bossKills = 0;
      this.waveCleared = 0;
      this.buyCount = 0;
++    this.spent = 0;
++    this.bought = {};
      this.elapsed = 0;
      this.acc = 0;
++    this.alpha = 0;
      this.slowTimer = 0;
      this.hornCooldown = 0;
 +    this.frostTimer = 0;
@@ -1782,7 +1936,7 @@ index c215bcc..02f7169 100644
    };
  
    Battle.prototype.isTerminal = function () {
-@@ -76,6 +135,27 @@
+@@ -76,6 +138,27 @@
      return C.clamp(1 - this.waveRemaining() / this.waveTotal, 0, 1);
    };
  
@@ -1810,7 +1964,15 @@ index c215bcc..02f7169 100644
    Battle.prototype.update = function (dt) {
      if (this.isTerminal()) return;
      if (!(dt > 0)) return;
-@@ -93,6 +173,12 @@
+@@ -87,12 +170,20 @@
+       guard++;
+       if (this.isTerminal()) break;
+     }
++    // 渲染插值系数：0..1 表示「距离上一个逻辑步」的进度
++    this.alpha = this.acc / STEP;
+   };
+ 
+   Battle.prototype.step = function (dt) {
      this.elapsed += dt;
      if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
      if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
@@ -1823,7 +1985,7 @@ index c215bcc..02f7169 100644
  
      if (this.state === 'prep') {
        this.phaseTimer -= dt;
-@@ -102,8 +188,11 @@
+@@ -102,8 +193,11 @@
      if (this.state === 'fighting') {
        this.spawnTimer -= dt;
        var guard = 0;
@@ -1836,7 +1998,7 @@ index c215bcc..02f7169 100644
          this.spawnTimer += this.spawnInterval;
          guard++;
        }
-@@ -111,18 +200,132 @@
+@@ -111,18 +205,132 @@
  
      this.updateEnemies(dt);
      if (this.isTerminal()) return;
@@ -1972,7 +2134,7 @@ index c215bcc..02f7169 100644
      this.waveTotal = this.spawnQueue.length;
      this.spawnTimer = 0;
      this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
-@@ -130,45 +333,89 @@
+@@ -130,45 +338,93 @@
    };
  
    Battle.prototype.spawnEnemy = function (type) {
@@ -1989,6 +2151,8 @@ index c215bcc..02f7169 100644
 +      tier: stats.tier,
        x: x,
        y: y,
++      px: x,
++      py: y,
        hp: stats.hp,
        maxHp: stats.hp,
        speed: stats.speed,
@@ -2032,6 +2196,8 @@ index c215bcc..02f7169 100644
 -      if (Math.max(Math.abs(e.x), Math.abs(e.y)) <= C.LEAK_RADIUS) {
 -        this.leakEnemy(e);
 -        this.enemies.splice(i, 1);
++      e.px = e.x;
++      e.py = e.y;
 +      if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
 +      if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
 +      if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
@@ -2071,7 +2237,7 @@ index c215bcc..02f7169 100644
        var step = e.speed * slowFactor * dt;
        e.x -= (e.x / dist) * step;
        e.y -= (e.y / dist) * step;
-@@ -176,75 +423,28 @@
+@@ -176,75 +432,28 @@
      }
    };
  
@@ -2161,7 +2327,7 @@ index c215bcc..02f7169 100644
      var candidates = [];
      for (var i = 0; i < this.enemies.length; i++) {
        var e = this.enemies[i];
-@@ -257,8 +457,9 @@
+@@ -257,8 +466,9 @@
      for (var j = 0; j < candidates.length && result.length < Math.max(1, count); j++) {
        result.push(candidates[j].enemy);
      }
@@ -2173,7 +2339,7 @@ index c215bcc..02f7169 100644
      return result;
    };
  
-@@ -290,13 +491,29 @@
+@@ -290,13 +500,29 @@
      var real = Math.min(amount, e.hp);
      e.hp -= amount;
      this.damageDealt += real;
@@ -2205,7 +2371,7 @@ index c215bcc..02f7169 100644
          reward: e.reward, id: e.id
        });
      }
-@@ -307,7 +524,7 @@
+@@ -307,7 +533,7 @@
      this.coins += bonus;
      this.waveCleared = this.wave;
      this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
@@ -2214,7 +2380,7 @@ index c215bcc..02f7169 100644
        this.state = 'victory';
        this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
        return;
-@@ -315,7 +532,7 @@
+@@ -315,7 +541,7 @@
      this.wave += 1;
      this.state = 'prep';
      this.phaseTimer = C.PREP_TIME;
@@ -2223,7 +2389,7 @@ index c215bcc..02f7169 100644
      this.events.push({ t: 'prep', wave: this.wave, seconds: C.PREP_TIME });
    };
  
-@@ -329,16 +546,44 @@
+@@ -329,16 +555,46 @@
        this.events.push({ t: 'reject', reason: 'coins', cost: cost });
        return { ok: false, reason: 'coins', cost: cost };
      }
@@ -2264,6 +2430,8 @@ index c215bcc..02f7169 100644
 +    this.noteSigilIntro(picked, index);
      this.coins -= cost;
      this.buyCount += 1;
++    this.spent += cost;
++    this.bought[picked] = (this.bought[picked] || 0) + 1;
      this.events.push({
 -      t: 'buy', index: index, type: type, level: 1, cost: cost
 +      t: 'buy', index: index, type: picked, level: 1, cost: cost
@@ -2273,7 +2441,7 @@ index c215bcc..02f7169 100644
    };
  
    Battle.prototype.merge = function (from, to) {
-@@ -349,7 +594,8 @@
+@@ -349,7 +605,8 @@
        return result;
      }
      this.events.push({
@@ -2283,7 +2451,7 @@ index c215bcc..02f7169 100644
      });
      return result;
    };
-@@ -377,8 +623,21 @@
+@@ -377,8 +634,21 @@
      return { ok: true };
    };
  
@@ -2305,7 +2473,7 @@ index c215bcc..02f7169 100644
        + this.waveCleared * 150
        + Math.round(this.baseHp * 4)
        + (this.state === 'victory' ? 600 : 0);
-@@ -389,11 +648,20 @@
+@@ -389,11 +659,20 @@
        score: this.getScore(),
        victory: this.state === 'victory',
        defeat: this.state === 'defeat',
@@ -2326,7 +2494,7 @@ index c215bcc..02f7169 100644
        elapsed: this.elapsed,
        seed: this.seed
      };
-@@ -406,6 +674,7 @@
+@@ -406,6 +685,7 @@
    };
  
    Battle.STEP = STEP;
@@ -2386,7 +2554,7 @@ index 5c92d4e..f02676f 100644
        to: to
      };
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
-index 456afce..2e36d16 100644
+index 456afce..e1d2e9b 100644
 --- a/game-Douyin/ember-watch/src/core/config.js
 +++ b/game-Douyin/ember-watch/src/core/config.js
 @@ -1,6 +1,8 @@
@@ -2532,7 +2700,7 @@ index 456afce..2e36d16 100644
 -      id: 'mite', name: '苔团', hp: 30, speed: 0.34, damage: 5,
 -      radius: 0.16, reward: 2
 +      id: 'mite', name: '苔团', tier: 'normal',
-+      hp: 30, speed: 0.62, damage: 4, attackInterval: 1.9,
++      hp: 30, speed: 0.62, damage: 5, attackInterval: 1.9,
 +      radius: 0.16, reward: 2, standoff: 0, knockResist: 0,
 +      color: '#b7d47a'
      },
@@ -2540,13 +2708,13 @@ index 456afce..2e36d16 100644
 -      id: 'runner', name: '迅狸', hp: 20, speed: 0.62, damage: 4,
 -      radius: 0.13, reward: 2
 +      id: 'runner', name: '迅狸', tier: 'normal',
-+      hp: 22, speed: 1.05, damage: 3, attackInterval: 1.25,
++      hp: 22, speed: 1.05, damage: 4, attackInterval: 1.25,
 +      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1,
 +      color: '#e3a05c'
 +    },
 +    spore: {
 +      id: 'spore', name: '孢子蛾', tier: 'normal',
-+      hp: 26, speed: 0.74, damage: 4, attackInterval: 2.1,
++      hp: 26, speed: 0.74, damage: 5, attackInterval: 2.1,
 +      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05,
 +      color: '#cfa8e0'
      },
@@ -2554,19 +2722,19 @@ index 456afce..2e36d16 100644
 -      id: 'brute', name: '石背獾', hp: 86, speed: 0.25, damage: 11,
 -      radius: 0.2, reward: 5
 +      id: 'brute', name: '石背獾', tier: 'elite',
-+      hp: 150, speed: 0.42, damage: 8, attackInterval: 1.7,
++      hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
 +      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5,
 +      color: '#c9c0a8'
 +    },
 +    shaman: {
 +      id: 'shaman', name: '枯枝巫', tier: 'elite',
-+      hp: 116, speed: 0.54, damage: 6, attackInterval: 2.2,
++      hp: 116, speed: 0.54, damage: 8, attackInterval: 2.2,
 +      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38,
 +      color: '#9b7fd4'
 +    },
 +    treant: {
 +      id: 'treant', name: '古树守卫', tier: 'boss',
-+      hp: 520, speed: 0.3, damage: 15, attackInterval: 2,
++      hp: 520, speed: 0.3, damage: 20, attackInterval: 2,
 +      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
 +      color: '#7fae5b'
      }
@@ -2596,7 +2764,7 @@ index 456afce..2e36d16 100644
 +      id: 'L1', name: '初火', subtitle: '第一夜的篝火',
 +      tip: '只有守夜矛可用：先学会踩格充能',
 +      pool: ['spear'], typeLimit: 1, countLimit: 2,
-+      startCoins: 10, hpScale: 0.85, flow: '教学',
++      startCoins: 10, hpScale: 0.95, flow: '教学',
 +      waves: [
 +        { mite: 4 },
 +        { mite: 5, runner: 1 },
@@ -2607,7 +2775,7 @@ index 456afce..2e36d16 100644
 +      id: 'L2', name: '双焰', subtitle: '弓与矛的配合',
 +      tip: '两种符印可以同时上阵，注意种类上限',
 +      pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3,
-+      startCoins: 14, hpScale: 0.95, flow: '升压',
++      startCoins: 14, hpScale: 1.15, flow: '升压',
 +      waves: [
 +        { mite: 5 },
 +        { mite: 4, runner: 3 },
@@ -2619,7 +2787,7 @@ index 456afce..2e36d16 100644
 +      id: 'L3', name: '药烟', subtitle: '学会修补篝火',
 +      tip: '月光草充满后治疗篝火，别无脑叠输出',
 +      pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4,
-+      startCoins: 16, hpScale: 1, flow: '回落',
++      startCoins: 16, hpScale: 1.45, flow: '回落',
 +      waves: [
 +        { mite: 6, runner: 2 },
 +        { spore: 3, runner: 3, mite: 3 },
@@ -2631,7 +2799,7 @@ index 456afce..2e36d16 100644
 +      id: 'L4', name: '霜夜', subtitle: '控场与爆发',
 +      tip: '霜纹符能冻住一整片，火种负责收割',
 +      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 4,
-+      startCoins: 18, hpScale: 0.96, flow: '峰值',
++      startCoins: 18, hpScale: 1.85, flow: '峰值',
 +      waves: [
 +        { mite: 6, runner: 3 },
 +        { spore: 4, runner: 3, brute: 1 },
@@ -2644,7 +2812,7 @@ index 456afce..2e36d16 100644
 +      id: 'L5', name: '疾行', subtitle: '加速连锁',
 +      tip: '疾行铃让守夜人跑得更快，全盘充能跟着加速',
 +      pool: ['spear', 'bow', 'flame', 'haste', 'frost'], typeLimit: 3, countLimit: 5,
-+      startCoins: 20, hpScale: 1.08, flow: '缓冲',
++      startCoins: 20, hpScale: 1.65, flow: '缓冲',
 +      waves: [
 +        { mite: 6, runner: 4 },
 +        { spore: 4, runner: 4, shaman: 1 },
@@ -2658,14 +2826,14 @@ index 456afce..2e36d16 100644
 +      tip: '全部符印解锁：带上你最顺手的组合',
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
 +      typeLimit: 4, countLimit: 6,
-+      startCoins: 24, hpScale: 1.15, flow: '首领',
++      startCoins: 26, hpScale: 2.2, flow: '首领',
 +      waves: [
-+        { mite: 7, runner: 5 },
-+        { spore: 5, runner: 5, brute: 1 },
-+        { runner: 7, spore: 4 },
-+        { brute: 3, shaman: 2, spore: 4 },
-+        { brute: 2, shaman: 2, runner: 5, mite: 4 },
-+        { treant: 1, brute: 2, shaman: 2, runner: 4, spore: 3 }
++        { mite: 9, runner: 6 },
++        { spore: 6, runner: 6, brute: 1 },
++        { runner: 9, spore: 5 },
++        { brute: 3, shaman: 2, spore: 5 },
++        { brute: 2, shaman: 2, runner: 6, mite: 5 },
++        { treant: 1, brute: 2, shaman: 2, runner: 5, spore: 4 }
 +      ]
 +    }
    ];
@@ -2678,9 +2846,9 @@ index 456afce..2e36d16 100644
 +   */
 +  var HERO = {
 +    path: [0, 1, 2, 5, 8, 7, 6, 3],
-+    speed: 3.4,         // 世界单位 / 秒（一圈约 2.9 秒）
-+    pause: 0.09,        // 进入格子后的停顿（秒）
-+    stepEvery: 0.38,    // 每走多少世界单位触发一次脚步
++    speed: 4.0,         // 世界单位 / 秒（一圈约 2 秒，连续移动不停顿）
++    reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
++    stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
 +    reactRange: 2.2,    // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
 +    startIndex: 0
 +  };
@@ -2855,14 +3023,16 @@ index 456afce..2e36d16 100644
    };
 diff --git a/game-Douyin/ember-watch/src/core/hero.js b/game-Douyin/ember-watch/src/core/hero.js
 new file mode 100644
-index 0000000..c841fe5
+index 0000000..8d15bcf
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/hero.js
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,211 @@
 +/**
 + * 守夜人巡逻（纯逻辑）：沿 3×3 棋盘内圈（8 个外格）顺时针走动。
 + * 走的是格子中心，因此会「踏上」符印格；只有进入格子的事件会触发反应与充能。
-+ * 渲染层读取公开状态做动画，充能由 battle 在消费事件时结算。
++ *
++ * 移动是**连续**的：到达格心不再停顿，剩余位移直接带入下一段；
++ * 渲染层用 prevX/prevY + battle.alpha 做插值，保证 60Hz 逻辑在高刷/掉帧下都不跳格。
 + */
 +(function (root, factory) {
 +  if (typeof module === 'object' && module.exports) {
@@ -2883,10 +3053,7 @@ index 0000000..c841fe5
 +    };
 +  }
 +
-+  /**
-+   * 巡逻点 = 格子中心（棋盘内圈）。
-+   * 守夜人因此在棋盘里穿行，踩到哪一格就给那一格的符印充能。
-+   */
++  /** 巡逻点 = 格子中心（棋盘内圈），守夜人因此在棋盘里穿行并踩到符印 */
 +  function patrolPoint(index) {
 +    return cellCenter(index);
 +  }
@@ -2904,9 +3071,9 @@ index 0000000..c841fe5
 +    this.to = patrolPoint(path[1 % path.length]);
 +    this.x = this.from.x;
 +    this.y = this.from.y;
-+    this.t = 0;
++    this.prevX = this.x;                    // 上一逻辑步的位置（渲染插值用）
++    this.prevY = this.y;
 +    this.moving = false;
-+    this.pauseTimer = 0;
 +    this.walk = 0;
 +    this.stepAcc = 0;
 +    this.foot = 0;
@@ -2918,7 +3085,8 @@ index 0000000..c841fe5
 +    this.entries = 0;
 +    this.lastEnter = -1;
 +    this.startPending = true;
-+    this.speedScale = 1;                    // 疾行咒（被 battle 设置）
++    this.speedScale = 1;                    // 疾行铃（被 battle 设置）
++    this.holdTimer = 0;                     // 调试/引导时暂停巡逻
 +  };
 +
 +  Hero.prototype.dirTo = function (x, y) {
@@ -2976,7 +3144,7 @@ index 0000000..c841fe5
 +    this.lastEnter = this.index;
 +    this.reactionInfo = this.resolveReaction(ctx);
 +    this.reaction = this.reactionInfo.kind;
-+    this.reactionTimer = C.HERO.pause + 0.24;
++    this.reactionTimer = C.HERO.reactionTime;
 +    events.push({
 +      t: 'heroEnter',
 +      index: this.index,
@@ -2987,67 +3155,80 @@ index 0000000..c841fe5
 +    });
 +  };
 +
++  /** 走向路径上的下一格（不做任何停顿） */
++  Hero.prototype.advance = function () {
++    this.pathPos = (this.pathPos + 1) % this.path.length;
++    this.index = this.path[this.pathPos];
++    this.from = { x: this.x, y: this.y };
++    this.to = patrolPoint(this.index);
++    var dir = this.dirTo(this.to.x, this.to.y);
++    this.facingAngle = dir.angle;
++    this.facing = dir.x < -0.05 ? -1 : 1;
++    this.moving = true;
++  };
++
 +  /** 推进巡逻；返回本帧产生的事件（进入格子 / 脚步） */
 +  Hero.prototype.update = function (dt, ctx) {
 +    var events = [];
 +    if (!(dt > 0)) return events;
 +
++    this.prevX = this.x;
++    this.prevY = this.y;
 +    if (this.reactionTimer > 0) this.reactionTimer = Math.max(0, this.reactionTimer - dt);
++    if (this.holdTimer > 0) {
++      this.holdTimer = Math.max(0, this.holdTimer - dt);
++      this.moving = false;
++      return events;
++    }
 +
 +    if (this.startPending) {
 +      this.startPending = false;
 +      this.enterCell(ctx, events);
-+      this.pauseTimer = C.HERO.pause;
-+      return events;
++      this.advance();
 +    }
 +
-+    if (this.pauseTimer > 0) {
-+      this.pauseTimer = Math.max(0, this.pauseTimer - dt);
-+      this.moving = false;
-+      if (this.pauseTimer === 0) {
-+        this.pathPos = (this.pathPos + 1) % this.path.length;
-+        this.index = this.path[this.pathPos];
-+        this.from = { x: this.x, y: this.y };
-+        this.to = patrolPoint(this.index);
-+        this.moving = true;
-+        this.walk = 0;
-+        this.stepAcc = 0;
-+        var dir = this.dirTo(this.to.x, this.to.y);
-+        this.facingAngle = dir.angle;
-+        this.facing = dir.x < -0.05 ? -1 : 1;
-+      }
-+      return events;
-+    }
-+
-+    this.moving = true;
-+    var dx = this.to.x - this.x;
-+    var dy = this.to.y - this.y;
-+    var dist = Math.sqrt(dx * dx + dy * dy);
 +    var move = C.HERO.speed * (this.speedScale || 1) * dt;
++    var moved = 0;
++    var guard = 0;
 +
-+    if (dist <= move || dist < 0.0001) {
++    while (move > 0 && guard < 6) {
++      var dx = this.to.x - this.x;
++      var dy = this.to.y - this.y;
++      var dist = Math.sqrt(dx * dx + dy * dy);
++
++      if (dist > move) {
++        var nx = dx / dist;
++        var ny = dy / dist;
++        this.x += nx * move;
++        this.y += ny * move;
++        this.walk += move;
++        moved += move;
++        this.facingAngle = Math.atan2(ny, nx);
++        this.facing = nx < -0.05 ? -1 : 1;
++        move = 0;
++        break;
++      }
++
++      // 到达格心：结算进入格子，并把剩余位移带进下一段（连续移动，不停顿）
 +      this.x = this.to.x;
 +      this.y = this.to.y;
 +      this.walk += dist;
++      moved += dist;
++      move -= dist;
 +      this.enterCell(ctx, events);
-+      this.pauseTimer = C.HERO.pause;
-+      this.moving = false;
-+      return events;
++      this.advance();
++      guard++;
 +    }
 +
-+    var nx = dx / dist;
-+    var ny = dy / dist;
-+    this.x += nx * move;
-+    this.y += ny * move;
-+    this.walk += move;
-+    this.facingAngle = Math.atan2(ny, nx);
-+    this.facing = nx < -0.05 ? -1 : 1;
++    this.moving = moved > 0;
 +
-+    this.stepAcc += move;
-+    if (this.stepAcc >= C.HERO.stepEvery) {
-+      this.stepAcc -= C.HERO.stepEvery;
-+      this.foot = this.foot ? 0 : 1;
-+      events.push({ t: 'heroStep', x: this.x, y: this.y, foot: this.foot });
++    if (moved > 0) {
++      this.stepAcc += moved;
++      if (this.stepAcc >= C.HERO.stepEvery) {
++        this.stepAcc -= C.HERO.stepEvery;
++        this.foot = this.foot ? 0 : 1;
++        events.push({ t: 'heroStep', x: this.x, y: this.y, foot: this.foot });
++      }
 +    }
 +
 +    return events;
@@ -3176,10 +3357,10 @@ index 0000000..ca1e4c7
 +  };
 +}));
 diff --git a/game-Douyin/ember-watch/src/platform/tt-adapter.js b/game-Douyin/ember-watch/src/platform/tt-adapter.js
-index e653743..ba38a81 100644
+index e653743..5f419cb 100644
 --- a/game-Douyin/ember-watch/src/platform/tt-adapter.js
 +++ b/game-Douyin/ember-watch/src/platform/tt-adapter.js
-@@ -1,17 +1,76 @@
+@@ -1,17 +1,79 @@
  /**
 - * 抖音小游戏适配器：tt.createCanvas / 触摸事件 / 本地存储 / 震动。
 - * 声音暂不使用外部音频资源；如需音效可在此接入 tt.createInnerAudioContext。
@@ -3250,9 +3431,12 @@ index e653743..ba38a81 100644
 +    }
 +  };
 +
-+  TTAudioBackend.prototype.play = function (name) {
++  TTAudioBackend.prototype.play = function (name, options) {
 +    var context = this.contextFor(name);
 +    if (!context) return;
++    try {
++      context.volume = Math.max(0.0001, this.volume * ((options && options.gain) || 1));
++    } catch (error) { /* 部分基础库不支持改音量 */ }
 +    try { context.stop(); } catch (error) { /* 首次播放时 stop 可能失败 */ }
 +    try { context.seek(0); } catch (error) { /* ignore */ }
 +    try { context.play(); } catch (error) { /* ignore */ }
@@ -3261,7 +3445,7 @@ index e653743..ba38a81 100644
    function TTAdapter() {
      var info = tt.getSystemInfoSync();
      this.canvas = tt.createCanvas();
-@@ -20,11 +79,7 @@
+@@ -20,11 +82,7 @@
      this.width = info.windowWidth || 375;
      this.height = info.windowHeight || 667;
      this.resizeCanvas(this.width, this.height);
@@ -3275,7 +3459,7 @@ index e653743..ba38a81 100644
        get: function (key) {
          try {
 diff --git a/game-Douyin/ember-watch/src/platform/web-adapter.js b/game-Douyin/ember-watch/src/platform/web-adapter.js
-index ffa63ae..e1a0e96 100644
+index ffa63ae..aae6e05 100644
 --- a/game-Douyin/ember-watch/src/platform/web-adapter.js
 +++ b/game-Douyin/ember-watch/src/platform/web-adapter.js
 @@ -1,27 +1,33 @@
@@ -3323,7 +3507,7 @@ index ffa63ae..e1a0e96 100644
      if (!this.ctx) {
        var Ctor = window.AudioContext || window.webkitAudioContext;
        if (!Ctor) return null;
-@@ -33,92 +39,76 @@
+@@ -33,92 +39,77 @@
      return this.ctx;
    };
  
@@ -3373,7 +3557,7 @@ index ffa63ae..e1a0e96 100644
 +      });
 +  };
 +
-+  WebAudioBackend.prototype.play = function (name) {
++  WebAudioBackend.prototype.play = function (name, options) {
      var ctx = this.ensure();
      if (!ctx) return;
 -    var start = ctx.currentTime + (delay || 0);
@@ -3392,10 +3576,11 @@ index ffa63ae..e1a0e96 100644
 -    gain.gain.exponentialRampToValueAtTime(volume || 0.06, start + 0.008);
 -    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 -    osc.connect(gain);
++    var gainValue = this.volume * ((options && options.gain) || 1);
 +    var source = ctx.createBufferSource();
 +    var gain = ctx.createGain();
 +    var start = ctx.currentTime;
-+    gain.gain.setValueAtTime(Math.max(0.0001, this.volume), start);
++    gain.gain.setValueAtTime(Math.max(0.0001, gainValue), start);
 +    source.buffer = buffer;
 +    source.connect(gain);
      gain.connect(ctx.destination);
@@ -3473,7 +3658,7 @@ index ffa63ae..e1a0e96 100644
      this.storage = {
        get: function (key) {
          try { return window.localStorage.getItem(key); } catch (error) { return null; }
-@@ -130,6 +120,8 @@
+@@ -130,6 +121,8 @@
      this._resizeCb = null;
      var self = this;
      window.addEventListener('resize', function () { self.measure(); });
@@ -3615,7 +3800,7 @@ index c1a7a36..97f6fcc 100644
  
      hero: { x: 352, y: 608 }
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
-index d71f76f..e363124 100644
+index d71f76f..f328a9a 100644
 --- a/game-Douyin/ember-watch/src/render/painter.js
 +++ b/game-Douyin/ember-watch/src/render/painter.js
 @@ -423,12 +423,22 @@
@@ -4393,7 +4578,7 @@ index d71f76f..e363124 100644
          ctx.closePath();
          ctx.fill();
        }
-@@ -1113,12 +1571,134 @@
+@@ -1113,21 +1571,211 @@
      }
    }
  
@@ -4516,6 +4701,7 @@ index d71f76f..e363124 100644
 +    drawApproachMist(ctx, app.time);
      drawBoard(ctx, app);
  
+-    // 敌人按纵坐标排序，靠下的在前面
 +    // 守夜人身上的加速 buff 同时用一条状态条提示（不遮挡符印）
 +    if (battle.heroBuffTimer > 0) {
 +      var chipW = 108;
@@ -4525,24 +4711,31 @@ index d71f76f..e363124 100644
 +        '#c8fff8', 'center', '700');
 +    }
 +
-     // 敌人按纵坐标排序，靠下的在前面
++    // 敌人按纵坐标排序，靠下的在前面；位置用 alpha 插值，避免逻辑步抖动
++    var alpha = battle.alpha === undefined ? 1 : battle.alpha;
      var list = battle.enemies.slice().sort(function (a, b) { return a.y - b.y; });
      for (var i = 0; i < list.length; i++) {
-@@ -1127,7 +1707,70 @@
+       var e = list[i];
+-      var pos = UI.worldToScreen(e.x, e.y);
++      var ex = (e.px === undefined ? e.x : e.px + (e.x - e.px) * alpha);
++      var ey = (e.py === undefined ? e.y : e.py + (e.y - e.py) * alpha);
++      var pos = UI.worldToScreen(ex, ey);
        drawEnemy(ctx, app, e, pos.x, pos.y);
      }
  
 -    drawHero(ctx, UI.hero.x, UI.hero.y, 1, app.time, false);
 +    var hero = battle.hero;
 +    if (hero) {
-+      var heroPos = UI.worldToScreen(hero.x, hero.y);
++      var hx0 = (hero.prevX === undefined ? hero.x : hero.prevX + (hero.x - hero.prevX) * alpha);
++      var hy0 = (hero.prevY === undefined ? hero.y : hero.prevY + (hero.y - hero.prevY) * alpha);
++      var heroPos = UI.worldToScreen(hx0, hy0);
 +      var reactionT = hero.reactionTimer > 0
-+        ? C.clamp(hero.reactionTimer / (C.HERO.pause + 0.24), 0, 1) : 0;
++        ? C.clamp(hero.reactionTimer / C.HERO.reactionTime, 0, 1) : 0;
 +      var buffed = battle.heroBuffTimer > 0;
 +
 +      // 站在格子外角一侧，避免把符印图标和充能条完全挡住
-+      var hlen = Math.sqrt(hero.x * hero.x + hero.y * hero.y) || 1;
-+      var buffOffset = { x: hero.x / hlen * 11, y: hero.y / hlen * 11 };
++      var hlen = Math.sqrt(hx0 * hx0 + hy0 * hy0) || 1;
++      var buffOffset = { x: hx0 / hlen * 16, y: hy0 / hlen * 16 };
 +
 +      // 加速 buff：脚下青色光环 + 拖影速度线
 +      if (buffed) {
@@ -4574,7 +4767,7 @@ index d71f76f..e363124 100644
 +        }
 +      }
 +
-+      drawHero(ctx, heroPos.x + buffOffset.x, heroPos.y + buffOffset.y - 4, 0.52, app.time, {
++      drawHero(ctx, heroPos.x + buffOffset.x, heroPos.y + buffOffset.y - 5, 0.46, app.time, {
 +        facing: hero.facing,
 +        walk: hero.walk,
 +        moving: hero.moving,
@@ -4600,7 +4793,7 @@ index d71f76f..e363124 100644
      drawProjectiles(ctx, battle);
  
      // 拖拽幽灵
-@@ -1143,7 +1786,7 @@
+@@ -1143,7 +1791,7 @@
          ctx.shadowColor = 'rgba(0,0,0,0.5)';
          ctx.shadowBlur = 12;
          ctx.shadowOffsetY = 6;
@@ -4609,7 +4802,7 @@ index d71f76f..e363124 100644
          fillRoundRect(ctx, app.drag.x - 36, app.drag.y - 36, 72, 72, 14, alphaColor(def.dark, 0.92));
          ctx.restore();
          drawItemIcon(ctx, item.type, app.drag.x, app.drag.y - 3, 48, false);
-@@ -1235,16 +1878,20 @@
+@@ -1235,16 +1883,20 @@
      ctx.fillRect(0, 0, W, 148);
  
      // 标题
@@ -4636,7 +4829,7 @@ index d71f76f..e363124 100644
          ctx.strokeStyle = i <= battle.waveCleared ? 'rgba(140,196,96,0.75)' : 'rgba(72,66,48,0.8)';
          ctx.lineWidth = 4;
          ctx.beginPath();
-@@ -1253,7 +1900,7 @@
+@@ -1253,7 +1905,7 @@
          ctx.stroke();
        }
        var done = i < battle.waveCleared;
@@ -4645,7 +4838,7 @@ index d71f76f..e363124 100644
          && battle.state !== 'victory';
        ctx.beginPath();
        ctx.arc(cx, track.y, current ? 12.5 : 11, 0, Math.PI * 2);
-@@ -1319,6 +1966,22 @@
+@@ -1319,6 +1971,22 @@
      // 波次状态（顶部，避免遮挡下方出场的敌人）
      drawWaveStatus(ctx, app);
  
@@ -4668,7 +4861,7 @@ index d71f76f..e363124 100644
      // 号角
      drawHornButton(ctx, app);
  
-@@ -1408,7 +2071,7 @@
+@@ -1408,7 +2076,7 @@
      var status = battle.state === 'prep'
        ? Math.max(0, Math.ceil(battle.phaseTimer)) + ' 秒后进攻'
        : '剩余 ' + battle.waveRemaining();
@@ -4677,7 +4870,7 @@ index d71f76f..e363124 100644
      txt(ctx, text, w.x, w.y, 10.5,
        battle.state === 'prep' ? '#e8c77f' : 'rgba(232,220,190,0.88)',
        'center', '600', 'rgba(10,8,5,0.7)');
-@@ -1423,9 +2086,9 @@
+@@ -1423,9 +2091,9 @@
  
    function drawHint(ctx, app) {
      var tips = [
@@ -4690,7 +4883,7 @@ index d71f76f..e363124 100644
      ];
      var text = tips[C.clamp(app.tipStage, 0, 2)];
      var y = UI.hint.y;
-@@ -1523,7 +2186,7 @@
+@@ -1523,7 +2191,7 @@
      ctx.restore();
  
      drawFire(ctx, 240, 452, 1.55, app.time, 1.6);
@@ -4699,7 +4892,7 @@ index d71f76f..e363124 100644
  
      // 两只探头的小怪
      var mite = { id: 901, type: 'mite', x: -6, y: 2, radius: 0.16, hp: 10, maxHp: 10 };
-@@ -1558,13 +2221,14 @@
+@@ -1558,13 +2226,14 @@
      ctx.shadowBlur = 26;
      txt(ctx, '篝火守夜人', 240, titleY, 46, '#ffe9b0', 'center', '700', 'rgba(40,22,10,0.9)');
      ctx.restore();
@@ -4717,7 +4910,7 @@ index d71f76f..e363124 100644
  
      // 按钮
      drawButton(ctx, UI.start.play, '开始守夜', 'primary');
-@@ -1621,71 +2285,245 @@
+@@ -1621,71 +2290,255 @@
      drawPanel(ctx, panel);
  
      txt(ctx, '守夜指南', 240, 142, 25, '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
@@ -4823,18 +5016,27 @@ index d71f76f..e363124 100644
 +    txt(ctx, '已解锁 ' + (app.unlocked + 1) + '/' + C.LEVELS.length + ' · 通关解锁下一关',
 +      240, 174, 10.5, 'rgba(214,194,154,0.7)', 'center', '600');
 +
++    // 下一关提示：第一关还没通关的已解锁关卡标成「推荐」，给玩家明确的下一步
++    var nextIndex = -1;
++    for (var n = 0; n < C.LEVELS.length; n++) {
++      if (app.isUnlocked(n) && app.levelBestOf(C.LEVELS[n]) <= 0) { nextIndex = n; break; }
++    }
++    if (nextIndex < 0) nextIndex = Math.min(app.unlocked, C.LEVELS.length - 1);
++
 +    for (var i = 0; i < C.LEVELS.length; i++) {
 +      var level = C.LEVELS[i];
 +      var row = app.levelRow(i);
 +      var unlocked = app.isUnlocked(i);
 +      var best = app.levelBestOf(level);
 +      var cleared = best > 0;
++      var isNext = unlocked && i === nextIndex;
 +
 +      fillRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
 +        unlocked ? 'rgba(36,29,19,0.92)' : 'rgba(24,20,15,0.72)');
 +      strokeRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
-+        unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
-+          : 'rgba(80,70,54,0.42)', 1.4);
++        isNext ? 'rgba(255,214,130,0.95)'
++          : (unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
++            : 'rgba(80,70,54,0.42)'), isNext ? 2 : 1.4);
 +
 +      txt(ctx, String(i + 1), row.x + 26, row.y + row.h / 2, 20,
 +        unlocked ? '#f0cf8b' : 'rgba(150,140,120,0.45)', 'center', '700');
@@ -4855,9 +5057,10 @@ index d71f76f..e363124 100644
 +
 +      txt(ctx, '种类≤' + level.typeLimit + ' · 数量≤' + level.countLimit,
 +        row.x + row.w - 14, row.y + 64, 9, 'rgba(196,180,148,0.6)', 'right', '500');
-+      txt(ctx, cleared ? '最佳 ' + best : (unlocked ? '未通关' : '未解锁'),
++      txt(ctx, cleared ? '最佳 ' + best : (unlocked ? (isNext ? '▶ 推荐' : '未通关') : '未解锁'),
 +        row.x + row.w - 14, row.y + 22, 11,
-+        cleared ? '#e6c479' : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)'),
++        cleared ? '#e6c479' : (isNext ? '#ffe1a0'
++          : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)')),
 +        'right', '600');
 +
 +      if (!unlocked) {
@@ -4996,7 +5199,7 @@ index d71f76f..e363124 100644
      ctx.fillStyle = 'rgba(5,9,4,0.7)';
      ctx.fillRect(0, 0, W, H);
  
-@@ -1694,64 +2532,80 @@
+@@ -1694,64 +2547,80 @@
  
      var victory = summary.victory;
      var titleColor = victory ? '#a8e07a' : '#e08a70';
@@ -5096,7 +5299,7 @@ index d71f76f..e363124 100644
    }
  
    function drawPause(ctx, app) {
-@@ -1781,6 +2635,10 @@
+@@ -1781,6 +2650,10 @@
      } else if (app.screen === 'guide') {
        drawStartScene(ctx, app);
        drawGuide(ctx, app);
@@ -5107,7 +5310,7 @@ index d71f76f..e363124 100644
      } else {
        drawBattleScene(ctx, app);
        ctx.restore();
-@@ -1788,6 +2646,9 @@
+@@ -1788,6 +2661,9 @@
        if (app.screen === 'playing') {
          drawHud(ctx, app);
        }
@@ -5117,8 +5320,307 @@ index d71f76f..e363124 100644
        if (app.paused && app.screen === 'playing') {
          drawPause(ctx, app);
        }
+diff --git a/game-Douyin/ember-watch/test/bots.js b/game-Douyin/ember-watch/test/bots.js
+new file mode 100644
+index 0000000..8538b5b
+--- /dev/null
++++ b/game-Douyin/ember-watch/test/bots.js
+@@ -0,0 +1,293 @@
++/**
++ * 机器人平衡模拟：3 种策略 × 多个种子 × 6 关，输出胜率 / 通关时间 / 篝火剩余 /
++ * 金币花费 / 符印使用 / 失败波次，用来定位难度尖峰（尤其第 6 关）。
++ *
++ * 用法：
++ *   node test/bots.js                # 全量报告（3 策略 × 6 关 × 12 种子）
++ *   node test/bots.js --seeds 30     # 加大样本
++ *   node test/bots.js --level 5      # 只看第 6 关
++ *   node test/bots.js --json         # 机器可读
++ */
++'use strict';
++
++var path = require('path');
++var Config = require(path.join(__dirname, '../src/core/config.js'));
++var Sigils = require(path.join(__dirname, '../src/core/sigils.js'));
++var Battle = require(path.join(__dirname, '../src/core/battle.js'));
++
++var STEP_DT = 1 / 30;
++var BOT_INTERVAL = 0.4;
++
++/** 关卡可用池里挑一套「进攻向」携带：优先矛/火/霜，再补弓 */
++function offensiveLoadout(level) {
++  var prefer = ['spear', 'flame', 'frost', 'bow', 'haste', 'herb'];
++  var out = [];
++  for (var i = 0; i < prefer.length && out.length < level.countLimit; i++) {
++    if (level.pool.indexOf(prefer[i]) < 0) continue;
++    out.push(prefer[i]);
++    if (uniqueCount(out) >= level.typeLimit) {
++      // 种类到上限后只重复已有种类
++      var loop = 0;
++      while (out.length < level.countLimit && loop < 12) {
++        out.push(out[out.length % uniqueCount(out)]);
++        loop++;
++      }
++      break;
++    }
++  }
++  while (out.length < Math.min(level.countLimit, level.pool.length)) {
++    out.push(level.pool[out.length % level.pool.length]);
++  }
++  return out.slice(0, level.countLimit);
++}
++
++function uniqueCount(list) {
++  var seen = {};
++  var n = 0;
++  for (var i = 0; i < list.length; i++) {
++    if (seen[list[i]]) continue;
++    seen[list[i]] = true;
++    n++;
++  }
++  return n;
++}
++
++function firstEmpty(battle) {
++  for (var i = 0; i < 9; i++) {
++    if (battle.board.isEmpty(i)) return i;
++  }
++  return -1;
++}
++
++function buyIfPossible(battle, wanted) {
++  var free = firstEmpty(battle);
++  if (free < 0) return false;
++  if (battle.coins < battle.buyCost()) return false;
++  var res = battle.buy(free);
++  if (res.ok && wanted) wanted(res.type);
++  return res.ok;
++}
++
++function mergeOnce(battle, sameTypeFirst) {
++  var pairs = battle.board.mergeablePairs();
++  if (!pairs.length) return false;
++  var best = pairs[0];
++  var bestLevel = -1;
++  for (var i = 0; i < pairs.length; i++) {
++    var a = battle.board.at(pairs[i][0]);
++    var score = a.level * 10 + (sameTypeFirst ? 1 : 0);
++    if (score > bestLevel) {
++      bestLevel = score;
++      best = pairs[i];
++    }
++  }
++  return battle.merge(best[0], best[1]).ok;
++}
++
++/**
++ * 3 种策略：
++ * - balanced：有钱就买、优先合成高等级，号角在 5 只以上或耐久 60% 以下
++ * - merge-first：先合成再买，号角更保守（4 只 / 75%）
++ * - dps-focus：进攻向携带，优先同种合成堆高阶，号角最激进（3 只 / 80%）
++ */
++var STRATEGIES = {
++  balanced: {
++    name: 'balanced',
++    loadout: function (level) { return Sigils.defaultLoadout(level); },
++    tick: function (battle) {
++      mergeOnce(battle, false);
++      buyIfPossible(battle);
++      if (battle.hornCooldown <= 0
++        && (battle.enemies.length >= 5 || battle.baseHp <= battle.maxHp * 0.6)) {
++        battle.useHorn();
++      }
++    }
++  },
++  'merge-first': {
++    name: 'merge-first',
++    loadout: function (level) { return Sigils.defaultLoadout(level); },
++    tick: function (battle) {
++      var merged = mergeOnce(battle, true);
++      if (!merged) buyIfPossible(battle);
++      else if (battle.board.items().length < 3) buyIfPossible(battle);
++      if (battle.hornCooldown <= 0
++        && (battle.enemies.length >= 4 || battle.baseHp <= battle.maxHp * 0.75)) {
++        battle.useHorn();
++      }
++    }
++  },
++  'dps-focus': {
++    name: 'dps-focus',
++    loadout: offensiveLoadout,
++    tick: function (battle) {
++      mergeOnce(battle, true);
++      buyIfPossible(battle);
++      if (battle.hornCooldown <= 0
++        && (battle.enemies.length >= 3 || battle.baseHp <= battle.maxHp * 0.8)) {
++        battle.useHorn();
++      }
++    }
++  },
++  // 手生玩家：只买不合成、号角拖延到最后 → 作为难度下限参考
++  casual: {
++    name: 'casual',
++    loadout: function (level) { return Sigils.defaultLoadout(level); },
++    tick: function (battle) {
++      buyIfPossible(battle);
++      if (battle.hornCooldown <= 0 && battle.baseHp <= battle.maxHp * 0.5) {
++        battle.useHorn();
++      }
++    }
++  }
++};
++
++function runOne(strategyName, levelIndex, seed, maxSeconds) {
++  var strategy = STRATEGIES[strategyName];
++  if (!strategy) throw new Error('unknown strategy ' + strategyName);
++  var level = Config.LEVELS[levelIndex];
++  var loadout = strategy.loadout(level);
++  var battle = new Battle({ seed: seed, levelIndex: levelIndex, loadout: loadout });
++  var timer = 0;
++  var failWave = 0;
++  var hpByWave = [];
++
++  while (!battle.isTerminal() && battle.elapsed < (maxSeconds || 240)) {
++    timer += STEP_DT;
++    if (timer >= BOT_INTERVAL) {
++      timer = 0;
++      strategy.tick(battle);
++    }
++    var waveBefore = battle.wave;
++    battle.update(STEP_DT);
++    if (battle.wave !== waveBefore) {
++      hpByWave.push({ wave: waveBefore, hp: battle.baseHp });
++    }
++    if (battle.isTerminal() && battle.state === 'defeat') failWave = battle.wave;
++  }
++
++  var summary = battle.getSummary();
++  summary.loadout = loadout;
++  summary.items = battle.board.items().map(function (entry) {
++    return entry.item.type + 'L' + entry.item.level;
++  });
++  summary.bought = battle.bought;
++  summary.spent = battle.spent;
++  summary.failWave = failWave;
++  summary.heroBuffTime = battle.heroBuffTimer;
++  summary.hpByWave = hpByWave;
++  return summary;
++}
++
++function percentile(list, q) {
++  if (!list.length) return 0;
++  var sorted = list.slice().sort(function (a, b) { return a - b; });
++  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
++}
++
++function avg(list) {
++  if (!list.length) return 0;
++  var sum = 0;
++  for (var i = 0; i < list.length; i++) sum += list[i];
++  return sum / list.length;
++}
++
++function report(options) {
++  options = options || {};
++  var seeds = [];
++  var seedCount = options.seeds || 12;
++  for (var s = 0; s < seedCount; s++) seeds.push(1000 + s * 7919);
++  var levels = options.level === undefined
++    ? Config.LEVELS.map(function (_, i) { return i; })
++    : [options.level];
++  var names = options.strategies || Object.keys(STRATEGIES);
++  var rows = [];
++
++  levels.forEach(function (levelIndex) {
++    names.forEach(function (name) {
++      var results = seeds.map(function (seed) {
++        return runOne(name, levelIndex, seed, options.maxSeconds);
++      });
++      var wins = results.filter(function (r) { return r.victory; });
++      var times = wins.map(function (r) { return r.elapsed; });
++      var hps = wins.map(function (r) { return r.baseHp; });
++      var failWaves = {};
++      results.forEach(function (r) {
++        if (r.victory) return;
++        failWaves[r.failWave] = (failWaves[r.failWave] || 0) + 1;
++      });
++      var itemCount = {};
++      results.forEach(function (r) {
++        r.items.forEach(function (id) {
++          var type = id.split('L')[0];
++          itemCount[type] = (itemCount[type] || 0) + 1;
++        });
++      });
++      rows.push({
++        level: levelIndex + 1,
++        levelName: Config.LEVELS[levelIndex].name,
++        strategy: name,
++        games: results.length,
++        winRate: +(wins.length / results.length).toFixed(2),
++        avgTime: +avg(times).toFixed(1),
++        p90Time: +percentile(times, 0.9).toFixed(1),
++        avgHp: +avg(hps).toFixed(0),
++        avgSpent: +avg(results.map(function (r) { return r.spent; })).toFixed(0),
++        avgBought: +avg(results.map(function (r) {
++          var n = 0;
++          for (var k in r.bought) n += r.bought[k];
++          return n;
++        })).toFixed(1),
++        avgLevel: +avg(results.map(function (r) {
++          if (!r.items.length) return 0;
++          var sum = 0;
++          r.items.forEach(function (id) { sum += parseInt(id.split('L')[1], 10); });
++          return sum / r.items.length;
++        })).toFixed(2),
++        failures: failWaves,
++        items: itemCount
++      });
++    });
++  });
++
++  return rows;
++}
++
++function printReport(rows) {
++  var pad = function (value, width) {
++    var text = String(value);
++    while (text.length < width) text += ' ';
++    return text;
++  };
++  console.log('关卡  策略        胜率   通关均时  P90    剩余耐久 花费 购买 均阶  失败波次');
++  rows.forEach(function (r) {
++    var fails = Object.keys(r.failures).length
++      ? Object.keys(r.failures).map(function (w) { return w + '波×' + r.failures[w]; }).join(' ')
++      : '-';
++    console.log(pad('L' + r.level, 6) + pad(r.strategy, 12)
++      + pad((r.winRate * 100).toFixed(0) + '%', 7)
++      + pad(r.avgTime ? r.avgTime + 's' : '-', 9)
++      + pad(r.p90Time ? r.p90Time + 's' : '-', 7)
++      + pad(r.avgHp, 9) + pad(r.avgSpent, 5) + pad(r.avgBought, 5)
++      + pad(r.avgLevel, 6) + fails);
++  });
++}
++
++function main() {
++  var args = process.argv.slice(2);
++  var options = {};
++  args.forEach(function (arg, i) {
++    if (arg === '--seeds') options.seeds = parseInt(args[i + 1], 10) || 12;
++    else if (arg === '--level') options.level = parseInt(args[i + 1], 10) - 1;
++    else if (arg === '--json') options.json = true;
++  });
++  var rows = report(options);
++  if (options.json) {
++    console.log(JSON.stringify(rows, null, 2));
++    return;
++  }
++  printReport(rows);
++}
++
++if (require.main === module) main();
++
++module.exports = { report: report, runOne: runOne, STRATEGIES: STRATEGIES, printReport: printReport };
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
-index 77208ff..5e0ff66 100644
+index 77208ff..220f008 100644
 --- a/game-Douyin/ember-watch/test/run-tests.js
 +++ b/game-Douyin/ember-watch/test/run-tests.js
 @@ -1,5 +1,7 @@
@@ -5235,7 +5737,7 @@ index 77208ff..5e0ff66 100644
  });
  
  test('随机：同种子序列一致，不同种子不同', function () {
-@@ -151,86 +221,315 @@ test('棋盘：拖到空格移动，拖到道具交换', function () {
+@@ -151,86 +221,317 @@ test('棋盘：拖到空格移动，拖到道具交换', function () {
    assertEqual(board.at(8).type, 'herb', '8 格是月光草');
  });
  
@@ -5427,8 +5929,11 @@ index 77208ff..5e0ff66 100644
 +  target(battle);
 +  battle.onHeroEnter({ index: 0 });
 +  assertEqual(battle.fires, 1, '出现目标即开火');
-+});
-+
+ });
+ 
+-test('敌人抵达结界会扣篝火血量，归零判负', function () {
+-  var battle = new Battle({ seed: 8 });
+-  battle.baseHp = 3;
 +test('治疗符：充满后修复篝火，满耐久时待命', function () {
 +  var setup = soloSigil('herb');
 +  var battle = setup.battle;
@@ -5450,14 +5955,13 @@ index 77208ff..5e0ff66 100644
 +  assertClose(battle.hero.speedScale, stats.buffScale, 0.001, '移速提升');
 +  battle.state = 'prep';
 +  battle.phaseTimer = 999;
++  // 移除符印，避免守夜人继续踩格把 buff 续上
++  battle.board.reset();
 +  advance(battle, stats.buffTime + 0.3);
 +  assertEqual(battle.heroBuffTimer, 0, 'buff 到点结束');
 +  assertClose(battle.hero.speedScale, 1, 0.001, '移速恢复');
- });
- 
--test('敌人抵达结界会扣篝火血量，归零判负', function () {
--  var battle = new Battle({ seed: 8 });
--  battle.baseHp = 3;
++});
++
 +test('疾行符：加速期间踩格更快（连锁）', function () {
 +  function entriesIn(seconds, buffed) {
 +    var battle = new Battle({ seed: 8, levelIndex: 5, loadout: ['spear'] });
@@ -5613,7 +6117,7 @@ index 77208ff..5e0ff66 100644
    var first = battle.useHorn();
    assert(first.ok, '首次可用');
    assertClose(battle.hornCooldown, Config.HORN_COOLDOWN, 0.01, '进入冷却');
-@@ -240,10 +539,10 @@ test('号角：减速敌人并进入冷却', function () {
+@@ -240,10 +541,10 @@ test('号角：减速敌人并进入冷却', function () {
    assertEqual(battle.useHorn().ok, true, '冷却结束可再用');
  });
  
@@ -5628,7 +6132,7 @@ index 77208ff..5e0ff66 100644
    battle.state = 'fighting';
    battle.spawnQueue = [];
    battle.enemies = [];
-@@ -254,8 +553,8 @@ test('通关：清空第六波后判定胜利', function () {
+@@ -254,8 +555,8 @@ test('通关：清空第六波后判定胜利', function () {
  });
  
  test('确定性：同种子 + 同操作 = 同结果', function () {
@@ -5639,7 +6143,7 @@ index 77208ff..5e0ff66 100644
    var summaryA = playBot(a, 200);
    var summaryB = playBot(b, 200);
    assertEqual(summaryA.score, summaryB.score, '分数一致');
-@@ -264,27 +563,116 @@ test('确定性：同种子 + 同操作 = 同结果', function () {
+@@ -264,27 +565,177 @@ test('确定性：同种子 + 同操作 = 同结果', function () {
    assertEqual(summaryA.waveReached, summaryB.waveReached, '波次一致');
  });
  
@@ -5673,6 +6177,67 @@ index 77208ff..5e0ff66 100644
 -  battle.baseHp = 50;
 -  battle.state = 'fighting';
 -  assertEqual(battle.getScore(), 10 * 10 + 2 * 150 + 200, '公式正确');
++test('巡逻：连续移动，格心不停顿（最多 1 帧静止）', function () {
++  var battle = new Battle({ seed: 31, levelIndex: 2, loadout: ['spear'] });
++  battle.state = 'prep';
++  battle.phaseTimer = 999;
++  var lastX = battle.hero.x;
++  var lastY = battle.hero.y;
++  var still = 0;
++  var maxStill = 0;
++  var entries = 0;
++  for (var i = 0; i < 180; i++) {
++    var before = battle.hero.entries;
++    battle.update(1 / 60);
++    entries += battle.hero.entries - before;
++    var dx = battle.hero.x - lastX;
++    var dy = battle.hero.y - lastY;
++    if (Math.sqrt(dx * dx + dy * dy) < 1e-7) {
++      still++;
++      if (still > maxStill) maxStill = still;
++    } else {
++      still = 0;
++    }
++    lastX = battle.hero.x;
++    lastY = battle.hero.y;
++  }
++  assert(maxStill <= 1, '没有格心停顿，最长静止帧=' + maxStill);
++  assert(entries >= 7, '3 秒内至少进入 7 个格子，实际=' + entries);
++});
++
++test('巡逻：渲染插值 alpha 在 0..1，主角 prevX 跟随逻辑步', function () {
++  var battle = new Battle({ seed: 32, levelIndex: 0, loadout: ['spear'] });
++  battle.state = 'prep';
++  battle.phaseTimer = 999;
++  battle.update(1 / 60);
++  var hero = battle.hero;
++  assert(battle.alpha >= 0 && battle.alpha < 1.0001, 'alpha 合法，实际=' + battle.alpha);
++  var moved = Math.abs(hero.x - hero.prevX) + Math.abs(hero.y - hero.prevY);
++  assert(moved <= 0.2, '单步位移不会跳格，实际=' + moved);
++});
++
++/* --------------------------- 关卡平衡 --------------------------- */
++
++test('平衡：第 6 关在熟练机器人手里可以通关（不要把首领关做成死墙）', function () {
++  var bots = require(path.join(__dirname, 'bots.js'));
++  var results = [1000, 8919, 16838].map(function (seed) {
++    return bots.runOne('balanced', 5, seed);
++  });
++  var wins = results.filter(function (r) { return r.victory; }).length;
++  assert(wins >= 2, '3 个种子里至少赢 2 次，实际=' + wins);
++  var avgHp = results.reduce(function (a, r) { return a + r.baseHp; }, 0) / results.length;
++  assert(avgHp > 0, '通关时有剩余耐久');
++});
++
++test('平衡：难度曲线不是线性堆怪（第 4 关峰值、第 5 关缓冲）', function () {
++  var level4 = Config.LEVELS[3];
++  var level5 = Config.LEVELS[4];
++  assert(level4.hpScale >= level5.hpScale, '峰值关血量系数不低于缓冲关');
++  assert(level5.pool.length > level4.pool.length, '缓冲关提供更多解法');
++  assert(Config.LEVELS.every(function (l) { return l.pool.length <= 6 && l.countLimit <= 6; }),
++    '关卡池与携带上限在可控范围');
++});
++
 +/* --------------------------- 巡逻 / 引导 / 存档辅助 --------------------------- */
 +
 +test('巡逻：主角在棋盘内圈走动，只按进入格子触发', function () {
@@ -5687,7 +6252,7 @@ index 77208ff..5e0ff66 100644
 +  var steps = events.filter(function (e) { return e.t === 'heroStep'; });
 +  assert(enters.length >= 3, '有进入格子事件');
 +  assert(steps.length >= 1, '有脚步事件');
-+  assert(enters.length <= 20, '进入事件不是逐帧触发，实际=' + enters.length);
++  assert(enters.length <= 40, '进入事件不是逐帧触发，实际=' + enters.length);
 +  enters.forEach(function (e) {
 +    assert(Config.HERO.path.indexOf(e.index) >= 0, '进入的是内圈格子');
 +    assert(e.reaction === 'monster' || e.reaction === 'sigil' || e.reaction === 'campfire',
@@ -6016,7 +6581,7 @@ index 2c38d12..385d0b3 100644
 +console.log('    screen=' + app.screen + ' level=' + battleStats.level
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
-index 9e7a147..b21830b 100644
+index 9e7a147..bf3c5b8 100644
 --- a/game-Douyin/ember-watch/tools/capture-screens.js
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
 @@ -1,5 +1,9 @@
@@ -6123,7 +6688,7 @@ index 9e7a147..b21830b 100644
    await click(240, 672, 500);
    s = await state();
    check('点击「玩法说明」进入引导页', s.screen === 'guide', s);
-@@ -162,91 +199,252 @@ async function main() {
+@@ -162,91 +199,353 @@ async function main() {
  
    await click(240, 702, 700);
    s = await state();
@@ -6222,7 +6787,8 @@ index 9e7a147..b21830b 100644
 +  check('主角在棋盘内圈踩格充能', s.charges > 0, s.charges);
 +  check('主角位置在棋盘内圈', !!s.hero && Math.abs(s.hero.x) <= 1.001
 +    && Math.abs(s.hero.y) <= 1.001, s.hero);
-+
+ 
+-  // 继续快进直至通关
 +  // 等待某个符印满充（能看到满充进度条）
 +  s = await waitFor(function (st) {
 +    return st.items.some(function (item) { return item.charge >= item.need; });
@@ -6231,8 +6797,7 @@ index 9e7a147..b21830b 100644
 +    return item.charge >= item.need;
 +  }), s.items);
 +  await screenshot('06-charge-full.png');
- 
--  // 继续快进直至通关
++
 +  // 推进到夜袭，检查怪物从森林边缘走过来的长路径
 +  await evaluate('window.__QA__.autoplay(14)');
 +  await sleep(200);
@@ -6301,14 +6866,14 @@ index 9e7a147..b21830b 100644
 -  await click(150, 603, 500);
 +  // 第二关开始后清空棋盘并挂机 → 失败
 +  await click(240, 690, 800);
-   s = await state();
--  check('「再来一局」重置到新一局', s.screen === 'playing' && s.coins === 28 && s.baseHp === 100 && s.wave === 1 && s.items.length === 0, s);
--  await screenshot('10-restart.png');
++  s = await state();
 +  check('第二关进入战斗', s.screen === 'playing' && s.level === 2, s);
 +  await evaluate('window.__QA__.bareBattle(4242)');
 +  await evaluate('window.__QA__.idle(220)');
 +  await sleep(400);
-+  s = await state();
+   s = await state();
+-  check('「再来一局」重置到新一局', s.screen === 'playing' && s.coins === 28 && s.baseHp === 100 && s.wave === 1 && s.items.length === 0, s);
+-  await screenshot('10-restart.png');
 +  check('没有符印时必定失败', s.screen === 'result' && s.summary
 +    && s.summary.defeat === true, s.summary);
 +  await screenshot('12-defeat.png');
@@ -6335,6 +6900,70 @@ index 9e7a147..b21830b 100644
  
 +  /* ---------------------- 高强度战斗场景：截图 + 录屏 ---------------------- */
 +
++
++  /** 录一段 6 秒的守夜人巡逻短片（空场），证明移动是连续的 */
++  async function recordHeroLap(ffmpegOk) {
++    var dir = path.join(OUT_DIR, '.frames-hero');
++    fs.mkdirSync(dir, { recursive: true });
++    await evaluate('window.__QA__.openLoadout(0)');
++    await sleep(200);
++    await evaluate('window.__QA__.app.startBattle(0, window.__QA__.app.loadout, 77)');
++    await sleep(250);
++    await send('Emulation.setDeviceMetricsOverride', {
++      width: 480, height: 854, deviceScaleFactor: 1, mobile: true
++    });
++    var frames = 0;
++    var started = Date.now();
++    while (Date.now() - started < 6200 && frames < 64) {
++      var shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, fromSurface: true });
++      fs.writeFileSync(path.join(dir, 'frame_' + String(frames).padStart(3, '0') + '.jpg'),
++        Buffer.from(shot.data, 'base64'));
++      frames++;
++      await sleep(100);
++    }
++    await send('Emulation.setDeviceMetricsOverride', {
++      width: 480, height: 854, deviceScaleFactor: 2, mobile: true
++    });
++    var lapFps = Math.max(4, Math.min(15, frames / ((Date.now() - started) / 1000)));
++    console.log('  · 巡逻录制帧数 ' + frames + '（编码 ' + lapFps.toFixed(1) + 'fps）');
++    if (!ffmpegOk) return;
++    try {
++      childProcess.execFileSync('ffmpeg', [
++        '-y', '-framerate', lapFps.toFixed(2), '-i', path.join(dir, 'frame_%03d.jpg'),
++        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-movflags', '+faststart',
++        path.join(OUT_DIR, 'hero-lap.mp4')
++      ], { stdio: 'ignore' });
++      check('生成连续巡逻 MP4', fs.existsSync(path.join(OUT_DIR, 'hero-lap.mp4')),
++        'hero-lap.mp4');
++    } catch (error) {
++      console.log('  ! 巡逻片段编码失败: ' + error.message);
++    }
++    fs.readdirSync(dir).forEach(function (name) { fs.unlinkSync(path.join(dir, name)); });
++    fs.rmdirSync(dir);
++  }
++
++  /** 第 6 关实战：固定种子跑机器人，验证首领关可通关 */
++  async function level6Victory() {
++    var seeds = [1000, 8919, 16838, 24757];
++    var summary = null;
++    for (var i = 0; i < seeds.length; i++) {
++      await evaluate('window.__QA__.openLoadout(5)');
++      await evaluate('window.__QA__.app.startBattle(5, window.__QA__.app.loadout, ' + seeds[i] + ')');
++      await sleep(200);
++      summary = await evaluate('window.__QA__.autoplay(420)');
++      if (summary && summary.victory) break;
++    }
++    await sleep(300);
++    s = await state();
++    check('第 6 关（首领）机器人可以通关', !!summary && summary.victory,
++      summary && { seed: summary.seed, wave: summary.waveReached, hp: summary.baseHp });
++    if (summary && summary.victory) {
++      check('第 6 关通关后结算页显示胜利', s.screen === 'result' && s.summary
++        && s.summary.victory, s.screen);
++      await screenshot('19-victory-level6.png');
++    }
++  }
++
 +  console.log('构造战斗场景…');
 +  await evaluate('window.__QA__.scenario()');
 +  await sleep(700);
@@ -6350,11 +6979,42 @@ index 9e7a147..b21830b 100644
 +  check('战斗中可见弹道', s.projectiles > 0, s.projectiles);
 +  await screenshot('15-projectile.png');
 +
++  // 先清空帧时间采样，避免把 autoplay/截图的长帧算进来
++  await evaluate('window.__QA__.resetPerf()');
++  await sleep(400);
 +  var fps = await evaluate('new Promise(function(resolve){var n=0;var t0=performance.now();' +
 +    'function step(){n++;var now=performance.now();if(now-t0<1500){requestAnimationFrame(step);}' +
 +    'else{resolve(Math.round(n/((now-t0)/1000)));}}requestAnimationFrame(step);})');
 +  console.log('  · 场景帧率 ' + fps + ' fps');
 +  check('战斗场景帧率达标（浏览器）', fps >= 30, fps);
++
++  var perf = await evaluate('JSON.parse(JSON.stringify(window.__QA__.app.perfReport()))');
++  console.log('  · 帧时间 p50=' + perf.p50 + 'ms p95=' + perf.p95 + 'ms max=' + perf.max
++    + 'ms 掉帧=' + perf.drops + '/' + perf.frames + ' 模拟=' + perf.simMs + 'ms 绘制=' + perf.drawMs
++    + 'ms(峰值 ' + perf.maxDrawMs + 'ms)');
++  check('游戏逻辑单帧耗时 < 4ms（模拟+绘制）', perf.simMs + perf.drawMs < 4,
++    +(perf.simMs + perf.drawMs).toFixed(2));
++  check('p95 帧时间 <= 34ms（headless 软件光栅的下限）', perf.p95 <= 34, perf.p95);
++  check('掉帧比例 <= 15%', perf.frames > 0 && perf.drops / perf.frames <= 0.15,
++    perf.drops + '/' + perf.frames);
++
++  // 连续移动采样：逐帧记录守夜人位置，统计最长静止时间
++  var move = await evaluate('new Promise(function(resolve){' +
++    'var app=window.__QA__.app;var hero=app.battle.hero;' +
++    'var lastX=hero.x,lastY=hero.y,stoppedSince=0,maxStop=0,moved=0,frames=0;' +
++    'var t0=performance.now();' +
++    'function step(){var h=app.battle.hero;var now=performance.now();' +
++    'var dx=h.x-lastX,dy=h.y-lastY;var d=Math.sqrt(dx*dx+dy*dy);' +
++    'if(d<1e-7){if(!stoppedSince)stoppedSince=now;}' +
++    'else{if(stoppedSince){maxStop=Math.max(maxStop,now-stoppedSince);stoppedSince=0;}moved+=d;}' +
++    'lastX=h.x;lastY=h.y;frames++;' +
++    'if(now-t0<1600){requestAnimationFrame(step);}' +
++    'else{resolve({maxStop:Math.round(maxStop),moved:+moved.toFixed(2),frames:frames,entries:h.entries});}}' +
++    'requestAnimationFrame(step);})');
++  console.log('  · 连续移动 1.6s：位移=' + move.moved + ' 格，最长静止=' + move.maxStop
++    + 'ms，进入 ' + move.entries + ' 格');
++  check('守夜人连续移动，格心不停顿（最长静止 < 60ms）', move.maxStop < 60, move);
++  check('1.6 秒内位移超过 3 个世界单位', move.moved > 3, move.moved);
 +
 +  var hitsBefore = s.campfireHits;
 +  s = await waitFor(function (st) { return st.campfireHits > hitsBefore; }, 12000, '篝火受击');
@@ -6374,7 +7034,7 @@ index 9e7a147..b21830b 100644
 +  });
 +  var frameCount = 0;
 +  var started = Date.now();
-+  while (Date.now() - started < 14800 && frameCount < 100) {
++  while (Date.now() - started < 11000 && frameCount < 80) {
 +    var shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, fromSurface: true });
 +    fs.writeFileSync(path.join(FRAME_DIR, 'frame_' + String(frameCount).padStart(3, '0') + '.jpg'),
 +      Buffer.from(shot.data, 'base64'));
@@ -6384,7 +7044,9 @@ index 9e7a147..b21830b 100644
 +  await send('Emulation.setDeviceMetricsOverride', {
 +    width: 480, height: 854, deviceScaleFactor: 2, mobile: true
 +  });
-+  console.log('  · 录制帧数 ' + frameCount);
++  // 按实际采集帧率编码，保证录屏是真实速度而不是快放
++  var clipFps = Math.max(4, Math.min(15, frameCount / ((Date.now() - started) / 1000)));
++  console.log('  · 录制帧数 ' + frameCount + '（编码 ' + clipFps.toFixed(1) + 'fps）');
 +
 +  var ffmpegOk = false;
 +  try {
@@ -6399,18 +7061,18 @@ index 9e7a147..b21830b 100644
 +    var palette = path.join(FRAME_DIR, 'palette.png');
 +    try {
 +      childProcess.execFileSync('ffmpeg', [
-+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
-+        '-vf', 'fps=10,scale=360:-1:flags=lanczos,palettegen=stats_mode=diff',
++        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
++        '-vf', 'scale=360:-1:flags=lanczos,palettegen=stats_mode=diff',
 +        palette
 +      ], { stdio: 'ignore' });
 +      childProcess.execFileSync('ffmpeg', [
-+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
++        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
 +        '-i', palette,
-+        '-lavfi', 'fps=10,scale=360:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',
++        '-lavfi', 'scale=360:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3',
 +        gifPath
 +      ], { stdio: 'ignore' });
 +      childProcess.execFileSync('ffmpeg', [
-+        '-y', '-framerate', '10', '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
++        '-y', '-framerate', clipFps.toFixed(2), '-i', path.join(FRAME_DIR, 'frame_%03d.jpg'),
 +        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-movflags', '+faststart',
 +        mp4Path
 +      ], { stdio: 'ignore' });
@@ -6418,11 +7080,15 @@ index 9e7a147..b21830b 100644
 +        fs.existsSync(gifPath) ? fs.statSync(gifPath).size : 0);
 +      check('生成战斗 MP4', fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 20000,
 +        fs.existsSync(mp4Path) ? fs.statSync(mp4Path).size : 0);
++      // 另录一段 6 秒「连续巡逻」短片，用于证明不是一格一停
++      await recordHeroLap(ffmpegOk);
 +    } catch (error) {
 +      console.log('  ! ffmpeg 编码失败: ' + error.message);
 +      failed++;
 +    }
-+    // 清理中间帧
++    await level6Victory();
++
++  // 清理中间帧
 +    fs.readdirSync(FRAME_DIR).forEach(function (name) {
 +      fs.unlinkSync(path.join(FRAME_DIR, name));
 +    });

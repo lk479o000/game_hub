@@ -38,9 +38,22 @@
     'hero_campfire' // 主角靠近篝火
   ];
 
+  // 高频音效的独立音量（避免脚步/充能盖过战斗音）
+  var GAIN = {
+    step: 0.42,
+    charge: 0.34,
+    hero_sigil: 0.4,
+    hero_campfire: 0.36,
+    hero_monster: 0.6,
+    hit: 0.5,
+    kill: 0.62,
+    click: 0.55
+  };
+
   return {
     sampleRate: 22050,
     files: FILES,
+    gain: GAIN,
     volume: 0.55
   };
 }));

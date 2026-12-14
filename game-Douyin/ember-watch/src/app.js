@@ -119,8 +119,56 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
     var dt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
     dt = Math.min(Math.max(dt, 0), 0.05);
+
+    var clock = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now() : Date.now();
     this.update(dt);
+    var mid = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now() : Date.now();
     this.render();
+    var end = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now() : Date.now();
+    this.recordPerf(dt, mid - clock, end - mid);
+  };
+
+  /** 帧时间采样：p50/p95 帧时间、掉帧数、模拟/绘制耗时 */
+  App.prototype.recordPerf = function (dt, simMs, drawMs) {
+    if (!this.perf) {
+      this.perf = {
+        frames: 0, samples: [], maxDt: 0, drops: 0,
+        simSum: 0, drawSum: 0, maxDraw: 0, startTime: this.time
+      };
+    }
+    var p = this.perf;
+    p.frames++;
+    p.maxDt = Math.max(p.maxDt, dt);
+    if (dt > 1 / 45) p.drops++;
+    p.simSum += simMs;
+    p.drawSum += drawMs;
+    p.maxDraw = Math.max(p.maxDraw, drawMs);
+    p.samples.push(dt * 1000);
+    if (p.samples.length > 600) p.samples.shift();
+  };
+
+  App.prototype.perfReport = function () {
+    var p = this.perf;
+    if (!p || !p.frames) return { frames: 0 };
+    var sorted = p.samples.slice().sort(function (a, b) { return a - b; });
+    var pick = function (q) {
+      return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] || 0;
+    };
+    return {
+      frames: p.frames,
+      seconds: +(this.time - p.startTime).toFixed(2),
+      p50: +pick(0.5).toFixed(2),
+      p95: +pick(0.95).toFixed(2),
+      max: +(p.maxDt * 1000).toFixed(2),
+      drops: p.drops,
+      fps: +(p.frames / Math.max(0.001, this.time - p.startTime)).toFixed(1),
+      simMs: +(p.simSum / p.frames).toFixed(2),
+      drawMs: +(p.drawSum / p.frames).toFixed(2),
+      maxDrawMs: +p.maxDraw.toFixed(2)
+    };
   };
 
   App.prototype.update = function (dt) {
@@ -746,7 +794,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
           var cc = UI.cellCenter(e.index);
           var cdef = C.SIGILS[e.type];
           this.chargePulse[e.index] = {
-            life: e.full ? 0.5 : 0.28, maxLife: e.full ? 0.5 : 0.28, full: !!e.full
+            life: e.full ? 0.16 : 0.1, maxLife: e.full ? 0.16 : 0.1, full: !!e.full
           };
           this.effects.sparks(cc.x, cc.y, e.full ? '#ffe27a' : cdef.accent, e.full ? 6 : 2, 52);
           if (e.full) this.effects.text(cc.x, cc.y - 34, '充能完成', '#ffe9a8', 11);
@@ -818,7 +866,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
             this.heroPulse = {
               x: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).x,
               y: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).y,
-              kind: 'haste', life: 0.7, maxLife: 0.7
+              kind: 'haste', life: 0.45, maxLife: 0.45
             };
             this.effects.ring(fc.x, fc.y, 40, '#d6fffb', 0.5, 3);
             this.playSound('haste');
@@ -844,7 +892,7 @@ function (C, Sigils, Battle, UI, Effects, Painter) {
             this.playSound('hero_campfire');
           }
           this.heroPulse = {
-            x: pos.x, y: pos.y, kind: e.reaction, life: 0.42, maxLife: 0.42
+            x: pos.x, y: pos.y, kind: e.reaction, life: 0.3, maxLife: 0.3
           };
           break;
         }

@@ -115,37 +115,37 @@
   var ENEMIES = {
     mite: {
       id: 'mite', name: '苔团', tier: 'normal',
-      hp: 30, speed: 0.62, damage: 4, attackInterval: 1.9,
+      hp: 30, speed: 0.62, damage: 5, attackInterval: 1.9,
       radius: 0.16, reward: 2, standoff: 0, knockResist: 0,
       color: '#b7d47a'
     },
     runner: {
       id: 'runner', name: '迅狸', tier: 'normal',
-      hp: 22, speed: 1.05, damage: 3, attackInterval: 1.25,
+      hp: 22, speed: 1.05, damage: 4, attackInterval: 1.25,
       radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1,
       color: '#e3a05c'
     },
     spore: {
       id: 'spore', name: '孢子蛾', tier: 'normal',
-      hp: 26, speed: 0.74, damage: 4, attackInterval: 2.1,
+      hp: 26, speed: 0.74, damage: 5, attackInterval: 2.1,
       radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05,
       color: '#cfa8e0'
     },
     brute: {
       id: 'brute', name: '石背獾', tier: 'elite',
-      hp: 150, speed: 0.42, damage: 8, attackInterval: 1.7,
+      hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
       radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5,
       color: '#c9c0a8'
     },
     shaman: {
       id: 'shaman', name: '枯枝巫', tier: 'elite',
-      hp: 116, speed: 0.54, damage: 6, attackInterval: 2.2,
+      hp: 116, speed: 0.54, damage: 8, attackInterval: 2.2,
       radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38,
       color: '#9b7fd4'
     },
     treant: {
       id: 'treant', name: '古树守卫', tier: 'boss',
-      hp: 520, speed: 0.3, damage: 15, attackInterval: 2,
+      hp: 520, speed: 0.3, damage: 20, attackInterval: 2,
       radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
       color: '#7fae5b'
     }
@@ -167,7 +167,7 @@
       id: 'L1', name: '初火', subtitle: '第一夜的篝火',
       tip: '只有守夜矛可用：先学会踩格充能',
       pool: ['spear'], typeLimit: 1, countLimit: 2,
-      startCoins: 10, hpScale: 0.85, flow: '教学',
+      startCoins: 10, hpScale: 0.95, flow: '教学',
       waves: [
         { mite: 4 },
         { mite: 5, runner: 1 },
@@ -178,7 +178,7 @@
       id: 'L2', name: '双焰', subtitle: '弓与矛的配合',
       tip: '两种符印可以同时上阵，注意种类上限',
       pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3,
-      startCoins: 14, hpScale: 0.95, flow: '升压',
+      startCoins: 14, hpScale: 1.15, flow: '升压',
       waves: [
         { mite: 5 },
         { mite: 4, runner: 3 },
@@ -190,7 +190,7 @@
       id: 'L3', name: '药烟', subtitle: '学会修补篝火',
       tip: '月光草充满后治疗篝火，别无脑叠输出',
       pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4,
-      startCoins: 16, hpScale: 1, flow: '回落',
+      startCoins: 16, hpScale: 1.45, flow: '回落',
       waves: [
         { mite: 6, runner: 2 },
         { spore: 3, runner: 3, mite: 3 },
@@ -202,7 +202,7 @@
       id: 'L4', name: '霜夜', subtitle: '控场与爆发',
       tip: '霜纹符能冻住一整片，火种负责收割',
       pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 4,
-      startCoins: 18, hpScale: 0.96, flow: '峰值',
+      startCoins: 18, hpScale: 1.85, flow: '峰值',
       waves: [
         { mite: 6, runner: 3 },
         { spore: 4, runner: 3, brute: 1 },
@@ -215,7 +215,7 @@
       id: 'L5', name: '疾行', subtitle: '加速连锁',
       tip: '疾行铃让守夜人跑得更快，全盘充能跟着加速',
       pool: ['spear', 'bow', 'flame', 'haste', 'frost'], typeLimit: 3, countLimit: 5,
-      startCoins: 20, hpScale: 1.08, flow: '缓冲',
+      startCoins: 20, hpScale: 1.65, flow: '缓冲',
       waves: [
         { mite: 6, runner: 4 },
         { spore: 4, runner: 4, shaman: 1 },
@@ -229,14 +229,14 @@
       tip: '全部符印解锁：带上你最顺手的组合',
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
       typeLimit: 4, countLimit: 6,
-      startCoins: 24, hpScale: 1.15, flow: '首领',
+      startCoins: 26, hpScale: 2.2, flow: '首领',
       waves: [
-        { mite: 7, runner: 5 },
-        { spore: 5, runner: 5, brute: 1 },
-        { runner: 7, spore: 4 },
-        { brute: 3, shaman: 2, spore: 4 },
-        { brute: 2, shaman: 2, runner: 5, mite: 4 },
-        { treant: 1, brute: 2, shaman: 2, runner: 4, spore: 3 }
+        { mite: 9, runner: 6 },
+        { spore: 6, runner: 6, brute: 1 },
+        { runner: 9, spore: 5 },
+        { brute: 3, shaman: 2, spore: 5 },
+        { brute: 2, shaman: 2, runner: 6, mite: 5 },
+        { treant: 1, brute: 2, shaman: 2, runner: 5, spore: 4 }
       ]
     }
   ];
@@ -247,9 +247,9 @@
    */
   var HERO = {
     path: [0, 1, 2, 5, 8, 7, 6, 3],
-    speed: 3.4,         // 世界单位 / 秒（一圈约 2.9 秒）
-    pause: 0.09,        // 进入格子后的停顿（秒）
-    stepEvery: 0.38,    // 每走多少世界单位触发一次脚步
+    speed: 4.0,         // 世界单位 / 秒（一圈约 2 秒，连续移动不停顿）
+    reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
+    stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
     reactRange: 2.2,    // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
     startIndex: 0
   };
