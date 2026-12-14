@@ -1,0 +1,1084 @@
+/**
+ * 长坂护幼 · 纯规则层
+ * 只依赖配置与种子随机数，不触碰 Canvas / tt / DOM，可 headless 测试。
+ */
+(function (root, factory) {
+  'use strict';
+  var mod = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = mod;
+  root.CBH = root.CBH || {};
+  root.CBH.Core = mod;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  var hasNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  var Config = hasNode ? require('./config.js') : root.CBH.Config;
+  var Rng = hasNode ? require('./rng.js') : root.CBH.Rng;
+
+  var TAU = Math.PI * 2;
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function dist2(ax, ay, bx, by) {
+    var dx = ax - bx, dy = ay - by;
+    return dx * dx + dy * dy;
+  }
+  function dist(ax, ay, bx, by) { return Math.sqrt(dist2(ax, ay, bx, by)); }
+  function normAngle(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+  function angleDiff(a, b) { return Math.abs(normAngle(a - b)); }
+
+  function GameCore(options) {
+    options = options || {};
+    this.seed = options.seed || 20260307;
+    this.rng = Rng.create(this.seed);
+    this.events = [];
+    this.state = 'menu';
+    this.time = 0;
+
+    this.player = null;
+    this.adou = null;
+    this.enemies = [];
+    this.projectiles = [];
+    this.drops = [];
+    this.enemySeq = 0;
+
+    this.wave = 0;
+    this.waveName = '';
+    this.waveTime = 0;
+    this.spawnPlan = [];
+    this.spawnIndex = 0;
+    this.waveBanner = 0;
+    this.waveTip = '';
+    this.score = 0;
+    this.stats = Config.baseStats();
+    this.upgradeChoices = [];
+    this.reviveUsed = false;
+    this.bossDown = false;
+    this.winTimer = 0;
+    this.bonusPending = false;
+    this.lastMoveX = 0;
+    this.lastMoveY = 1;
+    this.killCount = 0;
+    this.hitStop = 0;
+
+    this.resetRunState();
+  }
+
+  GameCore.prototype.resetRunState = function () {
+    this.time = 0;
+    this.score = 0;
+    this.stats = Config.baseStats();
+    this.upgradeChoices = [];
+    this.reviveUsed = false;
+    this.bossDown = false;
+    this.winTimer = 0;
+    this.wave = 0;
+    this.waveName = '';
+    this.waveTime = 0;
+    this.spawnPlan = [];
+    this.spawnIndex = 0;
+    this.waveBanner = 0;
+    this.waveTip = '';
+    this.enemies = [];
+    this.projectiles = [];
+    this.drops = [];
+    this.killCount = 0;
+    this.bonusPending = false;
+    this.hitStop = 0;
+    this.lastLoseReason = '';
+    this.enemySeq = 0;
+    this.lastMoveX = 0;
+    this.lastMoveY = 1;
+    this.player = {
+      x: 360, y: 840, radius: Config.PLAYER.radius,
+      hp: Config.PLAYER.maxHp, maxHp: Config.PLAYER.maxHp,
+      face: -Math.PI / 2,
+      attackCd: 0.15,
+      invuln: 0,
+      shieldHp: 0,
+      shieldTimer: 0,
+      dashTimer: 0,
+      dashDirX: 0, dashDirY: -1,
+      dashHits: null,
+      dashCd: 0,
+      shieldCd: 0,
+      moveX: 0, moveY: 0,
+      walkPhase: 0
+    };
+    this.adou = {
+      x: 360, y: 886, radius: Config.ADOU.radius,
+      hearts: Config.ADOU.maxHearts, max: Config.ADOU.maxHearts,
+      invuln: 0, regenCd: Config.ADOU.regenInterval || 35
+    };
+  };
+
+  GameCore.prototype.emit = function (type, data) {
+    var ev = { type: type };
+    if (data) {
+      for (var k in data) {
+        if (k !== 'type' && Object.prototype.hasOwnProperty.call(data, k)) ev[k] = data[k];
+      }
+    }
+    this.events.push(ev);
+  };
+
+  GameCore.prototype.drainEvents = function () {
+    var out = this.events;
+    this.events = [];
+    return out;
+  };
+
+  GameCore.prototype.startRun = function (seed) {
+    if (seed != null) {
+      this.seed = seed;
+      this.rng = Rng.create(seed);
+    }
+    this.resetRunState();
+    this.state = 'battle';
+    this.emit('runStart', { seed: this.seed });
+    this.startWave(1);
+  };
+
+  GameCore.prototype.startWave = function (index) {
+    var wave = Config.WAVES[index - 1];
+    if (!wave) {
+      this.win();
+      return;
+    }
+    this.wave = index;
+    this.waveName = wave.name;
+    this.waveTime = 0;
+    this.spawnPlan = Config.expandWave(wave);
+    this.spawnIndex = 0;
+    this.waveBanner = 2.4;
+    this.waveTip = wave.tip || '';
+    this.bonusPending = !!wave.bonusDrop;
+    this.enemies = [];
+    this.projectiles = [];
+    this.drops = [];
+    this.adou.invuln = Math.max(this.adou.invuln, 1.2);
+    // 波次间喘息：恢复少量状态，形成心流起伏
+    if (index > 1) {
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 12);
+      if (this.adou.hearts < this.adou.max) {
+        this.adou.hearts += 1;
+        this.emit('adouHeal', { x: this.adou.x, y: this.adou.y, hearts: this.adou.hearts, waveBless: true });
+      }
+    }
+    this.emit('waveStart', { wave: index, name: wave.name, tip: this.waveTip, boss: !!wave.boss });
+  };
+
+  GameCore.prototype.win = function () {
+    if (this.state === 'win') return;
+    this.state = 'win';
+    this.score += 150;
+    this.emit('win', { score: this.score, time: this.time, kills: this.killCount });
+  };
+
+  GameCore.prototype.lose = function (reason) {
+    if (this.state === 'lose' || this.state === 'win') return;
+    this.state = 'lose';
+    this.lastLoseReason = reason || 'hp';
+    this.emit('lose', { reason: this.lastLoseReason, score: this.score, time: this.time, kills: this.killCount });
+  };
+
+  GameCore.prototype.toMenu = function () {
+    this.resetRunState();
+    this.state = 'menu';
+    this.lastLoseReason = '';
+    this.events = [];
+  };
+
+  GameCore.prototype.pause = function () {
+    if (this.state !== 'battle') return false;
+    this.state = 'paused';
+    return true;
+  };
+
+  GameCore.prototype.resume = function () {
+    if (this.state !== 'paused') return false;
+    this.state = 'battle';
+    return true;
+  };
+
+  GameCore.prototype.revive = function () {
+    if (this.state !== 'lose' || this.reviveUsed) return false;
+    this.reviveUsed = true;
+    this.player.hp = Math.max(40, Math.floor(this.stats.maxHp * 0.55));
+    this.player.invuln = 2;
+    this.player.shieldHp = 0;
+    this.adou.hearts = Math.max(2, this.adou.hearts);
+    this.adou.invuln = 2;
+    this.enemies = [];
+    this.projectiles = [];
+    this.drops = [];
+    this.state = 'battle';
+    this.emit('revive', {});
+    this.startWave(this.wave || 1);
+    return true;
+  };
+
+  GameCore.prototype.buildUpgradeChoices = function () {
+    var self = this;
+    var cats = this.rng.shuffle(Config.UPGRADE_CATS);
+    var chosen = [];
+    cats.forEach(function (cat) {
+      var pool = Config.UPGRADES.filter(function (u) {
+        return u.cat === cat && chosen.indexOf(u.id) === -1;
+      });
+      if (pool.length) chosen.push(self.rng.pick(pool).id);
+    });
+    // 若某类为空，用剩余池补齐到 3 张
+    if (chosen.length < 3) {
+      var rest = this.rng.shuffle(Config.UPGRADES.filter(function (u) {
+        return chosen.indexOf(u.id) === -1;
+      }));
+      while (chosen.length < 3 && rest.length) chosen.push(rest.pop().id);
+    }
+    return chosen;
+  };
+
+  GameCore.prototype.chooseUpgrade = function (id) {
+    if (this.state !== 'upgrade') return false;
+    if (this.upgradeChoices.indexOf(id) === -1) return false;
+    var upgrade = null;
+    for (var i = 0; i < Config.UPGRADES.length; i++) {
+      if (Config.UPGRADES[i].id === id) { upgrade = Config.UPGRADES[i]; break; }
+    }
+    if (!upgrade) return false;
+    upgrade.apply(this.stats, this);
+    this.player.maxHp = this.stats.maxHp;
+    this.player.hp = Math.min(this.stats.maxHp, this.player.hp);
+    this.upgradeChoices = [];
+    this.state = 'battle';
+    this.emit('upgradeChosen', { id: id, name: upgrade.name, cat: upgrade.cat });
+    this.startWave(this.wave + 1);
+    return true;
+  };
+
+  GameCore.prototype.update = function (dt, input) {
+    if (this.state !== 'battle') return;
+    if (!(dt > 0)) return;
+    if (dt > 0.05) dt = 0.05;
+    input = input || {};
+    this.time += dt;
+    this.waveTime += dt;
+    if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt);
+
+    this.updatePlayer(dt, input);
+    this.updateAdou(dt);
+    this.updateSpawns(dt);
+    this.updateEnemies(dt);
+    this.updateProjectiles(dt);
+    this.updateDrops(dt);
+    this.separateEnemies();
+    this.updateRegen(dt);
+    this.checkProgress(dt);
+  };
+
+  GameCore.prototype.updatePlayer = function (dt, input) {
+    var p = this.player;
+    var st = this.stats;
+
+    p.attackCd -= dt;
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    p.shieldCd = Math.max(0, p.shieldCd - dt);
+    p.invuln = Math.max(0, p.invuln - dt);
+    if (p.shieldTimer > 0) {
+      p.shieldTimer -= dt;
+      if (p.shieldTimer <= 0) {
+        p.shieldTimer = 0;
+        if (p.shieldHp > 0) this.emit('shieldEnd', {});
+        p.shieldHp = 0;
+      }
+    }
+
+    if (input.dash) this.useSkill('dash');
+    if (input.shield) this.useSkill('shield');
+
+    var ax = Number(input.moveX) || 0;
+    var ay = Number(input.moveY) || 0;
+    var len = Math.sqrt(ax * ax + ay * ay);
+    if (len > 1) { ax /= len; ay /= len; len = 1; }
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      var step = Config.PLAYER.dash.speed * dt;
+      p.x += p.dashDirX * step;
+      p.y += p.dashDirY * step;
+      this.dashDamage();
+      this.emit('dashTrail', { x: p.x, y: p.y, angle: Math.atan2(p.dashDirY, p.dashDirX) });
+      this.clampEntity(p);
+      if (p.dashTimer <= 0) {
+        p.dashTimer = 0;
+        p.dashHits = null;
+      }
+    } else if (len > 0.08) {
+      this.lastMoveX = ax;
+      this.lastMoveY = ay;
+      var speed = Config.PLAYER.speed * st.moveMul;
+      p.x += ax * speed * dt;
+      p.y += ay * speed * dt;
+      p.moveX = ax;
+      p.moveY = ay;
+      p.walkPhase += dt * 9;
+      if (p.attackCd > 0.05) p.face = Math.atan2(ay, ax);
+      this.clampEntity(p);
+    } else {
+      p.moveX = 0;
+      p.moveY = 0;
+    }
+
+    if (p.attackCd <= 0) this.autoAttack();
+  };
+
+  GameCore.prototype.clampEntity = function (e) {
+    var a = Config.ARENA;
+    var r = e.radius || 0;
+    e.x = clamp(e.x, a.left + r, a.right - r);
+    e.y = clamp(e.y, a.top + r, a.bottom - r);
+  };
+
+  GameCore.prototype.autoAttack = function () {
+    var p = this.player;
+    var st = this.stats;
+    var range = Config.PLAYER.attack.range * st.rangeMul;
+    var arc = Config.PLAYER.attack.arc + st.arcBonus;
+    var a = this.adou;
+    var target = null;
+    var best = Infinity;
+    var i, e, d;
+    // 优先攻击正在威胁阿斗的目标（护幼手感）
+    for (i = 0; i < this.enemies.length; i++) {
+      e = this.enemies[i];
+      if (e.spawning > 0 || e.dead) continue;
+      if (dist2(e.x, e.y, a.x, a.y) > 120 * 120) continue;
+      d = dist2(p.x, p.y, e.x, e.y);
+      if (d < best && Math.sqrt(d) <= range + e.radius) { best = d; target = e; }
+    }
+    if (!target) {
+      best = Infinity;
+      for (i = 0; i < this.enemies.length; i++) {
+        e = this.enemies[i];
+        if (e.spawning > 0 || e.dead) continue;
+        d = dist2(p.x, p.y, e.x, e.y);
+        if (d < best) { best = d; target = e; }
+      }
+    }
+    if (!target) return;
+    if (Math.sqrt(best) > range + target.radius) return;
+
+    var angle = Math.atan2(target.y - p.y, target.x - p.x);
+    p.face = angle;
+    p.attackCd = Config.PLAYER.attack.interval / st.attackSpeedMul;
+
+    var hits = 0;
+    for (var j = 0; j < this.enemies.length; j++) {
+      var enemy = this.enemies[j];
+      if (enemy.spawning > 0 || enemy.dead) continue;
+      var d2 = dist(p.x, p.y, enemy.x, enemy.y);
+      if (d2 > range + enemy.radius) continue;
+      var ea = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+      if (d2 > 46 && angleDiff(ea, angle) > arc / 2) continue;
+      var crit = this.rng.next() < this.stats.critChance;
+      var dmg = Config.PLAYER.attack.damage * st.damageMul * (crit ? st.critMul : 1);
+      this.damageEnemy(enemy, dmg, {
+        crit: crit,
+        knockback: Config.PLAYER.attack.knockback,
+        angle: angle,
+        source: 'spear'
+      });
+      hits++;
+    }
+    this.emit('slash', { x: p.x, y: p.y, angle: angle, range: range, arc: arc, hits: hits });
+  };
+
+  GameCore.prototype.useSkill = function (name) {
+    if (this.state !== 'battle') return false;
+    var p = this.player;
+    var st = this.stats;
+    if (name === 'dash') {
+      if (p.dashCd > 0 || p.dashTimer > 0) return false;
+      var dx = this.lastMoveX, dy = this.lastMoveY;
+      if (dx * dx + dy * dy < 0.01) {
+        dx = Math.cos(p.face); dy = Math.sin(p.face);
+      }
+      var l = Math.sqrt(dx * dx + dy * dy) || 1;
+      p.dashDirX = dx / l;
+      p.dashDirY = dy / l;
+      p.dashTimer = Config.PLAYER.dash.duration;
+      p.dashHits = {};
+      p.dashCd = Config.PLAYER.dash.cooldown * st.dashCdMul;
+      p.invuln = Math.max(p.invuln, Config.PLAYER.dash.invuln);
+      p.face = Math.atan2(p.dashDirY, p.dashDirX);
+      this.emit('dash', { x: p.x, y: p.y, angle: p.face });
+      return true;
+    }
+    if (name === 'shield') {
+      if (p.shieldCd > 0) return false;
+      p.shieldHp = Config.PLAYER.shield.amount + st.shieldAmount;
+      p.shieldTimer = Config.PLAYER.shield.duration;
+      p.shieldCd = Config.PLAYER.shield.cooldown * st.shieldCdMul;
+      this.emit('shield', { x: p.x, y: p.y, amount: p.shieldHp });
+      return true;
+    }
+    return false;
+  };
+
+  GameCore.prototype.dashDamage = function () {
+    var p = this.player;
+    var hits = p.dashHits;
+    if (!hits) return;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.spawning > 0 || e.dead || hits[e.id]) continue;
+      if (dist(p.x, p.y, e.x, e.y) < Config.PLAYER.dash.hitRadius + e.radius) {
+        hits[e.id] = true;
+        this.damageEnemy(e, Config.PLAYER.dash.damage * this.stats.damageMul, {
+          crit: false, knockback: 40, angle: p.face, source: 'dash'
+        });
+      }
+    }
+  };
+
+  GameCore.prototype.updateAdou = function (dt) {
+    var a = this.adou;
+    var p = this.player;
+    a.invuln = Math.max(0, a.invuln - dt);
+
+    var bx, by;
+    if (p.moveX || p.moveY) {
+      bx = p.x - p.moveX * Config.ADOU.followDist;
+      by = p.y - p.moveY * Config.ADOU.followDist;
+    } else {
+      bx = p.x;
+      by = p.y + Config.ADOU.followDist;
+    }
+    var k = 1 - Math.exp(-Config.ADOU.followLerp * dt);
+    a.x += (bx - a.x) * k;
+    a.y += (by - a.y) * k;
+    this.clampEntity(a);
+
+    var st = this.stats;
+    if (a.hearts < a.max && st.adouMax > 0) {
+      a.regenCd -= dt;
+      if (a.regenCd <= 0) {
+        a.hearts = Math.min(a.max, a.hearts + 1);
+        a.regenCd = Config.ADOU.regenInterval || 35;
+        this.emit('adouHeal', { x: a.x, y: a.y, hearts: a.hearts });
+      }
+    } else {
+      a.regenCd = Config.ADOU.regenInterval || 35;
+    }
+  };
+
+  GameCore.prototype.updateSpawns = function (dt) {
+    var plan = this.spawnPlan;
+    while (this.spawnIndex < plan.length && plan[this.spawnIndex].t <= this.waveTime) {
+      var item = plan[this.spawnIndex];
+      this.spawnEnemy(item.type);
+      this.spawnIndex++;
+    }
+    if (this.bonusPending && this.waveTime > 1.8) {
+      this.bonusPending = false;
+      this.drops.push({ type: 'heal', x: 360, y: 780, t: 0, bob: 0 });
+      this.emit('dropSpawn', { x: 360, y: 780, drop: 'heal' });
+    }
+  };
+
+  GameCore.prototype.spawnEnemy = function (type, side, atX, atY) {
+    var def = Config.ENEMIES[type];
+    if (!def) return null;
+    var a = Config.ARENA;
+    var x = atX, y = atY;
+    if (x == null || y == null) {
+      var s = side || this.pickSide();
+      var inset = 26;
+      if (s === 'top') { x = this.rng.range(a.left + 50, a.right - 50); y = a.top + inset; }
+      else if (s === 'bottom') { x = this.rng.range(a.left + 50, a.right - 50); y = a.bottom - inset; }
+      else if (s === 'left') { x = a.left + inset; y = this.rng.range(a.top + 60, a.bottom - 60); }
+      else { x = a.right - inset; y = this.rng.range(a.top + 60, a.bottom - 60); }
+    }
+    if (type === 'boss') { x = 360; y = a.top + 90; }
+    var e = {
+      id: ++this.enemySeq,
+      type: type,
+      def: def,
+      x: x, y: y,
+      hp: def.hp,
+      maxHp: def.hp,
+      radius: def.radius,
+      spawning: type === 'boss' ? 1.4 : Config.SPAWN_WARN,
+      flash: 0,
+      contactCd: 0,
+      shootCd: def.shootCd ? this.rng.range(0.6, def.shootCd) : 0,
+      aim: 0,
+      windup: 0,
+      patternCd: def.patternCd ? 1.6 : 0,
+      patternIndex: 0,
+      patternType: '',
+      chargeTimer: 0,
+      chargeX: 0, chargeY: 0,
+      pushX: 0, pushY: 0,
+      strafe: this.rng.next() < 0.5 ? 1 : -1,
+      preferAdou: this.rng.next() < 0.25,
+      phase: 1,
+      dead: false,
+      banner: type === 'boss' ? 1 : 0
+    };
+    this.enemies.push(e);
+    this.emit('enemySpawn', {
+      x: x, y: y, enemyType: type, radius: def.radius,
+      warn: e.spawning, boss: type === 'boss'
+    });
+    if (type === 'boss') {
+      this.emit('bossSpawn', { x: x, y: y });
+      this.waveBanner = 2.2;
+    }
+    return e;
+  };
+
+  GameCore.prototype.pickSide = function () {
+    var sides = ['top', 'bottom', 'left', 'right'];
+    return this.rng.pick(sides);
+  };
+
+  GameCore.prototype.updateEnemies = function (dt) {
+    var p = this.player;
+    var a = this.adou;
+    var st = this.stats;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.dead) continue;
+      if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+      if (e.spawning > 0) { e.spawning = Math.max(0, e.spawning - dt); continue; }
+      e.contactCd = Math.max(0, e.contactCd - dt);
+      if (e.pushX || e.pushY) {
+        e.x += e.pushX * dt;
+        e.y += e.pushY * dt;
+        var damp = Math.exp(-8 * dt);
+        e.pushX *= damp;
+        e.pushY *= damp;
+        if (Math.abs(e.pushX) < 1) e.pushX = 0;
+        if (Math.abs(e.pushY) < 1) e.pushY = 0;
+      }
+
+      if (e.banner > 0) e.banner = Math.max(0, e.banner - dt);
+
+      var speed = e.def.speed;
+      if (st.slowAura > 0 && dist2(e.x, e.y, a.x, a.y) < 170 * 170) {
+        speed *= 1 - st.slowAura;
+      }
+
+      if (e.type === 'spear') this.updateSpear(e, dt, speed);
+      else if (e.type === 'archer') this.updateArcher(e, dt, speed);
+      else if (e.type === 'shield') this.updateShield(e, dt, speed);
+      else if (e.type === 'boss') this.updateBoss(e, dt, speed);
+      this.clampEntity(e);
+    }
+    this.enemies = this.enemies.filter(function (x) { return !x.dead; });
+  };
+
+  GameCore.prototype.targetIsAdou = function (e) {
+    var dp = dist(e.x, e.y, this.player.x, this.player.y);
+    var da = dist(e.x, e.y, this.adou.x, this.adou.y);
+    return da + 60 < dp;
+  };
+
+  GameCore.prototype.moveToward = function (e, tx, ty, speed, dt) {
+    var dx = tx - e.x, dy = ty - e.y;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    e.x += (dx / d) * speed * dt;
+    e.y += (dy / d) * speed * dt;
+  };
+
+  GameCore.prototype.updateSpear = function (e, dt, speed) {
+    var p = this.player;
+    var a = this.adou;
+    var huntingAdou = this.targetIsAdou(e);
+    var target = huntingAdou ? a : p;
+    if (dist(e.x, e.y, target.x, target.y) > e.radius + 16) {
+      this.moveToward(e, target.x, target.y, speed, dt);
+    }
+    var dp = dist(e.x, e.y, p.x, p.y);
+    var da = dist(e.x, e.y, a.x, a.y);
+    if (dp < e.radius + p.radius + 2) {
+      if (e.contactCd <= 0) {
+        this.damagePlayer(e.def.contactPlayer, e);
+        e.contactCd = e.def.contactCd;
+      }
+    } else if (huntingAdou && da < e.radius + a.radius + 4) {
+      if (e.contactCd <= 0) {
+        this.damageAdou(e.def.contactAdou || 1, 'spear');
+        e.contactCd = e.def.contactCd;
+      }
+    }
+  };
+
+  GameCore.prototype.updateArcher = function (e, dt, speed) {
+    var p = this.player;
+    var a = this.adou;
+    var dp = dist(e.x, e.y, p.x, p.y);
+    var keep = e.def.keepRange;
+
+    if (e.aim > 0) {
+      e.aim -= dt;
+      if (e.aim <= 0) {
+        var target = e.preferAdou ? a : p;
+        var ang = Math.atan2(target.y - e.y, target.x - e.x);
+        this.spawnArrow(e.x, e.y, ang, e.def.arrow);
+        e.shootCd = e.def.shootCd;
+      }
+      return;
+    }
+
+    if (dp > keep + 40) this.moveToward(e, p.x, p.y, speed, dt);
+    else if (dp < keep - 70) this.moveToward(e, p.x, p.y, -speed * 0.8, dt);
+    else {
+      var ang2 = Math.atan2(p.y - e.y, p.x - e.x) + Math.PI / 2;
+      e.x += Math.cos(ang2) * speed * 0.45 * e.strafe * dt;
+      e.y += Math.sin(ang2) * speed * 0.45 * e.strafe * dt;
+    }
+
+    e.shootCd -= dt;
+    if (e.shootCd <= 0 && dp < 560) {
+      e.aim = e.def.aimTime;
+      var aimTarget = e.preferAdou ? a : p;
+      this.emit('aim', {
+        x: e.x, y: e.y, tx: aimTarget.x, ty: aimTarget.y, time: e.def.aimTime,
+        adou: aimTarget === a
+      });
+    }
+  };
+
+  GameCore.prototype.updateShield = function (e, dt, speed) {
+    var p = this.player;
+    var a = this.adou;
+    if (e.windup > 0) {
+      e.windup -= dt;
+      if (e.windup <= 0) {
+        var slam = e.def.slam;
+        if (dist(e.x, e.y, p.x, p.y) < slam.radius + p.radius) {
+          this.damagePlayer(slam.damage, e);
+        }
+        // 盾击主要针对赵云，只有阿斗贴得极近时才会被波及
+        if (dist(e.x, e.y, a.x, a.y) < 52 + a.radius) {
+          this.damageAdou(1, 'slam');
+        }
+        this.emit('bossSlam', { x: e.x, y: e.y, radius: slam.radius, elite: true });
+        e.windup = 0;
+        e.contactCd = slam.cooldown;
+      }
+      return;
+    }
+    var dp = dist(e.x, e.y, p.x, p.y);
+    if (dp > e.radius + p.radius + 4) this.moveToward(e, p.x, p.y, speed, dt);
+    if (dp < e.def.slam.range && e.contactCd <= 0) {
+      e.windup = e.def.slam.windup;
+      this.emit('telegraph', {
+        x: e.x, y: e.y, radius: e.def.slam.radius, time: e.def.slam.windup, kind: 'slam'
+      });
+    }
+    var da = dist(e.x, e.y, a.x, a.y);
+    if (this.targetIsAdou(e) && da < e.radius + a.radius + 4 && e.contactCd <= 0) {
+      this.damageAdou(1, 'shield');
+      e.contactCd = e.def.contactCd;
+    }
+  };
+
+  GameCore.prototype.updateBoss = function (e, dt, speed) {
+    var p = this.player;
+    var a = this.adou;
+    var ratio = e.hp / e.maxHp;
+    var newPhase = ratio < 0.3 ? 3 : ratio < 0.6 ? 2 : 1;
+    if (newPhase > e.phase) {
+      e.phase = newPhase;
+      e.patternCd = 0.8;
+      this.emit('bossPhase', { x: e.x, y: e.y, phase: e.phase });
+      if (e.phase === 2) {
+        for (var i = 0; i < 2; i++) this.spawnEnemy('spear');
+      }
+    }
+
+    if (e.chargeTimer > 0) {
+      e.chargeTimer -= dt;
+      e.x += e.chargeX * e.def.charge.speed * dt;
+      e.y += e.chargeY * e.def.charge.speed * dt;
+      if (dist(e.x, e.y, p.x, p.y) < e.def.charge.radius + p.radius) {
+        this.damagePlayer(e.def.charge.damage, e);
+      }
+      if (dist(e.x, e.y, a.x, a.y) < e.def.charge.radius + a.radius + 10) {
+        this.damageAdou(1, 'charge');
+      }
+      if (e.chargeTimer <= 0) e.patternCd = 2.4;
+      return;
+    }
+
+    if (e.windup > 0) {
+      e.windup -= dt;
+      if (e.windup <= 0) this.executeBossPattern(e);
+      return;
+    }
+
+    e.patternCd -= dt;
+    if (e.patternCd <= 0) {
+      var idx = e.patternIndex % 3;
+      e.patternIndex++;
+      if (idx === 0) e.windup = e.def.sweep.windup;
+      else if (idx === 1) e.windup = 0.55;
+      else e.windup = 0.5;
+      e.windupTotal = e.windup;
+      e.patternType = idx === 0 ? 'sweep' : idx === 1 ? 'volley' : 'charge';
+      e.telegraphRadius = idx === 0 ? e.def.sweep.radius : idx === 1 ? 90 : 80;
+      this.emit('telegraph', {
+        x: e.x, y: e.y,
+        radius: e.telegraphRadius,
+        time: e.windup,
+        kind: e.patternType
+      });
+      return;
+    }
+
+    var dp = dist(e.x, e.y, p.x, p.y);
+    if (dp > e.radius + p.radius + 8) this.moveToward(e, p.x, p.y, speed * (e.phase === 3 ? 1.25 : 1), dt);
+    var da = dist(e.x, e.y, a.x, a.y);
+    if (da < e.radius + a.radius + 6 && e.contactCd <= 0) {
+      this.damageAdou(1, 'boss');
+      e.contactCd = e.def.contactCd;
+    } else if (dp < e.radius + p.radius + 2 && e.contactCd <= 0) {
+      this.damagePlayer(e.def.contactPlayer, e);
+      e.contactCd = e.def.contactCd;
+    }
+  };
+
+  GameCore.prototype.executeBossPattern = function (e) {
+    var p = this.player;
+    var a = this.adou;
+    var kind = e.patternType;
+    e.patternType = '';
+    if (kind === 'sweep') {
+      if (dist(e.x, e.y, p.x, p.y) < e.def.sweep.radius + p.radius) {
+        this.damagePlayer(e.def.sweep.damage, e);
+      }
+      if (dist(e.x, e.y, a.x, a.y) < e.def.sweep.adouRadius + a.radius) {
+        this.damageAdou(1, 'sweep');
+      }
+      this.emit('bossSlam', { x: e.x, y: e.y, radius: e.def.sweep.radius });
+      e.patternCd = 3.6;
+    } else if (kind === 'volley') {
+      var n = e.def.volley.count;
+      for (var i = 0; i < n; i++) {
+        var ang = (i / n) * TAU + this.rng.range(-0.08, 0.08);
+        this.spawnArrow(e.x, e.y, ang, e.def.volley);
+      }
+      this.emit('bossVolley', { x: e.x, y: e.y, count: n });
+      e.patternCd = 3.4;
+    } else if (kind === 'charge') {
+      var dx = p.x - e.x, dy = p.y - e.y;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      e.chargeX = dx / d;
+      e.chargeY = dy / d;
+      e.chargeTimer = e.def.charge.duration;
+      this.emit('bossCharge', { x: e.x, y: e.y, angle: Math.atan2(dy, dx) });
+      e.patternCd = 3.2;
+    }
+  };
+
+  GameCore.prototype.spawnArrow = function (x, y, angle, cfg) {
+    this.projectiles.push({
+      x: x, y: y,
+      vx: Math.cos(angle) * cfg.speed,
+      vy: Math.sin(angle) * cfg.speed,
+      damage: cfg.damage,
+      life: cfg.life || 2.6,
+      angle: angle,
+      kind: 'arrow'
+    });
+    this.emit('arrow', { x: x, y: y, angle: angle });
+  };
+
+  GameCore.prototype.updateProjectiles = function (dt) {
+    var p = this.player;
+    var a = this.adou;
+    var i;
+    for (i = this.projectiles.length - 1; i >= 0; i--) {
+      var pr = this.projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      if (pr.life <= 0) { this.projectiles.splice(i, 1); continue; }
+      if (dist(pr.x, pr.y, p.x, p.y) < p.radius + 8) {
+        // 赵云优先挡箭，替阿斗吃伤害（即使处于无敌帧也会消耗箭矢）
+        if (p.invuln <= 0 && p.dashTimer <= 0) this.damagePlayer(pr.damage, null);
+        this.projectiles.splice(i, 1);
+        this.emit('arrowBlock', { x: pr.x, y: pr.y });
+        continue;
+      }
+      if (dist(pr.x, pr.y, a.x, a.y) < a.radius + 10) {
+        this.damageAdou(1, 'arrow');
+        this.projectiles.splice(i, 1);
+        this.emit('arrowHitAdou', { x: pr.x, y: pr.y });
+        continue;
+      }
+      if (pr.x < -40 || pr.x > Config.LOGICAL.width + 40 || pr.y < -40 || pr.y > Config.LOGICAL.height + 40) {
+        this.projectiles.splice(i, 1);
+      }
+    }
+  };
+
+  GameCore.prototype.damagePlayer = function (amount, source) {
+    if (this.state !== 'battle') return false;
+    var p = this.player;
+    if (p.invuln > 0 || p.dashTimer > 0) return false;
+    var left = amount;
+    if (p.shieldHp > 0) {
+      var absorbed = Math.min(p.shieldHp, left);
+      p.shieldHp -= absorbed;
+      left -= absorbed;
+      this.emit('shieldAbsorb', { x: p.x, y: p.y, amount: absorbed });
+      if (p.shieldHp <= 0) {
+        p.shieldHp = 0;
+        p.shieldTimer = 0;
+        this.emit('shieldBreak', { x: p.x, y: p.y });
+      }
+    }
+    if (left > 0) {
+      p.hp -= left;
+      p.invuln = Config.PLAYER.hitInvuln;
+      this.emit('playerHurt', { x: p.x, y: p.y, amount: left, hp: p.hp });
+      if (p.hp <= 0) {
+        p.hp = 0;
+        this.lose('hp');
+      }
+    }
+    if (source) {
+      var dx = p.x - source.x, dy = p.y - source.y;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      p.x += (dx / d) * 6;
+      p.y += (dy / d) * 6;
+      this.clampEntity(p);
+    }
+    return true;
+  };
+
+  GameCore.prototype.damageAdou = function (hearts, source) {
+    if (this.state !== 'battle') return false;
+    var a = this.adou;
+    if (a.invuln > 0) return false;
+    a.hearts -= (hearts || 1);
+    a.invuln = Config.ADOU.hitInvuln;
+    this.emit('adouHurt', { x: a.x, y: a.y, hearts: a.hearts, source: source || 'unknown' });
+    if (a.hearts <= 0) {
+      a.hearts = 0;
+      this.lose('adou');
+    }
+    return true;
+  };
+
+  GameCore.prototype.damageEnemy = function (e, amount, opts) {
+    if (!e || e.dead) return;
+    opts = opts || {};
+    var armor = e.def.armor || 0;
+    var dealt = amount * (1 - armor);
+    e.hp -= dealt;
+    e.flash = 0.14;
+    if (opts.knockback) {
+      var ang = opts.angle != null ? opts.angle : Math.atan2(e.y - this.player.y, e.x - this.player.x);
+      e.pushX = Math.cos(ang) * opts.knockback;
+      e.pushY = Math.sin(ang) * opts.knockback;
+    }
+    this.emit('damage', {
+      x: e.x, y: e.y - e.radius,
+      amount: Math.max(1, Math.round(dealt)),
+      crit: !!opts.crit,
+      enemyType: e.type,
+      dead: e.hp <= 0
+    });
+    if (e.hp <= 0) this.killEnemy(e);
+  };
+
+  GameCore.prototype.killEnemy = function (e, silentDrops) {
+    if (e.dead) return;
+    e.dead = true;
+    this.killCount++;
+    var gain = Math.round((e.def.score || 1) * (1 + this.wave * 0.04));
+    this.score += gain;
+    this.emit('enemyDeath', {
+      x: e.x, y: e.y, enemyType: e.type, score: gain, boss: e.type === 'boss'
+    });
+    if (e.type === 'boss') {
+      this.bossDown = true;
+      this.winTimer = 1.5;
+      this.emit('bossDown', { x: e.x, y: e.y });
+      // 都督倒下，余兵溃散
+      for (var i = 0; i < this.enemies.length; i++) {
+        var other = this.enemies[i];
+        if (other !== e && !other.dead) {
+          other.dead = true;
+          this.emit('enemyDeath', { x: other.x, y: other.y, enemyType: other.type, score: 0, fled: true });
+        }
+      }
+      this.enemies = [];
+      return;
+    }
+    if (!silentDrops) this.rollDrop(e);
+  };
+
+  GameCore.prototype.rollDrop = function (e) {
+    var r = this.rng.next();
+    var drop = null;
+    if (e.type === 'shield') {
+      drop = r < 0.45 ? 'heal' : r < 0.7 ? 'coin' : r < 0.82 ? 'heart' : null;
+    } else if (e.type === 'archer') {
+      drop = r < 0.1 ? 'heal' : r < 0.22 ? 'coin' : null;
+    } else {
+      drop = r < 0.08 ? 'heal' : r < 0.16 ? 'coin' : null;
+    }
+    if (drop) {
+      this.drops.push({ type: drop, x: e.x, y: e.y, t: 0, bob: this.rng.range(0, TAU) });
+      this.emit('dropSpawn', { x: e.x, y: e.y, drop: drop });
+    }
+  };
+
+  GameCore.prototype.updateDrops = function (dt) {
+    var p = this.player;
+    for (var i = this.drops.length - 1; i >= 0; i--) {
+      var d = this.drops[i];
+      d.t += dt;
+      d.bob += dt * 3;
+      var dd = dist(d.x, d.y, p.x, p.y);
+      if (dd < 120) {
+        var k = Math.min(1, dt * 6);
+        d.x += (p.x - d.x) * k;
+        d.y += (p.y - d.y) * k;
+      }
+      if (dd < p.radius + 16) {
+        this.collectDrop(d);
+        this.drops.splice(i, 1);
+      }
+    }
+  };
+
+  GameCore.prototype.collectDrop = function (d) {
+    var label = '';
+    if (d.type === 'heal') {
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 14);
+      label = '+14';
+      this.emit('dropCollect', { x: d.x, y: d.y, drop: 'heal', label: label });
+    } else if (d.type === 'coin') {
+      this.score += 5;
+      label = '+5 军功';
+      this.emit('dropCollect', { x: d.x, y: d.y, drop: 'coin', label: label });
+    } else if (d.type === 'heart') {
+      this.adou.hearts = Math.min(this.adou.max, this.adou.hearts + 1);
+      label = '阿斗 +1 命';
+      this.emit('dropCollect', { x: d.x, y: d.y, drop: 'heart', label: label });
+    }
+  };
+
+  GameCore.prototype.separateEnemies = function () {
+    var list = this.enemies;
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (a.dead || a.spawning > 0) continue;
+      for (var j = i + 1; j < list.length; j++) {
+        var b = list[j];
+        if (b.dead || b.spawning > 0) continue;
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var min = a.radius + b.radius;
+        var d2 = dx * dx + dy * dy;
+        if (d2 > 0 && d2 < min * min) {
+          var d = Math.sqrt(d2);
+          var push = (min - d) * 0.5;
+          var nx = dx / d, ny = dy / d;
+          if (a.type !== 'boss') { a.x -= nx * push; a.y -= ny * push; }
+          if (b.type !== 'boss') { b.x += nx * push; b.y += ny * push; }
+        }
+      }
+    }
+  };
+
+  GameCore.prototype.updateRegen = function (dt) {
+    if (this.stats.regen > 0 && this.player.hp > 0) {
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + this.stats.regen * dt);
+    }
+  };
+
+  GameCore.prototype.checkProgress = function (dt) {
+    if (this.state !== 'battle') return;
+
+    if (this.bossDown) {
+      this.winTimer -= dt;
+      if (this.winTimer <= 0) this.win();
+      return;
+    }
+
+    if (this.spawnIndex >= this.spawnPlan.length && this.enemies.length === 0) {
+      if (this.wave >= Config.WAVES.length) {
+        this.win();
+        return;
+      }
+      this.state = 'upgrade';
+      this.upgradeChoices = this.buildUpgradeChoices();
+      this.emit('waveClear', { wave: this.wave, name: this.waveName });
+      this.emit('upgradeReady', { choices: this.upgradeChoices.slice() });
+    }
+  };
+
+  GameCore.prototype.getSnapshot = function () {
+    return {
+      state: this.state,
+      wave: this.wave,
+      waveName: this.waveName,
+      time: this.time,
+      score: this.score,
+      playerHp: this.player ? this.player.hp : 0,
+      playerMaxHp: this.stats.maxHp,
+      adouHearts: this.adou ? this.adou.hearts : 0,
+      adouMax: this.adou ? this.adou.max : 0,
+      enemyCount: this.enemies.length,
+      projectileCount: this.projectiles.length,
+      upgradeChoices: this.upgradeChoices.slice(),
+      reviveUsed: this.reviveUsed,
+      bossDown: this.bossDown,
+      kills: this.killCount,
+      seed: this.seed
+    };
+  };
+
+  /* ---------- 测试 / 调试辅助（不参与正常流程） ---------- */
+
+  GameCore.prototype.debugSpawnAt = function (type, x, y) {
+    var e = this.spawnEnemy(type, null, x, y);
+    if (e) e.spawning = 0;
+    return e;
+  };
+
+  GameCore.prototype.debugClearEnemies = function () {
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (!e.dead) {
+        e.dead = true;
+        this.killCount++;
+        this.score += e.def.score || 0;
+      }
+    }
+    this.enemies = [];
+    this.projectiles = [];
+  };
+
+  GameCore.prototype.debugSkipToWave = function (index) {
+    this.startWave(index);
+  };
+
+  GameCore.prototype.debugFinishWave = function () {
+    this.spawnIndex = this.spawnPlan.length;
+    this.debugClearEnemies();
+    this.update(0.016, {});
+  };
+
+  return { GameCore: GameCore };
+});

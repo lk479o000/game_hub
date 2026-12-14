@@ -1,0 +1,211 @@
+/**
+ * 输入：多点触控虚拟摇杆 + 技能按钮 + 键盘（浏览器调试）。
+ * 只做几何命中与状态收集，具体动作交给 App 分发。
+ */
+(function (root, factory) {
+  'use strict';
+  var mod = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = mod;
+  root.CBH = root.CBH || {};
+  root.CBH.Input = mod;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  var hasNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  var Layout = hasNode ? require('./layout.js') : root.CBH.Layout;
+  var L = Layout.L;
+
+  function InputSystem(app) {
+    this.app = app;
+    this.pointers = {};
+    this.joyId = null;
+    this.joyOrigin = null;
+    this.move = { x: 0, y: 0 };
+    this.keys = {};
+    this.pendingDash = false;
+    this.pendingShield = false;
+    this.enabled = true;
+  }
+
+  InputSystem.prototype.attach = function () {
+    var self = this;
+    this.app.platform.onPointer(function (p) { self.onPointer(p); });
+    if (!this.app.platform.isTT && root.addEventListener) {
+      root.addEventListener('keydown', function (e) { self.onKey(e, true); });
+      root.addEventListener('keyup', function (e) { self.onKey(e, false); });
+    }
+  };
+
+  InputSystem.prototype.onPointer = function (p) {
+    if (!this.enabled) return;
+    var pt = this.app.renderer.screenToLogical(p.x, p.y);
+    var app = this.app;
+
+    if (p.type === 'down') {
+      this.handleDown(p.id, pt.x, pt.y);
+    } else if (p.type === 'move') {
+      if (this.joyId === p.id && this.joyOrigin) {
+        this.updateJoystick(pt.x, pt.y);
+      } else if (app.core.state === 'upgrade' && !app.platform.isTT) {
+        app.hoverUpgrade = Layout.hitUpgrade(pt.x, pt.y);
+      }
+    } else if (p.type === 'up') {
+      if (this.joyId === p.id) {
+        this.joyId = null;
+        this.joyOrigin = null;
+        this.move.x = 0;
+        this.move.y = 0;
+      }
+      delete this.pointers[p.id];
+    }
+  };
+
+  InputSystem.prototype.handleDown = function (id, x, y) {
+    var app = this.app;
+    var core = app.core;
+    this.pointers[id] = { x: x, y: y };
+
+    if (app.mockAd && app.mockAd.active) {
+      if (app.mockAd.remain <= 0 && Layout.inRect(x, y, L.mockAd.skip)) {
+        app.action('mockAdClaim');
+      }
+      return;
+    }
+
+    if (app.screen === 'menu') {
+      if (Layout.inCircle(x, y, L.menu.audio)) { app.action('toggleAudio'); return; }
+      if (Layout.inRect(x, y, L.menu.start)) { app.action('start'); return; }
+      if (Layout.inRect(x, y, L.menu.howto)) { app.action('howto'); return; }
+      return;
+    }
+    if (app.screen === 'tutorial') {
+      if (Layout.inRect(x, y, L.tutorial.go)) { app.action('tutorialGo'); return; }
+      if (Layout.inRect(x, y, L.tutorial.back)) { app.action('tutorialBack'); return; }
+      return;
+    }
+
+    if (core.state === 'paused') {
+      if (Layout.inCircle(x, y, L.pauseMenu.audio)) { app.action('toggleAudio'); return; }
+      if (Layout.inRect(x, y, L.pauseMenu.resume)) { app.action('resume'); return; }
+      if (Layout.inRect(x, y, L.pauseMenu.restart)) { app.action('restart'); return; }
+      if (Layout.inRect(x, y, L.pauseMenu.home)) { app.action('home'); return; }
+      return;
+    }
+
+    if (core.state === 'upgrade') {
+      var idx = Layout.hitUpgrade(x, y);
+      if (idx >= 0) app.action('chooseUpgrade', idx);
+      return;
+    }
+
+    if (core.state === 'win' || core.state === 'lose') {
+      var R = L.result;
+      if (core.state === 'lose' && !core.reviveUsed && Layout.inRect(x, y, R.revive)) {
+        app.action('mockRevive');
+        return;
+      }
+      if (!app.adCoinsUsed) {
+        var adRect = core.state === 'win' ? { x: 140, y: 760, w: 440, h: 46 } : R.adCoins;
+        if (Layout.inRect(x, y, adRect)) {
+          app.action('mockCoins');
+          return;
+        }
+      }
+      if (Layout.inRect(x, y, R.restart)) { app.action('restart'); return; }
+      if (Layout.inRect(x, y, R.home)) { app.action('home'); return; }
+      return;
+    }
+
+    if (core.state !== 'battle') return;
+
+    if (Layout.inCircle(x, y, L.pause)) {
+      app.action('pause');
+      return;
+    }
+    if (Layout.inCircle(x, y, L.dash)) {
+      app.action('skill', 'dash');
+      return;
+    }
+    if (Layout.inCircle(x, y, L.shield)) {
+      app.action('skill', 'shield');
+      return;
+    }
+    if (y > 170) {
+      this.joyId = id;
+      this.joyOrigin = { x: x, y: y };
+      this.updateJoystick(x, y);
+    }
+  };
+
+  InputSystem.prototype.updateJoystick = function (x, y) {
+    var dx = x - this.joyOrigin.x;
+    var dy = y - this.joyOrigin.y;
+    var max = L.joystickRadius;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 6) {
+      this.move.x = 0;
+      this.move.y = 0;
+      return;
+    }
+    var k = Math.min(1, len / max);
+    this.move.x = (dx / len) * k;
+    this.move.y = (dy / len) * k;
+  };
+
+  InputSystem.prototype.onKey = function (e, down) {
+    var code = e.code || e.key;
+    var key = (e.key || '').toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(key) >= 0) e.preventDefault();
+    this.keys[code] = down;
+    if (!down) return;
+    if (e.repeat) return;
+
+    if (key === ' ') this.pendingDash = true;
+    else if (key === 'j') this.pendingDash = true;
+    else if (key === 'k' || key === 'l') this.pendingShield = true;
+    else if (key === 'escape' || key === 'p') {
+      var st = this.app.core.state;
+      if (st === 'battle') this.app.action('pause');
+      else if (st === 'paused') this.app.action('resume');
+    } else if (key === 'enter') {
+      if (this.app.screen === 'menu') this.app.action('start');
+      else if (this.app.screen === 'tutorial') this.app.action('tutorialGo');
+      else if (this.app.core.state === 'win' || this.app.core.state === 'lose') this.app.action('restart');
+    } else if (key === 'm') {
+      this.app.action('toggleAudio');
+    }
+  };
+
+  InputSystem.prototype.poll = function () {
+    var kx = 0, ky = 0;
+    if (this.keys.KeyA || this.keys.ArrowLeft) kx -= 1;
+    if (this.keys.KeyD || this.keys.ArrowRight) kx += 1;
+    if (this.keys.KeyW || this.keys.ArrowUp) ky -= 1;
+    if (this.keys.KeyS || this.keys.ArrowDown) ky += 1;
+    var mx = this.move.x + kx;
+    var my = this.move.y + ky;
+    var len = Math.sqrt(mx * mx + my * my);
+    if (len > 1) { mx /= len; my /= len; }
+    var out = {
+      moveX: mx,
+      moveY: my,
+      dash: this.pendingDash,
+      shield: this.pendingShield
+    };
+    this.pendingDash = false;
+    this.pendingShield = false;
+    return out;
+  };
+
+  InputSystem.prototype.getJoystickDraw = function () {
+    if (this.joyId == null || !this.joyOrigin) return null;
+    return {
+      ox: this.joyOrigin.x,
+      oy: this.joyOrigin.y,
+      dx: this.move.x * L.joystickRadius,
+      dy: this.move.y * L.joystickRadius
+    };
+  };
+
+  return { InputSystem: InputSystem };
+});

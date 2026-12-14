@@ -15,6 +15,7 @@ game_hub/
 ├── game-WeChat/          # 微信小程序游戏
 │   ├── color-sort-game/  # 颜色分类游戏
 │   └── sheep-game/       # 羊了个羊游戏
+├── game-Douyin/          # 抖音小游戏（长坂护幼 / changban-huyou）
 └── .gitignore
 ```
 

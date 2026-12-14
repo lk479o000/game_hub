@@ -1,0 +1,425 @@
+/**
+ * 长坂护幼 · 应用编排
+ * 负责屏幕状态、输入分发、音效、Mock 商业化、主循环与浏览器/抖音启动。
+ */
+(function (root, factory) {
+  'use strict';
+  var mod = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = mod;
+  root.CBH = root.CBH || {};
+  root.CBH.Main = mod;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  var hasNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  var Config = hasNode ? require('./config.js') : root.CBH.Config;
+  var Core = hasNode ? require('./core.js') : root.CBH.Core;
+  var FxMod = hasNode ? require('./fx.js') : root.CBH.Fx;
+  var RendererMod = hasNode ? require('./renderer.js') : root.CBH.Renderer;
+  var PlatformMod = hasNode ? require('./platform.js') : root.CBH.Platform;
+  var InputMod = hasNode ? require('./input.js') : root.CBH.Input;
+  var AudioKit = hasNode ? require('./audio.js') : root.CBH.AudioKit;
+
+  var STORAGE = {
+    audio: 'cbh_audio',
+    best: 'cbh_best',
+    tutorial: 'cbh_tutorial'
+  };
+
+  function App(platform) {
+    this.platform = platform;
+    this.seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    this.core = new Core.GameCore({ seed: this.seed });
+    this.fx = new FxMod.Fx();
+    this.renderer = new RendererMod.Renderer(platform.canvas);
+
+    var s = platform.getSize();
+    this.renderer.resize(s.width, s.height, s.dpr);
+
+    this.screen = 'menu';
+    this.tutorialReturn = 'menu';
+    this.tutorialSeen = platform.storage.get(STORAGE.tutorial, '0') === '1';
+    this.audioEnabled = platform.storage.get(STORAGE.audio, '1') !== '0';
+    this.best = parseInt(platform.storage.get(STORAGE.best, '0'), 10) || 0;
+    this.prevBest = this.best;
+
+    this.audioBank = AudioKit.buildBank(Config.AUDIO.sampleRate);
+    var self = this;
+    this.audio = platform.createAudio(this.audioBank, function () { return self.audioEnabled; }, Config.AUDIO.volume);
+
+    this.input = new InputMod.InputSystem(this);
+    this.mockAd = { active: false, kind: '', remain: 0, total: 3 };
+    this.adCoinsUsed = false;
+    this.toast = { text: '', t: 0 };
+    this.pressedSkill = { dash: 0, shield: 0 };
+    this.hoverUpgrade = -1;
+    this.frameDt = 0.016;
+    this.soundCd = {};
+    this.lastTime = 0;
+    this.rafId = null;
+    this.running = true;
+
+    this.input.attach();
+
+    platform.onResize(function (w, h, dpr) {
+      self.renderer.resize(w, h, dpr);
+    });
+
+    root.__cbhOnHide = function () {
+      if (self.screen === 'battle' && self.core.state === 'battle') self.core.pause();
+    };
+    root.__cbhOnShow = function () {};
+
+    this.installDebug();
+  }
+
+  App.prototype.installDebug = function () {
+    var self = this;
+    root.__CBH_DEBUG__ = {
+      app: self,
+      getState: function () {
+        var snap = self.core.getSnapshot();
+        snap.screen = self.screen;
+        snap.audioEnabled = self.audioEnabled;
+        snap.best = self.best;
+        snap.adCoinsUsed = self.adCoinsUsed;
+        snap.mockAd = { active: self.mockAd.active, kind: self.mockAd.kind, remain: self.mockAd.remain };
+        snap.tutorialSeen = self.tutorialSeen;
+        snap.loseReason = self.core.lastLoseReason;
+        return snap;
+      },
+      startRun: function () { self.beginRun(); },
+      finishWave: function () {
+        self.core.debugFinishWave();
+        self.handleEvents(self.core.drainEvents());
+      },
+      skipToWave: function (n) {
+        self.core.debugSkipToWave(n);
+        self.handleEvents(self.core.drainEvents());
+      },
+      damageAdou: function (n) {
+        self.core.adou.invuln = 0;
+        self.core.damageAdou(n || 1);
+        self.handleEvents(self.core.drainEvents());
+      },
+      killPlayer: function () {
+        self.core.player.invuln = 0;
+        self.core.player.hp = 1;
+        self.core.damagePlayer(999, null);
+        self.handleEvents(self.core.drainEvents());
+      },
+      forceWin: function () {
+        self.core.win();
+        self.handleEvents(self.core.drainEvents());
+      },
+      forceLose: function (reason) {
+        self.core.lose(reason || 'hp');
+        self.handleEvents(self.core.drainEvents());
+      },
+      clearCooldowns: function () {
+        self.core.player.dashCd = 0;
+        self.core.player.shieldCd = 0;
+      },
+      clickLogical: function (x, y) {
+        self.input.handleDown(9001, x, y);
+      },
+      setPlayerHp: function (hp) {
+        self.core.player.hp = hp;
+      },
+      setAdouHearts: function (n) {
+        self.core.adou.hearts = n;
+      }
+    };
+  };
+
+  App.prototype.play = function (name, cd) {
+    if (!this.audioEnabled) return;
+    var now = this.platform.now();
+    var gap = cd == null ? 45 : cd;
+    if (this.soundCd[name] && now - this.soundCd[name] < gap) return;
+    this.soundCd[name] = now;
+    try { this.audio.play(name); } catch (e) { /* ignore */ }
+  };
+
+  App.prototype.saveAudio = function () {
+    this.platform.storage.set(STORAGE.audio, this.audioEnabled ? '1' : '0');
+  };
+
+  App.prototype.saveBest = function () {
+    if (this.core.score > this.best) {
+      this.best = this.core.score;
+      this.platform.storage.set(STORAGE.best, String(this.best));
+    }
+  };
+
+  App.prototype.toastMsg = function (text, time) {
+    this.toast.text = text;
+    this.toast.t = time || 2.2;
+  };
+
+  App.prototype.beginRun = function () {
+    var seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    this.seed = seed;
+    this.core = new Core.GameCore({ seed: seed });
+    this.fx.reset();
+    this.screen = 'battle';
+    this.adCoinsUsed = false;
+    this.prevBest = this.best;
+    this.mockAd.active = false;
+    this.hoverUpgrade = -1;
+    this.pressedSkill.dash = 0;
+    this.pressedSkill.shield = 0;
+    this.input.joyId = null;
+    this.input.joyOrigin = null;
+    this.input.move.x = 0;
+    this.input.move.y = 0;
+    this.input.pendingDash = false;
+    this.input.pendingShield = false;
+    this.core.startRun(seed);
+    this.audio.unlock();
+    this.handleEvents(this.core.drainEvents());
+    this.toastMsg('拖动移动 · 长枪自动横扫', 2.4);
+    this.play('click');
+  };
+
+  App.prototype.goHome = function () {
+    this.saveBest();
+    this.core.toMenu();
+    this.screen = 'menu';
+    this.mockAd.active = false;
+    this.fx.reset();
+    this.adCoinsUsed = false;
+    this.toast.t = 0;
+    this.play('click');
+  };
+
+  App.prototype.action = function (type, arg) {
+    var self = this;
+    switch (type) {
+      case 'toggleAudio':
+        this.audioEnabled = !this.audioEnabled;
+        this.saveAudio();
+        if (this.audioEnabled) {
+          this.audio.unlock();
+          this.play('click', 0);
+        }
+        this.toastMsg(this.audioEnabled ? '音效已开启' : '音效已关闭', 1.4);
+        break;
+      case 'start':
+        this.play('click');
+        if (!this.tutorialSeen) {
+          this.tutorialReturn = 'run';
+          this.screen = 'tutorial';
+        } else {
+          this.beginRun();
+        }
+        break;
+      case 'howto':
+        this.tutorialReturn = 'menu';
+        this.screen = 'tutorial';
+        this.play('click');
+        break;
+      case 'tutorialGo':
+        this.tutorialSeen = true;
+        this.platform.storage.set(STORAGE.tutorial, '1');
+        this.beginRun();
+        break;
+      case 'tutorialBack':
+        this.screen = 'menu';
+        this.play('click');
+        break;
+      case 'pause':
+        if (this.core.pause()) {
+          this.play('click');
+        }
+        break;
+      case 'resume':
+        if (this.core.resume()) {
+          this.play('click');
+        }
+        break;
+      case 'restart':
+        this.beginRun();
+        break;
+      case 'home':
+        this.goHome();
+        break;
+      case 'skill':
+        if (this.core.useSkill(arg)) {
+          this.pressedSkill[arg] = 0.18;
+          this.handleEvents(this.core.drainEvents());
+          if (arg === 'dash') this.platform.vibrate('light');
+        }
+        break;
+      case 'chooseUpgrade':
+        var id = this.core.upgradeChoices[arg];
+        if (id && this.core.chooseUpgrade(id)) {
+          this.handleEvents(this.core.drainEvents());
+          this.play('upgrade', 0);
+          this.toastMsg('已获得强化：' + this.upgradeName(id), 2);
+        }
+        break;
+      case 'mockRevive':
+        this.startMockAd('revive');
+        break;
+      case 'mockCoins':
+        this.startMockAd('coins');
+        break;
+      case 'mockAdClaim':
+        this.claimMockAd();
+        break;
+      default:
+        break;
+    }
+  };
+
+  App.prototype.upgradeName = function (id) {
+    for (var i = 0; i < Config.UPGRADES.length; i++) {
+      if (Config.UPGRADES[i].id === id) return Config.UPGRADES[i].name;
+    }
+    return id;
+  };
+
+  App.prototype.startMockAd = function (kind) {
+    this.mockAd.active = true;
+    this.mockAd.kind = kind;
+    this.mockAd.total = kind === 'revive' ? 3 : 2;
+    this.mockAd.remain = this.mockAd.total;
+    this.audio.unlock();
+    this.play('click', 0);
+  };
+
+  App.prototype.updateMockAd = function (dt) {
+    if (!this.mockAd.active) return;
+    this.mockAd.remain = Math.max(0, this.mockAd.remain - dt);
+  };
+
+  App.prototype.claimMockAd = function () {
+    if (!this.mockAd.active || this.mockAd.remain > 0) return;
+    var kind = this.mockAd.kind;
+    this.mockAd.active = false;
+    if (kind === 'revive') {
+      if (this.core.revive()) {
+        this.screen = 'battle';
+        this.handleEvents(this.core.drainEvents());
+        this.toastMsg('Mock 广告：赵云再战，阿斗无恙', 2.2);
+        this.play('win', 0);
+      }
+    } else {
+      this.core.score *= 2;
+      this.adCoinsUsed = true;
+      this.saveBest();
+      this.toastMsg('Mock 广告：军功翻倍！', 2.2);
+      this.play('upgrade', 0);
+    }
+  };
+
+  App.prototype.handleEvents = function (events) {
+    if (!events || !events.length) return;
+    this.fx.handle(events);
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i];
+      switch (ev.type) {
+        case 'slash': this.play('slash', 45); break;
+        case 'damage': this.play(ev.crit ? 'crit' : 'hit', 40); break;
+        case 'playerHurt':
+          this.play('hurt', 120);
+          this.platform.vibrate('heavy');
+          break;
+        case 'adouHurt':
+          this.play('adou', 0);
+          this.platform.vibrate('heavy');
+          this.toastMsg('阿斗受创！', 1.4);
+          break;
+        case 'arrow': this.play('arrow', 55); break;
+        case 'dash': this.play('dash', 0); break;
+        case 'shield': this.play('shield', 0); break;
+        case 'dropCollect': this.play('pickup', 80); break;
+        case 'bossSpawn':
+          this.play('boss', 0);
+          this.toastMsg('曹军都督登场', 2.2);
+          break;
+        case 'bossSlam':
+          this.play('hit', 80);
+          this.platform.vibrate('heavy');
+          break;
+        case 'bossPhase': this.play('boss', 0); break;
+        case 'bossDown':
+          this.play('win', 0);
+          this.toastMsg('都督已破，突围在即', 2.2);
+          break;
+        case 'waveStart':
+          this.play('warn', 200);
+          if (ev.tip) this.toastMsg(ev.tip, 2.6);
+          break;
+        case 'waveClear': this.play('upgrade', 0); break;
+        case 'upgradeChosen': this.play('upgrade', 0); break;
+        case 'adouHeal': this.play('pickup', 120); break;
+        case 'revive': this.play('win', 0); break;
+        case 'win':
+          this.saveBest();
+          this.play('win', 0);
+          this.platform.vibrate('heavy');
+          break;
+        case 'lose':
+          this.saveBest();
+          this.play('lose', 0);
+          this.platform.vibrate('heavy');
+          break;
+        default: break;
+      }
+    }
+  };
+
+  App.prototype.tick = function (dt) {
+    var i;
+    for (i in this.pressedSkill) {
+      if (this.pressedSkill[i] > 0) this.pressedSkill[i] = Math.max(0, this.pressedSkill[i] - dt);
+    }
+    if (this.toast.t > 0) this.toast.t = Math.max(0, this.toast.t - dt);
+
+    if (this.screen === 'battle') {
+      if (this.core.state === 'battle') {
+        var input = this.input.poll();
+        this.core.update(dt, input);
+        this.handleEvents(this.core.drainEvents());
+      } else {
+        this.input.poll();
+      }
+      this.fx.update(dt);
+      if (this.mockAd.active) this.updateMockAd(dt);
+    } else {
+      this.fx.update(dt * 0.5);
+    }
+  };
+
+  App.prototype.frame = function (now) {
+    var dt = this.lastTime ? (now - this.lastTime) / 1000 : 1 / 60;
+    this.lastTime = now;
+    if (!(dt > 0)) dt = 1 / 60;
+    if (dt > 0.05) dt = 0.05;
+    this.frameDt = dt;
+    this.tick(dt);
+    this.renderer.render(this);
+    var self = this;
+    this.rafId = this.platform.raf(function (t) { self.frame(t); });
+  };
+
+  App.prototype.startLoop = function () {
+    var self = this;
+    this.lastTime = this.platform.now();
+    this.rafId = this.platform.raf(function (t) { self.frame(t); });
+  };
+
+  function start() {
+    if (root.__CBH_STARTED__) return root.__CBH_APP__;
+    root.__CBH_STARTED__ = true;
+    var platform = PlatformMod.create();
+    var app = new App(platform);
+    root.__CBH_APP__ = app;
+    app.startLoop();
+    return app;
+  }
+
+  return { App: App, start: start };
+});
