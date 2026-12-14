@@ -99,6 +99,20 @@ function boardCap(battle) {
   return Math.min(battle.level.countLimit, battle.layout.placeable.length);
 }
 
+/** 手生玩家：在能买的符印里随手点一个（不看阵容搭配，也不合成） */
+function pickCheapest(battle) {
+  var pool = [];
+  for (var i = 0; i < battle.shopTypes.length; i++) {
+    var type = battle.shopTypes[i];
+    if (battle.buyBlockReason(type)) continue;
+    if (battle.coins < Config.priceOf(type)) continue;
+    pool.push(type);
+  }
+  if (!pool.length) return null;
+  // 用战斗内确定性 rng，保证同种子可复现
+  return pool[battle.rng.int(pool.length)];
+}
+
 /** 只有格子铺满时才合成：先保证场上有足够多的符印，而不是把 8 枚合成为 1 枚 */
 function canMergeNow(battle) {
   return battle.board.items().length >= boardCap(battle);
@@ -131,14 +145,14 @@ function mergeOnce(battle) {
 var STRATEGIES = {
   aoe: {
     name: 'aoe',
-    prefer: ['flame', 'frost', 'spear', 'herb', 'bow', 'haste'],
+    prefer: ['flame', 'frost', 'herb', 'haste', 'spear'],
     merge: true,
     waitTicks: 3,
     loadout: function (level) { return loadoutFor(level, this.prefer); }
   },
   single: {
     name: 'single',
-    prefer: ['spear', 'bow', 'frost', 'herb', 'flame', 'haste'],
+    prefer: ['spear', 'bow', 'herb', 'haste', 'frost'],
     merge: true,
     waitTicks: 3,
     loadout: function (level) { return loadoutFor(level, this.prefer); }
@@ -159,6 +173,7 @@ var STRATEGIES = {
   },
   casual: {
     name: 'casual',
+    // 手生：会按推荐买、但从不合成、也不等钱生钱，马上开波
     prefer: ['spear', 'bow', 'frost', 'flame', 'herb', 'haste'],
     merge: false,
     waitTicks: 0,
@@ -188,7 +203,7 @@ function tickStrategy(strategy, battle) {
         continue;
       }
       var prefer = strategyPrefer(strategy, battle);
-      var picked = pickAffordable(battle, prefer);
+      var picked = strategy.cheapest ? pickCheapest(battle) : pickAffordable(battle, prefer);
       if (picked && buyType(battle, picked)) { acted = true; continue; }
       break;
     }
@@ -206,6 +221,16 @@ function tickStrategy(strategy, battle) {
   if (battle.hornCooldown <= 0
     && (battle.enemies.length >= 4 || battle.baseHp <= battle.maxHp * 0.7)) {
     battle.useHorn();
+  }
+
+  // 战场补给：第 1 波后金币的唯一消耗口。熟练打法会把余烬花在修补/疾风上，
+  // 手生打法（casual）不会用——这也是两种玩家的真实差距之一。
+  if (strategy.useSupplies !== false && battle.state !== 'prep' && !battle.isTerminal()) {
+    if (battle.baseHp <= battle.maxHp * 0.55 && battle.supplyState('repair').ok) {
+      battle.useSupply('repair');
+    }
+    var threat = battle.enemies.length >= 5 || !!battle.boss();
+    if (threat && battle.supplyState('sprint').ok) battle.useSupply('sprint');
   }
 }
 

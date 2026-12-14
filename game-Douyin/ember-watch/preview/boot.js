@@ -73,6 +73,13 @@
     var pairs2 = battle.board.mergeablePairs();
     if (pairs2.length) battle.merge(pairs2[0][0], pairs2[0][1]);
     if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
+    // 第 1 波后金币用来修补/疾风（和机器人策略一致）
+    if (battle.baseHp <= battle.maxHp * 0.55 && battle.supplyState('repair').ok) {
+      battle.useSupply('repair');
+    }
+    if ((battle.enemies.length >= 5 || battle.boss()) && battle.supplyState('sprint').ok) {
+      battle.useSupply('sprint');
+    }
   }
 
   function clearIntro() {
@@ -120,6 +127,16 @@
       app.selection = index;
       app.sellSelected();
       return app.battle ? app.battle.coins : null;
+    },
+    /** 撤销最近一次出售（准备阶段 5 秒窗口） */
+    undoSell: function () {
+      app.undoSell();
+      return app.battle ? app.battle.canUndoSell() : false;
+    },
+    /** 战场补给：修补 / 疾风（第 1 波后金币消耗口） */
+    useSupply: function (id) {
+      app.useSupply(id);
+      return app.battle ? app.battle.supplies[id] : null;
     },
     tutorialState: function () {
       return {
@@ -258,6 +275,14 @@
         monthCard: app.monthCardStatus(),
         sold: battle ? battle.sold : 0,
         refunded: battle ? battle.refunded : 0,
+        lastSell: battle && battle.lastSell
+          ? { index: battle.lastSell.index, refund: battle.lastSell.refund } : null,
+        supplies: battle ? {
+          repair: battle.supplyState('repair'),
+          sprint: battle.supplyState('sprint')
+        } : null,
+        supplyUses: battle ? battle.supplyUses : 0,
+        interestEarned: battle ? battle.interestEarned : 0,
         coins: battle ? battle.coins : null,
         baseHp: battle ? battle.baseHp : null,
         wave: battle ? battle.wave : null,

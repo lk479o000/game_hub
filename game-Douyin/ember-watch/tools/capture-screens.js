@@ -399,8 +399,45 @@ async function main() {
   await sleep(300);
   await click(240, 690, 700);
   s = await state();
-  check('第四关使用带障碍 4×3 布局', s.layout === 'hedge', s.layout);
+  check('第四关使用带障碍的林障布局', s.layout === 'hedge', s.layout);
+  var hedgeCells = await evaluate('window.__QA__.app.battle.layout.placeable.length');
+  check('林障 3×3 有 6 个可放置格（格子拉大到 48px）', hedgeCells === 6, hedgeCells);
+  var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
+  check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
   await screenshot('13-layout-hedge.png');
+
+  // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
+  await evaluate('window.__QA__.selectShop(window.__QA__.app.battle.shopTypes[0])');
+  await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'window.__QA__.placeAt(b.layout.placeable[0]);})()');
+  var afterBuyCoins = (await state()).coins;
+  await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'window.__QA__.sellAt(b.layout.placeable[0]);})()');
+  s = await state();
+  check('出售写着可撤销', !!s.lastSell, s.lastSell);
+  check('出售返还金币', s.coins > afterBuyCoins, { before: afterBuyCoins, after: s.coins });
+  await screenshot('27-undo-sell.png');
+  await evaluate('window.__QA__.undoSell()');
+  s = await state();
+  check('撤销出售后金币扣回', s.coins === afterBuyCoins, { coins: s.coins, want: afterBuyCoins });
+  var restored = await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'return !!b.board.at(b.layout.placeable[0]);})()');
+  check('撤销出售后符印回到原位', restored === true, restored);
+  check('撤销后出售计数回滚', s.sold === 0, s.sold);
+
+  // 战场补给：第 1 波后金币的消耗口（修补篝火）
+  await evaluate('window.__QA__.startWave()');
+  s = await state();
+  check('林障关开波后商店关闭', s.shopOpen === false, s.shopOpen);
+  await evaluate('(function(){var b=window.__QA__.app.battle;b.baseHp=60;b.coins=40;})()');
+  var coinsBeforeSupply = (await state()).coins;
+  await click(172, 675, 300);
+  s = await state();
+  check('点「紧急修补」消耗金币', s.coins <= coinsBeforeSupply - 10,
+    { before: coinsBeforeSupply, after: s.coins });
+  check('修补记入补给次数', s.supplyUses >= 1, s.supplyUses);
+  check('修补进入冷却', s.supplies.repair.cd > 0, s.supplies.repair);
+  await screenshot('26-supply.png');
 
   // 失败 + mock 广告复活
   await evaluate('window.__QA__.bareBattle(4242)');

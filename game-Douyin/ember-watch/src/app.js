@@ -58,6 +58,11 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     blocked: '这里是障碍，放不了符印',
     pool: '本关商店不提供这种符印',
     empty: '这里没有符印',
+    full: '篝火耐久已经满了',
+    expired: '撤销窗口已过（5 秒内可撤销）',
+    limit: '本关补给次数已用完',
+    cooldown: '补给还在冷却',
+    unknown: '没有这种补给',
     'ad-limit': '这个广告奖励本关已经用完了',
     'ad-state': '现在还不能用这个奖励'
   };
@@ -499,7 +504,23 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       return;
     }
 
-    // 准备阶段操作：开始波次 / 出售 / 商店选符印（第 1 波后商店永久关闭）
+    // 战场补给：第 1 波后金币的消耗口（战斗中/波间可用）
+    if (this.battle.state !== 'prep' && !this.battle.isTerminal()
+      && UI.supply) {
+      for (var sp = 0; sp < C.SUPPLY_ORDER.length; sp++) {
+        var supplyId = C.SUPPLY_ORDER[sp];
+        if (!UI.pointInRect(p.x, p.y, UI.supply[supplyId])) continue;
+        this.useSupply(supplyId);
+        return;
+      }
+    }
+
+    // 准备阶段操作：开始波次 / 撤销出售 / 出售 / 商店选符印（第 1 波后商店永久关闭）
+    if (this.battle.state === 'prep' && this.battle.canUndoSell()
+      && UI.pointInRect(p.x, p.y, UI.shop.undo)) {
+      this.undoSell();
+      return;
+    }
     if (this.battle.state === 'prep' && UI.pointInRect(p.x, p.y, UI.shop.start)) {
       this.startWave();
       return;
@@ -752,7 +773,33 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.selection = null;
     if (result.ok) {
       this.playSound('buy');
-      this.showToast('出售 ' + C.SIGILS[result.type].name + ' · +' + result.refund + ' 余烬币');
+      this.showToast('出售 ' + C.SIGILS[result.type].name + ' · +' + result.refund
+        + ' 余烬币（5 秒内可撤销）');
+    }
+    this.consumeEvents();
+  };
+
+  App.prototype.undoSell = function () {
+    var battle = this.battle;
+    if (!battle) return;
+    var result = battle.undoSell();
+    if (result.ok) {
+      this.playSound('click');
+      this.showToast('已撤销 · ' + C.SIGILS[result.type].name + ' 回到原位');
+    } else {
+      this.playSound('error');
+      this.showToast(REJECT_TEXT[result.reason] || '无法撤销', 'warn');
+    }
+    this.consumeEvents();
+  };
+
+  /** 战场补给：修补篝火 / 疾风，扣金币、进冷却、记账 */
+  App.prototype.useSupply = function (id) {
+    var battle = this.battle;
+    if (!battle) return;
+    var result = battle.useSupply(id);
+    if (!result.ok) {
+      this.showToast(REJECT_TEXT[result.reason] || '补给不可用', 'warn');
     }
     this.consumeEvents();
   };
@@ -1077,6 +1124,53 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.effects.sparks(sc.x, sc.y, '#d9c08a', 5, 70);
           break;
         }
+        case 'undoSell': {
+          var uc = UI.cellCenter(e.index);
+          this.effects.ring(uc.x, uc.y, 34, '#ffe6a0', 0.4, 2);
+          this.effects.text(uc.x, uc.y - 30, '撤销', '#ffe6a0', 11, -30);
+          this.playSound('buy');
+          break;
+        }
+        case 'supply': {
+          if (e.kind === 'repair') {
+            var hc0 = UI.worldToScreen(0, 0);
+            this.effects.heal(hc0.x + 6, hc0.y - 6);
+            this.effects.ring(hc0.x, hc0.y, 66, '#a8e07a', 0.55, 3);
+            this.effects.text(hc0.x + 26, hc0.y - 58, '+' + e.heal, '#a8f0a0', 13, -38);
+            this.playSound('herb');
+            this.showToast('紧急修补 · 篝火 +' + e.heal + '（−' + e.cost + ' 余烬）');
+            this.adapter.vibrate('light');
+          } else if (e.kind === 'sprint') {
+            this.heroPulse = {
+              x: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).x,
+              y: UI.worldToScreen(this.battle.hero.x, this.battle.hero.y).y,
+              kind: 'haste', life: 0.45, maxLife: 0.45
+            };
+            this.playSound('haste');
+            this.showToast('疾风 · 守夜人加速 ' + e.seconds.toFixed(0) + ' 秒（−' + e.cost + ' 余烬）');
+            this.adapter.vibrate('light');
+          }
+          break;
+        }
+        case 'spawn': {
+          if (e.tier === 'boss') {
+            var bossName = (C.ENEMIES[e.type] && C.ENEMIES[e.type].name) || '首领';
+            this.showToast('首领来袭 · ' + bossName);
+            this.effects.shakeBy(4);
+            this.effects.ring(pos.x, pos.y, 64, '#ff8a5a', 0.7, 4);
+            this.playSound('wave');
+            this.adapter.vibrate('heavy');
+          }
+          break;
+        }
+        case 'bossEnrage': {
+          this.showToast('首领狂暴 · 冲撞伤害提升，尽快击杀');
+          this.effects.shakeBy(6);
+          this.effects.flash(0.2, '226,90,60');
+          this.playSound('campfire');
+          this.adapter.vibrate('heavy');
+          break;
+        }
         case 'prep': {
           this.showToast('准备阶段 · 买/放/合成后开始第 ' + e.wave + ' 波');
           break;
@@ -1203,7 +1297,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           break;
         }
         case 'waveClear': {
-          this.showToast('第 ' + e.wave + ' 波守住 · +' + e.bonus + ' 余烬币');
+          this.showToast('第 ' + e.wave + ' 波守住 · +' + e.bonus + ' 余烬币'
+            + (e.interest ? ' · 利息 +' + e.interest : ''));
           this.playSound('clear');
           break;
         }

@@ -2072,9 +2072,51 @@
     // 波次预览 + 准备阶段商店 + mock 商业化入口 + 引导/提示
     drawWavePreview(ctx, app);
     drawShop(ctx, app);
+    drawSupply(ctx, app);
     drawAdButtons(ctx, app);
     drawTutorial(ctx, app);
     drawHint(ctx, app);
+  }
+
+  /**
+   * 战场补给（第 1 波后商店关闭，金币的消耗口在这里）：
+   * 修补篝火 / 疾风加速，各有关卡内次数上限与冷却，禁用时写明原因。
+   */
+  function drawSupply(ctx, app) {
+    var battle = app.battle;
+    if (!battle || battle.state === 'prep' || battle.isTerminal()) return;
+    for (var i = 0; i < C.SUPPLY_ORDER.length; i++) {
+      var id = C.SUPPLY_ORDER[i];
+      var def = C.SUPPLIES[id];
+      var rect = UI.supply[id];
+      if (!rect) continue;
+      var state = battle.supplyState(id);
+      var spent = state.uses >= def.limit;
+      var cooling = !spent && state.cd > 0;
+      var enabled = state.ok;
+      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 15,
+        spent ? 'rgba(32,30,24,0.55)'
+          : (enabled ? 'rgba(34,46,27,0.94)' : 'rgba(36,32,24,0.86)'));
+      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 15,
+        enabled ? alphaColor(def.color, 0.85) : 'rgba(104,96,74,0.5)', enabled ? 1.6 : 1);
+      txt(ctx, def.name, rect.x + 11, rect.y + 16, 11.5,
+        enabled ? '#eaf6d8' : 'rgba(196,188,166,0.6)', 'left', '700');
+      var sub;
+      if (spent) sub = '本关已用完';
+      else if (cooling) sub = '冷却 ' + state.cd.toFixed(1) + 's';
+      else if (state.reason === 'coins') sub = '余烬不足 · 需 ' + def.cost;
+      else sub = '余烬 ' + def.cost + ' · 剩 ' + state.left + ' 次';
+      txt(ctx, sub, rect.x + 11, rect.y + 30, 9,
+        enabled ? 'rgba(212,232,192,0.85)' : 'rgba(172,164,142,0.7)', 'left', '600');
+      // 冷却进度：底部细条从右往左收
+      if (cooling) {
+        var ratio = 1 - state.cd / def.cooldown;
+        fillRoundRect(ctx, rect.x + 8, rect.y + rect.h - 5, rect.w - 16, 3, 1.5,
+          'rgba(20,18,12,0.7)');
+        fillRoundRect(ctx, rect.x + 8, rect.y + rect.h - 5,
+          (rect.w - 16) * C.clamp(ratio, 0, 1), 3, 1.5, alphaColor(def.color, 0.8));
+      }
+    }
   }
 
   function drawHornButton(ctx, app) {
@@ -2293,6 +2335,29 @@
         txt(ctx, block === 'limitCount' ? '数量已满' : '种类已满',
           rect.x + rect.w - 8, rect.y + 15, 8.5, 'rgba(226,120,90,0.85)', 'right', '700');
       }
+    }
+
+    // 出售撤销 / 操作提示带（卡片区与「立即开战」之间）
+    var undo = shop.undo;
+    if (battle.lastSell && battle.lastSell.timer > 0) {
+      var last = battle.lastSell;
+      var lastDef = C.SIGILS[last.type];
+      fillRoundRect(ctx, undo.x, undo.y, undo.w, undo.h, 14, 'rgba(76,54,24,0.95)');
+      strokeRoundRect(ctx, undo.x, undo.y, undo.w, undo.h, 14,
+        'rgba(232,185,85,0.85)', 1.3);
+      txt(ctx, '撤销出售 ' + lastDef.name, undo.x + undo.w / 2, undo.y + 13, 10.5,
+        '#ffe2a0', 'center', '700');
+      txt(ctx, '−' + last.refund + ' 币 · ' + Math.ceil(last.timer) + 's',
+        undo.x + undo.w / 2, undo.y + 26, 8.5, 'rgba(238,220,186,0.8)', 'center', '600');
+    } else {
+      txt(ctx, '点选符印可出售 · 拖动同种同阶可合成',
+        240, undo.y + 13, 9.5,
+        'rgba(198,182,150,0.6)', 'center', '500');
+      // 波末利息说明：让「花掉 vs 留着」的取舍在准备阶段就能看到
+      var interest = C.interestOf(battle.coins);
+      txt(ctx, '波末利息 +' + interest + '（每 20 币 +1，上限 ' + C.INTEREST.cap + '）',
+        240, undo.y + 26, 9,
+        interest > 0 ? 'rgba(232,196,120,0.85)' : 'rgba(186,172,142,0.55)', 'center', '600');
     }
 
     // 立即开始：引导没走完时禁点（倒计时也暂停，不会打断引导）

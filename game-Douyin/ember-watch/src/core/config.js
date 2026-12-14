@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.2.0';
+  var VERSION = '2.3.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -58,6 +58,15 @@
   var CAMPFIRE_BURN_INTERVAL = 0.7;
 
   /**
+   * 首领腐化：首领在场时篝火受到的治疗减半。
+   * 目的是让首领波比拼输出而不是「月光草+治疗拖时间」，避免无限续航僵持。
+   */
+  var BOSS_CORRUPT_HEAL = 0.5;
+
+  /** 首领狂暴：在场超过 enrageAfter 秒后伤害与攻击频率提升（只用于终结续航僵持） */
+  var BOSS_ENRAGE = { damageScale: 1.35, intervalScale: 0.92 };
+
+  /**
    * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
    * need   = 充满需要被守夜人踩几次
    * kind   = pierce（穿刺）/ volley（连射）/ aoe（范围）/ heal（治疗）/ haste（加速）/ frost（减速）
@@ -65,21 +74,21 @@
   var SIGILS = {
     spear: {
       id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
-      damage: 95, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
+      damage: 78, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
       effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
       chargeTip: '守夜人踩过符印 2 次后掷矛'
     },
     bow: {
       id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
-      damage: 28, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
+      damage: 18, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
       effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
       chargeTip: '守夜人踩过符印 2 次后连射'
     },
     flame: {
       id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
-      damage: 60, growth: 2.25, radius: 3,
+      damage: 72, growth: 2.25, radius: 3,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
       effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
       chargeTip: '守夜人踩过符印 3 次后爆开火环'
@@ -93,14 +102,14 @@
     },
     haste: {
       id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
-      buffTime: 4.6, buffScale: 1.7,
+      buffTime: 3.6, buffScale: 1.3,
       color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
       effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
       chargeTip: '守夜人踩过符印 4 次后摇铃加速'
     },
     frost: {
       id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
-      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 34, growth: 2.25,
+      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 60, growth: 2.25,
       color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
       effect: '冻结结界外围，范围内的敌人短时间减速',
       chargeTip: '守夜人踩过符印 3 次后冻结外围'
@@ -113,7 +122,7 @@
    * 怪物分三档：normal（普通）/ elite（精英）/ boss（首领）。
    * attackInterval = 抵达结界后每隔多少秒冲撞一次篝火。
    * standoff = 在结界外多远停下（远程怪可以站得稍远）。
-   * knockResist = 击退抗性 0..1。
+   * knockResist = 击退抗性 0..1；slowResist = 减速抗性（首领不会被霜纹符永久钉在森林里）。
    */
   var TIERS = {
     normal: { id: 'normal', name: '普通', aura: 0, barWidth: 1, color: '#a8c47a' },
@@ -125,37 +134,37 @@
     mite: {
       id: 'mite', name: '苔团', tier: 'normal',
       hp: 30, speed: 0.62, damage: 5, attackInterval: 1.9,
-      radius: 0.16, reward: 2, standoff: 0, knockResist: 0,
+      radius: 0.16, reward: 2, standoff: 0, knockResist: 0, slowResist: 0,
       color: '#b7d47a'
     },
     runner: {
       id: 'runner', name: '迅狸', tier: 'normal',
       hp: 22, speed: 1.05, damage: 4, attackInterval: 1.25,
-      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1,
+      radius: 0.13, reward: 2, standoff: 0, knockResist: 0.1, slowResist: 0,
       color: '#e3a05c'
     },
     spore: {
       id: 'spore', name: '孢子蛾', tier: 'normal',
       hp: 26, speed: 0.74, damage: 5, attackInterval: 2.1,
-      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05,
+      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05, slowResist: 0,
       color: '#cfa8e0'
     },
     brute: {
       id: 'brute', name: '石背獾', tier: 'elite',
       hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
-      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5,
+      radius: 0.21, reward: 6, standoff: 0, knockResist: 0.5, slowResist: 0.2,
       color: '#c9c0a8'
     },
     shaman: {
       id: 'shaman', name: '枯枝巫', tier: 'elite',
       hp: 116, speed: 0.54, damage: 8, attackInterval: 2.2,
-      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38,
+      radius: 0.19, reward: 7, standoff: 0.2, knockResist: 0.38, slowResist: 0.15,
       color: '#9b7fd4'
     },
     treant: {
       id: 'treant', name: '古树守卫', tier: 'boss',
-      hp: 560, speed: 0.3, damage: 20, attackInterval: 2,
-      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8,
+      hp: 640, speed: 0.3, damage: 20, attackInterval: 2,
+      radius: 0.3, reward: 24, standoff: 0.05, knockResist: 0.8, slowResist: 0.7, enrageAfter: 40,
       color: '#7fae5b'
     }
   };
@@ -187,10 +196,12 @@
       note: '四角是石墙，只有十字四臂能放符印，守夜人绕篝火往返各臂'
     },
     {
-      id: 'hedge', name: '林障 4×3', shape: 'rect', cols: 4, rows: 3,
-      campfire: 5, blocked: [0, 7, 8],
-      patrol: [3, 2, 1, 5, 4, 5, 9, 10, 11, 10, 6, 5, 6, 2],
-      note: '4×3 带三处灌木障碍，守夜人绕行，可放格最多的一关'
+      // 原来是 4×3（格子只有 38px，图标/充能条/热区都偏小）：
+      // 改成 3×3 + 两处灌木障碍，格子回到 48px，四面出怪环也能完整留在安全区内。
+      id: 'hedge', name: '林障 3×3', shape: 'rect', cols: 3, rows: 3,
+      campfire: 4, blocked: [0, 8],
+      patrol: [1, 2, 5, 4, 7, 6, 3, 4],
+      note: '3×3 对角两处灌木，守夜人绕行；格子与全 3×3 同样大'
     }
   ];
 
@@ -402,8 +413,8 @@
       id: 'L6', name: '长夜', subtitle: '古树守卫',
       tip: '全部符印解锁：带上你最顺手的组合',
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
-      typeLimit: 5, countLimit: 7, layout: 'hedge',
-      startCoins: 120, hpScale: 2.1, flow: '首领',
+      typeLimit: 5, countLimit: 6, layout: 'hedge',
+      startCoins: 120, hpScale: 3.4, flow: '首领',
       waves: [
         { mite: 7, runner: 5 },
         { spore: 6, runner: 6, brute: 1 },
@@ -420,7 +431,7 @@
    * 只有「进入格子」事件会触发反应与符印充能。
    */
   var HERO = {
-    speed: 4.0,         // 世界单位 / 秒（连续移动不停顿）
+    speed: 5.2,         // 世界单位 / 秒（连续移动不停顿；提高基础踩格频率，减弱疾行符的独大）
     reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
     stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
     reactRange: 2.2     // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
@@ -431,6 +442,35 @@
 
   // 出售返还比例：返还 60% 投入（按 1 阶价格 × 等级估算）
   var SELL_RATIO = 0.6;
+  /** 出售后多少真实秒内可以撤销（只能撤销最近一次，且仍在准备阶段） */
+  var SELL_UNDO_TIME = 5;
+
+  /**
+   * 战场补给：第 1 波后商店永久关闭，金币的消耗口改成「战斗中随时可用的两次补给」。
+   * 每关有次数上限 + 冷却，价格随使用次数不上涨（靠上限控制强度）。
+   */
+  var SUPPLIES = {
+    repair: {
+      id: 'repair', name: '紧急修补', short: '修补', cost: 10,
+      heal: 14, cooldown: 10, limit: 3, color: '#86d36d',
+      effect: '立刻修补篝火耐久（波间也能用）'
+    },
+    sprint: {
+      id: 'sprint', name: '疾风', short: '疾风', cost: 8,
+      buffTime: 4, buffScale: 1.9, cooldown: 14, limit: 3, color: '#7fc6c4',
+      effect: '守夜人 4 秒内移速 ×1.9，踩格与充能更快'
+    }
+  };
+  var SUPPLY_ORDER = ['repair', 'sprint'];
+
+  /**
+   * 波末利息：清空一波时按「当前持有金币」给利息，鼓励在补给与储蓄之间做取舍。
+   * 每 20 币 +1，单波上限 3。
+   */
+  var INTEREST = { per: 20, cap: 3 };
+  function interestOf(coins) {
+    return Math.min(INTEREST.cap, Math.max(0, Math.floor((coins || 0) / INTEREST.per)));
+  }
 
   /**
    * mock 商业化：不接真实广告网络、不发真实请求。
@@ -526,9 +566,11 @@
       attackInterval: def.attackInterval,
       standoff: def.standoff,
       knockResist: def.knockResist,
+      slowResist: def.slowResist || 0,
       radius: def.radius,
       reward: def.reward,
-      color: def.color
+      color: def.color,
+      enrageAfter: def.enrageAfter || 0
     };
   }
 
@@ -633,6 +675,8 @@
     KNOCKBACK: KNOCKBACK,
     CAMPFIRE_BURN_DAMAGE: CAMPFIRE_BURN_DAMAGE,
     CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,
+    BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
+    BOSS_ENRAGE: BOSS_ENRAGE,
     SIGILS: SIGILS,
     SIGIL_ORDER: SIGIL_ORDER,
     TIERS: TIERS,
@@ -646,6 +690,11 @@
     HERO: HERO,
     MERGE_CHARGE_RULE: MERGE_CHARGE_RULE,
     SELL_RATIO: SELL_RATIO,
+    SELL_UNDO_TIME: SELL_UNDO_TIME,
+    SUPPLIES: SUPPLIES,
+    SUPPLY_ORDER: SUPPLY_ORDER,
+    INTEREST: INTEREST,
+    interestOf: interestOf,
     MOCK_ADS: MOCK_ADS,
     MOCK_AD_SECONDS: MOCK_AD_SECONDS,
     AD_UNIT_ID: AD_UNIT_ID,

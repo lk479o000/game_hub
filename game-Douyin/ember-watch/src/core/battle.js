@@ -98,6 +98,17 @@
     this.frostFactor = 1;
     this.heroBuffTimer = 0;
     this.heroBuffScale = 1;
+    // 战场补给（第 1 波后金币的唯一消耗口）：每关有次数上限 + 冷却
+    this.supplies = {};
+    for (var si = 0; si < C.SUPPLY_ORDER.length; si++) {
+      var supplyId = C.SUPPLY_ORDER[si];
+      this.supplies[supplyId] = { uses: 0, cd: 0 };
+    }
+    this.supplyUses = 0;
+    this.supplySpent = 0;
+    // 出售撤销：只保留最近一次出售，超过 SELL_UNDO_TIME 或开波后失效
+    this.lastSell = null;
+    this.interestEarned = 0;
     this.charges = 0;              // 守夜人踩符印的总次数（统计/测试用）
     this.fires = 0;                // 符印充满开火的总次数
     this.damageDealt = 0;
@@ -241,6 +252,10 @@
     this.coins += refund;
     this.refunded += refund;
     this.sold += 1;
+    this.lastSell = {
+      index: index, item: item, type: item.type, level: item.level,
+      refund: refund, timer: C.SELL_UNDO_TIME
+    };
     this.events.push({
       t: 'sell', index: index, type: item.type, level: item.level, refund: refund
     });
@@ -295,6 +310,7 @@
     this.shopClosed = true;
     this.prepTimer = 0;
     this.settleTimer = 0;
+    this.lastSell = null;         // 开波后不能再撤销出售
     this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
     this.waveTotal = this.spawnQueue.length;
     this.spawnTimer = 0;
@@ -338,6 +354,16 @@
     if (this.isTerminal()) return;
     if (!(dt > 0)) return;
     this.realElapsed += dt;
+
+    // 出售撤销窗口与补给冷却都用真实秒（读秒与倒计时一致，不被 TIME_SCALE 放慢）
+    if (this.lastSell) {
+      this.lastSell.timer = Math.max(0, this.lastSell.timer - dt);
+      if (this.lastSell.timer === 0) this.lastSell = null;
+    }
+    for (var sid in this.supplies) {
+      var sup = this.supplies[sid];
+      if (sup.cd > 0) sup.cd = Math.max(0, sup.cd - dt);
+    }
 
     // 倒计时用真实时间：30 秒准备 / 2.5 秒波间间隔，读秒不会被 TIME_SCALE 放慢
     if (this.state === 'prep' && !this.prepPaused) {
@@ -404,15 +430,19 @@
     }
   };
 
-  /** 守夜人踩上格子：有符印就 +1 充能，充满则开火并清空 */
+  /** 守夜人踩上格子：有符印就按「阶数」加充能，充满则开火并清空 */
   Battle.prototype.onHeroEnter = function (event) {
     var item = this.board.at(event.index);
     if (!item || this.board.isCampfire(event.index)) return;
     var stats = C.sigilStats(item.type, item.level);
     if (!stats) return;
 
-    item.charge = Math.min(stats.need, (item.charge || 0) + 1);
+    // 每踩一次 +1 充能；合成的收益是「单次伤害更高」，并额外给一点点充能速度，
+    // 让合并后腾出的格子不至于白亏（否则合并反而降低总输出）。
+    var gain = 1 + (item.level - 1) * 0.25;
+    item.charge = Math.min(stats.need, (item.charge || 0) + gain);
     this.charges++;
+    this.chargePoints = (this.chargePoints || 0) + gain;
     var full = item.charge >= stats.need;
     this.events.push({
       t: 'sigilCharge',
@@ -420,6 +450,7 @@
       type: item.type,
       charge: item.charge,
       need: stats.need,
+      gain: gain,
       full: full
     });
     if (full) this.fireSigil(event.index, item, stats);
@@ -474,12 +505,14 @@
         x: 0, y: 0, radius: radius, hits: targets.length
       });
     } else if (stats.kind === 'heal') {
-      var amount = Math.min(stats.heal, this.maxHp - this.baseHp);
+      var healScale = this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1;
+      var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
+        this.maxHp - this.baseHp);
       this.baseHp += amount;
       this.healed += amount;
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'heal',
-        x: origin.x, y: origin.y, amount: amount
+        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1
       });
     } else if (stats.kind === 'haste') {
       this.heroBuffTimer = stats.buffTime;
@@ -494,7 +527,7 @@
       this.frostFactor = stats.slowFactor;
       for (var f = 0; f < targets.length; f++) {
         targets[f].frozen = stats.slowTime;
-        this.hitEnemy(targets[f], stats.damage, 'frost');
+        if (stats.damage > 0) this.hitEnemy(targets[f], stats.damage, 'frost');
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'frost',
@@ -559,6 +592,10 @@
       attackInterval: stats.attackInterval,
       standoff: stats.standoff,
       knockResist: stats.knockResist,
+      slowResist: stats.slowResist || 0,
+      enrageAfter: stats.enrageAfter || 0,
+      aliveTime: 0,
+      enraged: false,
       radius: stats.radius,
       reward: stats.reward,
       color: stats.color,
@@ -582,8 +619,7 @@
 
   Battle.prototype.updateEnemies = function (dt) {
     var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
-    var frostSlow = this.frostTimer > 0 ? this.frostFactor : 1;
-    var slowFactor = Math.min(hornSlow, frostSlow);
+    var frostBase = this.frostTimer > 0 ? this.frostFactor : 1;
     var leak = this.layout.leakRadius;
     for (var i = this.enemies.length - 1; i >= 0; i--) {
       var e = this.enemies[i];
@@ -591,7 +627,22 @@
         this.enemies.splice(i, 1);
         continue;
       }
+      // 减速抗性：首领几乎无视霜纹符，不会被永久钉在森林里
+      var resist = e.slowResist || 0;
+      var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
+      var slowFactor = Math.min(hornSlow, frostSlow);
       e.px = e.x;
+      // 首领狂暴：在场超过 enrageAfter 秒后伤害提升，避免「治疗+减速」无限拖时间
+      e.aliveTime += dt;
+      if (!e.enraged && e.enrageAfter > 0 && e.aliveTime >= e.enrageAfter) {
+        e.enraged = true;
+        e.damage = Math.round(e.damage * C.BOSS_ENRAGE.damageScale);
+        e.attackInterval = Math.max(0.8, e.attackInterval * C.BOSS_ENRAGE.intervalScale);
+        this.events.push({
+          t: 'bossEnrage', id: e.id, name: e.name, damage: e.damage,
+          at: +e.aliveTime.toFixed(1)
+        });
+      }
       e.py = e.y;
       if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
       if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
@@ -739,9 +790,14 @@
       this.doubleBonus -= 1;
       this.events.push({ t: 'doubleBonus', wave: this.wave, bonus: bonus });
     }
-    this.coins += bonus;
+    // 波末利息：按清波瞬间持有的金币结算（鼓励在「补给」与「储蓄」之间做取舍）
+    var interest = C.interestOf(this.coins);
+    this.interestEarned += interest;
+    this.coins += bonus + interest;
     this.waveCleared = this.wave;
-    this.events.push({ t: 'waveClear', wave: this.wave, bonus: bonus });
+    this.events.push({
+      t: 'waveClear', wave: this.wave, bonus: bonus, interest: interest
+    });
     if (this.wave >= this.totalWaves) {
       this.state = 'victory';
       this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
@@ -795,15 +851,105 @@
     return { ok: true };
   };
 
+  /* ------------------------------ 战场补给 ------------------------------ */
+
+  /** 补给是否可用：返回 { ok, reason }；reason 供 UI 显示禁用原因 */
+  Battle.prototype.supplyState = function (id) {
+    var def = C.SUPPLIES[id];
+    if (!def) return { ok: false, reason: 'unknown' };
+    var used = this.supplies[id] || { uses: 0, cd: 0 };
+    var state = {
+      id: id, name: def.name, cost: def.cost, limit: def.limit,
+      uses: used.uses, left: Math.max(0, def.limit - used.uses),
+      cd: +used.cd.toFixed(2), ok: true, reason: null
+    };
+    if (this.isTerminal()) { state.ok = false; state.reason = 'ended'; return state; }
+    if (this.state === 'prep') { state.ok = false; state.reason = 'phase'; return state; }
+    if (used.uses >= def.limit) { state.ok = false; state.reason = 'limit'; return state; }
+    if (used.cd > 0) { state.ok = false; state.reason = 'cooldown'; return state; }
+    if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
+    if (id === 'repair' && this.baseHp >= this.maxHp) {
+      state.ok = false; state.reason = 'full'; return state;
+    }
+    return state;
+  };
+
+  /** 花金币用一次补给：修补篝火 / 疾风加速（战斗与波间都可，准备阶段不行） */
+  Battle.prototype.useSupply = function (id) {
+    var def = C.SUPPLIES[id];
+    var state = this.supplyState(id);
+    if (!state.ok) {
+      this.events.push({ t: 'reject', reason: state.reason, supply: id });
+      return { ok: false, reason: state.reason };
+    }
+    var slot = this.supplies[id];
+    this.coins -= def.cost;
+    this.spent += def.cost;
+    this.supplySpent += def.cost;
+    this.supplyUses += 1;
+    slot.uses += 1;
+    slot.cd = def.cooldown;
+
+    if (id === 'repair') {
+      var heal = Math.min(def.heal, this.maxHp - this.baseHp);
+      this.baseHp += heal;
+      this.healed += heal;
+      this.events.push({
+        t: 'supply', kind: 'repair', heal: heal, hp: this.baseHp,
+        cost: def.cost, uses: slot.uses, limit: def.limit
+      });
+      return { ok: true, heal: heal, hp: this.baseHp, cost: def.cost };
+    }
+
+    // 疾风：复用符印的 heroBuffTimer，和疾行铃叠加时取更强的一档
+    this.heroBuffTimer = Math.max(this.heroBuffTimer, def.buffTime);
+    this.heroBuffScale = Math.max(this.heroBuffScale, def.buffScale);
+    this.hero.speedScale = this.heroBuffScale;
+    this.events.push({
+      t: 'supply', kind: 'sprint', seconds: def.buffTime, scale: def.buffScale,
+      cost: def.cost, uses: slot.uses, limit: def.limit
+    });
+    return { ok: true, seconds: def.buffTime, cost: def.cost };
+  };
+
+  /* ------------------------------ 出售撤销 ------------------------------ */
+
+  Battle.prototype.canUndoSell = function () {
+    return !!(this.state === 'prep' && this.lastSell && this.lastSell.timer > 0);
+  };
+
+  /** 撤销最近一次出售：把符印放回原格并扣回退款（只在准备阶段、5 秒内有效） */
+  Battle.prototype.undoSell = function () {
+    if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    if (this.state !== 'prep') return { ok: false, reason: 'phase' };
+    if (!this.lastSell || this.lastSell.timer <= 0) return { ok: false, reason: 'expired' };
+    var entry = this.lastSell;
+    if (!this.board.isEmpty(entry.index)) return { ok: false, reason: 'occupied' };
+    this.board.place(entry.index, entry.item);
+    this.coins -= entry.refund;
+    this.refunded -= entry.refund;
+    this.sold -= 1;
+    this.lastSell = null;
+    this.events.push({
+      t: 'undoSell', index: entry.index, type: entry.type, level: entry.level,
+      refund: entry.refund
+    });
+    return { ok: true, index: entry.index, type: entry.type, level: entry.level };
+  };
+
   /** 当前场上最高档位的怪物（渲染层用于首领血条） */
-  Battle.prototype.boss = function () {
-    var best = null;
+  Battle.prototype.boss = function () {    var best = null;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (!e.alive || e.tier !== 'boss') continue;
       if (!best || e.hp > best.hp) best = e;
     }
     return best;
+  };
+
+  /** 场上是否有首领（首领在场时治疗减半，见 BOSS_CORRUPT_HEAL） */
+  Battle.prototype.hasBoss = function () {
+    return !!this.boss();
   };
 
   Battle.prototype.getScore = function () {
@@ -843,6 +989,13 @@
       spent: this.spent,
       refunded: this.refunded,
       sold: this.sold,
+      supplyUses: this.supplyUses,
+      supplySpent: this.supplySpent,
+      supplies: {
+        repair: this.supplies.repair ? this.supplies.repair.uses : 0,
+        sprint: this.supplies.sprint ? this.supplies.sprint.uses : 0
+      },
+      interestEarned: this.interestEarned,
       bought: this.bought,
       adUses: this.adUses,
       adCoins: this.adCoins,

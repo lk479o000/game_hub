@@ -123,7 +123,7 @@ test('配置：守夜符池数据驱动（6 种，价格与充能需求有区分
   assertEqual(Config.priceOf('spear'), Config.SIGILS.spear.price, 'priceOf 一致');
 });
 
-test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 带障碍 4×3）', function () {
+test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 林障带障碍）', function () {
   var ids = {};
   var shapes = {};
   Config.LAYOUTS.forEach(function (layout) {
@@ -146,8 +146,8 @@ test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 带障碍 4�
   var cross = Config.layoutOf('cross');
   assertEqual(cross.placeable.length, 4, '十字阵有 4 个可放置格');
   var hedge = Config.layoutOf('hedge');
-  assertEqual(hedge.placeable.length, 8, '林障 4×3 有 8 个可放置格');
-  assert(hedge.cols === 4 && hedge.rows === 3, '林障是 4×3');
+  assertEqual(hedge.placeable.length, 6, '林障 3×3 有 6 个可放置格');
+  assert(hedge.cols === 3 && hedge.rows === 3, '林障是 3×3（原来的 4×3 格子只有 38px）');
 });
 
 test('布局：巡逻路线连续、不穿障碍、覆盖全部合法格、首尾闭合', function () {
@@ -175,6 +175,35 @@ test('布局：世界坐标以篝火为原点，任何布局都能换算', funct
       assert(Math.abs(p.x % 1) < 1e-9 && Math.abs(p.y % 1) < 1e-9, '格心在整数坐标');
     });
   });
+});
+
+test('布局：所有布局的格子 ≥44px，四面出怪环完整落在安全区内', function () {
+  Config.LAYOUTS.forEach(function (layout) {
+    Layout.setLayout(layout.id);
+    var board = Layout.board;
+    assert(board.cell >= 44, layout.id + ' 格子可读（≥44px），实际=' + board.cell);
+    var square = Layout.spawnSquare();
+    assert(square.y >= Layout.safe.top - 1,
+      layout.id + ' 出怪环不压 HUD，上沿=' + square.y.toFixed(1));
+    assert(square.y + square.h <= Layout.safe.bottom,
+      layout.id + ' 出怪环不压底部按钮，下沿=' + (square.y + square.h).toFixed(1));
+    assert(square.x >= 0 && square.x + square.w <= Config.WIDTH,
+      layout.id + ' 出怪环不越出屏幕');
+  });
+  Layout.setLayout('full3');
+});
+
+test('交互：战场补给与撤销按钮的点击热区 ≥36px 且不压波次预览', function () {
+  Config.SUPPLY_ORDER.forEach(function (id) {
+    var rect = Layout.supply[id];
+    assert(rect, id + ' 有布局');
+    assert(rect.h >= 36 && rect.w >= 96, id + ' 热区足够大: ' + rect.w + '×' + rect.h);
+    assert(rect.y + rect.h <= Layout.preview.y - 12, id + ' 不压波次预览');
+  });
+  var undo = Layout.shop.undo;
+  assert(undo.h >= 30 && undo.w >= 120, '撤销按钮热区足够大');
+  assert(undo.y > Layout.shop.card.y + Layout.shop.card.h, '撤销按钮在卡片下方');
+  assert(undo.y + undo.h <= Layout.shop.start.y, '撤销按钮不压「立即开战」');
 });
 
 test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () {
@@ -240,13 +269,14 @@ test('棋盘：默认全 3×3，中心篝火不可放置', function () {
 
 test('棋盘：切换布局会重建格子，障碍格不可放置/不可交换', function () {
   var board = new Board('hedge');
-  assertEqual(board.slots.length, 12, '4×3 共 12 格');
-  assert(board.isBlocked(0), '0 号是障碍');
+  assertEqual(board.slots.length, 9, '林障 3×3 共 9 格');
+  assert(board.isBlocked(0) && board.isBlocked(8), '对角两处灌木是障碍');
   assert(!board.isEmpty(0), '障碍不可放置');
   assertEqual(board.place(0, board.createItem('spear', 1)), false, '放置障碍失败');
   assertEqual(board.move(0, 1).reason, 'blocked', '障碍不可移动');
+  assert(board.isEmpty(1), '林障 1 号可放置');
   board.setLayout('cross');
-  assertEqual(board.slots.length, 9, '切回 3×3');
+  assertEqual(board.slots.length, 9, '切到十字阵仍是 3×3');
   assert(board.isBlocked(0) && board.isBlocked(8), '十字阵四角是障碍');
   assert(board.isEmpty(1), '十字阵 1 号可放置');
 });
@@ -820,6 +850,62 @@ test('击退：普通怪被推开，首领抗性更高', function () {
   assert(bossPush < mitePush * 0.5, '首领击退抗性更高');
 });
 
+test('减速抗性：首领不会被霜纹符永久钉在森林里', function () {
+  var battle = new Battle({ seed: 18, levelIndex: 5 });
+  battle.frostTimer = 4;
+  battle.frostFactor = 0.35;
+  var mite = battle.spawnEnemy('mite', 0);
+  var boss = battle.spawnEnemy('treant', 0);
+  assertEqual(mite.slowResist, 0, '普通怪没有减速抗性');
+  assert(boss.slowResist > 0.5, '首领有减速抗性');
+  var miteStart = mite.y;
+  var bossStart = boss.y;
+  battle.enemies = [mite, boss];
+  battle.updateEnemies(1);
+  var miteMove = Math.abs(mite.y - miteStart);
+  var bossMove = Math.abs(boss.y - bossStart);
+  assert(bossMove > miteMove, '同一秒内首领走得更远（减速更少）: boss=' + bossMove + ' mite=' + miteMove);
+});
+
+test('首领腐化：首领在场时篝火治疗减半', function () {
+  var setup = function (withBoss) {
+    var solo = soloSigil('herb', 0);
+    solo.battle.baseHp = 40;
+    if (withBoss) {
+      var boss = solo.battle.spawnEnemy('treant');
+      boss.x = 1.8;
+      boss.y = 0;
+      boss.hp = 99999;
+      boss.maxHp = 99999;
+    }
+    solo.item.charge = Config.SIGILS.herb.need - 1;
+    solo.battle.onHeroEnter({ index: solo.cell });
+    return solo.battle.baseHp - 40;
+  };
+  var normal = setup(false);
+  var corrupted = setup(true);
+  assert(normal > 0, '没有首领时正常治疗');
+  assert(corrupted > 0 && corrupted < normal, '首领在场时治疗减半: 正常=' + normal + ' 腐化=' + corrupted);
+  assertClose(corrupted, Math.round(Config.SIGILS.herb.heal * Config.BOSS_CORRUPT_HEAL), 1, '按配置减半');
+});
+
+test('首领狂暴：在场过久后伤害提升并发出事件', function () {
+  var battle = new Battle({ seed: 19, levelIndex: 5 });
+  var boss = battle.spawnEnemy('treant');
+  boss.x = 1.8;
+  boss.y = 0;
+  boss.hp = 99999;
+  boss.maxHp = 99999;
+  battle.enemies = [boss];
+  var baseDamage = boss.damage;
+  assertEqual(boss.enraged, false, '初始未狂暴');
+  battle.updateEnemies(Config.ENEMIES.treant.enrageAfter + 0.2);
+  assert(boss.enraged, '超时后狂暴');
+  assert(boss.damage > baseDamage, '冲撞伤害提升');
+  var events = battle.drainEvents();
+  assert(events.some(function (e) { return e.t === 'bossEnrage'; }), '发出 bossEnrage 事件');
+});
+
 test('号角：减速敌人并进入冷却', function () {
   var battle = new Battle({ seed: 4, levelIndex: 0 });
   var first = battle.useHorn();
@@ -842,6 +928,120 @@ test('通关：清空本关最后一波后判定胜利', function () {
   battle.step(1 / 60);
   assertEqual(battle.state, 'victory', '胜利');
   assert(battle.getScore() >= 600, '含通关奖励');
+});
+
+/* ------------------------------ 第 1 波后的金币消耗口 ------------------------------ */
+
+test('补给：准备阶段不可用，开波后可用且扣金币', function () {
+  var battle = new Battle({ seed: 11, levelIndex: 5 });
+  assertEqual(battle.supplyState('repair').reason, 'phase', '准备阶段禁用补给');
+  battle.coins = 60;
+  battle.baseHp = 60;
+  battle.startWave();
+  var before = battle.coins;
+  var result = battle.useSupply('repair');
+  assert(result.ok, '开波后可用修补');
+  assert(result.heal === Config.SUPPLIES.repair.heal, '回复量按配置');
+  assertEqual(battle.coins, before - Config.SUPPLIES.repair.cost, '扣金币');
+  assertEqual(battle.baseHp, 60 + Config.SUPPLIES.repair.heal, '篝火回复');
+  assert(battle.supplyState('repair').reason === 'cooldown', '进入冷却');
+});
+
+test('补给：次数上限 / 冷却 / 金币不足都会被拒绝', function () {
+  var battle = new Battle({ seed: 12, levelIndex: 5 });
+  battle.startWave();
+  battle.coins = 999;
+  var def = Config.SUPPLIES.sprint;
+  for (var i = 0; i < def.limit; i++) {
+    battle.supplies.sprint.cd = 0;
+    assert(battle.useSupply('sprint').ok, '第 ' + (i + 1) + ' 次可用');
+  }
+  assertEqual(battle.supplyState('sprint').reason, 'limit', '超过次数上限');
+  battle.supplies.repair.cd = 0;
+  battle.coins = 0;
+  assertEqual(battle.supplyState('repair').reason, 'coins', '金币不足');
+  battle.coins = 999;
+  battle.baseHp = battle.maxHp;
+  assertEqual(battle.supplyState('repair').reason, 'full', '耐久满时不需要修补');
+  battle.baseHp = 40;
+  battle.supplies.repair.cd = 0;
+  battle.useSupply('repair');
+  advanceReal(battle, Config.SUPPLIES.repair.cooldown + 0.2);
+  assertEqual(battle.supplyState('repair').ok, true, '冷却结束后恢复可用');
+});
+
+test('补给：疾风让守夜人加速，计时结束恢复', function () {
+  var battle = new Battle({ seed: 13, levelIndex: 5 });
+  battle.startWave();
+  battle.coins = 999;
+  var result = battle.useSupply('sprint');
+  assert(result.ok, '疾风可用');
+  assertClose(battle.heroBuffScale, Config.SUPPLIES.sprint.buffScale, 0.001, '加速倍率');
+  assertClose(battle.heroBuffTimer, Config.SUPPLIES.sprint.buffTime, 0.1, '持续时间');
+  advance(battle, Config.SUPPLIES.sprint.buffTime + 0.3);
+  assertClose(battle.heroBuffScale, 1, 0.001, '到时恢复');
+});
+
+test('补给：金币花在补给上会记入结算统计', function () {
+  var battle = new Battle({ seed: 14, levelIndex: 5 });
+  battle.startWave();
+  battle.coins = 100;
+  battle.baseHp = 50;
+  battle.useSupply('repair');
+  var summary = battle.getSummary();
+  assertEqual(summary.supplyUses, 1, '补给使用 1 次');
+  assertEqual(summary.supplies.repair, 1, '修补 1 次');
+  assertEqual(summary.supplySpent, Config.SUPPLIES.repair.cost, '补给花费统计');
+});
+
+test('出售撤销：准备阶段 5 秒内可恢复，开波后失效', function () {
+  var battle = new Battle({ seed: 15, levelIndex: 1 });
+  var cell = battle.layout.placeable[0];
+  battle.coins = 60;
+  var bought = battle.buy(battle.shopTypes[0], cell);
+  assert(bought.ok, '买到符印');
+  var coinsAfterBuy = battle.coins;
+  var sold = battle.sell(cell);
+  assert(sold.ok, '出售成功');
+  assert(battle.canUndoSell(), '可以撤销');
+  var undo = battle.undoSell();
+  assert(undo.ok, '撤销成功');
+  assertEqual(battle.coins, coinsAfterBuy, '退款扣回');
+  assert(battle.board.at(cell), '符印回到原位');
+  assertEqual(battle.sold, 0, '出售计数回滚');
+  assertEqual(battle.canUndoSell(), false, '撤销只能一次');
+
+  battle.sell(cell);
+  battle.startWave();
+  assertEqual(battle.undoSell().reason, 'phase', '开波后不能再撤销');
+});
+
+test('出售撤销：窗口过期后失败', function () {
+  var battle = new Battle({ seed: 16, levelIndex: 1 });
+  var cell = battle.layout.placeable[0];
+  battle.coins = 60;
+  battle.buy(battle.shopTypes[0], cell);
+  battle.sell(cell);
+  advanceReal(battle, Config.SELL_UNDO_TIME + 0.3);
+  assertEqual(battle.undoSell().reason, 'expired', '超过 5 秒撤销窗口');
+});
+
+test('波末利息：按持有金币结算，有单波上限', function () {
+  var battle = new Battle({ seed: 17, levelIndex: 1 });
+  battle.wave = 1;
+  battle.coins = 100;
+  var before = battle.coins;
+  battle.spawnQueue = [];
+  battle.enemies = [];
+  battle.waveTotal = 1;
+  battle.state = 'fighting';
+  battle.clearWave();
+  var expected = Config.interestOf(before);
+  assertEqual(expected, Config.INTEREST.cap, '上限生效');
+  assertEqual(battle.coins - before, 6 + 1 * 3 + expected, '波次奖励 + 利息');
+  assertEqual(battle.interestEarned, expected, '利息统计');
+  battle.coins = 5;
+  assertEqual(Config.interestOf(battle.coins), 0, '金币少时没有利息');
 });
 
 /* ------------------------------ 巡逻 / 布局 ------------------------------ */
@@ -1086,9 +1286,9 @@ test('整局：场上一枚符印都没有时必定失败', function () {
   assert(battle.state === 'defeat', '没有符印会失败，实际=' + battle.state);
 });
 
-test('平衡：不同买法结果不同（群伤 / 单体 / 控制治疗 / 手生）', function () {
+test('平衡：首领关不同买法结果不同（群伤 / 单体 / 控制治疗 / 手生）', function () {
   var bots = require(path.join(__dirname, 'bots.js'));
-  var rows = bots.report({ seeds: 4, level: 3, strategies: ['aoe', 'single', 'support', 'casual'] });
+  var rows = bots.report({ seeds: 6, level: 5, strategies: ['aoe', 'single', 'support', 'casual'] });
   var rates = {};
   rows.forEach(function (row) { rates[row.strategy] = row.winRate; });
   var values = Object.keys(rates).map(function (key) { return rates[key]; });
@@ -1096,6 +1296,9 @@ test('平衡：不同买法结果不同（群伤 / 单体 / 控制治疗 / 手�
     '策略之间有胜率差异: ' + JSON.stringify(rates));
   assert(values.some(function (v) { return v > 0; }), '不是所有策略都 0%');
   assert(values.some(function (v) { return v < 1; }), '不是所有策略都 100%');
+  // 手生（不合成、不挑选）明显低于熟练打法，但也不是必败
+  assert(rates.casual < rates.aoe || rates.casual < rates.support,
+    '手生打法应该更难通关: ' + JSON.stringify(rates));
 });
 
 test('平衡：第 6 关在熟练机器人手里可以通关', function () {
