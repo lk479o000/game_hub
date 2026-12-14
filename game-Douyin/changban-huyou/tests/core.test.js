@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Config = require('../src/config.js');
 const AudioKit = require('../src/audio.js');
+const Fx = require('../src/fx.js');
 const { GameCore } = require('../src/core.js');
 
 const IDS = Config.UPGRADES.map((u) => u.id);
@@ -277,3 +278,203 @@ test('升级池覆盖三条方向且不重复', () => {
     assert.ok(choices.every((id) => IDS.indexOf(id) >= 0));
   }
 });
+
+/* ---------------- 第二轮：可玩性 / 交互审计相关 ---------------- */
+
+test('每张强化都有收益与代价（不是纯数值叠加）', () => {
+  // 每张牌都必须写明收益与代价
+  Config.UPGRADES.forEach((u) => {
+    assert.ok(u.up && u.up.length > 1, u.id + ' 缺少收益描述');
+    assert.ok(u.down && u.down.length > 1, u.id + ' 缺少代价描述');
+  });
+  // 三条路线各至少 3 张
+  ['attack', 'defense', 'escort'].forEach((cat) => {
+    assert.ok(Config.UPGRADES.filter((u) => u.cat === cat).length >= 3, cat + ' 路线卡牌不足');
+  });
+  // 抽查：代价确实生效
+  const c = new GameCore({ seed: 41 });
+  c.startRun();
+  const dragon = Config.UPGRADES.find((u) => u.id === 'dragon');
+  const dmg0 = c.stats.damageMul;
+  const spd0 = c.stats.attackSpeedMul;
+  dragon.apply(c.stats, c);
+  assert.ok(c.stats.damageMul > dmg0, '收益应生效');
+  assert.ok(c.stats.attackSpeedMul < spd0, '代价应生效');
+
+  const crit = Config.UPGRADES.find((u) => u.id === 'crit');
+  const hp0 = c.stats.maxHp;
+  crit.apply(c.stats, c);
+  assert.ok(c.stats.maxHp < hp0, '破军应降低生命上限');
+
+  const regen = Config.UPGRADES.find((u) => u.id === 'regen');
+  const cd0 = c.stats.shieldCdMul;
+  regen.apply(c.stats, c);
+  assert.ok(c.stats.shieldCdMul > cd0, '回春应延长护盾冷却');
+});
+
+test('威喝：拉怪、阿斗短暂无敌、冷却', () => {
+  const c = new GameCore({ seed: 43 });
+  c.startRun();
+  c.enemies = [];
+  const a = c.debugSpawnAt('spear', c.adou.x + 40, c.adou.y);
+  a.spawning = 0;
+  a.preferAdou = true;
+  assert.equal(c.targetIsAdou(a), true, '猎幼兵默认锁定阿斗');
+  assert.equal(c.useSkill('taunt'), true);
+  assert.ok(c.player.tauntCd > 0, '威喝进入冷却');
+  assert.ok(c.adou.invuln >= Config.PLAYER.taunt.adouInvuln - 0.001, '阿斗获得短暂无敌');
+  assert.equal(c.targetIsAdou(a), false, '威喝期间敌人转向赵云');
+  assert.equal(c.useSkill('taunt'), false, '冷却中不可再次施放');
+  const ev = c.drainEvents();
+  assert.ok(ev.some((e) => e.type === 'taunt'), '应发出威喝事件');
+});
+
+test('轻骑：冲锋前有直线预警，冲锋造成位移与伤害', () => {
+  const c = new GameCore({ seed: 47 });
+  c.startRun();
+  c.enemies = [];
+  const e = c.debugSpawnAt('charge', c.player.x, c.player.y - 220);
+  e.spawning = 0;
+  e.chargeCd = 0;
+  const x0 = e.x, y0 = e.y;
+  let tel = null;
+  for (let i = 0; i < 120 && !tel; i++) {
+    c.update(1 / 60, {});
+    c.drainEvents().forEach((ev) => {
+      if (ev.type === 'telegraph' && ev.kind === 'charge') tel = ev;
+    });
+  }
+  assert.ok(tel, '冲锋前应发出直线预警');
+  assert.ok(tel.x2 != null && tel.y2 != null, '预警应包含终点，便于画冲锋道');
+  assert.equal(e.chargeState, 'windup');
+  let moved = 0;
+  for (let i = 0; i < 90; i++) {
+    c.update(1 / 60, {});
+    c.drainEvents();
+    moved = Math.max(moved, Math.hypot(e.x - x0, e.y - y0));
+  }
+  assert.ok(moved > 120, '冲锋应产生明显位移');
+});
+
+test('难度：敌军强度、阿斗命数与军功倍率不同', () => {
+  const easy = new GameCore({ seed: 51, difficulty: 'easy' });
+  const normal = new GameCore({ seed: 51, difficulty: 'normal' });
+  const hard = new GameCore({ seed: 51, difficulty: 'hard' });
+  easy.startRun();
+  normal.startRun();
+  hard.startRun();
+  assert.ok(easy.adou.max > normal.adou.max && normal.adou.max > hard.adou.max, '阿斗命数随难度递减');
+  easy.enemies = []; normal.enemies = []; hard.enemies = [];
+  const e1 = easy.debugSpawnAt('spear', 300, 300);
+  const e2 = normal.debugSpawnAt('spear', 300, 300);
+  const e3 = hard.debugSpawnAt('spear', 300, 300);
+  assert.ok(e1.maxHp < e2.maxHp && e2.maxHp < e3.maxHp, '敌军血量随难度递增');
+  assert.ok(e1.dmgMul < e3.dmgMul, '敌军伤害随难度递增');
+  assert.ok(hard.difficulty.scoreMul > easy.difficulty.scoreMul, '高难度军功倍率更高');
+});
+
+test('阿斗会躲开贴脸敌人，并进入危险状态', () => {
+  const c = new GameCore({ seed: 53 });
+  c.startRun();
+  c.enemies = [];
+  c.adou.x = 360; c.adou.y = 700;
+  c.player.x = 360; c.player.y = 620;
+  const e = c.debugSpawnAt('shield', 384, 700);
+  e.spawning = 0;
+  e.preferAdou = false;
+  const d0 = Math.hypot(c.adou.x - e.x, c.adou.y - e.y);
+  sim(c, 0.5, {});
+  const d1 = Math.hypot(c.adou.x - e.x, c.adou.y - e.y);
+  assert.ok(d1 > d0, '阿斗应主动拉开距离: ' + d0.toFixed(1) + ' -> ' + d1.toFixed(1));
+  assert.equal(c.adouDanger, true, '被贴脸时应进入危险状态');
+  assert.equal(e.dead, false);
+});
+
+test('结算评级：胜利看时间/命数，失败也有评级', () => {
+  const win = new GameCore({ seed: 57 });
+  win.startRun();
+  win.time = 120;
+  win.adou.hearts = win.adou.max;
+  win.win();
+  const r = win.ratingInfo();
+  assert.equal(r.win, true);
+  assert.ok(['S', 'A'].indexOf(r.letter) >= 0, '速通满命应拿到高评级: ' + r.letter);
+
+  const slow = new GameCore({ seed: 59 });
+  slow.startRun();
+  slow.time = 400;
+  slow.adou.hearts = 1;
+  slow.win();
+  assert.ok(['S', 'A'].indexOf(slow.ratingInfo().letter) === -1, '慢且残血不应拿 S/A');
+
+  const lose = new GameCore({ seed: 61 });
+  lose.startRun();
+  lose.wave = 2;
+  lose.adou.hearts = 0;
+  lose.lose('adou');
+  assert.ok(['S', 'A', 'B', 'C', 'D'].indexOf(lose.ratingInfo().letter) >= 0);
+
+  // 同状态高难度评级更高
+  const hard = new GameCore({ seed: 57, difficulty: 'hard' });
+  hard.startRun();
+  hard.time = 120;
+  hard.adou.hearts = hard.adou.max;
+  hard.win();
+  assert.ok(hard.ratingInfo().points > r.points, '高难度应获得更高评级分');
+});
+
+test('波次预告包含敌人构成与数量', () => {
+  const comp = Config.waveComposition(3);
+  assert.ok(comp.length >= 3);
+  const total = comp.reduce((s, x) => s + x.count, 0);
+  const raw = Config.WAVES[2].timeline.reduce((s, g) => s + g.count, 0);
+  assert.equal(total, raw, '预告数量应与波次配置一致');
+  assert.ok(Config.waveComposition(6).some((x) => x.type === 'boss'));
+  assert.ok(Config.waveComposition(5).some((x) => x.type === 'charge'), '第 5 波应预告轻骑');
+});
+
+test('伤害数字合并与上限、震屏开关生效', () => {
+  const fx = new Fx.Fx();
+  fx.addDamageFloater(100, 100, 10, false);
+  fx.addDamageFloater(104, 102, 12, false);
+  assert.equal(fx.floaters.length, 1, '相邻伤害数字应合并');
+  assert.equal(fx.floaters[0].amount, 22);
+  for (let i = 0; i < 20; i++) fx.addDamageFloater(100 + i * 80, 300 + i * 20, 5, false);
+  assert.ok(fx.floaters.length <= 6, '同屏伤害数字应有上限，实际 ' + fx.floaters.length);
+
+  fx.settings.damage = false;
+  const before = fx.floaters.length;
+  fx.addDamageFloater(600, 600, 5, false);
+  assert.equal(fx.floaters.length, before, '关闭伤害数字后不再新增');
+
+  fx.settings.shake = false;
+  fx.handle([{ type: 'playerHurt', x: 100, y: 100, amount: 10 }]);
+  assert.equal(fx.shake, 0, '关闭震屏后不应产生震屏');
+  fx.settings.shake = true;
+  fx.handle([{ type: 'playerHurt', x: 100, y: 100, amount: 10 }]);
+  assert.ok(fx.shake > 0, '开启震屏后应产生震屏');
+});
+
+test('多点触控：摇杆只听第一根手指', () => {
+  const Layout = require('../src/layout.js');
+  const InputMod = require('../src/input.js');
+  const app = {
+    renderer: { screenToLogical: (x, y) => ({ x, y }) },
+    platform: { isTT: false, onPointer: () => {} },
+    core: { state: 'battle' },
+    screen: 'battle',
+    action: () => {},
+    settingsOpen: false
+  };
+  const input = new InputMod.InputSystem(app);
+  input.handleDown(1, 200, 700);
+  assert.equal(input.joyId, 1);
+  input.onPointer({ type: 'move', id: 1, x: 260, y: 700 });
+  const mx = input.move.x;
+  assert.ok(mx > 0.5);
+  input.handleDown(2, 120, 520); // 第二根手指落在战场
+  assert.equal(input.joyId, 1, '第二根手指不应抢走摇杆');
+  assert.ok(Math.abs(input.move.x - mx) < 0.001, '摇杆方向不应被重置');
+  assert.ok(Layout.L.joystickRadius > 60);
+});
+

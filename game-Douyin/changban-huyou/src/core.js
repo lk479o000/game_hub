@@ -37,6 +37,9 @@
     this.events = [];
     this.state = 'menu';
     this.time = 0;
+    this.difficultyId = options.difficulty || 'normal';
+    this.difficulty = Config.getDifficulty(this.difficultyId);
+    this.buildTags = { attack: 0, defense: 0, escort: 0 };
 
     this.player = null;
     this.adou = null;
@@ -63,9 +66,20 @@
     this.lastMoveY = 1;
     this.killCount = 0;
     this.hitStop = 0;
+    this.tauntTimer = 0;
+    this.adouDanger = false;
+    this.lastAdouSource = '';
 
     this.resetRunState();
   }
+
+  GameCore.prototype.setDifficulty = function (id) {
+    this.difficultyId = id;
+    this.difficulty = Config.getDifficulty(id);
+    if (this.state === 'menu' || this.state === 'win' || this.state === 'lose') {
+      this.resetRunState();
+    }
+  };
 
   GameCore.prototype.resetRunState = function () {
     this.time = 0;
@@ -89,9 +103,14 @@
     this.bonusPending = false;
     this.hitStop = 0;
     this.lastLoseReason = '';
+    this.lastAdouSource = '';
+    this.tauntTimer = 0;
+    this.adouDanger = false;
+    this.buildTags = { attack: 0, defense: 0, escort: 0 };
     this.enemySeq = 0;
     this.lastMoveX = 0;
     this.lastMoveY = 1;
+    var adouMax = this.difficulty.adouMax || Config.ADOU.maxHearts;
     this.player = {
       x: 360, y: 840, radius: Config.PLAYER.radius,
       hp: Config.PLAYER.maxHp, maxHp: Config.PLAYER.maxHp,
@@ -105,12 +124,13 @@
       dashHits: null,
       dashCd: 0,
       shieldCd: 0,
+      tauntCd: 0,
       moveX: 0, moveY: 0,
       walkPhase: 0
     };
     this.adou = {
       x: 360, y: 886, radius: Config.ADOU.radius,
-      hearts: Config.ADOU.maxHearts, max: Config.ADOU.maxHearts,
+      hearts: adouMax, max: adouMax,
       invuln: 0, regenCd: Config.ADOU.regenInterval || 35
     };
   };
@@ -174,15 +194,56 @@
   GameCore.prototype.win = function () {
     if (this.state === 'win') return;
     this.state = 'win';
-    this.score += 150;
-    this.emit('win', { score: this.score, time: this.time, kills: this.killCount });
+    this.score += Math.round(150 * (this.difficulty.scoreMul || 1));
+    this.emit('win', {
+      score: this.score, time: this.time, kills: this.killCount,
+      rating: this.ratingInfo()
+    });
   };
 
   GameCore.prototype.lose = function (reason) {
     if (this.state === 'lose' || this.state === 'win') return;
     this.state = 'lose';
     this.lastLoseReason = reason || 'hp';
-    this.emit('lose', { reason: this.lastLoseReason, score: this.score, time: this.time, kills: this.killCount });
+    this.emit('lose', {
+      reason: this.lastLoseReason,
+      source: this.lastAdouSource,
+      score: this.score, time: this.time, kills: this.killCount,
+      rating: this.ratingInfo()
+    });
+  };
+
+  /** 结算评级：时间、阿斗命数（比例）、是否复活、难度共同决定 */
+  GameCore.prototype.ratingInfo = function () {
+    var win = this.state === 'win';
+    var bonus = this.difficulty.ratingBonus || 0;
+    var heartRatio = this.adou && this.adou.max ? this.adou.hearts / this.adou.max : 0;
+    var pts;
+    if (win) {
+      pts = 55 + heartRatio * 35 + (this.reviveUsed ? 0 : 8) + bonus;
+      if (this.time <= 150) pts += 22;
+      else if (this.time <= 200) pts += 12;
+      else pts += 4;
+    } else {
+      pts = this.wave * 8 + heartRatio * 20 + (this.player && this.player.hp > 0 ? 6 : 0) + bonus;
+    }
+    var letter = pts >= 105 ? 'S' : pts >= 88 ? 'A' : pts >= 72 ? 'B' : pts >= 56 ? 'C' : 'D';
+    return { letter: letter, points: Math.round(pts), win: win };
+  };
+
+  /** 当前 build 路线（按已选强化数量） */
+  GameCore.prototype.buildRoute = function () {
+    var tags = this.buildTags;
+    var best = 'attack';
+    Config.UPGRADE_CATS.forEach(function (cat) {
+      if (tags[cat] > tags[best]) best = cat;
+    });
+    var meta = Config.CAT_META[best] || Config.CAT_META.attack;
+    return {
+      key: best,
+      name: meta.route,
+      counts: { attack: tags.attack, defense: tags.defense, escort: tags.escort }
+    };
   };
 
   GameCore.prototype.toMenu = function () {
@@ -250,11 +311,12 @@
     }
     if (!upgrade) return false;
     upgrade.apply(this.stats, this);
+    if (this.buildTags[upgrade.cat] != null) this.buildTags[upgrade.cat] += 1;
     this.player.maxHp = this.stats.maxHp;
     this.player.hp = Math.min(this.stats.maxHp, this.player.hp);
     this.upgradeChoices = [];
     this.state = 'battle';
-    this.emit('upgradeChosen', { id: id, name: upgrade.name, cat: upgrade.cat });
+    this.emit('upgradeChosen', { id: id, name: upgrade.name, cat: upgrade.cat, route: this.buildRoute().name });
     this.startWave(this.wave + 1);
     return true;
   };
@@ -286,7 +348,9 @@
     p.attackCd -= dt;
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.shieldCd = Math.max(0, p.shieldCd - dt);
+    p.tauntCd = Math.max(0, p.tauntCd - dt);
     p.invuln = Math.max(0, p.invuln - dt);
+    if (this.tauntTimer > 0) this.tauntTimer = Math.max(0, this.tauntTimer - dt);
     if (p.shieldTimer > 0) {
       p.shieldTimer -= dt;
       if (p.shieldTimer <= 0) {
@@ -298,6 +362,7 @@
 
     if (input.dash) this.useSkill('dash');
     if (input.shield) this.useSkill('shield');
+    if (input.taunt) this.useSkill('taunt');
 
     var ax = Number(input.moveX) || 0;
     var ay = Number(input.moveY) || 0;
@@ -425,6 +490,22 @@
       this.emit('shield', { x: p.x, y: p.y, amount: p.shieldHp });
       return true;
     }
+    if (name === 'taunt') {
+      var taunt = Config.PLAYER.taunt;
+      if (p.tauntCd > 0) return false;
+      p.tauntCd = taunt.cooldown;
+      this.tauntTimer = taunt.duration;
+      this.adou.invuln = Math.max(this.adou.invuln, taunt.adouInvuln);
+      p.invuln = Math.max(p.invuln, 0.3);
+      var pulled = 0;
+      for (var i = 0; i < this.enemies.length; i++) {
+        var e = this.enemies[i];
+        if (e.dead || e.spawning > 0) continue;
+        if (dist(e.x, e.y, p.x, p.y) <= taunt.radius) pulled++;
+      }
+      this.emit('taunt', { x: p.x, y: p.y, radius: taunt.radius, duration: taunt.duration, pulled: pulled });
+      return true;
+    }
     return false;
   };
 
@@ -457,10 +538,33 @@
       bx = p.x;
       by = p.y + Config.ADOU.followDist;
     }
-    var k = 1 - Math.exp(-Config.ADOU.followLerp * dt);
+
+    // 最近的威胁：阿斗会主动躲开贴脸的敌人，而不是站着挨打
+    var threat = null;
+    var td = Infinity;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.dead || e.spawning > 0) continue;
+      var d = dist(e.x, e.y, a.x, a.y);
+      if (d < td) { td = d; threat = e; }
+    }
+    var fleeing = false;
+    if (threat && td < Config.ADOU.safeRadius) {
+      var ax = a.x - threat.x;
+      var ay = a.y - threat.y;
+      var al = Math.sqrt(ax * ax + ay * ay) || 1;
+      a.x += (ax / al) * Config.ADOU.fleeSpeed * dt;
+      a.y += (ay / al) * Config.ADOU.fleeSpeed * dt;
+      fleeing = true;
+    }
+
+    var k = 1 - Math.exp(-Config.ADOU.followLerp * (fleeing ? 0.3 : 1) * dt);
     a.x += (bx - a.x) * k;
     a.y += (by - a.y) * k;
     this.clampEntity(a);
+
+    // 危险状态：残血或被敌人贴身，用于战场提示与 HUD 警示
+    this.adouDanger = a.hearts <= 2 || td < 110;
 
     var st = this.stats;
     if (a.hearts < a.max && st.adouMax > 0) {
@@ -493,6 +597,7 @@
     var def = Config.ENEMIES[type];
     if (!def) return null;
     var a = Config.ARENA;
+    var diff = this.difficulty || Config.getDifficulty('normal');
     var x = atX, y = atY;
     if (x == null || y == null) {
       var s = side || this.pickSide();
@@ -503,14 +608,17 @@
       else { x = a.right - inset; y = this.rng.range(a.top + 60, a.bottom - 60); }
     }
     if (type === 'boss') { x = 360; y = a.top + 90; }
+    var maxHp = Math.round(def.hp * (diff.enemyHp || 1));
     var e = {
       id: ++this.enemySeq,
       type: type,
       def: def,
       x: x, y: y,
-      hp: def.hp,
-      maxHp: def.hp,
+      hp: maxHp,
+      maxHp: maxHp,
       radius: def.radius,
+      dmgMul: diff.enemyDamage || 1,
+      speedMul: diff.enemySpeed || 1,
       spawning: type === 'boss' ? 1.4 : Config.SPAWN_WARN,
       flash: 0,
       contactCd: 0,
@@ -522,6 +630,10 @@
       patternType: '',
       chargeTimer: 0,
       chargeX: 0, chargeY: 0,
+      chargeState: '',
+      chargeWindup: 0,
+      chargeCd: 0,
+      chargeDirX: 0, chargeDirY: 0,
       pushX: 0, pushY: 0,
       strafe: this.rng.next() < 0.5 ? 1 : -1,
       preferAdou: this.rng.next() < 0.25,
@@ -568,7 +680,7 @@
 
       if (e.banner > 0) e.banner = Math.max(0, e.banner - dt);
 
-      var speed = e.def.speed;
+      var speed = e.def.speed * (e.speedMul || 1);
       if (st.slowAura > 0 && dist2(e.x, e.y, a.x, a.y) < 170 * 170) {
         speed *= 1 - st.slowAura;
       }
@@ -576,6 +688,7 @@
       if (e.type === 'spear') this.updateSpear(e, dt, speed);
       else if (e.type === 'archer') this.updateArcher(e, dt, speed);
       else if (e.type === 'shield') this.updateShield(e, dt, speed);
+      else if (e.type === 'charge') this.updateCharge(e, dt, speed);
       else if (e.type === 'boss') this.updateBoss(e, dt, speed);
       this.clampEntity(e);
     }
@@ -583,9 +696,12 @@
   };
 
   GameCore.prototype.targetIsAdou = function (e) {
+    if (this.tauntTimer > 0) return false;
+    // 猎幼兵：出生时就锁定阿斗，玩家必须主动清理或威喝拉走
+    if (e.preferAdou) return true;
     var dp = dist(e.x, e.y, this.player.x, this.player.y);
     var da = dist(e.x, e.y, this.adou.x, this.adou.y);
-    return da + 60 < dp;
+    return da + 20 < dp;
   };
 
   GameCore.prototype.moveToward = function (e, tx, ty, speed, dt) {
@@ -607,7 +723,7 @@
     var da = dist(e.x, e.y, a.x, a.y);
     if (dp < e.radius + p.radius + 2) {
       if (e.contactCd <= 0) {
-        this.damagePlayer(e.def.contactPlayer, e);
+        this.damagePlayer(e.def.contactPlayer * (e.dmgMul || 1), e);
         e.contactCd = e.def.contactCd;
       }
     } else if (huntingAdou && da < e.radius + a.radius + 4) {
@@ -623,13 +739,14 @@
     var a = this.adou;
     var dp = dist(e.x, e.y, p.x, p.y);
     var keep = e.def.keepRange;
+    var huntsAdou = e.preferAdou && this.tauntTimer <= 0;
 
     if (e.aim > 0) {
       e.aim -= dt;
       if (e.aim <= 0) {
-        var target = e.preferAdou ? a : p;
+        var target = huntsAdou ? a : p;
         var ang = Math.atan2(target.y - e.y, target.x - e.x);
-        this.spawnArrow(e.x, e.y, ang, e.def.arrow);
+        this.spawnArrow(e.x, e.y, ang, e.def.arrow, e.dmgMul);
         e.shootCd = e.def.shootCd;
       }
       return;
@@ -646,7 +763,7 @@
     e.shootCd -= dt;
     if (e.shootCd <= 0 && dp < 560) {
       e.aim = e.def.aimTime;
-      var aimTarget = e.preferAdou ? a : p;
+      var aimTarget = huntsAdou ? a : p;
       this.emit('aim', {
         x: e.x, y: e.y, tx: aimTarget.x, ty: aimTarget.y, time: e.def.aimTime,
         adou: aimTarget === a
@@ -662,7 +779,7 @@
       if (e.windup <= 0) {
         var slam = e.def.slam;
         if (dist(e.x, e.y, p.x, p.y) < slam.radius + p.radius) {
-          this.damagePlayer(slam.damage, e);
+          this.damagePlayer(slam.damage * (e.dmgMul || 1), e);
         }
         // 盾击主要针对赵云，只有阿斗贴得极近时才会被波及
         if (dist(e.x, e.y, a.x, a.y) < 52 + a.radius) {
@@ -689,6 +806,75 @@
     }
   };
 
+  // 轻骑：锁定方向 → 直线冲锋道预警 → 高速穿过
+  GameCore.prototype.updateCharge = function (e, dt, speed) {
+    var p = this.player;
+    var a = this.adou;
+    var cfg = e.def.charge;
+    e.chargeCd = Math.max(0, (e.chargeCd || 0) - dt);
+
+    if (e.chargeState === 'windup') {
+      e.chargeWindup -= dt;
+      if (e.chargeWindup <= 0) {
+        e.chargeState = 'charge';
+        e.chargeTimer = cfg.duration;
+        e.contactCd = 0;
+        this.emit('chargeStart', {
+          x: e.x, y: e.y, angle: Math.atan2(e.chargeDirY, e.chargeDirX)
+        });
+      }
+      return;
+    }
+
+    if (e.chargeState === 'charge') {
+      e.chargeTimer -= dt;
+      e.x += e.chargeDirX * cfg.speed * dt;
+      e.y += e.chargeDirY * cfg.speed * dt;
+      if (e.contactCd <= 0) {
+        if (dist(e.x, e.y, p.x, p.y) < e.radius + p.radius + 2) {
+          this.damagePlayer(cfg.damage * (e.dmgMul || 1), e);
+          e.contactCd = 0.6;
+          this.emit('chargeHit', { x: p.x, y: p.y });
+        } else if (dist(e.x, e.y, a.x, a.y) < e.radius + a.radius + 4) {
+          this.damageAdou(1, 'charge');
+          e.contactCd = 0.6;
+        }
+      }
+      if (e.chargeTimer <= 0) {
+        e.chargeState = '';
+        e.chargeCd = cfg.cooldown;
+      }
+      return;
+    }
+
+    var huntingAdou = this.targetIsAdou(e);
+    var target = huntingAdou ? a : p;
+    var d = dist(e.x, e.y, target.x, target.y);
+    if (d > cfg.range) {
+      this.moveToward(e, target.x, target.y, speed, dt);
+      return;
+    }
+    if (e.chargeCd > 0) {
+      if (d > e.radius + target.radius + 6) this.moveToward(e, target.x, target.y, speed * 0.7, dt);
+      return;
+    }
+    var ang = Math.atan2(target.y - e.y, target.x - e.x);
+    e.chargeDirX = Math.cos(ang);
+    e.chargeDirY = Math.sin(ang);
+    e.chargeState = 'windup';
+    e.chargeWindup = cfg.windup;
+    this.emit('telegraph', {
+      x: e.x, y: e.y,
+      radius: cfg.laneWidth,
+      time: cfg.windup,
+      kind: 'charge',
+      angle: ang,
+      x2: e.x + Math.cos(ang) * cfg.speed * cfg.duration,
+      y2: e.y + Math.sin(ang) * cfg.speed * cfg.duration,
+      lane: cfg.laneWidth
+    });
+  };
+
   GameCore.prototype.updateBoss = function (e, dt, speed) {
     var p = this.player;
     var a = this.adou;
@@ -697,7 +883,8 @@
     if (newPhase > e.phase) {
       e.phase = newPhase;
       e.patternCd = 0.8;
-      this.emit('bossPhase', { x: e.x, y: e.y, phase: e.phase });
+      var info = (e.def.phases && e.def.phases[e.phase - 1]) || { name: '', hint: '' };
+      this.emit('bossPhase', { x: e.x, y: e.y, phase: e.phase, name: info.name, hint: info.hint });
       if (e.phase === 2) {
         for (var i = 0; i < 2; i++) this.spawnEnemy('spear');
       }
@@ -708,7 +895,7 @@
       e.x += e.chargeX * e.def.charge.speed * dt;
       e.y += e.chargeY * e.def.charge.speed * dt;
       if (dist(e.x, e.y, p.x, p.y) < e.def.charge.radius + p.radius) {
-        this.damagePlayer(e.def.charge.damage, e);
+        this.damagePlayer(e.def.charge.damage * (e.dmgMul || 1), e);
       }
       if (dist(e.x, e.y, a.x, a.y) < e.def.charge.radius + a.radius + 10) {
         this.damageAdou(1, 'charge');
@@ -729,16 +916,27 @@
       e.patternIndex++;
       if (idx === 0) e.windup = e.def.sweep.windup;
       else if (idx === 1) e.windup = 0.55;
-      else e.windup = 0.5;
+      else e.windup = 0.62;
       e.windupTotal = e.windup;
       e.patternType = idx === 0 ? 'sweep' : idx === 1 ? 'volley' : 'charge';
       e.telegraphRadius = idx === 0 ? e.def.sweep.radius : idx === 1 ? 90 : 80;
-      this.emit('telegraph', {
+      var tel = {
         x: e.x, y: e.y,
         radius: e.telegraphRadius,
         time: e.windup,
         kind: e.patternType
-      });
+      };
+      if (idx === 2) {
+        // 冲锋方向在蓄力开始时锁定并画成直线，给玩家侧闪窗口
+        var ang = Math.atan2(p.y - e.y, p.x - e.x);
+        e.chargeDirX = Math.cos(ang);
+        e.chargeDirY = Math.sin(ang);
+        tel.angle = ang;
+        tel.x2 = e.x + Math.cos(ang) * e.def.charge.speed * e.def.charge.duration;
+        tel.y2 = e.y + Math.sin(ang) * e.def.charge.speed * e.def.charge.duration;
+        tel.lane = e.def.charge.radius * 2;
+      }
+      this.emit('telegraph', tel);
       return;
     }
 
@@ -749,7 +947,7 @@
       this.damageAdou(1, 'boss');
       e.contactCd = e.def.contactCd;
     } else if (dp < e.radius + p.radius + 2 && e.contactCd <= 0) {
-      this.damagePlayer(e.def.contactPlayer, e);
+      this.damagePlayer(e.def.contactPlayer * (e.dmgMul || 1), e);
       e.contactCd = e.def.contactCd;
     }
   };
@@ -761,7 +959,7 @@
     e.patternType = '';
     if (kind === 'sweep') {
       if (dist(e.x, e.y, p.x, p.y) < e.def.sweep.radius + p.radius) {
-        this.damagePlayer(e.def.sweep.damage, e);
+        this.damagePlayer(e.def.sweep.damage * (e.dmgMul || 1), e);
       }
       if (dist(e.x, e.y, a.x, a.y) < e.def.sweep.adouRadius + a.radius) {
         this.damageAdou(1, 'sweep');
@@ -772,12 +970,17 @@
       var n = e.def.volley.count;
       for (var i = 0; i < n; i++) {
         var ang = (i / n) * TAU + this.rng.range(-0.08, 0.08);
-        this.spawnArrow(e.x, e.y, ang, e.def.volley);
+        this.spawnArrow(e.x, e.y, ang, e.def.volley, e.dmgMul);
       }
       this.emit('bossVolley', { x: e.x, y: e.y, count: n });
       e.patternCd = 3.4;
     } else if (kind === 'charge') {
-      var dx = p.x - e.x, dy = p.y - e.y;
+      var dx = e.chargeDirX || 0;
+      var dy = e.chargeDirY || 0;
+      if (!dx && !dy) {
+        dx = p.x - e.x;
+        dy = p.y - e.y;
+      }
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
       e.chargeX = dx / d;
       e.chargeY = dy / d;
@@ -787,12 +990,12 @@
     }
   };
 
-  GameCore.prototype.spawnArrow = function (x, y, angle, cfg) {
+  GameCore.prototype.spawnArrow = function (x, y, angle, cfg, dmgMul) {
     this.projectiles.push({
       x: x, y: y,
       vx: Math.cos(angle) * cfg.speed,
       vy: Math.sin(angle) * cfg.speed,
-      damage: cfg.damage,
+      damage: cfg.damage * (dmgMul || 1),
       life: cfg.life || 2.6,
       angle: angle,
       kind: 'arrow'
@@ -812,7 +1015,9 @@
       if (pr.life <= 0) { this.projectiles.splice(i, 1); continue; }
       if (dist(pr.x, pr.y, p.x, p.y) < p.radius + 8) {
         // 赵云优先挡箭，替阿斗吃伤害（即使处于无敌帧也会消耗箭矢）
-        if (p.invuln <= 0 && p.dashTimer <= 0) this.damagePlayer(pr.damage, null);
+        if (p.invuln <= 0 && p.dashTimer <= 0) {
+          this.damagePlayer(pr.damage * (this.stats.blockMul || 1), null);
+        }
         this.projectiles.splice(i, 1);
         this.emit('arrowBlock', { x: pr.x, y: pr.y });
         continue;
@@ -869,8 +1074,13 @@
     var a = this.adou;
     if (a.invuln > 0) return false;
     a.hearts -= (hearts || 1);
-    a.invuln = Config.ADOU.hitInvuln;
-    this.emit('adouHurt', { x: a.x, y: a.y, hearts: a.hearts, source: source || 'unknown' });
+    a.invuln = Config.ADOU.hitInvuln + (this.stats.adouInvulnBonus || 0);
+    this.lastAdouSource = source || 'unknown';
+    this.adouDanger = a.hearts <= 2;
+    this.emit('adouHurt', {
+      x: a.x, y: a.y, hearts: a.hearts, max: a.max,
+      source: this.lastAdouSource, danger: this.adouDanger
+    });
     if (a.hearts <= 0) {
       a.hearts = 0;
       this.lose('adou');
@@ -904,7 +1114,7 @@
     if (e.dead) return;
     e.dead = true;
     this.killCount++;
-    var gain = Math.round((e.def.score || 1) * (1 + this.wave * 0.04));
+    var gain = Math.round((e.def.score || 1) * (1 + this.wave * 0.04) * (this.difficulty.scoreMul || 1));
     this.score += gain;
     this.emit('enemyDeath', {
       x: e.x, y: e.y, enemyType: e.type, score: gain, boss: e.type === 'boss'
@@ -1029,23 +1239,35 @@
   };
 
   GameCore.prototype.getSnapshot = function () {
+    var rating = null;
+    if (this.state === 'win' || this.state === 'lose') rating = this.ratingInfo();
     return {
       state: this.state,
       wave: this.wave,
       waveName: this.waveName,
+      waveTip: this.waveTip,
+      waveComposition: Config.waveComposition(this.wave),
       time: this.time,
       score: this.score,
       playerHp: this.player ? this.player.hp : 0,
       playerMaxHp: this.stats.maxHp,
       adouHearts: this.adou ? this.adou.hearts : 0,
       adouMax: this.adou ? this.adou.max : 0,
+      adouDanger: !!this.adouDanger,
       enemyCount: this.enemies.length,
       projectileCount: this.projectiles.length,
       upgradeChoices: this.upgradeChoices.slice(),
       reviveUsed: this.reviveUsed,
       bossDown: this.bossDown,
       kills: this.killCount,
-      seed: this.seed
+      seed: this.seed,
+      difficulty: this.difficultyId,
+      tauntCd: this.player ? this.player.tauntCd : 0,
+      tauntActive: this.tauntTimer > 0,
+      buildTags: { attack: this.buildTags.attack, defense: this.buildTags.defense, escort: this.buildTags.escort },
+      buildRoute: this.buildRoute(),
+      rating: rating,
+      loseSource: this.lastAdouSource
     };
   };
 

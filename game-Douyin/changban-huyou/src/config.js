@@ -58,16 +58,26 @@
       cooldown: 11,
       amount: 45,
       duration: 5
+    },
+    // 威喝：把周围敌人拉到自己身上，并让阿斗短暂无敌——护幼的主动选择
+    taunt: {
+      cooldown: 14,
+      duration: 2.6,
+      radius: 250,
+      adouInvuln: 1.2
     }
   };
 
   var ADOU = {
     maxHearts: 5,
     radius: 13,
-    followDist: 46,
+    followDist: 62,
     followLerp: 6.5,
-    hitInvuln: 1.5,
-    regenInterval: 45
+    hitInvuln: 1.8,
+    regenInterval: 45,
+    // 阿斗会主动躲开贴脸的敌人（仍可能被更快的枪兵追上）
+    safeRadius: 64,
+    fleeSpeed: 62
   };
 
   var ENEMIES = {
@@ -113,6 +123,29 @@
       contactCd: 1.1,
       slam: { range: 82, windup: 0.85, radius: 96, damage: 16, cooldown: 2.4 }
     },
+    // 轻骑：直线冲锋型，先锁定方向亮出冲锋道，再高速穿过；侧向闪避可躲
+    charge: {
+      key: 'charge',
+      name: '曹轻骑',
+      glyph: '骑',
+      hp: 46,
+      speed: 72,
+      radius: 18,
+      score: 5,
+      color: '#7c4a2c',
+      contactPlayer: 8,
+      contactAdou: 1,
+      contactCd: 1.0,
+      charge: {
+        range: 320,
+        windup: 0.8,
+        speed: 540,
+        duration: 0.42,
+        damage: 15,
+        laneWidth: 54,
+        cooldown: 3.4
+      }
+    },
     boss: {
       key: 'boss',
       name: '曹军都督',
@@ -128,9 +161,55 @@
       patternCd: 3.4,
       sweep: { windup: 0.9, radius: 168, damage: 22, adouRadius: 100 },
       volley: { count: 10, speed: 225, damage: 7, life: 2.4 },
-      charge: { speed: 500, duration: 0.6, damage: 22, radius: 58 }
+      charge: { speed: 500, duration: 0.6, damage: 22, radius: 58 },
+      // 三阶段的名字与可躲技巧，用于阶段播报
+      phases: [
+        { name: '试锋', hint: '横扫：红圈缩紧前向外走' },
+        { name: '怒战', hint: '环形箭：贴边绕行，别停在原地' },
+        { name: '决死', hint: '冲锋：看到直线预警就向侧后闪' }
+      ]
     }
   };
+
+  // 难度：只调整敌军强度与阿斗命数，不改变玩法结构
+  var DIFFICULTIES = [
+    {
+      id: 'easy',
+      name: '乡勇',
+      sub: '轻松突围',
+      desc: '敌军生命 -20%、伤害 -25%，阿斗 6 命',
+      enemyHp: 0.8,
+      enemyDamage: 0.75,
+      enemySpeed: 0.94,
+      adouMax: 6,
+      scoreMul: 0.8,
+      ratingBonus: -6
+    },
+    {
+      id: 'normal',
+      name: '校尉',
+      sub: '标准突围',
+      desc: '标准强度，阿斗 5 命',
+      enemyHp: 1,
+      enemyDamage: 1,
+      enemySpeed: 1,
+      adouMax: 5,
+      scoreMul: 1,
+      ratingBonus: 0
+    },
+    {
+      id: 'hard',
+      name: '都督',
+      sub: '硬核突围',
+      desc: '敌军生命 +20%、伤害 +25%，阿斗 4 命，军功 x1.4',
+      enemyHp: 1.2,
+      enemyDamage: 1.25,
+      enemySpeed: 1.06,
+      adouMax: 4,
+      scoreMul: 1.4,
+      ratingBonus: 6
+    }
+  ];
 
   // 六个波次：压力曲线刻意做“起伏”而非线性递增
   var WAVES = [
@@ -159,10 +238,11 @@
     {
       index: 3,
       name: '重甲合击',
-      tip: '盾卫蓄力时会有红圈，及时拉开',
+      tip: '盾卫蓄力有红圈；轻骑冲锋有直线，侧闪',
       timeline: [
         { t: 0.5, type: 'spear', count: 3, gap: 0.6 },
         { t: 2.0, type: 'shield', count: 1 },
+        { t: 4.5, type: 'charge', count: 1 },
         { t: 5.0, type: 'archer', count: 2, gap: 1.0 },
         { t: 7.0, type: 'spear', count: 5, gap: 0.55 },
         { t: 9.0, type: 'shield', count: 1 },
@@ -183,14 +263,16 @@
     {
       index: 5,
       name: '四门合围',
-      tip: '四面来敌，护住阿斗',
+      tip: '轻骑从四面冲阵，用威喝把敌人拉走',
       timeline: [
         { t: 0.5, type: 'spear', count: 4, gap: 0.6 },
         { t: 3.0, type: 'archer', count: 3, gap: 1.0 },
         { t: 5.0, type: 'shield', count: 2, gap: 1.0 },
+        { t: 7.0, type: 'charge', count: 2, gap: 1.2 },
         { t: 8.0, type: 'spear', count: 4, gap: 0.6 },
         { t: 10.0, type: 'archer', count: 1, gap: 1.0 },
-        { t: 12.0, type: 'shield', count: 2, gap: 1.0 }
+        { t: 12.0, type: 'shield', count: 2, gap: 1.0 },
+        { t: 14.0, type: 'charge', count: 1 }
       ]
     },
     {
@@ -202,73 +284,108 @@
         { t: 1.0, type: 'boss', count: 1 },
         { t: 8.0, type: 'spear', count: 4, gap: 0.7 },
         { t: 12.0, type: 'archer', count: 3, gap: 0.9 },
+        { t: 17.0, type: 'charge', count: 2, gap: 1.4 },
         { t: 20.0, type: 'spear', count: 4, gap: 0.6 }
       ]
     }
   ];
 
-  // 局内三选一：三条成长方向，每类至少一张
+  // 局内三选一：每张牌都有明确收益 + 明确代价，三条成长方向各 3~4 张
   var UPGRADES = [
     {
       id: 'dragon', cat: 'attack', name: '龙胆', glyph: '胆',
-      desc: '长枪攻击力 +22%',
-      apply: function (s) { s.damageMul *= 1.22; }
+      up: '长枪攻击 +30%',
+      down: '攻击间隔 +12%',
+      apply: function (s) { s.damageMul *= 1.3; s.attackSpeedMul *= 0.88; }
     },
     {
       id: 'swift', cat: 'attack', name: '疾风', glyph: '疾',
-      desc: '自动攻击速度 +18%',
-      apply: function (s) { s.attackSpeedMul *= 1.18; }
+      up: '自动攻击速度 +22%',
+      down: '攻击力 -6%',
+      apply: function (s) { s.attackSpeedMul *= 1.22; s.damageMul *= 0.94; }
     },
     {
       id: 'reach', cat: 'attack', name: '穿云', glyph: '穿',
-      desc: '枪围 +18%，横扫角度更宽',
-      apply: function (s) { s.rangeMul *= 1.18; s.arcBonus += 0.22; }
+      up: '枪围 +22%，横扫角度更宽',
+      down: '移动速度 -6%',
+      apply: function (s) { s.rangeMul *= 1.22; s.arcBonus += 0.22; s.moveMul *= 0.94; }
     },
     {
       id: 'crit', cat: 'attack', name: '破军', glyph: '破',
-      desc: '暴击率 +15%，暴击伤害 x2',
-      apply: function (s) { s.critChance = Math.min(0.75, s.critChance + 0.15); s.critMul = 2; }
+      up: '暴击率 +20%，暴击伤害 x2',
+      down: '生命上限 -15',
+      apply: function (s, core) {
+        s.critChance = Math.min(0.8, s.critChance + 0.2);
+        s.critMul = 2;
+        s.maxHp = Math.max(40, s.maxHp - 15);
+        core.player.hp = Math.min(core.player.hp, s.maxHp);
+      }
     },
     {
       id: 'armor', cat: 'defense', name: '铁甲', glyph: '甲',
-      desc: '生命上限 +28，并立刻回复 28',
+      up: '生命上限 +30，并立刻回复 30',
+      down: '移动速度 -6%',
       apply: function (s, core) {
-        s.maxHp += 28;
-        core.player.hp = Math.min(s.maxHp, core.player.hp + 28);
+        s.maxHp += 30;
+        core.player.hp = Math.min(s.maxHp, core.player.hp + 30);
+        s.moveMul *= 0.94;
       }
     },
     {
       id: 'regen', cat: 'defense', name: '回春', glyph: '春',
-      desc: '每秒回复 1.2 点生命',
-      apply: function (s) { s.regen += 1.2; }
+      up: '每秒回复 1.2 点生命',
+      down: '护盾冷却 +15%',
+      apply: function (s) { s.regen += 1.2; s.shieldCdMul *= 1.15; }
     },
     {
       id: 'step', cat: 'defense', name: '疾步', glyph: '步',
-      desc: '移动速度 +12%，突刺冷却 -12%',
-      apply: function (s) { s.moveMul *= 1.12; s.dashCdMul *= 0.88; }
+      up: '移动速度 +14%，突刺冷却 -15%',
+      down: '生命上限 -10',
+      apply: function (s, core) {
+        s.moveMul *= 1.14;
+        s.dashCdMul *= 0.85;
+        s.maxHp = Math.max(40, s.maxHp - 10);
+        core.player.hp = Math.min(core.player.hp, s.maxHp);
+      }
     },
     {
       id: 'swaddle', cat: 'escort', name: '襁褓', glyph: '襁',
-      desc: '阿斗生命上限 +1，并回复 1 命',
+      up: '阿斗生命上限 +1，并回复 1 命',
+      down: '突刺冷却 +10%',
       apply: function (s, core) {
         s.adouMax += 1;
         core.adou.max = s.adouMax;
         core.adou.hearts = Math.min(core.adou.max, core.adou.hearts + 1);
+        s.dashCdMul *= 1.1;
       }
     },
     {
+      id: 'ward', cat: 'escort', name: '护佑', glyph: '佑',
+      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%',
+      down: '攻击力 -8%',
+      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.damageMul *= 0.92; }
+    },
+    {
       id: 'mirror', cat: 'escort', name: '护心镜', glyph: '镜',
-      desc: '护盾量 +25，护盾冷却 -15%',
-      apply: function (s) { s.shieldAmount += 25; s.shieldCdMul *= 0.85; }
+      up: '护盾量 +40，护盾冷却 -25%',
+      down: '攻击力 -8%',
+      apply: function (s) { s.shieldAmount += 40; s.shieldCdMul *= 0.75; s.damageMul *= 0.92; }
     },
     {
       id: 'awe', cat: 'escort', name: '威震', glyph: '威',
-      desc: '阿斗周围敌人减速 25%',
-      apply: function (s) { s.slowAura = Math.max(s.slowAura, 0.25); }
+      up: '阿斗周围敌人减速 30%',
+      down: '移动速度 -6%',
+      apply: function (s) { s.slowAura = Math.max(s.slowAura, 0.3); s.moveMul *= 0.94; }
     }
   ];
 
   var UPGRADE_CATS = ['attack', 'defense', 'escort'];
+
+  var CAT_META = {
+    attack: { name: '进攻', color: '#a3342a', route: '破阵' },
+    defense: { name: '生存', color: '#3d6484', route: '铁壁' },
+    escort: { name: '护幼', color: '#8a6a20', route: '护幼' }
+  };
 
   var SPAWN_WARN = 0.75;
 
@@ -292,6 +409,8 @@
       shieldAmount: 0,
       shieldCdMul: 1,
       adouMax: ADOU.maxHearts,
+      adouInvulnBonus: 0,
+      blockMul: 1,
       slowAura: 0
     };
   }
@@ -312,12 +431,42 @@
   function wavePressure(index) {
     var wave = WAVES[index - 1];
     if (!wave) return 0;
-    var weights = { spear: 51, archer: 43, shield: 270, boss: 2250 };
+    var weights = { spear: 51, archer: 43, shield: 270, charge: 80, boss: 2250 };
     var total = 0;
     wave.timeline.forEach(function (g) {
       total += (weights[g.type] || 0) * g.count;
     });
     return total;
+  }
+
+  /** 波次构成：开局预告面板用（按敌人类型聚合） */
+  function waveComposition(index) {
+    var wave = WAVES[index - 1];
+    if (!wave) return [];
+    var order = ['spear', 'archer', 'shield', 'charge', 'boss'];
+    var counts = {};
+    wave.timeline.forEach(function (g) { counts[g.type] = (counts[g.type] || 0) + g.count; });
+    var out = [];
+    order.forEach(function (type) {
+      if (!counts[type]) return;
+      var def = ENEMIES[type];
+      out.push({ type: type, count: counts[type], name: def.name, glyph: def.glyph });
+    });
+    return out;
+  }
+
+  function getDifficulty(id) {
+    for (var i = 0; i < DIFFICULTIES.length; i++) {
+      if (DIFFICULTIES[i].id === id) return DIFFICULTIES[i];
+    }
+    return DIFFICULTIES[1];
+  }
+
+  function difficultyIndex(id) {
+    for (var i = 0; i < DIFFICULTIES.length; i++) {
+      if (DIFFICULTIES[i].id === id) return i;
+    }
+    return 1;
   }
 
   return {
@@ -330,10 +479,15 @@
     WAVES: WAVES,
     UPGRADES: UPGRADES,
     UPGRADE_CATS: UPGRADE_CATS,
+    CAT_META: CAT_META,
+    DIFFICULTIES: DIFFICULTIES,
     SPAWN_WARN: SPAWN_WARN,
     AUDIO: AUDIO,
     baseStats: baseStats,
     expandWave: expandWave,
-    wavePressure: wavePressure
+    wavePressure: wavePressure,
+    waveComposition: waveComposition,
+    getDifficulty: getDifficulty,
+    difficultyIndex: difficultyIndex
   };
 });

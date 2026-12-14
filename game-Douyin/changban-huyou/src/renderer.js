@@ -173,10 +173,12 @@
 
     if (app.screen === 'menu') {
       this.drawMenu(app);
+      if (app.settingsOpen) this.drawSettings(app);
       return;
     }
     if (app.screen === 'tutorial') {
       this.drawTutorial(app);
+      if (app.settingsOpen) this.drawSettings(app);
       return;
     }
 
@@ -191,8 +193,9 @@
     this.drawWarnings(core);
     this.drawDrops(core);
     this.drawEnemies(core);
-    this.drawAdou(core);
+    // 阿斗后画，保证护幼目标永远不会被赵云/敌人完全挡住
     this.drawPlayer(core);
+    this.drawAdou(core);
     this.drawProjectiles(core);
     app.fx.drawWorld(ctx);
     this.drawWaveBanner(core);
@@ -208,6 +211,7 @@
 
     if (app.mockAd && app.mockAd.active) this.drawMockAd(app);
     this.drawToast(app);
+    if (app.settingsOpen) this.drawSettings(app);
   };
 
   /* ------------------------------ 背景 ------------------------------ */
@@ -442,7 +446,68 @@
         ctx.setLineDash([]);
         ctx.restore();
       }
+      // 轻骑冲锋道：方向锁定 + 红条填充，提示向侧面闪
+      if (e.type === 'charge' && e.chargeState === 'windup') {
+        var cfg = e.def.charge;
+        var prog = 1 - clamp(e.chargeWindup / cfg.windup, 0, 1);
+        this.drawLane(e.x, e.y, e.chargeDirX, e.chargeDirY,
+          cfg.speed * cfg.duration, cfg.laneWidth, prog);
+      }
+      // 首领冲锋前同样给出直线预警
+      if (e.type === 'boss' && e.windup > 0 && e.patternType === 'charge') {
+        var bprog = 1 - clamp(e.windup / (e.windupTotal || 0.62), 0, 1);
+        this.drawLane(e.x, e.y, e.chargeDirX, e.chargeDirY,
+          e.def.charge.speed * e.def.charge.duration, e.def.charge.radius * 2, bprog);
+      }
+      // 猎幼兵标记：让玩家知道谁在追阿斗
+      if (e.type !== 'archer' && e.type !== 'boss' && core.targetIsAdou(e) &&
+          Math.hypot(e.x - core.adou.x, e.y - core.adou.y) < 320) {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = 'rgba(163,52,42,0.85)';
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - e.radius - 10);
+        ctx.lineTo(e.x - 5, e.y - e.radius - 19);
+        ctx.lineTo(e.x + 5, e.y - e.radius - 19);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(163,52,42,0.9)';
+        ctx.font = 'bold 10px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('幼', e.x, e.y - e.radius - 26);
+        ctx.restore();
+      }
     }
+  };
+
+  /** 冲锋直线预警：底条 + 进度填充 + 箭头 */
+  Renderer.prototype.drawLane = function (x, y, dx, dy, length, width, progress) {
+    var ctx = this.ctx;
+    var ang = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.globalAlpha = 0.20 + progress * 0.28;
+    ctx.fillStyle = '#a3241b';
+    ctx.fillRect(0, -width / 2, length, width);
+    ctx.globalAlpha = 0.4 + progress * 0.4;
+    ctx.fillStyle = 'rgba(200,52,38,0.55)';
+    ctx.fillRect(0, -width / 2, length * progress, width);
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = 'rgba(163,36,27,0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.strokeRect(0, -width / 2, length, width);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(163,36,27,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(length + 12, 0);
+    ctx.lineTo(length - 4, -width / 2 - 8);
+    ctx.lineTo(length - 4, width / 2 + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   };
 
   Renderer.prototype.drawDrops = function (core) {
@@ -860,11 +925,39 @@
       ctx.restore();
     }
     ctx.save();
+    var labelX = Math.max(Config.ARENA.left + 52, Math.min(Config.ARENA.right - 52, a.x));
+    var labelY = Math.min(a.y + 70, 1170);
     ctx.fillStyle = 'rgba(90,62,36,0.7)';
     ctx.font = 'bold 11px ' + FONT;
     ctx.textAlign = 'center';
-    ctx.fillText('阿斗', a.x, a.y + 38);
+    ctx.fillText('阿斗', labelX, a.y + 38);
     ctx.restore();
+
+    // 阿斗命数直接画在脚下：不会被赵云的身体挡住
+    var hearts = a.max;
+    var pipW = 13;
+    var startX = labelX - (hearts - 1) * pipW / 2;
+    for (var i = 0; i < hearts; i++) {
+      this.drawHeart(startX + i * pipW, a.y + 52, 5.4, i < a.hearts ? '#b68630' : 'rgba(90,70,50,0.28)');
+    }
+
+    // 危险状态：红环 + 文字，让“护幼目标快没了”一眼可见
+    if (core.adouDanger) {
+      var pulse = 0.5 + Math.sin(this.time * 8) * 0.5;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + pulse * 0.45;
+      ctx.strokeStyle = '#b3301f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 26 + pulse * 5, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = 'rgba(163,52,42,0.92)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(a.hearts <= 2 ? '阿斗危！' : '阿斗被围', labelX, labelY);
+      ctx.restore();
+    }
   };
 
   Renderer.prototype.drawPlayer = function (core) {
@@ -1113,6 +1206,12 @@
     ctx.fillStyle = 'rgba(90,66,44,0.8)';
     ctx.font = '13px ' + FONT;
     ctx.fillText(core.waveName || '', 360, 61);
+    // build 路线：让三选一的结果在战斗中可见
+    var route = core.buildRoute();
+    var picks = route.counts.attack + route.counts.defense + route.counts.escort;
+    ctx.fillStyle = 'rgba(120,86,56,0.7)';
+    ctx.font = '11px ' + FONT;
+    ctx.fillText(picks ? ('路线 ' + route.name + ' · ' + route.counts.attack + '/' + route.counts.defense + '/' + route.counts.escort) : '路线 未定 · 破阵/铁壁/护幼', 360, 80);
     ctx.restore();
 
     // 暂停按钮
@@ -1130,16 +1229,25 @@
     ctx.fillRect(pause.x + 2, pause.y - 8, 4, 16);
     ctx.restore();
 
-    // 阿斗命数
+    // 阿斗命数：残血时闪红提示
     ctx.save();
-    ctx.fillStyle = 'rgba(70,50,34,0.85)';
+    var danger = core.adouDanger && core.adou.hearts <= 2;
+    var pulse = danger ? 0.6 + Math.sin(this.time * 9) * 0.4 : 1;
+    ctx.fillStyle = danger ? 'rgba(150,32,24,' + (0.65 + pulse * 0.35) + ')' : 'rgba(70,50,34,0.85)';
     ctx.font = 'bold 14px ' + FONT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('阿斗', 44, 82);
     var hx = 92;
     for (var i = 0; i < core.adou.max; i++) {
-      this.drawHeart(hx + i * 25, 82, 9, i < core.adou.hearts ? '#b68630' : 'rgba(90,70,50,0.22)');
+      var filled = i < core.adou.hearts;
+      var hcolor = filled ? (danger ? 'rgba(200,52,38,' + (0.55 + pulse * 0.45) + ')' : '#b68630') : 'rgba(90,70,50,0.22)';
+      this.drawHeart(hx + i * 25, 82, 9, hcolor);
+    }
+    if (danger) {
+      ctx.fillStyle = 'rgba(163,52,42,0.95)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillText('危', hx + core.adou.max * 25 + 4, 82);
     }
     // 军功
     ctx.textAlign = 'right';
@@ -1155,19 +1263,22 @@
     }
     if (boss) {
       ctx.save();
-      var bx = 120, bw = 480, by = 112;
+      var bx = 120, bw = 480, by = 104;
       ctx.fillStyle = 'rgba(44,28,22,0.18)';
       fillRound(ctx, bx, by, bw, 9, 4, 'rgba(44,28,22,0.28)');
       fillRound(ctx, bx, by, bw * clamp(boss.hp / boss.maxHp, 0, 1), 9, 4, '#8c2a21');
       ctx.fillStyle = 'rgba(64,42,30,0.8)';
       ctx.font = '11px ' + FONT;
       ctx.textAlign = 'center';
-      ctx.fillText('曹军都督 · 第 ' + boss.phase + ' 阶段', 360, 134);
+      var phaseInfo = (Config.ENEMIES.boss.phases || [])[boss.phase - 1] || { name: '' };
+      ctx.fillText('曹军都督 · 第 ' + boss.phase + ' 阶段 ' + (phaseInfo.name || ''), 360, 126);
       ctx.restore();
     }
 
-    this.drawSkills(app);
-    this.drawJoystick(app);
+    if (core.state !== 'win' && core.state !== 'lose') {
+      this.drawSkills(app);
+      this.drawJoystick(app);
+    }
   };
 
   Renderer.prototype.drawSkills = function (app) {
@@ -1184,6 +1295,11 @@
         key: 'shield', c: Layout.L.shield, glyph: '守', label: '护心镜',
         cd: p.shieldCd, max: Config.PLAYER.shield.cooldown * core.stats.shieldCdMul,
         color: '#7fa8bf'
+      },
+      {
+        key: 'taunt', c: Layout.L.taunt, glyph: '喝', label: '威喝',
+        cd: p.tauntCd, max: Config.PLAYER.taunt.cooldown,
+        color: '#b5544a'
       }
     ];
     for (var i = 0; i < skills.length; i++) {
@@ -1198,6 +1314,17 @@
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, TAU);
       ctx.fill();
+      // 冷却结束的呼吸光圈：明确“可以按了”
+      if (ready) {
+        ctx.save();
+        ctx.globalAlpha = 0.22 + Math.sin(this.time * 3) * 0.12;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.strokeStyle = ready ? s.color : 'rgba(150,130,104,0.55)';
       ctx.lineWidth = ready ? 3 : 2;
       ctx.beginPath();
@@ -1218,7 +1345,7 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(Math.ceil(s.cd).toString(), 0, 0);
       } else {
-        ctx.fillStyle = s.key === 'dash' ? '#f0d18a' : '#b9d8e6';
+        ctx.fillStyle = s.key === 'dash' ? '#f0d18a' : s.key === 'taunt' ? '#f0b9a8' : '#b9d8e6';
         ctx.font = 'bold 30px ' + FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1230,6 +1357,18 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(s.label, 0, r - 13);
+      ctx.restore();
+    }
+
+    // 威喝生效时，赵云身上的红色咆哮环
+    if (core.tauntTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.75;
+      ctx.strokeStyle = 'rgba(163,52,42,0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 46 + Math.sin(this.time * 8) * 4, 0, TAU);
+      ctx.stroke();
       ctx.restore();
     }
   };
@@ -1276,19 +1415,46 @@
     var t = core.waveBanner;
     var alpha = t > 2 ? (2.4 - t) / 0.4 : Math.min(1, t / 0.6);
     alpha = clamp(alpha, 0, 1);
+    var comp = Config.waveComposition(core.wave);
     ctx.save();
-    ctx.globalAlpha = alpha * 0.95;
+    ctx.globalAlpha = alpha * 0.96;
     ctx.translate(360, 330);
-    var w = 360 + Math.sin((2.4 - t) * 3) * 8;
-    brushRect(ctx, -w / 2, -46, w, 92, 'rgba(42,28,20,0.82)', 2.2);
+    var w = 430 + Math.sin((2.4 - t) * 3) * 6;
+    brushRect(ctx, -w / 2, -76, w, 164, 'rgba(42,28,20,0.86)', 2.2);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5e9cd';
-    ctx.font = 'bold 34px ' + FONT;
+    ctx.font = 'bold 32px ' + FONT;
     ctx.textBaseline = 'middle';
-    ctx.fillText(core.waveName, 0, -6);
+    ctx.fillText(core.waveName, 0, -44);
     ctx.fillStyle = 'rgba(230,206,150,0.9)';
-    ctx.font = '15px ' + FONT;
-    ctx.fillText(core.waveTip || '', 0, 30);
+    ctx.font = '14px ' + FONT;
+    ctx.fillText(core.waveTip || '', 0, -12);
+
+    // 波次预告：敌人构成 + 数量
+    var chipW = 78;
+    var totalW = comp.length * chipW;
+    for (var i = 0; i < comp.length; i++) {
+      var c = comp[i];
+      var cx = -totalW / 2 + chipW / 2 + i * chipW;
+      ctx.fillStyle = c.type === 'boss' ? 'rgba(163,52,42,0.55)' : 'rgba(246,236,214,0.14)';
+      fillRound(ctx, cx - chipW / 2 + 4, 18, chipW - 8, 44, 10, c.type === 'boss' ? 'rgba(163,52,42,0.55)' : 'rgba(246,236,214,0.14)');
+      ctx.fillStyle = '#f2e2be';
+      ctx.font = 'bold 18px ' + FONT;
+      ctx.fillText(c.glyph, cx - 12, 40);
+      ctx.fillStyle = 'rgba(232,200,120,0.95)';
+      ctx.font = 'bold 15px ' + FONT;
+      ctx.fillText('×' + c.count, cx + 16, 40);
+    }
+    if (!comp.length) {
+      ctx.fillStyle = 'rgba(232,200,120,0.9)';
+      ctx.font = '13px ' + FONT;
+      ctx.fillText('清空来敌即可突围', 0, 40);
+    }
+    if (core.wave >= Config.WAVES.length) {
+      ctx.fillStyle = 'rgba(240,150,130,0.95)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillText('首领战：看清红圈与冲锋直线', 0, 70);
+    }
     ctx.restore();
   };
 
@@ -1540,6 +1706,28 @@
     var ctx = this.ctx;
     var L = Layout.L.menu;
 
+    // 难度三选一
+    var diffs = Config.DIFFICULTIES;
+    for (var i = 0; i < diffs.length; i++) {
+      var r = Layout.difficultyRect(i);
+      var on = app.difficultyId === diffs[i].id;
+      ctx.save();
+      fillRound(ctx, r.x, r.y, r.w, r.h, 12, on ? 'rgba(48,32,22,0.92)' : 'rgba(248,238,216,0.72)');
+      ctx.strokeStyle = on ? 'rgba(201,151,63,0.95)' : 'rgba(96,70,44,0.4)';
+      ctx.lineWidth = on ? 2.5 : 1.5;
+      roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 11);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = on ? '#f6ecd2' : '#4a3424';
+      ctx.font = 'bold 20px ' + FONT;
+      ctx.fillText(diffs[i].name, r.x + r.w / 2, r.y + r.h / 2 - 6);
+      ctx.fillStyle = on ? 'rgba(228,198,136,0.9)' : 'rgba(110,84,56,0.7)';
+      ctx.font = '11px ' + FONT;
+      ctx.fillText(diffs[i].sub, r.x + r.w / 2, r.y + r.h / 2 + 12);
+      ctx.restore();
+    }
+
     // 主要按钮
     this.drawButton(L.start, '开始突围', {
       primary: true, sub: '6 波 · 1 首领 · 三选一'
@@ -1548,18 +1736,104 @@
     // 玩法说明
     this.drawButton(L.howto, '玩法说明', { small: true });
 
-    // 最高军功
+    // 纪录：最高军功 / 最快通关 / 最佳评级（按当前难度）
+    var rec = (app.records && app.records[app.difficultyId]) || { best: 0, bestTime: 0, bestRating: '' };
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(80,58,40,0.78)';
-    ctx.font = '14px ' + FONT;
-    ctx.fillText('最高军功  ' + (app.best || 0), 360, 1084);
+    ctx.fillStyle = 'rgba(80,58,40,0.8)';
+    ctx.font = '13px ' + FONT;
+    var timeTxt = rec.bestTime ? (Math.floor(rec.bestTime / 60) + ':' + (rec.bestTime % 60 < 10 ? '0' : '') + (rec.bestTime % 60).toFixed(1)) : '--';
+    ctx.fillText('最高军功 ' + rec.best + '　·　最快通关 ' + timeTxt + '　·　最佳 ' + (rec.bestRating || '--'), 360, 1070);
     ctx.fillStyle = 'rgba(110,86,60,0.55)';
-    ctx.font = '12px ' + FONT;
+    ctx.font = '11px ' + FONT;
     ctx.fillText('原创程序化美术 · 非商业玩法切片 · 无真实广告/支付', 360, 1210);
     ctx.restore();
 
     this.drawAudioButton(L.audio, app.audioEnabled);
+    this.drawSettingsButton(L.settings);
+  };
+
+  Renderer.prototype.drawSettingsButton = function (c) {
+    var ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(52,38,28,0.5)';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(246,236,214,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(248,240,222,0.95)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 8, 0, TAU);
+    ctx.stroke();
+    for (var i = 0; i < 6; i++) {
+      var a = i * Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(c.x + Math.cos(a) * 8, c.y + Math.sin(a) * 8);
+      ctx.lineTo(c.x + Math.cos(a) * 12, c.y + Math.sin(a) * 12);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  Renderer.prototype.drawSettings = function (app) {
+    var ctx = this.ctx;
+    var S = Layout.L.settings;
+    var p = S.panel;
+    ctx.save();
+    ctx.fillStyle = 'rgba(24,18,13,0.72)';
+    ctx.fillRect(0, 0, 720, 1280);
+    this.drawPanel(p.x, p.y, p.w, p.h, '设 置');
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(96,70,44,0.8)';
+    ctx.font = '13px ' + FONT;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('按需开关，降低长时间游玩的干扰', 360, 462);
+
+    var rows = [
+      { key: 'audio', rect: S.audio, label: '音效', desc: '程序化音效与预警提示音' },
+      { key: 'shake', rect: S.shake, label: '屏幕震动', desc: '受击/首领技能的镜头震动' },
+      { key: 'damage', rect: S.damage, label: '伤害数字', desc: '关闭后仅保留血条与刀光' }
+    ];
+    ctx.textAlign = 'left';
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var cy = row.rect.y + row.rect.h / 2;
+      ctx.fillStyle = '#3a281c';
+      ctx.font = 'bold 21px ' + FONT;
+      ctx.fillText(row.label, p.x + 42, cy - 8);
+      ctx.fillStyle = 'rgba(96,72,48,0.75)';
+      ctx.font = '12px ' + FONT;
+      ctx.fillText(row.desc, p.x + 42, cy + 14);
+
+      var on = app.settings[row.key] !== false;
+      var r = row.rect;
+      fillRound(ctx, r.x, r.y, r.w, r.h, r.h / 2, on ? 'rgba(163,52,42,0.92)' : 'rgba(150,130,108,0.32)');
+      ctx.strokeStyle = on ? 'rgba(120,34,26,0.9)' : 'rgba(110,90,70,0.5)';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+      ctx.stroke();
+      var knobX = on ? r.x + r.w - r.h / 2 : r.x + r.h / 2;
+      ctx.fillStyle = '#f8eed8';
+      ctx.beginPath();
+      ctx.arc(knobX, cy, r.h / 2 - 4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = on ? 'rgba(248,238,216,0.95)' : 'rgba(80,60,44,0.8)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(on ? '开' : '关', on ? r.x + 26 : r.x + r.w - 26, cy);
+      ctx.textAlign = 'left';
+    }
+
+    this.drawButton(S.close, '完成', { primary: true });
+    ctx.fillStyle = 'rgba(120,92,64,0.6)';
+    ctx.font = '11px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.fillText('设置保存在本地（浏览器 localStorage / 抖音 storage）', 360, 872);
+    ctx.restore();
   };
 
   Renderer.prototype.drawButton = function (rect, label, opt, cb) {
@@ -1668,10 +1942,10 @@
     ctx.stroke();
 
     var items = [
-      { n: '一', t: '拖动屏幕移动赵云', d: '长枪会自动横扫身边敌人，无需连点。' },
-      { n: '二', t: '阿斗跟在你身后', d: '箭矢优先射向阿斗，用身体挡箭；敌人贴身也会伤到他。' },
-      { n: '三', t: '善用两个主动技能', d: '突刺：穿阵并短暂无敌；护心镜：挡下伤害。均有冷却。' },
-      { n: '四', t: '每波结束三选一', d: '进攻、生存、护幼三条成长线，压力会在第四波回落。' }
+      { n: '一', t: '拖动屏幕移动赵云', d: '长枪会自动横扫身边敌人，无需连点；技能可边拖边按。' },
+      { n: '二', t: '阿斗会跟着你，也会被追杀', d: '头顶「幼」标记的敌人专门追阿斗；阿斗残血会亮红环。' },
+      { n: '三', t: '三个技能各有用处', d: '突刺穿阵、护心镜挡箭、威喝把敌人从阿斗身边拉走。' },
+      { n: '四', t: '三选一有得有失', d: '进攻更快但更脆、生存更稳、护幼更安心；每波压力有起伏。' }
     ];
     ctx.textAlign = 'left';
     for (var i = 0; i < items.length; i++) {
@@ -1748,12 +2022,17 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(90,66,44,0.8)';
     ctx.font = '14px ' + FONT;
-    ctx.fillText('长坂坡上，且歇一息', 360, 572);
+    ctx.fillText('长坂坡上，且歇一息', 360, 568);
+    var route = app.core.buildRoute();
+    ctx.fillStyle = 'rgba(110,80,52,0.7)';
+    ctx.font = '11px ' + FONT;
+    ctx.fillText('路线 ' + route.name + ' · 进 ' + route.counts.attack + ' / 守 ' + route.counts.defense + ' / 护 ' + route.counts.escort, 360, 590);
 
     this.drawButton(L.resume, '继续战斗', { primary: true });
     this.drawButton(L.restart, '重新开始', { small: true });
     this.drawButton(L.home, '返回首页', { small: true });
     this.drawAudioButton(L.audio, app.audioEnabled);
+    this.drawSettingsButton(L.settings);
     ctx.restore();
   };
 
@@ -1771,7 +2050,11 @@
     ctx.fillText('择 一 精 进', 360, 300);
     ctx.fillStyle = 'rgba(226,200,150,0.85)';
     ctx.font = '15px ' + FONT;
-    ctx.fillText('第 ' + core.wave + ' 波已破 · 点击卡牌强化', 360, 342);
+    ctx.fillText('第 ' + core.wave + ' 波已破 · 有得有失，按路线取舍', 360, 342);
+    var routeNow = core.buildRoute();
+    ctx.fillStyle = 'rgba(232,200,140,0.7)';
+    ctx.font = '12px ' + FONT;
+    ctx.fillText('当前路线 ' + routeNow.name + '（进 ' + routeNow.counts.attack + ' / 守 ' + routeNow.counts.defense + ' / 护 ' + routeNow.counts.escort + '）', 360, 364);
 
     var catNames = { attack: '进攻', defense: '生存', escort: '护幼' };
     var catColors = { attack: '#a3342a', defense: '#3d6484', escort: '#8a6a20' };
@@ -1808,18 +2091,23 @@
       // 文案
       ctx.textAlign = 'left';
       ctx.fillStyle = '#38261a';
-      ctx.font = 'bold 30px ' + FONT;
-      ctx.fillText(up.name, r.x + 140, r.y + 52);
+      ctx.font = 'bold 27px ' + FONT;
+      ctx.fillText(up.name, r.x + 140, r.y + 44);
       ctx.fillStyle = catColors[up.cat] || '#5a3a24';
       ctx.font = 'bold 13px ' + FONT;
-      ctx.fillText(catNames[up.cat] || '', r.x + 140, r.y + 84);
-      ctx.fillStyle = 'rgba(82,60,42,0.9)';
-      ctx.font = '17px ' + FONT;
-      ctx.fillText(up.desc, r.x + 140, r.y + 120);
+      ctx.fillText(catNames[up.cat] || '', r.x + 148, r.y + 74);
+      // 收益
+      ctx.fillStyle = 'rgba(52,90,62,0.95)';
+      ctx.font = 'bold 15px ' + FONT;
+      ctx.fillText('＋ ' + up.up, r.x + 140, r.y + 105);
+      // 代价
+      ctx.fillStyle = 'rgba(150,52,40,0.92)';
+      ctx.font = '14px ' + FONT;
+      ctx.fillText('－ ' + up.down, r.x + 140, r.y + 134);
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(130,96,62,0.6)';
       ctx.font = '12px ' + FONT;
-      ctx.fillText('点击选择', r.x + r.w - 22, r.y + r.h - 20);
+      ctx.fillText('点击选择', r.x + r.w - 22, r.y + r.h - 14);
       ctx.restore();
     }
     ctx.restore();
@@ -1828,6 +2116,21 @@
   Renderer.prototype.drawResult = function (app, win) {
     var ctx = this.ctx;
     var core = app.core;
+    var rating = core.ratingInfo();
+    var letter = rating.letter;
+    var ratingColor = letter === 'S' ? '#b3301f' : letter === 'A' ? '#a3342a' : letter === 'B' ? '#8a6a20' : letter === 'C' ? '#6a6a5a' : '#5a4a3a';
+    var sourceText = {
+      arrow: '阿斗被流矢射中，最后一命耗尽',
+      spear: '阿斗被枪兵追上，最后一命耗尽',
+      charge: '阿斗被轻骑冲锋撞倒',
+      boss: '阿斗被都督贴身击倒',
+      sweep: '阿斗被都督横扫波及',
+      slam: '阿斗被盾卫的盾击波及',
+      shield: '阿斗被盾卫贴身击倒',
+      shieldBreak: '阿斗受创过重',
+      unknown: '阿斗受创过重'
+    };
+    var loseDetail = sourceText[core.lastAdouSource] || '阿斗受创过重';
     ctx.save();
     ctx.fillStyle = win ? 'rgba(28,22,14,0.62)' : 'rgba(34,14,12,0.70)';
     ctx.fillRect(0, 0, 720, 1280);
@@ -1838,39 +2141,68 @@
     ctx.fillStyle = win ? 'rgba(120,88,36,0.95)' : 'rgba(140,44,34,0.95)';
     ctx.font = 'bold 17px ' + FONT;
     ctx.textBaseline = 'middle';
-    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : (core.lastLoseReason === 'adou' ? '阿斗受创过重，突围失败' : '赵云力竭，突围失败'), 360, 392);
+    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : (core.lastLoseReason === 'adou' ? loseDetail : '赵云力竭，突围失败'), 360, 400);
+    ctx.fillStyle = 'rgba(110,84,58,0.8)';
+    ctx.font = '12px ' + FONT;
+    ctx.fillText('难度 ' + (Config.getDifficulty(core.difficultyId).name) + ' · 路线 ' + core.buildRoute().name +
+      ' · 进 ' + core.buildTags.attack + ' / 守 ' + core.buildTags.defense + ' / 护 ' + core.buildTags.escort, 360, 426);
+
+    // 评级印章
+    ctx.save();
+    ctx.fillStyle = ratingColor;
+    ctx.globalAlpha = 0.92;
+    ctx.beginPath();
+    ctx.arc(205, 486, 40, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(248,238,214,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(205, 486, 40, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#f8eed8';
+    ctx.font = 'bold 46px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.fillText(letter, 205, 488);
+    ctx.fillStyle = 'rgba(110,84,58,0.75)';
+    ctx.font = '11px ' + FONT;
+    ctx.fillText(win ? '通关评级' : '未通关评级', 205, 542);
+    ctx.restore();
 
     // 统计
+    ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(70,50,34,0.92)';
-    ctx.font = '18px ' + FONT;
+    ctx.font = 'bold 22px ' + FONT;
+    ctx.fillText('军功 ' + core.score, 268, 462);
     var t = Math.floor(core.time);
     var mm = Math.floor(t / 60);
     var ss = t % 60;
-    ctx.fillText('军功  ' + core.score, 360, 470);
-    ctx.font = '15px ' + FONT;
-    ctx.fillStyle = 'rgba(92,70,50,0.85)';
-    ctx.fillText('时间 ' + mm + ':' + (ss < 10 ? '0' : '') + ss + '　·　斩敌 ' + core.killCount + '　·　抵达第 ' + core.wave + ' 波', 360, 508);
-
-    // 阿斗 / 赵云状态
     ctx.font = '14px ' + FONT;
-    ctx.fillStyle = 'rgba(92,70,50,0.75)';
-    ctx.fillText('阿斗剩余 ' + core.adou.hearts + ' / ' + core.adou.max + ' 命　·　赵云 ' + Math.ceil(core.player.hp) + ' / ' + core.stats.maxHp, 360, 546);
+    ctx.fillStyle = 'rgba(92,70,50,0.85)';
+    ctx.fillText('时间 ' + mm + ':' + (ss < 10 ? '0' : '') + ss + '　·　斩敌 ' + core.killCount + '　·　第 ' + core.wave + ' 波', 268, 496);
+    ctx.fillText('阿斗 ' + core.adou.hearts + '/' + core.adou.max + ' 命　·　赵云 ' + Math.ceil(core.player.hp) + '/' + core.stats.maxHp, 268, 524);
 
-    // 最佳
-    var isBest = core.score > (app.prevBest || 0);
-    if (isBest) {
-      ctx.fillStyle = 'rgba(163,52,42,0.9)';
+    // 本地纪录（当前难度）
+    var rec = (app.records && app.records[core.difficultyId]) || { best: 0, bestTime: 0, bestRating: '' };
+    var fastest = rec.bestTime ? (Math.floor(rec.bestTime / 60) + '分' + (rec.bestTime % 60).toFixed(1) + '秒') : '--';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(96,72,48,0.85)';
+    ctx.font = '13px ' + FONT;
+    ctx.fillText('本难度纪录：最高军功 ' + rec.best + '　·　最快通关 ' + fastest + '　·　最佳 ' + (rec.bestRating || '--'), 360, 566);
+
+    if (app.newRecord) {
+      ctx.fillStyle = 'rgba(163,52,42,0.95)';
       ctx.font = 'bold 16px ' + FONT;
-      ctx.fillText('新纪录！', 360, 584);
-    } else {
-      ctx.fillStyle = 'rgba(110,86,60,0.7)';
-      ctx.font = '14px ' + FONT;
-      ctx.fillText('最高军功 ' + (app.best || 0), 360, 584);
+      ctx.fillText('新纪录！', 360, 594);
+    } else if (!win && core.lastLoseReason === 'adou') {
+      ctx.fillStyle = 'rgba(140,90,50,0.85)';
+      ctx.font = '12px ' + FONT;
+      ctx.fillText('提示：威喝能把追阿斗的敌人拉走，护心镜可挡箭', 360, 594);
     }
 
     var R = Layout.L.result;
     if (win) {
-      this.drawButton(R.restart, '再来一局', { primary: true });
+      this.drawButton(R.restart, '再来一局', { primary: true, sub: 'R 键快速重开' });
       this.drawButton(R.home, '返回首页', { small: true });
       if (!app.adCoinsUsed) {
         this.drawButton({ x: 140, y: 760, w: 440, h: 46 }, '看广告 · 军功翻倍（Mock）', { small: true });
@@ -1881,13 +2213,14 @@
       } else if (!app.adCoinsUsed) {
         this.drawButton(R.adCoins, '看广告 · 军功翻倍（Mock）', { small: true });
       }
-      this.drawButton(R.restart, '重新突围', { small: true });
+      this.drawButton(R.restart, '重新突围', { small: true, sub: 'R 键快速重开' });
       this.drawButton(R.home, '返回首页', { small: true });
     }
 
     ctx.fillStyle = 'rgba(120,92,64,0.55)';
     ctx.font = '11px ' + FONT;
-    ctx.fillText('Mock 商业化：模拟倒计时，不请求真实广告，不产生支付', 360, 1054);
+    ctx.textAlign = 'center';
+    ctx.fillText('Mock 商业化：模拟倒计时，不请求真实广告，不产生支付', 360, 1062);
     ctx.restore();
   };
 
@@ -1939,6 +2272,7 @@
 
   Renderer.prototype.drawToast = function (app) {
     if (!app.toast || app.toast.t <= 0) return;
+    if (app.settingsOpen) return;
     if (app.mockAd && app.mockAd.active) return;
     if (app.core && (app.core.state === 'win' || app.core.state === 'lose' || app.core.state === 'paused')) return;
     var ctx = this.ctx;

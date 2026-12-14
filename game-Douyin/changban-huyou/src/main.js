@@ -23,13 +23,38 @@
   var STORAGE = {
     audio: 'cbh_audio',
     best: 'cbh_best',
-    tutorial: 'cbh_tutorial'
+    tutorial: 'cbh_tutorial',
+    settings: 'cbh_settings',
+    difficulty: 'cbh_difficulty',
+    records: 'cbh_records'
   };
+
+  var SETTINGS_DEFAULT = { audio: true, shake: true, damage: true };
+  var RATING_ORDER = 'SABCD';
+
+  function parseJson(raw, fallback) {
+    if (!raw) return fallback;
+    try {
+      var obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' ? obj : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function emptyRecords() {
+    var out = {};
+    Config.DIFFICULTIES.forEach(function (d) {
+      out[d.id] = { best: 0, bestTime: 0, bestRating: '' };
+    });
+    return out;
+  }
 
   function App(platform) {
     this.platform = platform;
     this.seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
-    this.core = new Core.GameCore({ seed: this.seed });
+    this.difficultyId = platform.storage.get(STORAGE.difficulty, 'normal') || 'normal';
+    this.core = new Core.GameCore({ seed: this.seed, difficulty: this.difficultyId });
     this.fx = new FxMod.Fx();
     this.renderer = new RendererMod.Renderer(platform.canvas);
 
@@ -39,9 +64,24 @@
     this.screen = 'menu';
     this.tutorialReturn = 'menu';
     this.tutorialSeen = platform.storage.get(STORAGE.tutorial, '0') === '1';
-    this.audioEnabled = platform.storage.get(STORAGE.audio, '1') !== '0';
-    this.best = parseInt(platform.storage.get(STORAGE.best, '0'), 10) || 0;
+    // 设置：兼容旧的单音频开关
+    var saved = parseJson(platform.storage.get(STORAGE.settings, ''), null);
+    this.settings = {
+      audio: saved ? saved.audio !== false : platform.storage.get(STORAGE.audio, '1') !== '0',
+      shake: saved ? saved.shake !== false : true,
+      damage: saved ? saved.damage !== false : true
+    };
+    this.fx.settings = this.settings;
+    this.audioEnabled = this.settings.audio;
+    this.records = parseJson(platform.storage.get(STORAGE.records, ''), null) || emptyRecords();
+    Config.DIFFICULTIES.forEach(function (d) {
+      if (!this.records[d.id]) this.records[d.id] = { best: 0, bestTime: 0, bestRating: '' };
+    }, this);
+    this.best = this.records[this.difficultyId] ? this.records[this.difficultyId].best : 0;
     this.prevBest = this.best;
+    this.settingsOpen = false;
+    this.lastRating = null;
+    this.newRecord = false;
 
     this.audioBank = AudioKit.buildBank(Config.AUDIO.sampleRate);
     var self = this;
@@ -51,7 +91,7 @@
     this.mockAd = { active: false, kind: '', remain: 0, total: 3 };
     this.adCoinsUsed = false;
     this.toast = { text: '', t: 0 };
-    this.pressedSkill = { dash: 0, shield: 0 };
+    this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
     this.hoverUpgrade = -1;
     this.frameDt = 0.016;
     this.soundCd = {};
@@ -81,14 +121,38 @@
         var snap = self.core.getSnapshot();
         snap.screen = self.screen;
         snap.audioEnabled = self.audioEnabled;
+        snap.settings = { audio: self.settings.audio, shake: self.settings.shake, damage: self.settings.damage };
         snap.best = self.best;
+        snap.records = self.records;
+        snap.difficultyId = self.difficultyId;
+        snap.settingsOpen = self.settingsOpen;
+        snap.newRecord = self.newRecord;
+        snap.lastRating = self.lastRating;
         snap.adCoinsUsed = self.adCoinsUsed;
         snap.mockAd = { active: self.mockAd.active, kind: self.mockAd.kind, remain: self.mockAd.remain };
         snap.tutorialSeen = self.tutorialSeen;
         snap.loseReason = self.core.lastLoseReason;
+        snap.loseSource = self.core.lastAdouSource;
         return snap;
       },
       startRun: function () { self.beginRun(); },
+      setSetting: function (key, value) {
+        if (self.settings[key] == null) return false;
+        self.settings[key] = !!value;
+        self.saveSettings();
+        return self.settings[key];
+      },
+      setDifficulty: function (id) { self.action('setDifficulty', id); },
+      openSettings: function () { self.settingsOpen = true; },
+      closeSettings: function () { self.settingsOpen = false; },
+      spawnAt: function (type, x, y) {
+        var e = self.core.debugSpawnAt(type, x, y);
+        if (e) e.spawning = 0;
+        self.handleEvents(self.core.drainEvents());
+        return !!e;
+      },
+      setAdouHearts: function (n) { self.core.adou.hearts = n; },
+      setPlayerHp: function (hp) { self.core.player.hp = hp; },
       finishWave: function () {
         self.core.debugFinishWave();
         self.handleEvents(self.core.drainEvents());
@@ -119,15 +183,10 @@
       clearCooldowns: function () {
         self.core.player.dashCd = 0;
         self.core.player.shieldCd = 0;
+        self.core.player.tauntCd = 0;
       },
       clickLogical: function (x, y) {
         self.input.handleDown(9001, x, y);
-      },
-      setPlayerHp: function (hp) {
-        self.core.player.hp = hp;
-      },
-      setAdouHearts: function (n) {
-        self.core.adou.hearts = n;
       }
     };
   };
@@ -141,15 +200,54 @@
     try { this.audio.play(name); } catch (e) { /* ignore */ }
   };
 
-  App.prototype.saveAudio = function () {
-    this.platform.storage.set(STORAGE.audio, this.audioEnabled ? '1' : '0');
+  App.prototype.saveSettings = function () {
+    this.audioEnabled = this.settings.audio;
+    this.platform.storage.set(STORAGE.settings, JSON.stringify(this.settings));
+    this.platform.storage.set(STORAGE.audio, this.settings.audio ? '1' : '0');
+    this.fx.settings = this.settings;
   };
 
-  App.prototype.saveBest = function () {
-    if (this.core.score > this.best) {
-      this.best = this.core.score;
-      this.platform.storage.set(STORAGE.best, String(this.best));
+  App.prototype.saveAudio = function () {
+    this.settings.audio = this.audioEnabled;
+    this.saveSettings();
+  };
+
+  App.prototype.saveDifficulty = function () {
+    this.platform.storage.set(STORAGE.difficulty, this.difficultyId);
+  };
+
+  App.prototype.currentRecords = function () {
+    if (!this.records[this.difficultyId]) {
+      this.records[this.difficultyId] = { best: 0, bestTime: 0, bestRating: '' };
     }
+    return this.records[this.difficultyId];
+  };
+
+  /** 保存本局成绩：最高军功、最快通关、最佳评级（按难度分开） */
+  App.prototype.saveBest = function () {
+    var rec = this.currentRecords();
+    var prevScore = rec.best;
+    var prevTime = rec.bestTime;
+    var prevRating = rec.bestRating;
+    var changed = false;
+    if (this.core.score > rec.best) { rec.best = this.core.score; changed = true; }
+    if (this.core.state === 'win') {
+      var t = Math.round(this.core.time * 10) / 10;
+      if (!rec.bestTime || t < rec.bestTime) { rec.bestTime = t; changed = true; }
+    }
+    var rating = this.core.ratingInfo();
+    if (rating && rating.letter && (RATING_ORDER.indexOf(rating.letter) < RATING_ORDER.indexOf(rec.bestRating || 'D') || !rec.bestRating)) {
+      rec.bestRating = rating.letter;
+      changed = true;
+    }
+    this.newRecord = changed && (
+      rec.best > prevScore ||
+      (this.core.state === 'win' && rec.bestTime !== prevTime) ||
+      rec.bestRating !== prevRating
+    );
+    this.best = rec.best;
+    this.lastRating = rating;
+    this.platform.storage.set(STORAGE.records, JSON.stringify(this.records));
   };
 
   App.prototype.toastMsg = function (text, time) {
@@ -160,25 +258,33 @@
   App.prototype.beginRun = function () {
     var seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.seed = seed;
-    this.core = new Core.GameCore({ seed: seed });
+    this.core = new Core.GameCore({ seed: seed, difficulty: this.difficultyId });
     this.fx.reset();
+    this.fx.settings = this.settings;
     this.screen = 'battle';
+    this.settingsOpen = false;
     this.adCoinsUsed = false;
+    this.best = this.currentRecords().best;
     this.prevBest = this.best;
+    this.newRecord = false;
+    this.lastRating = null;
     this.mockAd.active = false;
     this.hoverUpgrade = -1;
     this.pressedSkill.dash = 0;
     this.pressedSkill.shield = 0;
+    this.pressedSkill.taunt = 0;
     this.input.joyId = null;
     this.input.joyOrigin = null;
     this.input.move.x = 0;
     this.input.move.y = 0;
     this.input.pendingDash = false;
     this.input.pendingShield = false;
+    this.input.pendingTaunt = false;
     this.core.startRun(seed);
     this.audio.unlock();
     this.handleEvents(this.core.drainEvents());
-    this.toastMsg('拖动移动 · 长枪自动横扫', 2.4);
+    var diff = Config.getDifficulty(this.difficultyId);
+    this.toastMsg('拖动移动 · 长枪自动横扫 · ' + diff.name + '难度', 2.6);
     this.play('click');
   };
 
@@ -197,13 +303,39 @@
     var self = this;
     switch (type) {
       case 'toggleAudio':
-        this.audioEnabled = !this.audioEnabled;
-        this.saveAudio();
+        this.settings.audio = !this.settings.audio;
+        this.audioEnabled = this.settings.audio;
+        this.saveSettings();
         if (this.audioEnabled) {
           this.audio.unlock();
           this.play('click', 0);
         }
         this.toastMsg(this.audioEnabled ? '音效已开启' : '音效已关闭', 1.4);
+        break;
+      case 'toggleSetting':
+        if (arg !== 'audio' && arg !== 'shake' && arg !== 'damage') break;
+        this.settings[arg] = !this.settings[arg];
+        this.saveSettings();
+        this.play('click', 0);
+        break;
+      case 'openSettings':
+        this.settingsOpen = true;
+        this.play('click', 0);
+        break;
+      case 'closeSettings':
+        this.settingsOpen = false;
+        this.play('click', 0);
+        break;
+      case 'setDifficulty':
+        var list = Config.DIFFICULTIES;
+        var idx = typeof arg === 'number' ? arg : Config.difficultyIndex(arg);
+        if (idx < 0 || idx >= list.length) break;
+        this.difficultyId = list[idx].id;
+        this.saveDifficulty();
+        this.core.setDifficulty(this.difficultyId);
+        this.best = this.currentRecords().best;
+        this.play('click', 0);
+        this.toastMsg('难度：' + list[idx].name + ' · ' + list[idx].desc, 2.6);
         break;
       case 'start':
         this.play('click');
@@ -329,11 +461,25 @@
         case 'adouHurt':
           this.play('adou', 0);
           this.platform.vibrate('heavy');
-          this.toastMsg('阿斗受创！', 1.4);
+          this.toastMsg(ev.danger ? '阿斗垂危！用威喝把敌人拉走' : '阿斗受创！', 1.8);
           break;
         case 'arrow': this.play('arrow', 55); break;
         case 'dash': this.play('dash', 0); break;
         case 'shield': this.play('shield', 0); break;
+        case 'taunt':
+          this.play('shout', 0);
+          this.platform.vibrate('light');
+          this.toastMsg('威喝：敌人转向赵云' + (ev.pulled ? '（' + ev.pulled + ' 人）' : ''), 1.6);
+          break;
+        case 'telegraph':
+          if (ev.kind === 'charge') this.play('warn', 320);
+          else this.play('warn', 160);
+          break;
+        case 'chargeStart': this.play('arrow', 90); break;
+        case 'chargeHit':
+          this.play('hurt', 90);
+          this.platform.vibrate('heavy');
+          break;
         case 'dropCollect': this.play('pickup', 80); break;
         case 'bossSpawn':
           this.play('boss', 0);
@@ -343,7 +489,10 @@
           this.play('hit', 80);
           this.platform.vibrate('heavy');
           break;
-        case 'bossPhase': this.play('boss', 0); break;
+        case 'bossPhase':
+          this.play('boss', 0);
+          this.toastMsg('都督第 ' + ev.phase + ' 阶段 · ' + (ev.name || '') + '：' + (ev.hint || ''), 3);
+          break;
         case 'bossDown':
           this.play('win', 0);
           this.toastMsg('都督已破，突围在即', 2.2);
@@ -357,11 +506,13 @@
         case 'adouHeal': this.play('pickup', 120); break;
         case 'revive': this.play('win', 0); break;
         case 'win':
+          this.settingsOpen = false;
           this.saveBest();
           this.play('win', 0);
           this.platform.vibrate('heavy');
           break;
         case 'lose':
+          this.settingsOpen = false;
           this.saveBest();
           this.play('lose', 0);
           this.platform.vibrate('heavy');

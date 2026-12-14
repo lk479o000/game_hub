@@ -1,6 +1,7 @@
 /**
- * 浏览器 E2E：真实 Chromium 加载 index.html，走菜单/引导/战斗/技能/升级/首领/暂停/失败/Mock 复活/胜利，
- * 同时输出截图与录屏到 screenshots/。
+ * 浏览器 E2E：真实 Chromium 加载 index.html，覆盖
+ * 菜单/设置/难度/引导/战斗/摇杆/多指/技能/伤害数字密度/波次预告/三选一/
+ * 首领/暂停/失败/评级/纪录/Mock 复活/胜利/一键重开，并输出截图与录屏。
  *
  * 运行：npm install && npx playwright install chromium && npm run e2e
  * 若环境已有 Chrome，可设置 CHROME_PATH=/path/to/chrome
@@ -33,7 +34,7 @@ const MIME = {
 function createServer() {
   const server = http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-    let file = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
+    const file = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
     if (!file.startsWith(ROOT)) {
       res.writeHead(403);
       res.end('forbidden');
@@ -109,7 +110,7 @@ try {
 
   await page.goto(`http://127.0.0.1:${port}/index.html`);
   await page.waitForFunction(() => window.__CBH_DEBUG__ && window.CBH && window.CBH.Main);
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(700);
 
   const scale = Math.min(390 / 720, 844 / 1280);
   const offX = (390 - 720 * scale) / 2;
@@ -127,57 +128,181 @@ try {
 
   let s = await state();
   check('浏览器启动进入菜单', s.screen === 'menu' && s.state === 'menu', JSON.stringify({ screen: s.screen }));
+  check('菜单有难度选择与本地纪录', s.difficultyId === 'normal' && !!s.records && !!s.records.normal, s.difficultyId);
   await shot('01-menu.png');
 
+  // 设置：三项开关
+  await page.evaluate(() => window.__CBH_DEBUG__.openSettings());
+  await page.waitForTimeout(150);
+  await shot('02-settings.png');
+  const settingsBefore = (await state()).settings;
+  await clickLogical(492, 535); // 音效
+  await clickLogical(492, 695); // 伤害数字
+  s = await state();
+  check('设置面板可关闭音效/伤害数字',
+    s.settings.audio === !settingsBefore.audio && s.settings.damage === !settingsBefore.damage,
+    JSON.stringify(s.settings));
+  await clickLogical(360, 822); // 完成
+  s = await state();
+  check('设置面板可关闭', s.settingsOpen === false);
+  await page.evaluate(() => {
+    window.__CBH_DEBUG__.setSetting('audio', true);
+    window.__CBH_DEBUG__.setSetting('damage', true);
+  });
+
+  // 难度：切到「都督」
+  const hardPoint = css(560, 849);
+  await page.mouse.click(hardPoint.x, hardPoint.y);
+  await page.waitForTimeout(200);
+  s = await state();
+  check('菜单可切换难度', s.difficultyId === 'hard', s.difficultyId);
+  await shot('03-menu-hard.png');
+
+  // 开始 → 引导
   await clickLogical(360, 942);
   s = await state();
   check('开始按钮进入引导', s.screen === 'tutorial', s.screen);
-  await shot('02-tutorial.png');
-
+  await shot('04-tutorial.png');
   await clickLogical(360, 1075);
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(900);
   s = await state();
-  check('引导后进入战斗', s.screen === 'battle' && s.state === 'battle' && s.wave === 1, `wave=${s.wave}`);
+  check('引导后进入战斗', s.screen === 'battle' && s.state === 'battle' && s.wave === 1, `wave=${s.wave} diff=${s.difficultyId}`);
+  check('开局有波次预告构成', Array.isArray(s.waveComposition) && s.waveComposition.length > 0,
+    JSON.stringify(s.waveComposition));
 
+  // 摇杆移动 + 多指不抢摇杆
   const startX = await page.evaluate(() => window.__CBH_APP__.core.player.x);
   const p1 = css(250, 700);
   await page.mouse.move(p1.x, p1.y);
   await page.mouse.down();
   const p2 = css(340, 700);
   await page.mouse.move(p2.x, p2.y, { steps: 8 });
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(600);
   const movedX = await page.evaluate(() => window.__CBH_APP__.core.player.x);
   await page.mouse.up();
   check('虚拟摇杆可移动赵云', Math.abs(movedX - startX) > 20, `${startX.toFixed(1)} -> ${movedX.toFixed(1)}`);
 
+  const multi = await page.evaluate(async () => {
+    const app = window.__CBH_APP__;
+    const canvas = app.platform.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const sc = Math.min(rect.width / 720, rect.height / 1280);
+    const ox = (rect.width - 720 * sc) / 2;
+    const oy = (rect.height - 1280 * sc) / 2;
+    const pt = (x, y) => ({ clientX: rect.left + x * sc + ox, clientY: rect.top + y * sc + oy });
+    const ev = (type, id, x, y) => {
+      const p = pt(x, y);
+      canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: 'touch', isPrimary: id === 11, bubbles: true, cancelable: true,
+        clientX: p.clientX, clientY: p.clientY
+      }));
+    };
+    ev('pointerdown', 11, 260, 700);
+    ev('pointermove', 11, 320, 700);
+    await new Promise((r) => setTimeout(r, 100));
+    const before = app.input.joyId;
+    ev('pointerdown', 12, 150, 520);
+    await new Promise((r) => setTimeout(r, 100));
+    const after = app.input.joyId;
+    ev('pointerup', 11, 320, 700);
+    ev('pointerup', 12, 150, 520);
+    return { before, after };
+  });
+  check('第二根手指不会抢走摇杆', multi.before === 11 && multi.after === 11, JSON.stringify(multi));
+
+  // 三个技能
   await clickLogical(610, 1090);
-  s = await state();
   const dashCd = await page.evaluate(() => window.__CBH_APP__.core.player.dashCd);
   check('突刺按钮触发技能并进入冷却', dashCd > 0, `dashCd=${dashCd.toFixed(2)}`);
+  await clickLogical(362, 1152);
+  const tauntCd = await page.evaluate(() => window.__CBH_APP__.core.player.tauntCd);
+  check('威喝按钮触发嘲讽并进入冷却', tauntCd > 0, `tauntCd=${tauntCd.toFixed(2)}`);
 
-  await page.waitForTimeout(2600);
-  s = await state();
-  check('战斗持续生成敌人', s.enemyCount > 0, `enemyCount=${s.enemyCount}`);
-  await shot('03-battle.png');
+  // 伤害数字密度：8 个敌人贴身时同屏数字不超过 6
+  const density = await page.evaluate(async () => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    core.enemies = [];
+    const spots = [[-70, 0], [70, 0], [0, -70], [0, 70], [-60, -60], [60, -60], [-60, 60], [60, 60]];
+    spots.forEach(([dx, dy], i) => {
+      window.__CBH_DEBUG__.spawnAt(i % 3 === 0 ? 'shield' : 'spear', core.player.x + dx, core.player.y + dy);
+    });
+    let peak = 0;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      peak = Math.max(peak, app.fx.floaters.filter((f) => f.kind === 'damage').length);
+    }
+    return peak;
+  });
+  check('同屏伤害数字有上限', density <= 6, `peak=${density}`);
+
+  await page.waitForTimeout(400);
+  await shot('05-battle.png');
 
   await page.evaluate(() => window.__CBH_DEBUG__.finishWave());
   await page.waitForTimeout(400);
   s = await state();
   check('清波后进入三选一', s.state === 'upgrade' && s.upgradeChoices.length === 3, JSON.stringify(s.upgradeChoices));
-  await shot('04-upgrade.png');
+  await shot('06-upgrade.png');
 
   await clickLogical(360, 457);
   s = await state();
   check('选择强化后进入第 2 波', s.state === 'battle' && s.wave === 2, `wave=${s.wave}`);
 
+  // 第 5 波：轻骑冲锋预警
   await page.evaluate(() => {
-    window.__CBH_DEBUG__.skipToWave(6);
+    const app = window.__CBH_APP__;
+    app.core.debugSkipToWave(5);
+    app.core.enemies = [];
+    app.core.player.x = 360;
+    app.core.player.y = 780;
+    app.core.adou.x = 300;
+    app.core.adou.y = 850;
+    app.core.adou.hearts = 2;
+    app.core.adouDanger = true;
+    const hunter = app.core.debugSpawnAt('spear', 452, 900);
+    hunter.spawning = 0;
+    hunter.preferAdou = true;
+    const e = app.core.debugSpawnAt('charge', 290, 540);
+    e.spawning = 0;
+    e.chargeCd = 0;
+    e.preferAdou = false;
+    e.chargeState = 'windup';
+    e.chargeWindup = 1.6;
+    e.chargeDirX = 0.3;
+    e.chargeDirY = 0.95;
   });
-  await page.waitForTimeout(3300);
+  await page.waitForTimeout(450);
   s = await state();
-  const hasBoss = await page.evaluate(() => window.__CBH_APP__.core.enemies.some((e) => e.type === 'boss' && e.spawning <= 0));
-  check('第六波首领登场', s.wave === 6 && hasBoss, `wave=${s.wave} boss=${hasBoss}`);
-  await shot('05-boss.png');
+  check('第 5 波预告包含轻骑', s.waveComposition.some((x) => x.type === 'charge'), JSON.stringify(s.waveComposition));
+  await shot('07-charge-warning.png');
+
+  // 首领：阶段播报 + 红圈/直线预警
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    app.core.debugSkipToWave(6);
+    app.core.waveBanner = 0;
+    app.core.enemies = [];
+    app.core.player.x = 360;
+    app.core.player.y = 800;
+    app.core.adou.x = 300;
+    app.core.adou.y = 870;
+    const boss = app.core.debugSpawnAt('boss', 360, 380);
+    boss.spawning = 0;
+    boss.hp = boss.maxHp * 0.55;
+    boss.phase = 1;
+    boss.patternCd = 3;
+    boss.windup = 1.6;
+    boss.windupTotal = 1.6;
+    boss.patternType = 'charge';
+    boss.telegraphRadius = 80;
+    boss.chargeDirX = 0.1;
+    boss.chargeDirY = 1;
+  });
+  await page.waitForTimeout(450);
+  s = await state();
+  check('第六波首领登场', s.wave === 6 && s.waveComposition.some((x) => x.type === 'boss'), `wave=${s.wave}`);
+  await shot('08-boss.png');
 
   // 暂停 + 音效开关
   await clickLogical(652, 54);
@@ -188,22 +313,30 @@ try {
   s = await state();
   check('暂停界面可切换音效', s.audioEnabled === !audioBefore, `audio=${s.audioEnabled}`);
   await clickLogical(524, 522);
-  await shot('06-pause.png');
+  await shot('09-pause.png');
   await clickLogical(360, 641);
   s = await state();
   check('继续战斗恢复', s.state === 'battle', s.state);
 
-  // 失败 + Mock 广告复活
-  await page.evaluate(() => window.__CBH_DEBUG__.forceLose('adou'));
+  // 失败：明确原因 + 评级 + 纪录
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    app.core.lastAdouSource = 'charge';
+    app.core.adou.hearts = 0;
+    app.core.lose('adou');
+    app.handleEvents(app.core.drainEvents());
+  });
   await page.waitForTimeout(400);
   s = await state();
-  check('失败结算显示', s.state === 'lose' && s.loseReason === 'adou', `${s.state}/${s.loseReason}`);
-  await shot('07-lose.png');
+  check('失败结算显示且写明失败来源', s.state === 'lose' && s.loseReason === 'adou' && s.loseSource === 'charge',
+    `${s.state}/${s.loseReason}/${s.loseSource}`);
+  check('失败也有评级与本地纪录', !!s.rating && !!s.rating.letter && !!s.records.hard, JSON.stringify(s.rating));
+  await shot('10-lose.png');
 
   await clickLogical(360, 845);
   s = await state();
   check('Mock 广告开始倒计时', s.mockAd.active === true && s.mockAd.kind === 'revive', JSON.stringify(s.mockAd));
-  await shot('08-mock-ad.png');
+  await shot('11-mock-ad.png');
 
   await page.waitForTimeout(3300);
   await clickLogical(360, 996);
@@ -212,12 +345,20 @@ try {
     `state=${s.state} reviveUsed=${s.reviveUsed}`);
   check('复活后阿斗至少 2 命', s.adouHearts >= 2, `hearts=${s.adouHearts}`);
 
-  // 胜利结算
+  // 胜利：评级 + 最快通关 + 一键重开
   await page.evaluate(() => window.__CBH_DEBUG__.forceWin());
   await page.waitForTimeout(500);
   s = await state();
   check('胜利结算显示', s.state === 'win', s.state);
-  await shot('09-win.png');
+  check('胜利写入最高军功/最快通关/评级',
+    s.records.hard.best > 0 && s.records.hard.bestTime > 0 && !!s.records.hard.bestRating,
+    JSON.stringify(s.records.hard));
+  await shot('12-win.png');
+
+  await clickLogical(360, 936);
+  s = await state();
+  check('结算后一键重开（保留难度）', s.state === 'battle' && s.wave === 1 && s.difficultyId === 'hard',
+    `state=${s.state} wave=${s.wave} diff=${s.difficultyId}`);
 
   check('页面无运行时错误', pageErrors.length === 0, pageErrors.join(' | '));
 

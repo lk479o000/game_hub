@@ -216,6 +216,13 @@
       addTone(b, sr, { freq: 320, dur: 0.08, gain: 0.16, type: 'square', release: 0.07 });
       addTone(b, sr, { freq: 270, dur: 0.08, gain: 0.16, type: 'square', start: 0.08, release: 0.07 });
       return b;
+    },
+    shout: function (sr) {
+      var b = makeBuffer(0.52, sr);
+      addTone(b, sr, { freq: 168, sweep: -66, dur: 0.44, gain: 0.32, type: 'saw', release: 0.36, attack: 0.02 });
+      addTone(b, sr, { freq: 252, sweep: -20, dur: 0.3, gain: 0.12, type: 'square', start: 0.04, release: 0.24 });
+      addNoise(b, sr, { dur: 0.28, gain: 0.15, lowpass: 0.2, decay: 2.6 });
+      return b;
     }
   };
 

@@ -15,8 +15,19 @@
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
   function Fx() {
+    // 玩家设置：关闭震屏 / 关闭伤害数字时只保留必要反馈
+    this.settings = { audio: true, shake: true, damage: true };
     this.reset();
   }
+
+  Fx.prototype.shakeOn = function () {
+    return !this.settings || this.settings.shake !== false;
+  };
+
+  Fx.prototype.addShake = function (n) {
+    if (!this.shakeOn()) return;
+    this.shake = Math.max(this.shake, n * 0.75);
+  };
 
   Fx.prototype.reset = function () {
     this.particles = [];
@@ -69,7 +80,40 @@
       text: text,
       color: opt.color || '#3a241b',
       size: opt.size || 26,
-      bold: !!opt.bold
+      bold: !!opt.bold,
+      kind: opt.kind || 'text',
+      amount: opt.amount || 0,
+      crit: !!opt.crit
+    });
+  };
+
+  /** 伤害数字：同目标短时间内的数字合并，并限制同屏数量，避免刷屏 */
+  Fx.prototype.addDamageFloater = function (x, y, amount, crit) {
+    if (this.settings && this.settings.damage === false) return;
+    var i;
+    for (i = this.floaters.length - 1; i >= 0; i--) {
+      var f = this.floaters[i];
+      if (f.kind !== 'damage' || f.life < 0.25) continue;
+      if (Math.hypot(f.x - x, f.y - y) > 34) continue;
+      f.amount += amount;
+      f.text = String(f.amount);
+      f.crit = f.crit || crit;
+      f.size = Math.min(38, (f.crit ? 30 : 23) + Math.min(8, f.amount / 45));
+      f.life = f.maxLife = 0.7;
+      return;
+    }
+    var count = 0;
+    for (i = 0; i < this.floaters.length; i++) {
+      if (this.floaters[i].kind === 'damage') count++;
+    }
+    if (count >= 6) return;
+    this.addFloater(x, y, String(amount), {
+      color: crit ? '#b13a24' : '#2c211a',
+      size: crit ? 32 : 23,
+      bold: crit,
+      kind: 'damage',
+      amount: amount,
+      crit: crit
     });
   };
 
@@ -95,19 +139,15 @@
           });
           this.addParticles(ev.x + Math.cos(ev.angle) * 30, ev.y + Math.sin(ev.angle) * 30,
             ev.hits ? 5 : 2, { color: 'rgba(60,48,38,0.55)', speedMax: 120, sizeMax: 4, lifeMax: 0.3, gravity: 20 });
-          if (ev.hits) this.shake = Math.max(this.shake, 2.5);
+          if (ev.hits) this.addShake(2.5);
           break;
         case 'damage':
-          this.addFloater(ev.x, ev.y, String(ev.amount), {
-            color: ev.crit ? '#b13a24' : '#2c211a',
-            size: ev.crit ? 34 : 24,
-            bold: ev.crit
-          });
+          this.addDamageFloater(ev.x, ev.y, ev.amount, ev.crit);
           this.addParticles(ev.x, ev.y + 10, ev.crit ? 7 : 3, {
             color: ev.crit ? '#8f2c20' : 'rgba(52,38,28,0.7)',
             speedMax: 120, sizeMax: 5, lifeMax: 0.4, gravity: 240
           });
-          if (ev.crit) this.shake = Math.max(this.shake, 4);
+          if (ev.crit) this.addShake(4);
           break;
         case 'enemyDeath':
           this.addParticles(ev.x, ev.y, ev.boss ? 34 : ev.enemyType === 'shield' ? 16 : 10, {
@@ -117,14 +157,14 @@
           this.addRing(ev.x, ev.y, 6, ev.boss ? 150 : 34, {
             color: 'rgba(70,40,30,0.5)', life: ev.boss ? 0.8 : 0.32, width: ev.boss ? 8 : 3
           });
-          if (ev.boss) this.shake = 26;
+          if (ev.boss) this.addShake(26);
           break;
         case 'playerHurt':
           this.addParticles(ev.x, ev.y, 10, {
             color: 'rgba(160,38,28,0.85)', speedMax: 200, sizeMax: 7, lifeMax: 0.5, gravity: 260
           });
           this.addFloater(ev.x, ev.y - 26, '-' + Math.round(ev.amount), { color: '#a02a20', size: 24 });
-          this.shake = Math.max(this.shake, 9);
+          this.addShake(9);
           this.flash = Math.max(this.flash, 0.16);
           this.flashColor = 'rgba(190,40,28,0.75)';
           break;
@@ -133,17 +173,35 @@
             color: 'rgba(214,164,64,0.9)', speedMax: 240, sizeMax: 7, lifeMax: 0.7, gravity: 80
           });
           this.addRing(ev.x, ev.y, 10, 90, { color: 'rgba(198,151,63,0.8)', life: 0.6, width: 5 });
-          this.shake = Math.max(this.shake, 16);
+          this.addFloater(ev.x, ev.y - 22, '-1 命', { color: '#a3241b', size: 24, bold: true });
+          this.addShake(16);
           this.vignette = 1;
           this.vignetteColor = 'rgba(150,20,16,1)';
           this.flash = Math.max(this.flash, 0.2);
           this.flashColor = 'rgba(190,40,28,0.55)';
           break;
+        case 'taunt':
+          this.addRing(ev.x, ev.y, 24, ev.radius || 250, {
+            color: 'rgba(163,52,42,0.75)', life: 0.55, width: 6
+          });
+          this.addRing(ev.x, ev.y, 12, 90, { color: 'rgba(198,151,63,0.8)', life: 0.4, width: 4 });
+          this.addShake(6);
+          break;
+        case 'chargeStart':
+          this.addParticles(ev.x, ev.y, 10, {
+            color: 'rgba(110,70,40,0.8)', speedMax: 200, sizeMax: 5, lifeMax: 0.4,
+            angle: ev.angle + Math.PI, gravity: 40
+          });
+          break;
+        case 'chargeHit':
+          this.addShake(10);
+          this.addRing(ev.x, ev.y, 8, 42, { color: 'rgba(163,52,42,0.7)', life: 0.3, width: 4 });
+          break;
         case 'arrowBlock':
           this.addParticles(ev.x, ev.y, 6, {
             color: 'rgba(70,50,32,0.7)', speedMax: 150, sizeMax: 4, lifeMax: 0.35, gravity: 220
           });
-          this.shake = Math.max(this.shake, 3);
+          this.addShake(3);
           break;
         case 'arrowHitAdou':
           this.addParticles(ev.x, ev.y, 8, {
@@ -157,14 +215,14 @@
           this.addParticles(ev.x, ev.y, 18, {
             color: 'rgba(60,32,24,0.75)', speedMax: 260, sizeMax: 8, lifeMax: 0.7, gravity: 100
           });
-          this.shake = Math.max(this.shake, ev.elite ? 11 : 18);
+          this.addShake(ev.elite ? 11 : 18);
           break;
         case 'bossVolley':
           this.addRing(ev.x, ev.y, 20, 100, { color: 'rgba(120,34,24,0.5)', life: 0.45, width: 5 });
-          this.shake = Math.max(this.shake, 6);
+          this.addShake(6);
           break;
         case 'bossPhase':
-          this.shake = Math.max(this.shake, 16);
+          this.addShake(16);
           this.addRing(ev.x, ev.y, 20, 220, { color: 'rgba(150,40,28,0.7)', life: 0.9, width: 10 });
           this.flash = Math.max(this.flash, 0.18);
           this.flashColor = 'rgba(140,24,18,0.55)';
@@ -172,7 +230,7 @@
         case 'bossDown':
           this.flash = Math.max(this.flash, 0.6);
           this.flashColor = 'rgba(248,240,220,0.9)';
-          this.shake = 30;
+          this.addShake(30);
           break;
         case 'shield':
           this.addRing(ev.x, ev.y, 18, 66, { color: 'rgba(78,116,140,0.9)', life: 0.5, width: 5 });
@@ -184,13 +242,13 @@
           this.addParticles(ev.x, ev.y, 6, {
             color: 'rgba(120,170,190,0.9)', speedMax: 120, sizeMax: 4, lifeMax: 0.3, gravity: 0
           });
-          this.shake = Math.max(this.shake, 3);
+          this.addShake(3);
           break;
         case 'shieldBreak':
           this.addRing(ev.x, ev.y, 26, 80, { color: 'rgba(120,170,190,0.7)', life: 0.45, width: 4 });
           break;
         case 'dash':
-          this.shake = Math.max(this.shake, 5);
+          this.addShake(5);
           this.addParticles(ev.x, ev.y, 12, {
             color: 'rgba(90,110,130,0.65)', speedMax: 220, sizeMax: 6, lifeMax: 0.5, gravity: 30,
             angle: ev.angle + Math.PI

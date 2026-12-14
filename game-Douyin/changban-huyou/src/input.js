@@ -24,6 +24,7 @@
     this.keys = {};
     this.pendingDash = false;
     this.pendingShield = false;
+    this.pendingTaunt = false;
     this.enabled = true;
   }
 
@@ -65,6 +66,16 @@
     var core = app.core;
     this.pointers[id] = { x: x, y: y };
 
+    // 设置面板优先，避免点穿
+    if (app.settingsOpen) {
+      var S = L.settings;
+      if (Layout.inRect(x, y, S.audio)) { app.action('toggleSetting', 'audio'); return; }
+      if (Layout.inRect(x, y, S.shake)) { app.action('toggleSetting', 'shake'); return; }
+      if (Layout.inRect(x, y, S.damage)) { app.action('toggleSetting', 'damage'); return; }
+      if (Layout.inRect(x, y, S.close)) { app.action('closeSettings'); return; }
+      return;
+    }
+
     if (app.mockAd && app.mockAd.active) {
       if (app.mockAd.remain <= 0 && Layout.inRect(x, y, L.mockAd.skip)) {
         app.action('mockAdClaim');
@@ -74,6 +85,9 @@
 
     if (app.screen === 'menu') {
       if (Layout.inCircle(x, y, L.menu.audio)) { app.action('toggleAudio'); return; }
+      if (Layout.inCircle(x, y, L.menu.settings)) { app.action('openSettings'); return; }
+      var d = Layout.hitDifficulty(x, y);
+      if (d >= 0) { app.action('setDifficulty', d); return; }
       if (Layout.inRect(x, y, L.menu.start)) { app.action('start'); return; }
       if (Layout.inRect(x, y, L.menu.howto)) { app.action('howto'); return; }
       return;
@@ -86,6 +100,7 @@
 
     if (core.state === 'paused') {
       if (Layout.inCircle(x, y, L.pauseMenu.audio)) { app.action('toggleAudio'); return; }
+      if (Layout.inCircle(x, y, L.pauseMenu.settings)) { app.action('openSettings'); return; }
       if (Layout.inRect(x, y, L.pauseMenu.resume)) { app.action('resume'); return; }
       if (Layout.inRect(x, y, L.pauseMenu.restart)) { app.action('restart'); return; }
       if (Layout.inRect(x, y, L.pauseMenu.home)) { app.action('home'); return; }
@@ -130,7 +145,12 @@
       app.action('skill', 'shield');
       return;
     }
-    if (y > 170) {
+    if (Layout.inCircle(x, y, L.taunt)) {
+      app.action('skill', 'taunt');
+      return;
+    }
+    // 摇杆只认第一根手指：第二根手指点战场不会把摇杆抢走
+    if (this.joyId == null && y > 170) {
       this.joyId = id;
       this.joyOrigin = { x: x, y: y };
       this.updateJoystick(x, y);
@@ -141,13 +161,14 @@
     var dx = x - this.joyOrigin.x;
     var dy = y - this.joyOrigin.y;
     var max = L.joystickRadius;
+    var dead = max * L.joystickDead;
     var len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 6) {
+    if (len < dead) {
       this.move.x = 0;
       this.move.y = 0;
       return;
     }
-    var k = Math.min(1, len / max);
+    var k = Math.min(1, (len - dead) / (max - dead));
     this.move.x = (dx / len) * k;
     this.move.y = (dy / len) * k;
   };
@@ -163,6 +184,7 @@
     if (key === ' ') this.pendingDash = true;
     else if (key === 'j') this.pendingDash = true;
     else if (key === 'k' || key === 'l') this.pendingShield = true;
+    else if (key === 'e') this.pendingTaunt = true;
     else if (key === 'escape' || key === 'p') {
       var st = this.app.core.state;
       if (st === 'battle') this.app.action('pause');
@@ -171,8 +193,12 @@
       if (this.app.screen === 'menu') this.app.action('start');
       else if (this.app.screen === 'tutorial') this.app.action('tutorialGo');
       else if (this.app.core.state === 'win' || this.app.core.state === 'lose') this.app.action('restart');
+    } else if (key === 'r') {
+      if (this.app.screen === 'battle') this.app.action('restart');
     } else if (key === 'm') {
       this.app.action('toggleAudio');
+    } else if (key === '1' || key === '2' || key === '3') {
+      if (this.app.screen === 'menu') this.app.action('setDifficulty', Number(key) - 1);
     }
   };
 
@@ -190,10 +216,12 @@
       moveX: mx,
       moveY: my,
       dash: this.pendingDash,
-      shield: this.pendingShield
+      shield: this.pendingShield,
+      taunt: this.pendingTaunt
     };
     this.pendingDash = false;
     this.pendingShield = false;
+    this.pendingTaunt = false;
     return out;
   };
 
