@@ -15,7 +15,7 @@ const lib = require('../tests/bot-lib.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIFF_NAME = { easy: '乡勇（简单）', normal: '校尉（标准）', hard: '都督（困难）' };
-const difficulties = process.argv[2] ? [process.argv[2]] : ['normal', 'hard'];
+const difficulties = process.argv[2] ? [process.argv[2]] : ['easy', 'normal', 'hard'];
 const ROUTES = ['attack', 'defense', 'escort'];
 const ROUTE_NAME = { attack: '进攻', defense: '生存', escort: '护幼' };
 
