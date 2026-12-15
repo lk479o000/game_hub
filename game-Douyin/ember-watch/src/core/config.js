@@ -270,24 +270,24 @@
     {
       id: 'cross', name: '十字阵', shape: 'cross', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 2, 6, 8],
-      patrol: [1, 4, 5, 4, 7, 4, 3, 4],
-      note: '四角是石墙，只有十字四臂能放符印，守夜人绕篝火往返各臂'
+      patrol: [1, 5, 7, 3],
+      note: '四角是石墙，只有十字四臂能放符印；守夜人斜跨空角绕场，不经过篝火格'
     },
     {
       // 原来是 4×3（格子只有 38px，图标/充能条/热区都偏小）：
       // 改成 3×3 + 两处灌木障碍，格子回到 48px，四面出怪环也能完整留在安全区内。
       id: 'hedge', name: '林障 3×3', shape: 'rect', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 8],
-      patrol: [1, 2, 5, 4, 7, 6, 3, 4],
-      note: '3×3 对角两处灌木，守夜人绕行；格子与全 3×3 同样大'
+      patrol: [1, 2, 5, 7, 6, 3],
+      note: '3×3 对角两处灌木，守夜人沿外圈斜角绕行（不踏篝火）；格子与全 3×3 同样大'
     },
     {
       // 后期关卡的第二种 3×3 棋盘：只封死上排两角，留出「缺口」，
       // 可放置格是 1/3/5/6/7/8（6 格），巡逻自己绕成一个小环 + 半圈。
       id: 'gap', name: '缺口 3×3', shape: 'notch', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 2],
-      patrol: [1, 4, 5, 8, 7, 6, 3, 4],
-      note: '上排两角是断崖，剩 6 个可放置格；守夜人先绕下圈再回中心'
+      patrol: [1, 5, 8, 7, 6, 3],
+      note: '上排两角是断崖，剩 6 个可放置格；守夜人绕下半圈，斜跨上角回到起点，不进篝火'
     }
   ];
 
@@ -330,7 +330,9 @@
       cells: cells,
       passable: passable,
       placeable: placeable,
-      patrol: raw.patrol.slice(),
+      // 巡逻路线永远不含篝火格：守夜人只走棋盘格，绝不踏进火里。
+      // 历史数据里为了「绕到对侧」会在中间写一个 4，这里统一剔除（并配 validatePatrol 断言）。
+      patrol: raw.patrol.filter(function (index) { return index !== raw.campfire; }),
       origin: { col: originCol, row: originRow },
       // 结界半径：棋盘最远格心 + 0.75，保证怪物绕在棋盘外侧
       leakRadius: maxDist + 0.75
@@ -395,7 +397,7 @@
     return { x: col - lay.origin.col, y: row - lay.origin.row };
   }
 
-  /** 巡逻路线自检：相邻、不穿障碍、覆盖所有合法格（供测试与调试用） */
+  /** 巡逻路线自检：不踏篝火、不穿障碍、相邻（含对角）、覆盖所有合法格（供测试与调试用） */
   function validatePatrol(layout) {
     var lay = layout && layout.patrol ? layout : layoutOf(layout);
     var issues = [];
@@ -406,19 +408,21 @@
         issues.push('越界: ' + index);
         continue;
       }
+      if (index === lay.campfire) issues.push('踏入篝火格: ' + index);
       if (lay.blockedMap[index]) issues.push('穿过障碍: ' + index);
       covered[index] = true;
       if (i === 0) continue;
       var prev = lay.patrol[i - 1];
       var dx = Math.abs(prev % lay.cols - index % lay.cols);
       var dy = Math.abs(Math.floor(prev / lay.cols) - Math.floor(index / lay.cols));
-      if (dx + dy !== 1) issues.push('不连续: ' + prev + '→' + index);
+      // 允许正交一步，也允许对角一步（十字/林障这类布局必须绕开篝火，只能斜着跨过空角）
+      if (!(dx + dy === 1 || (dx === 1 && dy === 1))) issues.push('不连续: ' + prev + '→' + index);
     }
     var first = lay.patrol[0];
     var last = lay.patrol[lay.patrol.length - 1];
     var fx = Math.abs(first % lay.cols - last % lay.cols);
     var fy = Math.abs(Math.floor(first / lay.cols) - Math.floor(last / lay.cols));
-    if (fx + fy !== 1) issues.push('首尾不闭合: ' + last + '→' + first);
+    if (!(fx + fy === 1 || (fx === 1 && fy === 1))) issues.push('首尾不闭合: ' + last + '→' + first);
     // 覆盖所有可放置格（篝火格本身不是合法放置格，允许只在部分布局中穿过）
     for (var k = 0; k < lay.placeable.length; k++) {
       if (!covered[lay.placeable[k]]) issues.push('漏掉合法格: ' + lay.placeable[k]);

@@ -166,6 +166,42 @@ test('布局：巡逻路线连续、不穿障碍、覆盖全部合法格、首�
   });
 });
 
+test('英雄：只走棋盘格，任何布局/任何时刻都不会踏入篝火格', function () {
+  Config.LEVELS.forEach(function (level, li) {
+    var battle = new Battle({ seed: 500 + li, levelIndex: li });
+    var lay = battle.layout;
+    assertEqual(lay.patrol.indexOf(lay.campfire), -1, level.name + ' 巡逻不含篝火格');
+    var fire = Config.worldOf(lay.campfire, lay);
+    var minDist = Infinity;
+    for (var i = 0; i < 60 * 90; i++) {
+      battle.hero.update(1 / 60, { enemies: [], board: battle.board });
+      var d = Math.hypot(battle.hero.x - fire.x, battle.hero.y - fire.y);
+      if (d < minDist) minDist = d;
+      assert(battle.hero.index !== lay.campfire, level.name + ' 英雄踏入了篝火格');
+    }
+    assert(minDist > 0.55, level.name + ' 与篝火保持安全距离: ' + minDist.toFixed(3));
+  });
+
+  // 防御：即便巡逻数据里残留篝火格（旧配置/手写数据），英雄也会跳过它
+  var base = Config.layoutOf('cross');
+  var polluted = {
+    id: 'polluted', name: '污染', cols: base.cols, rows: base.rows, size: base.size,
+    campfire: base.campfire, blocked: base.blocked, blockedMap: base.blockedMap,
+    placeable: base.placeable, passable: base.passable, cells: base.cells,
+    patrol: [1, 4, 5, 4, 7, 4, 3, 4], origin: base.origin,
+    leakRadius: base.leakRadius, reachScale: base.reachScale
+  };
+  var Hero = require(path.join(__dirname, '../src/core/hero.js'));
+  var hero = new Hero(polluted);
+  var minD = Infinity;
+  for (var j = 0; j < 60 * 30; j++) {
+    hero.update(1 / 60, { enemies: [], board: null });
+    assert(hero.index !== polluted.campfire, '残留篝火格也会被跳过');
+    minD = Math.min(minD, Math.hypot(hero.x, hero.y));
+  }
+  assert(minD > 0.55, '残留数据下也不会靠近篝火: ' + minD.toFixed(3));
+});
+
 test('布局：世界坐标以篝火为原点，任何布局都能换算', function () {
   Config.LAYOUTS.forEach(function (layout) {
     var lay = Config.layoutOf(layout.id);
@@ -336,8 +372,11 @@ test('关卡机制 · 空投堵塞：满棋盘时压住 3 枚符印 8 秒，期�
   var beforeCharge = battle.board.at(index).charge;
   battle.onHeroEnter({ index: index });
   assertEqual(battle.board.at(index).charge, beforeCharge, '堵塞期间踩了也不充能');
+  // 冻结巡逻，避免 8.4 秒里英雄自己踩到该格把充能打满/开火，干扰断言
+  battle.hero.holdTimer = 999;
   advanceReal(battle, 8.4);
   assertEqual(battle.board.at(index).lockTimer, 0, '8 秒后解除');
+  battle.hero.holdTimer = 0;
   battle.onHeroEnter({ index: index });
   assert(battle.board.at(index).charge > beforeCharge, '解除后恢复充能');
 });
