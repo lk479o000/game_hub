@@ -27,7 +27,9 @@
     this.foe = sideId === 'blue' ? 'red' : 'blue';
     this.skill = Math.max(1, Math.min(10, skill || 1));
     this.cd = 1.4 + battle.rng.range(0, 0.2);
-    this.passive = battle.level.aiPassive || 0;
+    // 新手关的宽限与“只守不攻”只作用于敌方 AI，不限制玩家（含测试里的蓝方机器人）
+    this.passive = (this.side === 'red' && battle.level.aiPassive) ? battle.level.aiPassive : 0;
+    this.mode = (this.side === 'red' && battle.level.aiMode) ? battle.level.aiMode : 'normal';
     this.bank = false;
     this.targetId = null;
     this.retarget = 0;
@@ -151,6 +153,9 @@
         if (d < 120 * 120 && d < threatenedD) { threatenedD = d; threatened = node; }
       }
     }
+
+    // 新手关的教学对手：只守不攻，等玩家先压过来才还手
+    if (this.mode === 'defend' && !incoming.length && !nearCore.length) return;
 
     // 1) 守家：高难度几乎必救，低难度常常装看不见
     var defendChance = 0.08 + 0.089 * this.skill;

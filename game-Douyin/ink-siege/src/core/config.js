@@ -194,9 +194,9 @@
    * 不给 AI 任何经济/数值特权。
    */
   var LEVELS = [
-    { id: 1, name: '新手关 1/3', officer: '初级军士', map: 'tutorial', aiSkill: 1, duration: 100, coreHp: 1000, aiPassive: 26, tutorial: '点住兵牌，拖到战场上松手' },
-    { id: 2, name: '新手关 2/3', officer: '初级军士', map: 'tutorial2', aiSkill: 1, duration: 110, coreHp: 1300, aiPassive: 16, tutorial: '占住粮仓，回墨更快' },
-    { id: 3, name: '新手关 3/3', officer: '初级军士', map: 'tutorial3', aiSkill: 2, duration: 120, coreHp: 1500, aiPassive: 10, tutorial: '枪克骑、骑克盾、盾克弓、弓克枪' },
+    { id: 1, name: '新手关 1/3', officer: '初级军士', map: 'tutorial', aiSkill: 1, duration: 100, coreHp: 1000, aiPassive: 22, aiMode: 'defend', tutorial: '点住兵牌，拖到战场上松手' },
+    { id: 2, name: '新手关 2/3', officer: '初级军士', map: 'tutorial2', aiSkill: 1, duration: 110, coreHp: 1300, aiPassive: 14, aiMode: 'defend', tutorial: '占住粮仓，回墨更快' },
+    { id: 3, name: '新手关 3/3', officer: '初级军士', map: 'tutorial3', aiSkill: 2, duration: 120, coreHp: 1500, aiPassive: 8, tutorial: '枪克骑、骑克盾、盾克弓、弓克枪' },
     { id: 4, name: '乡勇·壹', officer: '初级军士', map: 'standard', aiSkill: 3, duration: 150, coreHp: 1900 },
     { id: 5, name: '乡勇·贰', officer: '中级军士', map: 'standard', aiSkill: 4, duration: 165, coreHp: 2100 },
     { id: 6, name: '伍长', officer: '中级军士', map: 'wide', aiSkill: 5, duration: 180, coreHp: 2200 },
