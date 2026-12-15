@@ -103,6 +103,7 @@
     this.enemies = [];
     this.projectiles = [];
     this.drops = [];
+    this.banners = [];
     this.killCount = 0;
     this.bonusPending = false;
     this.hitStop = 0;
@@ -736,6 +737,7 @@
     this.enemies = [];
     this.projectiles = [];
     this.drops = [];
+    this.banners = [];
     this.adou.invuln = Math.max(this.adou.invuln, 1.2);
     // 波次间喘息：恢复量按难度走，正常/困难回复更少，让中段的伤真的会累积
     if (index > 1) {
@@ -754,6 +756,161 @@
       }
     }
     this.emit('waveStart', { wave: index, name: wave.name, tip: this.waveTip, boss: !!wave.boss });
+    this.spawnBanners(index);
+  };
+
+  /* --------------------------- 督战旗（可读压力源） --------------------------- */
+
+  /** 每波按配置立旗：旗在时全军加速，破旗解除并把首领按停一拍 */
+  GameCore.prototype.spawnBanners = function (waveIndex) {
+    this.banners = [];
+    var B = Config.BANNER;
+    var count = (B.waves && B.waves[waveIndex]) || 0;
+    for (var i = 0; i < count; i++) {
+      var spot = B.spots[(waveIndex + i) % B.spots.length];
+      var banner = {
+        id: ++this.enemySeq,
+        type: 'banner',
+        x: spot.x, y: spot.y,
+        radius: B.radius,
+        hp: B.hp, maxHp: B.hp,
+        dead: false,
+        flash: 0,
+        sway: 0,
+        hitFlash: 0,
+        volleyCd: B.volleyCd * 0.6,
+        aim: 0,
+        aimAngle: 0
+      };
+      this.banners.push(banner);
+      this.emit('bannerSpawn', { x: spot.x, y: spot.y, wave: waveIndex, hp: B.hp });
+    }
+  };
+
+  GameCore.prototype.updateBanners = function (dt) {
+    if (!this.banners || !this.banners.length) return;
+    var B = Config.BANNER;
+    for (var i = this.banners.length - 1; i >= 0; i--) {
+      var b = this.banners[i];
+      b.sway = (b.sway || 0) + dt;
+      if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+      if (b.dead) { this.banners.splice(i, 1); continue; }
+      if (this.state !== 'battle') continue;
+      if (b.aim > 0) {
+        b.aim -= dt;
+        if (b.aim <= 0) this.bannerVolley(b);
+      } else {
+        b.volleyCd -= dt;
+        if (b.volleyCd <= 0) {
+          b.aim = B.volleyAim;
+          b.aimAngle = Math.atan2(this.player.y - b.y, this.player.x - b.x);
+          this.emit('bannerAim', {
+            x: b.x, y: b.y, angle: b.aimAngle,
+            time: B.volleyAim, spread: B.volleySpread, range: 660
+          });
+        }
+      }
+    }
+  };
+
+  GameCore.prototype.bannerAlive = function () {
+    if (!this.banners) return false;
+    for (var i = 0; i < this.banners.length; i++) {
+      if (!this.banners[i].dead) return true;
+    }
+    return false;
+  };
+
+  /** 是否落在活旗的「督战圈」内：圈内敌军伤害更高（走出圈或破旗即恢复） */
+  GameCore.prototype.bannerNear = function (e) {
+    if (!this.banners || !this.banners.length) return false;
+    var r2 = Config.BANNER.aura * Config.BANNER.aura;
+    for (var i = 0; i < this.banners.length; i++) {
+      var b = this.banners[i];
+      if (b.dead) continue;
+      if (dist2(e.x, e.y, b.x, b.y) <= r2) return true;
+    }
+    return false;
+  };
+
+  /**
+  /**
+   * 旗的杀招：亮 1.0s 红色扇面（读招）→ 沿锁定角度齐射 5 箭。
+   * 角度在抬旗瞬间锁定，所以「看到扇面就侧移」一定躲得掉；破旗立刻停火。
+   */
+  GameCore.prototype.bannerVolley = function (b) {
+    var B = Config.BANNER;
+    var base = b.aimAngle || 0;
+    var step = B.volleyCount > 1 ? B.volleySpread / (B.volleyCount - 1) : 0;
+    for (var n = 0; n < B.volleyCount; n++) {
+      var ang = base + (n - (B.volleyCount - 1) / 2) * step;
+      this.projectiles.push({
+        x: b.x, y: b.y - 14,
+        vx: Math.cos(ang) * B.volleySpeed,
+        vy: Math.sin(ang) * B.volleySpeed,
+        damage: B.volleyDamage,
+        life: 2.6,
+        angle: ang,
+        kind: 'banner'
+      });
+    }
+    b.volleyCd = B.volleyCd;
+    b.aim = 0;
+    this.emit('bannerVolley', {
+      x: b.x, y: b.y, angle: base,
+      count: B.volleyCount, spread: B.volleySpread
+    });
+  };
+
+  GameCore.prototype.damageBanner = function (b, dmg, opts) {
+    if (!b || b.dead) return;
+    opts = opts || {};
+    var dealt = Math.max(1, dmg);
+    b.hp -= dealt;
+    b.hitFlash = 0.2;    this.emit('damage', {
+      x: b.x, y: b.y - b.radius,
+      eid: b.id,
+      amount: Math.round(dealt),
+      crit: !!opts.crit,
+      heavy: !!opts.heavy,
+      enemyType: 'banner',
+      dead: b.hp <= 0,
+      banner: true
+    });
+    if (b.hp <= 0) {
+      b.hp = 0;
+      b.dead = true;
+      var B = Config.BANNER;
+      this.score += B.score;
+      this.killCount++;
+      var boss = null;
+      for (var i = 0; i < this.enemies.length; i++) {
+        if (this.enemies[i].type === 'boss' && !this.enemies[i].dead) { boss = this.enemies[i]; break; }
+      }
+      // 破旗 = 军心大乱：首领的下一次出招被顶后，玩家能读出「这一下是我换来的」
+      if (boss) boss.patternCd = Math.max(boss.patternCd || 0, Config.BANNER.bossCd);
+      this.emit('bannerBreak', {
+        x: b.x, y: b.y, score: B.score, boss: !!boss,
+        remain: this.banners.filter(function (x) { return !x.dead; }).length
+      });
+    }
+  };
+
+  /** 旗面的受击检测：和横扫/重击/突刺同一套扇形判定 */
+  GameCore.prototype.hitBanners = function (x, y, angle, range, arc, dmg, opts) {
+    if (!this.banners || !this.banners.length) return 0;
+    var hits = 0;
+    for (var i = 0; i < this.banners.length; i++) {
+      var b = this.banners[i];
+      if (b.dead) continue;
+      var d = dist(x, y, b.x, b.y);
+      if (d > range + b.radius) continue;
+      var ba = Math.atan2(b.y - y, b.x - x);
+      if (d > 46 && angleDiff(ba, angle) > arc / 2) continue;
+      this.damageBanner(b, dmg, opts || {});
+      hits++;
+    }
+    return hits;
   };
 
   GameCore.prototype.win = function () {
@@ -950,6 +1107,7 @@
     this.updatePlayer(dt, input);
     this.updateAdou(dt);
     this.updateSpawns(dt);
+    this.updateBanners(dt);
     this.updateEnemies(dt);
     this.updateCompanions(dt);
     this.updateCamp(dt);
@@ -1172,6 +1330,9 @@
       }
       hits++;
     }
+    // 破旗也在横扫范围内：站在旗边打小兵，顺手就能削旗
+    hits += this.hitBanners(p.x, p.y, angle, range, arc,
+      Config.PLAYER.attack.damage * st.damageMul, {});
     this.emit('slash', { x: p.x, y: p.y, angle: angle, range: range, arc: arc, hits: hits });
   };
 
@@ -1222,6 +1383,8 @@
     p.attackPose = Config.MOTION.heavyPose;
     p.heavyStrikeT = Config.MOTION.heavyPose;
     this.setMotion(p, 'attack');
+    hits += this.hitBanners(p.x, p.y, angle, range, arc,
+      Config.PLAYER.attack.damage * st.damageMul * h.mul, { heavy: true });
     // 顿帧只在真的打到人时给，避免空挥也卡一下
     if (hits > 0) this.hitStop = Math.max(this.hitStop, h.hitStop);
     this.emit('heavySlash', {
@@ -1502,6 +1665,10 @@
       }
 
       var speed = e.def.speed * (e.speedMul || 1);
+      // 督战圈：圈内的敌军伤害更高——压力来自「圈」，不是血量
+      if (this.banners && this.banners.length) {
+        e.dmgMul = this.bannerNear(e) ? Config.BANNER.dmgMul : 1;
+      }
       if (st.slowAura > 0 && dist2(e.x, e.y, a.x, a.y) < 170 * 170) {
         speed *= 1 - st.slowAura;
       }
@@ -1522,6 +1689,7 @@
     if (this.tauntTimer > 0) return false;
     // 威震光环：阿斗身边的敌人被镇住，改追赵云（护幼牌与站位的联动）
     if (this.stats.adouAuraBreak && dist2(e.x, e.y, this.adou.x, this.adou.y) < 170 * 170) return false;
+    // 督战旗：旗只做「齐射」压力，不改变敌军的目标选择（避免把护幼压力变成无解）
     // 猎幼兵：出生时就锁定阿斗，玩家必须主动清理或威喝拉走
     if (e.preferAdou) return true;
     var dp = dist(e.x, e.y, this.player.x, this.player.y);
@@ -1700,8 +1868,31 @@
     });
   };
 
-  GameCore.prototype.updateBoss = function (e, dt, speed) {
-    var p = this.player;
+  /**
+   * 战鼓调兵：首领换阶段时，若督战旗还在，就擂鼓追加一队猎幼兵。
+   * 屏幕上先亮一排红色入场圈（读招），再落兵；破旗之后这条链路直接断掉。
+   */
+  GameCore.prototype.bossDrum = function (boss) {
+    var B = Config.BANNER;
+    if (!B.drum) return 0;
+    var count = B.drum.count || 3;
+    var spawned = [];
+    for (var i = 0; i < count; i++) {
+      var x = 360 + (i - (count - 1) / 2) * 86;
+      var e2 = this.spawnEnemy('spear', null, x, 196, true);
+      if (e2) {
+        e2.spawning = 0.9;
+        spawned.push(e2.id);
+      }
+    }
+    this.emit('bossDrum', {
+      x: boss.x, y: boss.y, count: spawned.length,
+      ids: spawned, wave: this.wave
+    });
+    return spawned.length;
+  };
+
+  GameCore.prototype.updateBoss = function (e, dt, speed) {    var p = this.player;
     var a = this.adou;
     var ratio = e.hp / e.maxHp;
     var newPhase = ratio < 0.3 ? 3 : ratio < 0.6 ? 2 : 1;
@@ -1722,6 +1913,10 @@
       });
       if (e.phase === 2) {
         for (var s2 = 0; s2 < 2; s2++) this.spawnEnemy('spear');
+      }
+      // 战鼓调兵：旗还在 → 擂鼓追加一队猎幼兵（旗破 = 断号令，不再调兵）
+      if (this.bannerAlive() && Config.BANNER.drum) {
+        this.bossDrum(e);
       }
     }
 
@@ -1835,10 +2030,12 @@
     }
   };
 
-  /** 阶段越高，出招间隔越短（读招窗口本身不变，逼玩家更快判断） */
+  /** 阶段越高，出招间隔越短（读招窗口本身不变，逼玩家更快判断）；旗在时更急 */
   GameCore.prototype.bossCdMul = function (e) {
     var m = e.def.phaseCdMul || {};
-    return m[e.phase] || 1;
+    var mul = m[e.phase] || 1;
+    if (this.bannerAlive()) mul *= Config.BANNER.bossCdMul || 1;
+    return mul;
   };
 
   GameCore.prototype.spawnArrow = function (x, y, angle, cfg, dmgMul, shooter) {
@@ -2174,6 +2371,10 @@
       playerHeavy: this.player && this.player.heavy ? +this.player.heavy.t.toFixed(2) : 0,
       heavySeq: this.player ? (this.player.attackSeq || 0) % Config.PLAYER.attack.heavy.every : 0,
       stunnedEnemies: this.enemies.filter(function (e) { return !e.dead && e.stun > 0; }).length,
+      banners: (this.banners || []).map(function (b) {
+        return { id: b.id, x: b.x, y: b.y, hp: b.hp, maxHp: b.maxHp, alive: !b.dead };
+      }),
+      bannerAlive: this.bannerAlive(),
       companions: this.companions.map(function (c) {
         var tier = Config.RARITY.tiers[clamp(c.rarity || 0, 0, Config.RARITY.tiers.length - 1)];
         return {

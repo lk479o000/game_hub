@@ -829,6 +829,23 @@
           }
           break;
         case 'stun': this.play('stun', 140); break;
+        // 督战旗：立旗给一次警示音与播报，破旗给一次回报
+        case 'bannerSpawn':
+          this.play('warn', 0);
+          this.toastMsg('督战旗立起 · 圈内敌军伤害 +28%，每 5.4s 齐射（可闪），破旗即解', 2.4);
+          break;
+        case 'bannerBreak':
+          this.play('stun', 60);
+          this.platform.vibrate('medium');
+          this.toastMsg('督战旗已破 · 军功 +' + ev.score + (ev.boss ? ' · 首领停手一拍' : ''), 2);
+          break;
+        case 'bannerAim': this.play('warn', 260); break;
+        case 'bannerVolley': this.play('arrow', 0); break;
+        case 'bossDrum':
+          this.play('shout', 0);
+          this.platform.vibrate('medium');
+          this.toastMsg('战鼓调兵 · 都督追加 ' + ev.count + ' 名猎幼兵（破旗可断）', 2.2);
+          break;
         case 'playerHurt':
           this.play('hurt', 120);
           this.platform.vibrate('heavy');

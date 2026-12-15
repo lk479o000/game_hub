@@ -46,6 +46,8 @@ function botInput(core) {
     const d = Math.hypot(a.x - pr.x, a.y - pr.y);
     if (d < 150 && d < ad) { ad = d; arrow = pr; }
   }
+  const banner = (core.banners || []).find((b) => !b.dead);
+  const campThreat = enemies.some((e) => Math.hypot(e.x - a.x, e.y - a.y) < 300);
   if (arrow) {
     const l = Math.hypot(arrow.vx, arrow.vy) || 1;
     tx = a.x - arrow.vx / l * 34;

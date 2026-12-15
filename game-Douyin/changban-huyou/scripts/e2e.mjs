@@ -772,6 +772,40 @@ try {
 
   check('页面无运行时错误', pageErrors.length === 0, pageErrors.join(' | '));
 
+  // 督战旗：W4 起立旗 → 圈内敌军伤害更高 → 破旗加军功并停火（放在最后，改动波次状态不影响前面断言）
+  const bannerSet = await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    core.enemies = [];
+    core.projectiles = [];
+    core.debugSkipToWave(4);
+    const b = core.banners && core.banners[0];
+    const near = b ? core.debugSpawnAt('spear', b.x, b.y + 40) : null;
+    const far = b ? core.debugSpawnAt('spear', b.x, core.adou.y - 60) : null;
+    if (near) near.spawning = 0;
+    if (far) far.spawning = 0;
+    core.update(1 / 60, {});
+    return {
+      count: (core.banners || []).length,
+      near: near ? near.dmgMul : 0,
+      far: far ? far.dmgMul : 0,
+      escalated: window.CBH.Config.BANNER.dmgMul
+    };
+  });
+  await page.waitForTimeout(260);
+  await shot('28-banner.png');
+  const bannerBreak = await page.evaluate(() => {
+    const core = window.__CBH_APP__.core;
+    const b = core.banners && core.banners[0];
+    const before = core.score;
+    if (b) core.damageBanner(b, 9999, {});
+    return { gained: core.score - before, alive: core.bannerAlive() };
+  });
+  check('督战旗：W4 立旗、圈内加压、破旗加军功并停火',
+    bannerSet.count === 1 && bannerSet.near === bannerSet.escalated && bannerSet.far === 1 &&
+    bannerBreak.gained === 60 && bannerBreak.alive === false,
+    JSON.stringify({ ...bannerSet, ...bannerBreak }));
+
   await context.close();
   context = null;
   const webm = path.join(SHOTS, 'gameplay.webm');

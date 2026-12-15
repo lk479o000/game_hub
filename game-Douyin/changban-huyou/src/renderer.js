@@ -195,6 +195,7 @@
     if (app.placeMode) this.drawPlacement(app);
     if (app.moveMode) this.drawMoveMode(app);
     this.drawWarnings(core);
+    this.drawBanners(core);
     this.drawDrops(core);
     // 先友军后敌人：敌人（尤其首领）是威胁信息，不能被友军字块盖住
     this.drawCompanions(core);
@@ -856,6 +857,104 @@
       ctx.fill();
     }
     ctx.restore();
+  };
+
+  /** 督战旗：旗杆 + 飘动旗面 + 金色「全军加速」光环；破旗后立刻消失 */
+  Renderer.prototype.drawBanners = function (core) {
+    if (!core.banners || !core.banners.length) return;
+    var ctx = this.ctx;
+    var t = this.time;
+    for (var i = 0; i < core.banners.length; i++) {
+      var b = core.banners[i];
+      if (b.dead) continue;
+      var pulse = 0.5 + Math.sin(t * 3.2) * 0.5;
+      // 督战圈：圈内敌军伤害更高，所以圈必须画出来
+      var aura = Config.BANNER.aura;
+      ctx.save();
+      ctx.globalAlpha = 0.07 + pulse * 0.06;
+      ctx.fillStyle = '#c8a13a';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, aura, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.35 + pulse * 0.25;
+      ctx.strokeStyle = 'rgba(200,161,58,0.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, aura, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 齐射读招：抬旗 1.0s 内画红色扇面，角度已锁定（看到就侧移）
+      if (b.aim > 0) {
+        var aimT = 1 - clamp(b.aim / Config.BANNER.volleyAim, 0, 1);
+        ctx.save();
+        ctx.translate(b.x, b.y - 14);
+        ctx.rotate(b.aimAngle);
+        var half = Config.BANNER.volleySpread / 2 + 0.06;
+        ctx.globalAlpha = 0.1 + aimT * 0.22;
+        ctx.fillStyle = '#b6402f';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 620, -half, half);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.5 + aimT * 0.4;
+        ctx.strokeStyle = 'rgba(182,64,47,0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 620, -half, half);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 旗杆
+      ctx.save();
+      ctx.strokeStyle = '#4a3327';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y + 34);
+      ctx.lineTo(b.x, b.y - 34);
+      ctx.stroke();
+      // 旗面（飘动：用三段折线模拟）
+      var wave = Math.sin(t * 4 + (b.sway || 0)) * 5;
+      ctx.fillStyle = b.hitFlash > 0 ? '#f2d6a0' : '#8d2a20';
+      ctx.beginPath();
+      ctx.moveTo(b.x + 3, b.y - 32);
+      ctx.lineTo(b.x + 40 + wave, b.y - 22);
+      ctx.lineTo(b.x + 34 - wave * 0.6, b.y - 4);
+      ctx.lineTo(b.x + 3, b.y - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(240,214,160,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // 旗上「督」字
+      ctx.fillStyle = '#f4d98a';
+      ctx.font = 'bold 20px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('督', b.x + 20, b.y - 18);
+      ctx.restore();
+
+      // 旗的血条 + 名号
+      var w = 64;
+      var bx = b.x - w / 2;
+      var by = b.y + 40;
+      ctx.save();
+      fillRound(ctx, bx, by, w, 8, 4, 'rgba(58,38,32,0.85)');
+      fillRound(ctx, bx, by, Math.max(0, w * (b.hp / b.maxHp)), 8, 4, '#c8a13a');
+      ctx.fillStyle = 'rgba(66,46,14,0.9)';
+      fillRound(ctx, b.x - 25, by + 10, 50, 17, 5, 'rgba(66,46,14,0.9)');
+      ctx.fillStyle = '#f4d98a';
+      ctx.font = 'bold 11px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('督战旗', b.x, by + 19);
+      ctx.restore();
+    }
   };
 
   Renderer.prototype.drawDrops = function (core) {

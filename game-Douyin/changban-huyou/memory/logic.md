@@ -63,3 +63,10 @@
 - 眩晕：`applyStun` 只改 `e.stun/stunMax` 并打断 windup/chargeWindup；`updateEnemies` 在推进 AI 前 `if (e.stun > 0) continue`，所以眩晕天然「不动不出招」，不需要在各 AI 函数里各加一份判断。
 - `hitStop` 是 `update()` 开头的早退（整场冻结 3~4 帧），只在重击真的命中时设置。
 - 稀有度：`rarityRng` 独立随机流；`RARITY` 只改友军伤害/血量与出阵军功，不碰赵云；合成取 `max(rarity)`。
+
+## 已确认（督战旗轮）
+
+- 旗放在 `this.banners`（不塞进 `enemies`），因此不影响 `checkProgress` 的清波判定与敌军 AI；伤害从 `autoAttack` / `executeHeavy` 里通过 `hitBanners` 打。
+- 督战圈用 `bannerNear(e)` 在 `updateEnemies` 里写 `e.dmgMul`，所以圈外自动恢复；所有接触/箭矢伤害都读 `e.dmgMul`，不需要改伤害公式。
+- 齐射角度在「抬旗瞬间」锁定（`b.aimAngle`），这是「看到扇面侧移就能躲」的前提；不要改成实时追踪。
+- 战鼓调兵挂在 `updateBoss` 的阶段切换分支里，条件 `bannerAlive()`——破旗即断链，这是它的反制点。

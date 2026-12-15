@@ -123,6 +123,35 @@
   };
 
 
+  /**
+   * 督战旗：中段（W4）起的「可读压力源」。
+   * 不加敌人血量，而是在场边立一面旗：旗在时每 5.4s 朝赵云亮 1.0s 红色扇面再齐射 5 箭
+   * （可闪可挡），破旗立刻停火，并让首领停手一拍。玩家因此多一个「先拔旗还是先守营」的取舍。
+   */
+  var BANNER = {
+    hp: 150,
+    score: 60,
+    radius: 30,
+    // 督战圈：圈内敌军伤害 +28%（走出圈或破旗即恢复）；这是「中段到首领」的主要加压手段
+    aura: 170,
+    dmgMul: 1.28,
+    volleyCd: 5.4,
+    volleyAim: 1.0,
+    volleyCount: 5,
+    volleySpread: 0.62,
+    volleySpeed: 250,
+    volleyDamage: 6,
+    // 战鼓调兵：首领换阶段时若旗仍在，追加一队猎幼兵（破旗即断）
+    drum: { count: 3 },
+    bossCdMul: 0.85,
+    bossCd: 1.2,
+    waves: { 4: 1, 5: 1, 6: 2 },
+    // 立旗点：战场两翼与后腰，避开波次横幅（y≈190–290）与营地格（col2,row4）
+    spots: [
+      { x: 104, y: 520 }, { x: 616, y: 520 }, { x: 360, y: 640 }
+    ]
+  };
+
   var COLORS = {
     ink: '#241c17',
     inkSoft: '#4a3a2d',
@@ -755,6 +784,7 @@
     TILE_KINDS: TILE_KINDS,
     RARITY: RARITY,
     MOTION: MOTION,
+    BANNER: BANNER,
     COMPANION: COMPANION,
     SHOP: SHOP,
     COLORS: COLORS,

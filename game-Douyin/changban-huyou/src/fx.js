@@ -169,6 +169,28 @@
           this.addRing(ev.x, ev.y, 26, 108, { color: 'rgba(198,151,63,0.7)', life: 0.32, width: 6 });
           if (ev.hits) this.addShake(12);
           break;
+        case 'bannerVolley':
+          this.addParticles(ev.x, ev.y, 10, {
+            color: 'rgba(182,64,47,0.85)', speedMax: 180, sizeMax: 5, lifeMax: 0.4, gravity: 120
+          });
+          break;
+        case 'bossDrum':
+          this.addRing(ev.x, ev.y, 24, 120, { color: 'rgba(163,52,42,0.7)', life: 0.5, width: 6 });
+          this.addShake(9);
+          break;
+        case 'bannerSpawn':
+          this.addRing(ev.x, ev.y, 18, 86, { color: 'rgba(200,161,58,0.75)', life: 0.55, width: 5 });
+          this.addParticles(ev.x, ev.y, 10, {
+            color: 'rgba(200,161,58,0.9)', speedMax: 120, sizeMax: 5, lifeMax: 0.6, gravity: 60
+          });
+          break;
+        case 'bannerBreak':
+          this.addRing(ev.x, ev.y, 18, 132, { color: 'rgba(163,52,42,0.8)', life: 0.46, width: 7 });
+          this.addParticles(ev.x, ev.y, 18, {
+            color: 'rgba(141,42,32,0.9)', speedMax: 260, sizeMax: 8, lifeMax: 0.7, gravity: 200
+          });
+          this.addShake(10);
+          break;
         case 'stun':
           this.addRing(ev.x, ev.y, 16, 44, { color: 'rgba(200,161,58,0.8)', life: 0.3, width: 4 });
           this.addParticles(ev.x, ev.y - 14, 4, {

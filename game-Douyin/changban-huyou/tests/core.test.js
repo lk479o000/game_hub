@@ -1049,3 +1049,89 @@ test('稀有度：白绿蓝橙红彩 六档，出阵加军功、伤害更高、�
   assert.equal(c.tray[1].rarity, 3, '合成取较高档');
   assert.equal(c.tray[1].level, 2, '合成只升等级');
 });
+
+/* ---------------- 本轮：督战旗（中段→首领的可读压力） ---------------- */
+
+test('督战旗：W4 起立旗、W6 两面，旗在时圈内敌军伤害更高', () => {
+  const c = new GameCore({ seed: 5150 });
+  c.startRun(5150);
+  assert.equal(c.banners.length, 0, 'W1 不立旗');
+  c.debugSkipToWave(3);
+  assert.equal(c.banners.length, 0, 'W3 仍不立旗');
+  c.debugSkipToWave(4);
+  assert.equal(c.banners.length, 1, 'W4 立 1 面');
+  c.debugSkipToWave(6);
+  assert.equal(c.banners.length, 2, 'W6 立 2 面');
+  assert.ok(c.bannerAlive());
+
+  const B = Config.BANNER;
+  const near = c.debugSpawnAt('spear', c.banners[0].x, c.banners[0].y + 40);
+  near.spawning = 0;
+  const far = c.debugSpawnAt('spear', c.banners[0].x, c.adou.y - 40);
+  far.spawning = 0;
+  c.update(1 / 60, {});
+  assert.equal(near.dmgMul, B.dmgMul, '圈内伤害加成');
+  assert.equal(far.dmgMul, 1, '圈外不加成');
+});
+
+test('督战旗：齐射会先亮读招再发箭，破旗后停火并加军功', () => {
+  const c = new GameCore({ seed: 77 });
+  c.startRun(77);
+  c.debugSkipToWave(4);
+  const b = c.banners[0];
+  const p = c.player;
+  p.x = b.x; p.y = b.y + 300;
+  const events = { aim: 0, volley: 0, break: 0 };
+  let arrows = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    c.update(1 / 60, {});
+    c.drainEvents().forEach((ev) => {
+      if (ev.type === 'bannerAim') events.aim++;
+      if (ev.type === 'bannerVolley') events.volley++;
+      if (ev.type === 'bannerBreak') events.break++;
+    });
+  }
+  arrows = c.projectiles.filter((pr) => pr.kind === 'banner').length;
+  assert.ok(events.aim >= 1, '至少一次读招');
+  assert.equal(events.aim, events.volley, '每次读招对应一次齐射');
+  assert.ok(arrows >= 1 || events.volley >= 1, '确实发出了旗箭');
+
+  // 破旗：军功、停火
+  const score0 = c.score;
+  c.damageBanner(b, 99999, {});
+  assert.ok(b.dead);
+  assert.equal(c.score, score0 + Config.BANNER.score, '破旗加军功');
+  assert.equal(c.bannerAlive(), false);
+  const volleys0 = events.volley;
+  for (let i = 0; i < 60 * 6; i++) {
+    c.update(1 / 60, {});
+    c.drainEvents().forEach((ev) => { if (ev.type === 'bannerVolley') events.volley++; });
+  }
+  assert.equal(events.volley, volleys0, '破旗后不再齐射');
+});
+
+test('战鼓调兵：旗在时首领换阶段追加猎幼兵，破旗后不再调兵', () => {
+  const c = new GameCore({ seed: 4242 });
+  c.startRun(4242);
+  c.debugSkipToWave(6);
+  const boss = c.enemies.find((e) => e.type === 'boss') || c.debugSpawnAt('boss', 360, 300);
+  boss.spawning = 0;
+  c.enemies = c.enemies.filter((e) => e.type === 'boss');
+  const count0 = c.enemies.length;
+  const drumEvents = [];
+  boss.hp = boss.maxHp * 0.55; // 跨过 60% 进二阶段
+  c.update(1 / 60, {});
+  c.drainEvents().forEach((ev) => { if (ev.type === 'bossDrum') drumEvents.push(ev); });
+  assert.equal(drumEvents.length, 1, '换阶段擂鼓一次');
+  assert.ok(c.enemies.length >= count0 + Config.BANNER.drum.count, '追加一队兵');
+  assert.ok(c.enemies.some((e) => e.preferAdou), '追加的是猎幼兵');
+
+  // 破掉所有旗后再换阶段，不应再调兵
+  for (const b of c.banners) c.damageBanner(b, 99999, {});
+  c.enemies = c.enemies.filter((e) => e.type === 'boss');
+  const count1 = c.enemies.length;
+  boss.hp = boss.maxHp * 0.2;
+  boss.phase = 2;
+  c.update(1 / 60, {});
+  assert.equal(c.enemies.filter((e) => e.type !== 'boss').length, 0, '破旗后不再调兵');
+});
