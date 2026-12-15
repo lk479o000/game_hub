@@ -30,19 +30,23 @@ function run(levelId, seed, skill) {
     redHp: Math.round(sim.sides.red.coreHp),
     nodes: sim.sides.blue.nodeCount + ':' + sim.sides.red.nodeCount,
     captures: sim.stats.captures,
-    kills: sim.stats.annihilated
+    kills: sim.stats.annihilated,
+    skills: sim.stats.skills,
+    combos: sim.stats.combos,
+    summons: sim.stats.summons
   };
 }
 
 console.log('关卡数值体检（AI 镜像对局，每关 ' + games + ' 局）\n');
-console.log(' 关  关名             AI  城门HP  时长(s)      结果              据点   歼敌');
-console.log(' ────────────────────────────────────────────────────────────────────────────');
+console.log(' 关  关名             AI  城门HP  时长(s)      结果              据点   歼敌   技/携/召');
+console.log(' ──────────────────────────────────────────────────────────────────────────────────────');
 
 var totalTime = 0;
 for (var i = 0; i < Config.LEVELS.length; i++) {
   var lv = Config.LEVELS[i];
   var times = [];
   var wins = 0, losses = 0, draws = 0, kills = 0, nodes = '0:0';
+  var skills = 0, combos = 0, summons = 0;
   for (var s = 1; s <= games; s++) {
     var r = run(lv.id, s, lv.aiSkill);
     times.push(r.t);
@@ -50,6 +54,9 @@ for (var i = 0; i < Config.LEVELS.length; i++) {
     else if (r.status === 'lose') losses++;
     else draws++;
     kills += r.kills;
+    skills += r.skills;
+    combos += r.combos;
+    summons += r.summons;
     nodes = r.nodes;
   }
   var avg = times.reduce(function (a, b) { return a + b; }, 0) / times.length;
@@ -59,7 +66,8 @@ for (var i = 0; i < Config.LEVELS.length; i++) {
     String(lv.aiSkill).padStart(3) + String(lv.coreHp).padStart(7) +
     avg.toFixed(1).padStart(8) +
     ('   胜' + wins + ' 负' + losses + ' 平' + draws).padEnd(18) +
-    nodes.padStart(6) + String(Math.round(kills / games)).padStart(6)
+    nodes.padStart(6) + String(Math.round(kills / games)).padStart(6) +
+    (Math.round(skills / games) + '/' + Math.round(combos / games) + '/' + Math.round(summons / games)).padStart(9)
   );
 }
 console.log('\n平均一局 ' + (totalTime / Config.LEVELS.length).toFixed(1) + ' 秒；目标区间 60~200 秒。');

@@ -184,13 +184,80 @@
       }
     }
 
-    // 3) 技卡：往敌人最密处泼墨
-    var skillPick = this.firstOfCat('skill', affordable);
-    if (skillPick && this.skill >= 4 && foeUnits.length >= 3) {
-      var cluster = this.bestCluster(foeUnits, skillPick.card.skill ? skillPick.card.skill.radius : 90);
-      if (cluster && cluster.count >= 3) {
-        b.deployCard(this.side, skillPick.card.id, cluster.x / WORLD.w, cluster.y / WORLD.h);
+    // 3) 技卡：按“协同/反制”而不是随手丢
+    if (this.skill >= 3) {
+      var skills = [];
+      for (var si = 0; si < affordable.length; si++) {
+        if (affordable[si].card.cat === 'skill') skills.push(affordable[si]);
+      }
+      var byKind = {};
+      for (var sk = 0; sk < skills.length; sk++) byKind[skills[sk].card.skill.kind] = skills[sk];
+
+      // 蒸腾连招：先墨雨打湿，再火计引爆；已有湿身目标就直接火计
+      var wetFoe = foeUnits.filter(function (u) { return u.wet > 0; });
+      if (byKind.fire && wetFoe.length >= 2) {
+        var wc = this.centroid(wetFoe);
+        b.deployCard(this.side, byKind.fire.card.id, wc.x / WORLD.w, wc.y / WORLD.h);
         return;
+      }
+      // 手里只有墨雨：高难度会花 1 墨重整手牌去找火计（与玩家同规则的换牌）
+      if (byKind.rain && !byKind.fire && this.skill >= 6 && side.ink >= 6 && b.rng.chance(0.5)) {
+        b.refresh(this.side);
+        return;
+      }
+      if (byKind.rain && byKind.fire && foeUnits.length >= 3 && b.rng.chance(0.55)) {
+        var rc = this.bestCluster(foeUnits, 90);
+        if (rc && rc.count >= 3) {
+          b.deployCard(this.side, byKind.rain.card.id, rc.x / WORLD.w, rc.y / WORLD.h);
+          return;
+        }
+      }
+      // 绊马索：对面骑兵多，或正在冲脸
+      if (byKind.snare && foeUnits.length >= 2 && (this.dominantClass(foeUnits) === 'cav' || nearCore.length)) {
+        var sc = this.bestCluster(foeUnits, 92);
+        if (sc) {
+          b.deployCard(this.side, byKind.snare.card.id, sc.x / WORLD.w, sc.y / WORLD.h);
+          return;
+        }
+      }
+      // 铁壁/鼓阵：加在自家部队最密处（没兵就加在门口）
+      if ((byKind.wall || byKind.drum) && this.skill >= 4) {
+        var allies = myUnits;
+        var anchor = this.centroid(allies);
+        var buffCard = byKind.wall && nearCore.length ? byKind.wall : (byKind.drum || byKind.wall);
+        var bx = anchor ? anchor.x : myCore.x;
+        var by = anchor ? anchor.y : myCore.y + (this.side === 'red' ? 60 : -60);
+        var holdChance = nearCore.length ? 0.8 : 0.45;
+        if (allies.length >= 2 && b.rng.chance(holdChance)) {
+          b.deployCard(this.side, buffCard.card.id, bx / WORLD.w, by / WORLD.h);
+          return;
+        }
+      }
+      // 征兵令：救家 / 抢空点
+      if (byKind.conscript) {
+        if (nearCore.length) {
+          var nc = this.centroid(nearCore);
+          var nx2 = Math.max(0.06, Math.min(0.94, nc.x / WORLD.w));
+          var ny2 = Math.max(0.08, Math.min(0.92, (nc.y + (this.side === 'red' ? 30 : -30)) / WORLD.h));
+          b.deployCard(this.side, byKind.conscript.card.id, nx2, ny2);
+          return;
+        }
+        if (this.skill >= 5) {
+          var tnode = this.pickTargetNode(myUnits);
+          if (tnode && tnode.owner !== this.side && b.rng.chance(0.4)) {
+            b.deployCard(this.side, byKind.conscript.card.id, tnode.nx, tnode.ny);
+            return;
+          }
+        }
+      }
+      // 兜底：范围伤害技卡砸人堆
+      var aoe = byKind.rain || byKind.fire;
+      if (aoe && foeUnits.length >= 3) {
+        var cluster0 = this.bestCluster(foeUnits, aoe.card.skill.radius || 90);
+        if (cluster0 && cluster0.count >= 3) {
+          b.deployCard(this.side, aoe.card.id, cluster0.x / WORLD.w, cluster0.y / WORLD.h);
+          return;
+        }
       }
     }
 
@@ -291,12 +358,13 @@
       if (n.owner === 'neutral') score += 90;
       if (n.type === 'attack') score += 40;
       if (n.type === 'central') score += 60;
-      // 高难度更偏向“守军薄弱”的据点
-      if (this.skill >= 5) {
+      // 高难度更偏向“守军薄弱”的据点（含中立守军）
+      if (this.skill >= 4) {
         var guard = 0;
         for (var f = 0; f < b.units.length; f++) {
           var u = b.units[f];
-          if (u.dead || u.side !== foeSide) continue;
+          if (u.dead) continue;
+          if (u.side !== foeSide && u.side !== 'neutral') continue;
           if (dist2(u.x, u.y, n.x, n.y) < 130 * 130) guard += u.ink;
         }
         score -= guard * 6;

@@ -49,9 +49,10 @@
     this.merit = 0;
     this.kills = 0;
     this.recruitCount = 0;
-    this.passive = { blade: 0, drill: 0, wall: 0 };
+    this.passive = { blade: 0, drill: 0, wall: 0, archery: 0 };
     this.skillCd = C.SKILL.startReady ? 0 : C.SKILL.cd;
     this.skillUses = 0;
+    this.pendingFrags = [];
     this.enemies = [];
     this.enemySeq = 1;
     this.unlocked = [];
@@ -80,7 +81,9 @@
     }
     for (i = 0; i < C.LAYOUT.tray.count; i++) this.tray.push(null);
 
-    // 起手给两枚兵牌，保证第一波能立刻上手
+    // 起手两枚兵牌（刀 / 弓）：第一波能立刻布阵。
+    // 试过三张（刀/刀/弓，想让人 10 秒内看到升阶），审计 64 局反而把贪心胜率从 56.3% 打到 43.8%
+    // ——多占一格手牌 + 早合出的 2 阶刀只在一条路上，前期覆盖更差。所以起手仍是两张。
     this.tray[0] = this._piece('unit', 'blade', 1);
     this.tray[1] = this._piece('unit', 'bow', 1);
     this._startWave(0);
@@ -129,7 +132,8 @@
       x: B.x + B.cols * B.cell + 34,
       hp: maxHp,
       maxHp: maxHp,
-      speed: base.speed,
+      // speedMult：按波次给「教学波」提速（第 1 波），不改兵种基准速度
+      speed: base.speed * (this.wave.speedMult || 1),
       dmg: base.dmg,
       interval: 1 / base.rate,
       cd: 0.35,
@@ -198,16 +202,17 @@
     this.elapsed += dt;
 
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
+    this._flushPendingFrags();
 
     if (this.wavePhase === 'intro') {
       this.introT += dt;
-      if (this.introT >= 1.9) {
+      if (this.introT >= C.PACING.intro) {
         this.wavePhase = 'fight';
         this.introT = 0;
       }
     } else if (this.wavePhase === 'clear') {
       this.clearT += dt;
-      if (this.clearT >= 1.6) this._advanceWave();
+      if (this.clearT >= C.PACING.clear) this._advanceWave();
     } else {
       this.waveT += dt;
       this._spawnTick(dt);
@@ -307,9 +312,15 @@
         }
       }
 
-      // 首领：践踏（0.9s 定身预警）+ 召唤
+      // 首领：践踏（0.9s 定身预警）+ 召唤 + 半血暴怒
       if (e.boss) {
         var stompDef = C.ENEMIES.boss.stomp;
+        var enr = C.ENEMIES.boss.enrage;
+        if (!e.enraged && enr && e.hp <= e.maxHp * enr.at) {
+          e.enraged = true;
+          e.stompCd = Math.min(e.stompCd, 1.4);
+          this._emit({ type: 'bossEnrage', lane: e.lane, x: e.x, y: cy(e.lane), taken: enr.takenMult });
+        }
         e.stompCd -= dt;
         e.summonCd -= dt;
         if (!e.stompWarn && e.stompCd <= stompDef.windup) {
@@ -320,7 +331,7 @@
           });
         }
         if (e.stompCd <= 0) {
-          e.stompCd = stompDef.cd;
+          e.stompCd = stompDef.cd * (e.enraged && enr ? enr.stompMult : 1);
           e.stompWarn = false;
           this._bossStomp(e);
         }
@@ -478,11 +489,19 @@
     return this._pickTarget(u, idx, false);
   };
 
+  // 有效射程：弓/黄忠吃「箭术」升级（每级 +0.3 格）。
+  // 单独抽一个函数，保证「打得到谁」与画面上画的射程圈、文字完全一致。
+  Game.prototype.effRange = function (u) {
+    var r = u.range || 0;
+    if (u.type === 'bow') r += 0.3 * (this.passive.archery || 0);
+    return r;
+  };
+
   Game.prototype._pickTarget = function (u, idx, supportOnly, exclude) {
     var ux = u._x, uy = u._y;
     var uLane = u.lane === undefined ? Math.floor(idx / B.cols) : u.lane;
     var spread = C.COMBAT.maxLaneSpread;
-    var rangePx = u.range * B.cell;
+    var rangePx = this.effRange(u) * B.cell;
     var best = null, bestD = Infinity, bestX = Infinity;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
@@ -681,6 +700,8 @@
     if (e.armor && from && from.type && e.armor[from.type] !== undefined) {
       dmg *= e.armor[from.type];
     }
+    // 蛮王暴怒破绽：半血后受到的所有伤害 ×1.25（与重甲是相乘关系，互不覆盖）
+    if (e.boss && e.enraged && C.ENEMIES.boss.enrage) dmg *= C.ENEMIES.boss.enrage.takenMult;
     e.hp -= dmg;
     e.hurt = 0.14;
     this.totalDamage += dmg;
@@ -936,9 +957,24 @@
 
   Game.prototype._grantFrag = function (hero, index) {
     var slot = this.freeSlot();
-    if (slot < 0) { this.gold += 12; return -1; }
+    if (slot < 0) {
+      // 「一局至少能合出一名将」是保底承诺：手牌满时不丢字牌，
+      // 先挂在 pendingFrags，等玩家腾出一格再自动落回手牌。
+      this.pendingFrags = this.pendingFrags || [];
+      this.pendingFrags.push('f_' + hero + '_' + index);
+      return -1;
+    }
     this.tray[slot] = this._piece('frag', null, 1, 'f_' + hero + '_' + index);
     return slot;
+  };
+
+  Game.prototype._flushPendingFrags = function () {
+    if (!this.pendingFrags || !this.pendingFrags.length) return;
+    while (this.pendingFrags.length) {
+      var slot = this.freeSlot();
+      if (slot < 0) return;
+      this.tray[slot] = this._piece('frag', null, 1, this.pendingFrags.shift());
+    }
   };
 
   Game.prototype._makeUnit = function (type, level, frag, hero, rarity) {

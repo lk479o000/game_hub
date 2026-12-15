@@ -549,6 +549,23 @@ function serve(port) {
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(OUT, '07-boss.png') });
 
+  // 半血暴怒（新机制）：破绽期受伤 +25%，并有一眼能看到的播报与红环
+  const enrage = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const b = g.boss;
+    if (!b) return { ok: false };
+    b.hp = b.maxHp * 0.5;
+    g.events.length = 0;
+    g.tick(1 / 60);
+    const ev = g.events.find((e) => e.type === 'bossEnrage');
+    d.render();
+    return { ok: !!ev, enraged: !!b.enraged, taken: ev ? ev.taken : 0 };
+  });
+  check('蛮王半血暴怒：事件 + 破绽倍率 1.25', enrage.ok && enrage.enraged && enrage.taken > 1.2, JSON.stringify(enrage));
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(OUT, '13-boss-enrage.png') });
+
   // 精英波（第 8 波）：督军排在队列末尾，击杀掉军功与铲子
   const eliteSpawn = await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;
@@ -625,9 +642,11 @@ function serve(port) {
   await page.waitForTimeout(250);
   const loseInfo = await page.evaluate(() => ({
     screen: window.__BMD_DEBUG__.app.screen,
-    cause: window.__BMD_DEBUG__.app.result && window.__BMD_DEBUG__.app.result.res.cause
+    cause: window.__BMD_DEBUG__.app.result && window.__BMD_DEBUG__.app.result.res.cause,
+    advice: window.__BMD_DEBUG__.app.result && window.__BMD_DEBUG__.app.result.res.advice
   }));
   check('失败结算给出死因', loseInfo.screen === 'result' && !!loseInfo.cause, JSON.stringify(loseInfo));
+  check('失败结算给出可执行建议（不只是「你死了」）', !!loseInfo.advice && loseInfo.advice.length > 6, loseInfo.advice);
   await page.screenshot({ path: path.join(OUT, '05b-result-lose.png') });
 
   // 帧耗时探针（桌面 Chrome，仅作相对参考；低端机需要实测）
@@ -685,12 +704,54 @@ function serve(port) {
   await page.waitForTimeout(200);
   await page.screenshot({ path: path.join(OUT, '06-guide.png') });
 
-  // 响应式：切到小屏 / 平板比例不报错
-  for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 1024 }, { width: 360, height: 800 }]) {
-    await page.setViewportSize(vp);
-    await page.waitForTimeout(200);
-    await page.evaluate(() => window.__BMD_DEBUG__.render());
+  // ---- UI 自检：四种手机尺寸（360 / 390 / 414 / 768 宽）----
+  // 不只看「不报错」：把 hud 的热区换算到屏幕坐标，逐尺寸断言
+  // ① 全部落在可视区内 ② 四条升级互不重叠 ③ 真实点击征兵能抽到牌
+  const SIZES = [
+    { w: 360, h: 640, name: '360×640（小屏）' },
+    { w: 390, h: 844, name: '390×844（iPhone 常规）' },
+    { w: 414, h: 896, name: '414×896（大屏）' },
+    { w: 768, h: 1024, name: '768×1024（平板）' }
+  ];
+  for (const vp of SIZES) {
+    await page.setViewportSize({ width: vp.w, height: vp.h });
+    await page.waitForTimeout(160);
+    const geo = await page.evaluate(() => {
+      const d = window.__BMD_DEBUG__;
+      d.app.startRun();
+      d.step(1 / 60);
+      d.render();
+      const v = d.app.view;
+      const toS = (r) => ({ x: r.x * v.scale + v.offX, y: r.y * v.scale + v.offY, w: r.w * v.scale, h: r.h * v.scale });
+      const rects = d.app.hud.rects;
+      return {
+        vw: window.innerWidth, vh: window.innerHeight,
+        scale: v.scale,
+        pause: toS(rects.pause),
+        recruit: toS(rects.recruit),
+        skill: toS(rects.skill),
+        ad: toS(rects.ad),
+        tray: rects.tray.map(toS),
+        upgrades: rects.upgrades.map(toS)
+      };
+    });
+    const inside = (r) => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= geo.vw + 0.5 && r.y + r.h <= geo.vh + 0.5;
+    const overflow = [geo.pause, geo.recruit, geo.skill, geo.ad, ...geo.tray, ...geo.upgrades].filter((r) => !inside(r));
+    check(vp.name + '：暂停 / 征兵 / 技能 / 补给 / 手牌 / 升级都在可视区内',
+      overflow.length === 0, JSON.stringify(overflow[0] || null));
+    const overlap = geo.upgrades.some((a, i) => geo.upgrades.slice(i + 1).some((b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5));
+    check(vp.name + '：四条升级按钮互不重叠', !overlap, JSON.stringify(geo.upgrades.map((r) => Math.round(r.x))));
+
+    // 真实点击：征兵在 4 种尺寸下都要点得到
+    await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 200; });
+    const trayBefore = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+    await page.mouse.click(geo.recruit.x + geo.recruit.w / 2, geo.recruit.y + geo.recruit.h / 2);
+    await page.waitForTimeout(120);
+    const trayAfter = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+    check(vp.name + '：点击征兵命中（手牌 +1）', trayAfter === trayBefore + 1, trayBefore + ' → ' + trayAfter);
+    await page.screenshot({ path: path.join(OUT, '12-ui-' + vp.w + '.png') });
   }
+
   check('响应式尺寸切换无报错', errors.length === 0, errors.join(' | '));
   check('全程无未捕获异常', errors.length === 0, errors.join(' | '));
 

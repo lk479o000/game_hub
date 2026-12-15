@@ -89,6 +89,16 @@
     }
     resize();
 
+    // 窗口尺寸变化必须重算缩放与偏移：横竖屏切换、浏览器地址栏收起、平板分屏、抖音窗口变化。
+    // 之前只在 create 时算一次，热区会停在旧尺寸上（E2E 的四尺寸自检就是这么抓到的）。
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', function () { resize(); });
+      window.addEventListener('orientationchange', function () { resize(); });
+    }
+    if (typeof tt !== 'undefined' && tt.onWindowResize) {
+      try { tt.onWindowResize(function () { resize(); }); } catch (e) { /* 旧版本基础库忽略 */ }
+    }
+
     function toDesign(x, y) {
       return { x: (x - view.offX) / view.scale, y: (y - view.offY) / view.scale };
     }
@@ -234,6 +244,14 @@
             audio.play('warn');
             fx.ring(ev.x, ev.y, 'rgba(196,44,30,0.75)', C.ENEMIES.boss.stomp.radius * C.LAYOUT.board.cell, 6);
             break;
+          case 'bossEnrage':
+            // 半血暴怒：把「破绽」做成一次全屏事件，玩家才知道该集火了
+            audio.play('boss');
+            fx.shake(9);
+            fx.whiteFlash(0.22);
+            fx.ring(ev.x, ev.y, 'rgba(196,44,30,0.9)', 170, 8);
+            fx.showBanner('蛮王暴怒', '破绽已露：受到伤害 +' + Math.round((ev.taken - 1) * 100) + '%，集火', '#7a1f16');
+            break;
           case 'bossWall':
             audio.play('boss');
             fx.shake(12);
@@ -341,16 +359,22 @@
 
     function finishRun(won) {
       var cause = null;
+      var advice = null;
       if (!won) {
         if (game.lostCause === 'boss') {
           cause = '第 ' + game.wave.id + ' 波 · 蛮王破城';
+          advice = '留一次烽火给首领；红圈亮起把兵拖开，破绽期再集火';
         } else {
           cause = '第 ' + game.wave.id + ' 波 · ' + game.breaches + ' 兵破墙';
+          if (game.wave.id >= 8) advice = '督军走最外两路：长枪换位过去破甲，弓对它只有一半伤害';
+          else if (game.wave.id >= 5) advice = '同兵同阶叠起来：2 阶约等于 2.3 个 1 阶，别只铺 1 阶';
+          else advice = '每路最后一格放刀盾，弓站在它身后一格；拖不动的兵可以两枚互点换位';
         }
       }
       var res = {
         won: won,
         cause: cause,
+        advice: advice,
         score: game.score,
         elapsed: game.elapsed,
         baseHp: game.baseHp,
@@ -1067,6 +1091,15 @@
         A.text(ctx, won ? '整军再战，试试更快的通关' : '本局已用完复活机会', 360, 892, 14, 'rgba(59,42,26,0.6)', { weight: '400' });
         A.text(ctx, '广告与内购均为 Mock 演示', 360, 930, 13, 'rgba(59,42,26,0.5)', { weight: '400' });
       }
+      // 失败时给一条可执行的建议（比「本局已用完复活机会」有用）
+      if (!won && result.res.advice) {
+        ctx.save();
+        A.roundRect(ctx, 120, 958, 480, 36, 8);
+        ctx.fillStyle = 'rgba(168,52,42,0.1)';
+        ctx.fill();
+        ctx.restore();
+        A.text(ctx, '建议：' + result.res.advice, 360, 980, 13, '#8b2c1d', { weight: '400' });
+      }
       A.text(ctx, '数据仅保存在本机', 360, 1006, 12, 'rgba(59,42,26,0.45)', { weight: '400' });
     }
 
@@ -1141,6 +1174,7 @@
     return {
       game: game,
       world: world,
+      hud: hud,
       get screen() { return screen; },
       set screen(v) { screen = v; },
       setScreen: function (v) { screen = v; },

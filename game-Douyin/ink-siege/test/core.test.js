@@ -23,7 +23,8 @@ function makeBattle(opts) {
     level: Config.levelById(opts.level || 4),
     seed: opts.seed === undefined ? 'unit' : opts.seed,
     ai: opts.ai === undefined ? false : opts.ai,
-    blueAi: opts.blueAi
+    blueAi: opts.blueAi,
+    garrison: opts.garrison === undefined ? false : opts.garrison
   });
 }
 
@@ -68,10 +69,116 @@ check('同兵种无克制倍率', Config.counterMultiplier('spear', 'spear') ===
 check('counterOf 给出正确反制兵种',
   Config.counterOf('cav') === 'spear' && Config.counterOf('shield') === 'cav' &&
   Config.counterOf('bow') === 'shield' && Config.counterOf('spear') === 'bow');
-check('卡池 8 张、分类齐全', Config.CARD_IDS.length === 8 &&
-  Config.CARD_IDS.some(function (id) { return Config.CARDS[id].cat === 'unit'; }) &&
-  Config.CARD_IDS.some(function (id) { return Config.CARDS[id].cat === 'tower'; }) &&
-  Config.CARD_IDS.some(function (id) { return Config.CARDS[id].cat === 'skill'; }));
+check('卡池 15 张、三系齐全', Config.CARD_IDS.length === 15 &&
+  Config.cardsOfCat('unit').length === 6 &&
+  Config.cardsOfCat('tower').length === 3 &&
+  Config.cardsOfCat('skill').length === 6,
+  { all: Config.CARD_IDS.length, unit: Config.cardsOfCat('unit').length, tower: Config.cardsOfCat('tower').length, skill: Config.cardsOfCat('skill').length });
+check('默认卡组 8 张且合法', Config.DEFAULT_DECK.length === 8 && Config.validateDeck(Config.DEFAULT_DECK));
+check('卡组校验：缺张/重复/兵卡不足都不通过',
+  !Config.validateDeck(Config.DEFAULT_DECK.slice(0, 7)) &&
+  !Config.validateDeck(Config.DEFAULT_DECK.concat(['drum'])) &&
+  !Config.validateDeck(['arrow_tower', 'musket_tower', 'catapult_tower', 'ink_rain', 'fire_oil', 'snare', 'wall', 'drum']));
+check('协同表覆盖 5 组且卡 id 都存在',
+  Config.COMBOS.length === 5 && Config.COMBOS.every(function (c) {
+    return c.cards.every(function (id) { return !!Config.CARDS[id]; });
+  }));
+
+/* ---------------- 技卡与协同 ---------------- */
+
+group('技卡 / 协同反制');
+(function () {
+  var sim = makeBattle();
+  var target = freeze(unitAt(sim, 'red', 'shield', 300, 500, 12));
+  sim.spawnZone('blue', Config.CARDS.ink_rain, 300, 500);
+  step(sim, 0.3);
+  check('墨雨打湿目标', target.wet > 0, target.wet);
+  var before = target.ink;
+  sim.spawnZone('blue', Config.CARDS.fire_oil, 300, 500);
+  var burst = before - target.ink;
+  check('火计对湿身目标触发蒸腾并计次', sim.stats.combos === 1 && burst > 5, { burst: burst, combos: sim.stats.combos });
+  var fx = sim.drainFx().filter(function (f) { return f.t === 'combo'; });
+  check('蒸腾产生 combo 事件（HUD/音效）', fx.length === 1 && fx[0].name === '蒸腾');
+})();
+
+(function () {
+  var dry = makeBattle();
+  var a = freeze(unitAt(dry, 'red', 'shield', 300, 500, 12));
+  dry.spawnZone('blue', Config.CARDS.fire_oil, 300, 500);
+  var dryBurst = 12 - a.ink;
+  var wet = makeBattle();
+  var b = freeze(unitAt(wet, 'red', 'shield', 300, 500, 12));
+  b.wet = 2;
+  wet.spawnZone('blue', Config.CARDS.fire_oil, 300, 500);
+  check('同一张火计：湿身伤害 ≈ 干身 ×1.65', Math.abs((12 - b.ink) / dryBurst - 1.65) < 0.06, { dry: dryBurst, wet: 12 - b.ink });
+})();
+
+(function () {
+  var sim = makeBattle();
+  var cav = freeze(unitAt(sim, 'red', 'cav', 300, 500, 8));
+  sim.spawnZone('blue', Config.CARDS.snare, 300, 500);
+  step(sim, 0.3);
+  check('绊马索让骑兵直接掉墨并减速', cav.ink < 8 && cav.slow > 0 && cav.slowMul > 0, { ink: cav.ink, slow: cav.slow });
+  var slowInk = cav.ink;
+  sim.spawnZone('blue', Config.CARDS.fire_oil, 300, 500);
+  var slowBurst = slowInk - cav.ink;
+  var plain = makeBattle();
+  var p = freeze(unitAt(plain, 'red', 'cav', 300, 500, 8));
+  plain.spawnZone('blue', Config.CARDS.fire_oil, 300, 500);
+  check('迟滞目标额外承受 18% 伤害', slowBurst / (8 - p.ink) > 1.1, { slow: slowBurst, plain: 8 - p.ink });
+})();
+
+(function () {
+  var sim = makeBattle();
+  var a = freeze(unitAt(sim, 'blue', 'shield', 300, 520, 5));
+  sim.spawnZone('blue', Config.CARDS.wall, 300, 520);
+  step(sim, 0.3);
+  check('铁壁给友军加防（盾兵额外 15%）', a.defT > 0 && a.defMul > 0.45, { defT: a.defT, defMul: a.defMul });
+  var before = a.ink;
+  var foe = freeze(unitAt(sim, 'red', 'bow', 300, 560, 5));
+  step(sim, 0.8);
+  check('铁壁下友军掉墨更慢', a.ink > before - 2.2 && foe.ink > 0, { a: a.ink, foe: foe.ink });
+})();
+
+(function () {
+  var sim = makeBattle();
+  var old = sim.units.length;
+  sim.sides.blue.hand[0] = 'conscript';
+  sim.sides.blue.ink = 10;
+  var res = sim.deployCard('blue', 'conscript', 0.5, 0.6);
+  check('征兵令就地召出 3 名乡勇（不从城门走）', res.ok && sim.units.length === old + 3 &&
+    Math.abs(sim.units[old].y - Config.WORLD.h * 0.6) < 40, sim.units.length - old);
+  check('召来的兵直接进入压点状态', sim.units[old].phase === 'assault');
+})();
+
+(function () {
+  var sim = makeBattle();
+  var t1 = freeze(unitAt(sim, 'red', 'spear', 300, 500, 6));
+  var t2 = freeze(unitAt(sim, 'red', 'bow', 310, 505, 6));
+  var tw = sim.spawnTower('blue', Config.CARDS.catapult_tower, 300, 600);
+  tw.cd = 0;
+  step(sim, 0.1);
+  check('投石车溅射一次打到多个目标', t1.ink < 6 && t2.ink < 6, { a: t1.ink, b: t2.ink });
+})();
+
+/* ---------------- 卡组与 AI 对等 ---------------- */
+
+group('卡组 / AI 对等');
+(function () {
+  var custom = ['shield_camp', 'bow_camp', 'cav_camp', 'arrow_tower', 'catapult_tower', 'snare', 'wall', 'conscript'];
+  var sim = Battle.create({ level: Config.levelById(6), seed: 'deck', ai: true, blueDeck: custom });
+  check('玩家卡组按 8 张生效', sim.sides.blue.deck.length + sim.sides.blue.hand.length === 8 &&
+    custom.indexOf(sim.sides.blue.hand[0]) >= 0, sim.sides.blue.hand);
+  var redAll = sim.sides.red.hand.concat(sim.sides.red.deck);
+  check('AI 卡组同为 8 张且全部来自同一卡池', redAll.length === 8 && redAll.every(function (id) { return !!Config.CARDS[id]; }));
+  check('AI 开局墨量/回墨与玩家完全一致',
+    Math.abs(sim.sides.blue.ink - sim.sides.red.ink) < 1e-9 &&
+    Math.abs(sim.sides.blue.inkRate - sim.sides.red.inkRate) < 1e-9);
+  var inkBefore = sim.sides.red.ink;
+  sim.sides.red.ink = 0;
+  check('AI 不能在墨不足时出牌', sim.deployCard('red', sim.sides.red.hand[0], 0.5, 0.5).ok === false);
+  sim.sides.red.ink = inkBefore;
+})();
 
 /* ---------------- 墨相消 ---------------- */
 
@@ -347,6 +454,137 @@ group('墨经济 / 手牌 / 出兵队列');
   check('鼓阵给我方挂增伤 buff', ally.buffT > 0 && ally.buffMul > 1, { t: ally.buffT, mul: ally.buffMul });
 })();
 
+/* ---------------- 据点体系 ---------------- */
+
+group('据点体系（攻/守/粮/驿/弩/医 + 中央要塞）');
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.nodes.forEach(function (n) { n.owner = 'neutral'; });
+  sim.nodes[0].owner = 'blue'; // 攻 0.18
+  sim.nodes[3].owner = 'blue'; // 攻 0.24
+  sim.recomputeBuffs();
+  check('同类型只取最高（攻 0.24 而非叠加 0.42）', Math.abs(sim.sides.blue.buffs.atk - 1.24) < 1e-9, sim.sides.blue.buffs.atk);
+  sim.nodes[2].owner = 'blue';  // 粮 0.28
+  sim.nodes[5].owner = 'blue';  // 守 0.24
+  sim.recomputeBuffs();
+  check('不同类并列生效：攻 ×1.24 / 守 ×1.24 / 回墨 +0.28',
+    Math.abs(sim.sides.blue.buffs.atk - 1.24) < 1e-9 &&
+    Math.abs(sim.sides.blue.buffs.def - 1.24) < 1e-9 &&
+    Math.abs(sim.sides.blue.inkRate - (Config.RULE.baseInk + 0.28)) < 1e-9,
+    sim.sides.blue.buffs);
+  sim.nodes[7].owner = 'blue'; // 医 +0.35
+  sim.nodes[8].owner = 'blue'; // 弩
+  sim.recomputeBuffs();
+  check('医馆给脱战回墨、弩楼被计入据点', sim.sides.blue.buffs.regen > 0.3 &&
+    sim.nodes[8].type === 'archery', sim.sides.blue.buffs);
+  check('据点类型齐全 7 种', Object.keys(Config.NODE_TYPES).length === 7, Object.keys(Config.NODE_TYPES));
+  var wideTypes = {};
+  Config.MAPS.wide.nodes.forEach(function (n) { wideTypes[n.type] = true; });
+  check('四征图包含驿/弩/医三类新据点', wideTypes.speed && wideTypes.archery && wideTypes.medic);
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: true });
+  var neutral = sim.units.filter(function (u) { return u.side === 'neutral'; });
+  check('中立据点有守军（不进则不占）', neutral.length >= 5, neutral.length);
+  var node = sim.nodes[2];
+  sim.spawnSquad('blue', { cls: 'shield', count: 4 }, node.x, node.y);
+  sim.units.forEach(function (u) {
+    if (u.side === 'blue') { u.x = node.x; u.y = node.y; }
+  });
+  step(sim, 0.15);
+  check('守军未清时占点进度为 0', node.owner === 'neutral' && node.cap < 0.01, { owner: node.owner, cap: node.cap });
+  sim.units.forEach(function (u) {
+    if (u.side === 'neutral') { u.ink = 0; u.dead = true; }
+    if (u.side === 'blue') {
+      u.x = node.x; u.y = node.y;
+      u.tx = node.x; u.ty = node.y;
+      u.phase = 'assault'; u.target = node.id;
+    }
+  });
+  step(sim, 6);
+  check('清掉守军后可以占点', node.owner === 'blue', node.owner);
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.nodes[8].owner = 'blue'; // 弩楼
+  var foe = freeze(unitAt(sim, 'red', 'spear', sim.nodes[8].x + 60, sim.nodes[8].y));
+  var before = foe.ink;
+  step(sim, 2);
+  check('弩楼自动射掉圈内敌兵', foe.ink < before, { before: before, after: foe.ink });
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.nodes[7].owner = 'blue'; // 医馆
+  sim.recomputeBuffs();
+  var ally = unitAt(sim, 'blue', 'spear', sim.nodes[7].x, sim.nodes[7].y);
+  ally.ink = 1;
+  step(sim, 2);
+  check('医馆让脱战部队回墨', ally.ink > 1.4, ally.ink);
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: false, level: 6 });
+  var spd = null;
+  for (var i = 0; i < sim.nodes.length; i++) if (sim.nodes[i].type === 'speed') spd = sim.nodes[i];
+  spd.owner = 'blue';
+  sim.recomputeBuffs();
+  check('驿站提升行军速度', sim.sides.blue.buffs.speed > 1.1, sim.sides.blue.buffs.speed);
+  sim.sides.blue.hand[0] = 'spear_camp';
+  sim.sides.blue.ink = 10;
+  sim.deployCard('blue', 'spear_camp', 0.5, 0.5);
+  var spawned = sim.units[sim.units.length - 1];
+  check('新出兵吃到驿站移速', spawned.speed > Config.CLASSES.spear.speed + 0.5, spawned.speed);
+})();
+
+/* ---------------- 三路 / 队列 / 决战 ---------------- */
+
+group('三路与出兵手感');
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.sides.blue.hand[0] = 'spear_camp';
+  sim.sides.blue.ink = 10;
+  sim.deployCard('blue', 'spear_camp', 0.12, 0.6);
+  var u = sim.units[sim.units.length - 1];
+  check('落点在左侧 → 左路', u.lane === 'left', u.lane);
+  check('先走到左路集结点再前压', Math.abs(u.tx - Config.WORLD.w * 0.2) < 1 && u.stage === 1, { tx: u.tx, stage: u.stage });
+  check('集结点在本方半场', u.ty > Config.WORLD.h * 0.7, u.ty);
+  step(sim, 6);
+  check('到位后改走落点', u.stage === 2 || u.phase === 'assault', { stage: u.stage, phase: u.phase });
+  var sim2 = makeBattle({ garrison: false });
+  sim2.sides.blue.hand[0] = 'cav_camp';
+  sim2.sides.blue.ink = 10;
+  sim2.deployCard('blue', 'cav_camp', 0.9, 0.5);
+  var v = sim2.units[sim2.units.length - 1];
+  check('落点在右侧 → 右路', v.lane === 'right', v.lane);
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.sides.blue.hand[0] = 'spear_camp';
+  sim.sides.blue.ink = 0;
+  var res = sim.deployCard('blue', 'spear_camp', 0.5, 0.5);
+  check('墨不足不出兵', res.ok === false && res.reason === 'ink');
+  check('可入出兵队列', sim.queueCard('blue', 'spear_camp', 0.5, 0.5) && sim.sides.blue.queue.length === 1);
+  sim.sides.blue.ink = 10;
+  step(sim, 0.2);
+  check('回墨后队列自动出牌', sim.sides.blue.queue.length === 0 && sim.units.length >= 4);
+})();
+
+(function () {
+  var sim = makeBattle({ garrison: false });
+  sim.t = sim.duration - 20;
+  sim.update(1 / 60);
+  check('最后 30 秒进入决战', sim.finalPhase === true);
+  sim.sides.blue.ink = 0;
+  var before = sim.sides.blue.ink;
+  step(sim, 0.5);
+  var gain = (sim.sides.blue.ink - before) / 0.5;
+  check('决战回墨 +50%', gain > sim.sides.blue.inkRate * 1.4, { gain: gain, rate: sim.sides.blue.inkRate });
+})();
+
 /* ---------------- 升阶与公平 ---------------- */
 
 group('升阶时钟与公平性');
@@ -375,6 +613,18 @@ group('升阶时钟与公平性');
     Math.abs(sim.sides.blue.inkRate - sim.sides.red.inkRate) < 1e-6,
     { blue: sim.sides.blue.inkRate, red: sim.sides.red.inkRate });
   check('AI 城门血量与我方一致', sim.sides.blue.coreMax === sim.sides.red.coreMax);
+})();
+
+(function () {
+  var sim = makeBattle({ ai: true, blueAi: 6, level: 7 });
+  sim.ai.skill = 6;
+  step(sim, 40);
+  var b = sim.sides.blue, r = sim.sides.red;
+  check('AI 没有免费出兵（花费 ≤ 收入 + 初始墨）',
+    r.spent <= r.income + Config.RULE.startInk + 0.01, { spent: r.spent, income: r.income });
+  check('双方收入口径一致（同时间、同占点）',
+    Math.abs(b.income - r.income) < Math.max(4, b.income * 0.15), { blue: b.income, red: r.income });
+  check('AI 出牌张数受同一套墨量约束', r.spent >= 6, r.spent);
 })();
 
 /* ---------------- 确定性 ---------------- */
