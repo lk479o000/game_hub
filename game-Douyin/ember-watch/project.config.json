@@ -1,15 +1,1 @@
-{
-  "appid": "tt0000000000000000",
-  "projectname": "ember-watch",
-  "description": "篝火守夜人 · 竖屏合成守夜塔防",
-  "compileType": "game",
-  "miniprogramRoot": "./",
-  "setting": {
-    "urlCheck": false,
-    "es6": false,
-    "postcss": false,
-    "minified": false,
-    "autoAudits": false
-  },
-  "condition": {}
-}
+{"appid":"testAppId","projectname":"ember-watch","description":"篝火守夜人 · 竖屏合成守夜塔防","compileType":"game","miniprogramRoot":"./","setting":{"urlCheck":false,"es6":false,"postcss":false,"minified":false,"autoAudits":false},"condition":{}}
