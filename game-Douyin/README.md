@@ -15,8 +15,11 @@
 | 子目录 | 名称 | 玩法 | 状态 |
 |---|---|---|---|
 | [`xiaodie-yiba/`](./xiaodie-yiba/) | 小叠一把 | 几何卡牌叠放覆盖，2–4 人单机对 AI | 模拟器闭环已验证；真实广告/预览上传待账号权限与真机联调 |
+| [`beacon-merge-defense/`](./beacon-merge-defense/) | 烽火·赤壁 | 7×7 汉字合成塔防，9 波，4 兵种 5 阶 | 核心/审计/冒烟测试通过；真机待验 |
+| [`changban-huyou/`](./changban-huyou/) | 长坂护幼 | 5×5 动作护送，6 波 × 3 难度 × 3 路线 | 73 项测试通过；真机待验 |
+| [`ember-watch/`](./ember-watch/) | 篝火守夜人 | 3×3 巡逻符印守城，6 关 | headless 与 E2E 记录通过；真机待验 |
 
-验证证据与阻塞点见 [`xiaodie-yiba/docs/VERIFICATION.md`](./xiaodie-yiba/docs/VERIFICATION.md)。
+验证证据与阻塞点见各子项目 `README.md` / `qa/`；小叠一把另见 [`xiaodie-yiba/docs/VERIFICATION.md`](./xiaodie-yiba/docs/VERIFICATION.md)。
 
 ## 新增一款游戏
 

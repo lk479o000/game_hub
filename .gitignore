@@ -54,3 +54,6 @@ Thumbs.db
 .gradle/
 local.properties
 .key/
+
+# 交付包体积较大，只保留在本地
+/delivery/*.bundle

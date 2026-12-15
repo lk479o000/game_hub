@@ -15,7 +15,10 @@ game_hub/
 ├── game-WeChat/          # 微信小程序游戏
 │   ├── color-sort-game/  # 颜色分类游戏
 │   └── sheep-game/       # 羊了个羊游戏
-├── game-Douyin/          # 抖音小游戏（长坂护幼 / changban-huyou）
+├── game-Douyin/          # 抖音小游戏
+│   ├── beacon-merge-defense/  # 烽火·赤壁（汉字合成塔防）
+│   ├── changban-huyou/        # 长坂护幼（动作护送）
+│   └── ember-watch/           # 篝火守夜人（巡逻符印守城）
 └── .gitignore
 ```
 
@@ -43,7 +46,10 @@ game_hub/
 - 颜色分类游戏 (Color Sort)
 - 羊了个羊 (Sheep Game)
 
-- 抖音小游戏：烽火·赤壁（三国汉字合成塔防，位于 `game-Douyin/beacon-merge-defense`）
+### 抖音小游戏
+- 烽火·赤壁 (Beacon Merge Defense)：三国汉字合成塔防，位于 `game-Douyin/beacon-merge-defense`
+- 长坂护幼 (Changban Huyou)：竖屏动作护送，位于 `game-Douyin/changban-huyou`
+- 篝火守夜人 (Ember Watch)：竖屏 3×3 合成守夜塔防，六波夜袭，程序化绘制美术，位于 `game-Douyin/ember-watch`
 
 ## 开发
 
@@ -58,6 +64,25 @@ npm run dev
 ### 微信小程序
 
 使用微信开发者工具打开对应项目文件夹。
+
+### 抖音小游戏
+
+使用抖音开发者工具以「小游戏」项目导入对应目录（详见各目录 README）。本地浏览器预览：
+
+```bash
+# 烽火·赤壁
+cd game-Douyin/beacon-merge-defense
+python3 -m http.server 5173
+
+# 长坂护幼
+cd game-Douyin/changban-huyou
+python3 -m http.server 8090
+
+# 篝火守夜人
+cd game-Douyin/ember-watch
+python3 -m http.server 8123
+# http://127.0.0.1:8123/preview/index.html
+```
 
 ## 技术栈
 
