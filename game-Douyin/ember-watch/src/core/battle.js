@@ -88,6 +88,11 @@
     this.buyCount = 0;
     this.reinforceCount = 0;
     this.supplyBlocks = 0;
+    this.crateSqueeze = 0;
+    this.blockedCount = 0;
+    this.ward = 0;
+    this.wardAbsorbed = 0;
+    this.wardGained = 0;
     this.chargeSide = null;
     this.chargeCount = 0;
     this.sold = 0;
@@ -159,6 +164,13 @@
 
   Battle.prototype.isTerminal = function () {
     return this.state === 'victory' || this.state === 'defeat';
+  };
+
+  /** 当前可治疗的耐久上限：空投箱压住符印时上限暂时降低（每枚 lockCap） */
+  Battle.prototype.hpCap = function () {
+    var rule = this.level.rule || {};
+    var penalty = (rule.lockCap || 0) * (this.blockedCount || 0);
+    return Math.max(20, this.maxHp - penalty);
   };
 
   Battle.prototype.inPrep = function () {
@@ -371,9 +383,14 @@
       var lock = rule.lockTime || 6;
       var lockCount = Math.min(rule.lockCount || 1, items.length);
       var pool = items.slice();
+      // 空投优先砸「最强的一枚」：不合成/合成后没留格，代价最直观
+      if (rule.lockStrongest) {
+        pool.sort(function (a, b) { return b.item.level - a.item.level; });
+      }
       var first = null;
       for (var l = 0; l < lockCount; l++) {
-        var pick = pool.splice(this.rng.int(pool.length), 1)[0];
+        var pickIndex = rule.lockStrongest ? 0 : this.rng.int(pool.length);
+        var pick = pool.splice(pickIndex, 1)[0];
         pick.item.lockTimer = lock;
         if (!first) first = pick;
       }
@@ -443,10 +460,26 @@
     }
     // 空投箱压住的符印按真实秒解除（和玩家看到的倒计时一致）
     var lockSlots = this.board.slots;
+    var blockedNow = 0;
     for (var li = 0; li < lockSlots.length; li++) {
       var lockedItem = lockSlots[li];
       if (lockedItem && lockedItem.lockTimer > 0) {
         lockedItem.lockTimer = Math.max(0, lockedItem.lockTimer - dt);
+        if (lockedItem.lockTimer > 0) blockedNow++;
+      }
+    }
+    // 「箱压火头」：被压住的符印占着热源，篝火的耐久上限被压低——
+    // 治疗只能填到当前上限，所以靠月光草续命的打法会被箱子偷走治疗窗口。
+    this.blockedCount = blockedNow;
+    var capRule = (this.level.rule && this.level.rule.lockCap) || 0;
+    if (capRule > 0) {
+      var cap = this.hpCap();
+      if (this.baseHp > cap) {
+        this.crateSqueeze += this.baseHp - cap;
+        this.baseHp = cap;
+        this.events.push({
+          t: 'crateSqueeze', blocked: blockedNow, cap: cap, hp: this.baseHp
+        });
       }
     }
 
@@ -564,7 +597,7 @@
       targets = this.enemiesInRadius(radius, index);
       if (!targets.length) return false;
     } else if (stats.kind === 'heal') {
-      if (this.baseHp >= this.maxHp) return false;
+      if (this.baseHp >= this.hpCap()) return false;
     }
 
     item.charge = 0;
@@ -602,7 +635,7 @@
     } else if (stats.kind === 'heal') {
       var healScale = (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
       var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
-        this.maxHp - this.baseHp);
+        this.hpCap() - this.baseHp);
       this.baseHp += amount;
       this.healed += amount;
       this.events.push({
@@ -629,10 +662,19 @@
           this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
         }
       }
+      // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
+      var wardGain = 0;
+      if (targets.length) {
+        wardGain = targets.length * (C.WARD.perHit + (item.level - 1) * C.WARD.perLevel);
+        var beforeWard = this.ward;
+        this.ward = Math.min(C.WARD.cap, this.ward + wardGain);
+        wardGain = this.ward - beforeWard;
+        this.wardGained += wardGain;
+      }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'frost',
         x: 0, y: 0, radius: radius, seconds: slowTime,
-        factor: slowFactor, hits: targets.length
+        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain
       });
     }
     return true;
@@ -834,14 +876,35 @@
 
   /** 怪物冲撞篝火：扣耐久、震屏/火花由渲染层根据事件表现 */
   Battle.prototype.attackCampfire = function (e) {
-    this.baseHp = Math.max(0, this.baseHp - e.damage);
+    var rule = this.level.rule || {};
+    var damage = e.damage;
+    // L4 寒霜易感：没被冻住的怪冲撞前「冰爆」，额外掉耐久
+    var burst = 0;
+    if (rule.chillBurst && e.frozen <= 0 && (e.slowResist || 0) < 0.5) {
+      burst = rule.chillBurst;
+      damage += burst;
+      this.events.push({
+        t: 'chillBurst', x: e.x, y: e.y, amount: burst, type: e.type
+      });
+    }
+    // 霜盾优先吸收冲撞伤害（support 的独立生存线）
+    var absorbed = Math.min(this.ward, damage);
+    if (absorbed > 0) {
+      this.ward -= absorbed;
+      this.wardAbsorbed += absorbed;
+      this.events.push({
+        t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
+      });
+    }
+    var hpDamage = damage - absorbed;
+    this.baseHp = Math.max(0, this.baseHp - hpDamage);
     this.leaks++;
     this.campfireHits++;
     e.atkAnim = 0.34;
     this.events.push({
       t: 'campfireHit',
       x: e.x, y: e.y,
-      damage: e.damage,
+      damage: hpDamage, absorbed: absorbed, burst: burst,
       type: e.type,
       tier: e.tier,
       id: e.id,
@@ -1044,7 +1107,7 @@
     if (used.uses >= def.limit) { state.ok = false; state.reason = 'limit'; return state; }
     if (used.cd > 0) { state.ok = false; state.reason = 'cooldown'; return state; }
     if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
-    if (id === 'repair' && this.baseHp >= this.maxHp) {
+    if (id === 'repair' && this.baseHp >= this.hpCap()) {
       state.ok = false; state.reason = 'full'; return state;
     }
     return state;
@@ -1067,7 +1130,7 @@
     slot.cd = def.cooldown;
 
     if (id === 'repair') {
-      var heal = Math.min(def.heal, this.maxHp - this.baseHp);
+      var heal = Math.min(def.heal, this.hpCap() - this.baseHp);
       this.baseHp += heal;
       this.healed += heal;
       this.events.push({
@@ -1173,6 +1236,10 @@
       },
       interestEarned: this.interestEarned,
       reinforceCount: this.reinforceCount,
+      supplyBlocks: this.supplyBlocks,
+      crateSqueeze: this.crateSqueeze,
+      wardAbsorbed: this.wardAbsorbed,
+      wardGained: this.wardGained,
       bought: this.bought,
       adUses: this.adUses,
       adCoins: this.adCoins,

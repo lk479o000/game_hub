@@ -1177,6 +1177,26 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.playSound('hit');
           break;
         }
+        case 'wardAbsorb': {
+          var wc = UI.worldToScreen(0, 0);
+          this.effects.ring(wc.x, wc.y, 58, '#9fe8ff', 0.4, 3);
+          this.effects.text(wc.x + 34, wc.y - 40, '霜盾 -' + e.absorbed, '#9fe8ff', 11, -28);
+          break;
+        }
+        case 'chillBurst': {
+          this.effects.text(pos.x, pos.y - 24, '冰爆 -' + e.amount, '#a8d8ff', 11, -30);
+          this.effects.ring(pos.x, pos.y, 24, '#bde6ff', 0.32, 2);
+          break;
+        }
+        case 'crateSqueeze': {
+          var capAt = UI.worldToScreen(0, 0);
+          var lost = this.battle.maxHp - e.cap;
+          this.effects.ring(capAt.x, capAt.y, 72, '#d08a5a', 0.55, 3);
+          this.effects.text(capAt.x, capAt.y - 44, '上限 -' + lost, '#ffb066', 11, -28);
+          this.playSound('error');
+          this.showToast('空投箱压住火头 · 篝火耐久上限降到 ' + e.cap, 'warn');
+          break;
+        }
         case 'reinforce': {
           var rc = UI.cellCenter(e.index);
           this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);

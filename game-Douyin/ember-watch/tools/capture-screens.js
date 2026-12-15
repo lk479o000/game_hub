@@ -404,7 +404,18 @@ async function main() {
   check('林障 3×3 有 6 个可放置格（格子拉大到 48px）', hedgeCells === 6, hedgeCells);
   var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
   check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
-  check('第四关机制是「霜纹共鸣」', s.rule === 'frost', s.rule);
+  check('第四关机制是「寒霜易感」', s.rule === 'frost', s.rule);
+  var ward = await evaluate('(function(){var b=window.__QA__.app.battle;var C=window.EmberWatch.Config;' +
+    'var idx=b.layout.placeable[0];var o=C.worldOf(idx,b.layout);' +
+    'b.board.place(idx,b.board.createItem("frost",1));' +
+    'for(var i=0;i<2;i++){var e=b.spawnEnemy("mite",0);e.x=o.x+0.3+i*0.05;e.y=o.y;e.frozen=0;}' +
+    'b.fireSigil(idx,b.board.at(idx),C.sigilStats("frost",1));' +
+    'return {ward:b.ward,cap:C.WARD.cap};})()');
+  check('霜纹开火叠霜盾（support 的独立生存线）', ward.ward > 0 && ward.ward <= ward.cap, ward);
+  var burst = await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'b.ward=0;var e=b.spawnEnemy("mite",0);e.x=0.2;e.y=0.2;e.frozen=0;' +
+    'var before=b.baseHp;b.attackCampfire(e);return {loss:before-b.baseHp,burst:b.level.rule.chillBurst};})()');
+  check('没被冻住的怪冲撞会触发冰爆', burst.loss >= burst.burst, burst);
   await screenshot('13-layout-hedge.png');
 
   // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
@@ -458,7 +469,7 @@ async function main() {
   await sleep(250);
   await click(240, 690, 700);
   s = await state();
-  check('第三关机制是「空投增援」', s.rule === 'supply-drop', s.rule);
+  check('第三关机制是「空投堵塞」', s.rule === 'supply-drop', s.rule);
   var beforeDrop = await evaluate('window.__QA__.app.battle.board.items().length');
   await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=2;b.state="intermission";' +
     'b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
@@ -490,7 +501,7 @@ async function main() {
   check('夜袭怪进入黑暗（只有同侧符印能命中）', charge.shadow === true, charge);
   await screenshot('31-rule-lane-charge.png');
 
-  // 关卡机制：L3 满棋盘时空投箱压住两枚符印（10 秒不能充能）
+  // 关卡机制：L3 满棋盘时空投箱压住三枚符印（9 秒不能充能 + 压低耐久上限）
   await evaluate('window.__QA__.openLoadout(2)');
   await sleep(250);
   await click(240, 690, 700);
@@ -500,9 +511,13 @@ async function main() {
     'b.wave=2;b.state="intermission";b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
   var locks = await evaluate('window.__QA__.app.battle.board.items()' +
     '.filter(function(it){return it.item.lockTimer>0;}).length');
-  check('满棋盘时空投压住 2 枚符印', locks === 2, locks);
+  check('满棋盘时空投压住 3 枚符印', locks === 3, locks);
   var lockEvents = await evaluate('window.__QA__.app.battle.supplyBlocks');
   check('记录空投堵塞次数', lockEvents === 1, lockEvents);
+  var capState = await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    'b.update(1/60);return {cap:b.hpCap(),max:b.maxHp,hp:b.baseHp,rule:b.level.rule.lockCap};})()');
+  check('堵塞同时压低篝火耐久上限（每枚 -12）', capState.cap === capState.max - 36, capState);
+  check('耐久被压到上限、治疗填不回来', capState.hp <= capState.cap, capState);
   await screenshot('32-rule-supply-block.png');
 
   // 失败 + mock 广告复活

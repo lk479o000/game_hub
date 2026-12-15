@@ -311,7 +311,7 @@ test('关卡机制 · 夜袭冲锋：被点名一侧的怪更快更疼，另一�
   assertEqual(normal.charged, false, '另一侧不受影响');
 });
 
-test('关卡机制 · 空投堵塞：满棋盘时压住符印 6 秒，期间不充能', function () {
+test('关卡机制 · 空投堵塞：满棋盘时压住 3 枚符印 8 秒，期间不充能', function () {
   var battle = new Battle({ seed: 29, levelIndex: 2 });
   var cells = battle.layout.placeable;
   for (var i = 0; i < Math.min(cells.length, battle.level.countLimit); i++) {
@@ -324,15 +324,115 @@ test('关卡机制 · 空投堵塞：满棋盘时压住符印 6 秒，期间不�
   assert(events.some(function (e) { return e.t === 'reinforceBlocked'; }), '发出堵塞事件');
   assertEqual(battle.reinforceCount, 0, '没有白送符印');
   var locked = battle.board.items().filter(function (it) { return it.item.lockTimer > 0; });
-  assertEqual(locked.length, 2, '压住两枚符印（lockCount=2）');
+  assertEqual(locked.length, 3, '压住三枚符印（lockCount=3）');
   var index = locked[0].index;
   var beforeCharge = battle.board.at(index).charge;
   battle.onHeroEnter({ index: index });
   assertEqual(battle.board.at(index).charge, beforeCharge, '堵塞期间踩了也不充能');
-  advanceReal(battle, 10.4);
-  assertEqual(battle.board.at(index).lockTimer, 0, '10 秒后解除');
+  advanceReal(battle, 8.4);
+  assertEqual(battle.board.at(index).lockTimer, 0, '8 秒后解除');
   battle.onHeroEnter({ index: index });
   assert(battle.board.at(index).charge > beforeCharge, '解除后恢复充能');
+});
+
+test('霜盾：霜纹符命中叠盾，冲撞时优先吸收（support 的独立生存线）', function () {
+  var battle = new Battle({ seed: 31, levelIndex: 5 });
+  var cell = battle.layout.placeable[0];
+  battle.board.place(cell, battle.board.createItem('frost', 1));
+  var foes = [];
+  for (var i = 0; i < 3; i++) {
+    var e = battle.spawnEnemy('mite', 0);
+    e.x = 1.2 + i * 0.05;
+    e.y = 0.4;
+    foes.push(e);
+  }
+  battle.enemies = foes;
+  battle.drainEvents();
+  for (var c = 0; c < 3; c++) battle.onHeroEnter({ index: cell });
+  var events = battle.drainEvents();
+  var fire = events.filter(function (ev) { return ev.t === 'sigilFire'; })[0];
+  assert(fire && fire.ward > 0, '霜纹开火叠盾: ' + (fire && fire.ward));
+  assertEqual(fire.ward, 3 * (Config.WARD.perHit), '每命中 1 个敌人 +' + Config.WARD.perHit);
+  assert(battle.ward <= Config.WARD.cap, '盾不超过上限');
+
+  // 冲撞先扣盾
+  var guard = battle.enemies[0];
+  guard.x = 1.75;
+  guard.y = 0;
+  guard.state = 'attack';
+  guard.atkTimer = 0;
+  guard.frozen = 4;      // 冻住，避免冰爆干扰（L6 没有冰爆规则）
+  var hpBefore = battle.baseHp;
+  var wardBefore = battle.ward;
+  battle.updateEnemies(0.02);
+  assert(battle.ward < wardBefore, '盾被消耗');
+  var absorbed = wardBefore - battle.ward;
+  assertEqual(hpBefore - battle.baseHp, Math.max(0, guard.damage - absorbed),
+    '耐久只扣「冲撞伤害 − 吸收」');
+  assertEqual(battle.getSummary().wardAbsorbed, absorbed, '吸收量记入结算');
+});
+
+test('冰爆：L4 没被冻住的怪冲撞额外掉耐久', function () {
+  function hit(frozen) {
+    var battle = new Battle({ seed: 32, levelIndex: 3 });
+    var e = battle.spawnEnemy('mite', 0);
+    e.x = 1.75;
+    e.y = 0;
+    e.state = 'attack';
+    e.atkTimer = 0;
+    e.frozen = frozen;
+    battle.enemies = [e];
+    var before = battle.baseHp;
+    battle.updateEnemies(0.02);
+    return { drop: before - battle.baseHp, base: e.damage };
+  }
+  var rushing = hit(0);
+  var chilled = hit(4);
+  assertEqual(rushing.drop, rushing.base + Config.LEVELS[3].rule.chillBurst, '未冻住：冲撞 + 冰爆');
+  assertEqual(chilled.drop, chilled.base, '冻住：没有冰爆');
+});
+
+test('空投堵塞：满棋盘时优先砸最高阶符印（合成后不留格代价最大）', function () {
+  var battle = new Battle({ seed: 33, levelIndex: 2 });
+  var cells = battle.layout.placeable;
+  var strong = battle.board.createItem('spear', 2);
+  battle.board.place(cells[0], strong);
+  for (var i = 1; i < Math.min(cells.length, battle.level.countLimit); i++) {
+    battle.board.place(cells[i], battle.board.createItem('spear', 1));
+  }
+  battle.wave = 2;
+  battle.state = 'intermission';
+  battle.beginWave(true);
+  assert(strong.lockTimer > 0, '最高阶符印被压住');
+});
+
+test('箱压火头：堵塞期间篝火耐久上限下降，解除后上限恢复但血不回来', function () {
+  var battle = new Battle({ seed: 34, levelIndex: 2 });
+  var cells = battle.layout.placeable;
+  for (var i = 0; i < Math.min(cells.length, battle.level.countLimit); i++) {
+    battle.board.place(cells[i], battle.board.createItem('spear', 1));
+  }
+  battle.baseHp = battle.maxHp;
+  battle.wave = 2;
+  battle.state = 'intermission';
+  battle.beginWave(true);
+  battle.update(1 / 60);
+  var cap = battle.maxHp - 3 * Config.LEVELS[2].rule.lockCap;
+  assertEqual(battle.hpCap(), cap, '三枚被压 → 上限 -36');
+  assertEqual(battle.baseHp, cap, '当前耐久被压到上限');
+  assert(battle.drainEvents().some(function (e) { return e.t === 'crateSqueeze'; }), '发出箱压事件');
+  // 治疗不能越过上限：直接走充能开火路径
+  var herb = battle.board.createItem('herb', 3);
+  battle.board.slots[0] = herb;
+  battle.baseHp = cap - 10;
+  var before = battle.baseHp;
+  battle.fireSigil(0, herb, Config.sigilStats('herb', 3));
+  assert(battle.baseHp > before, '治疗仍然生效');
+  assert(battle.baseHp <= cap, '但填不过被压低的上限: ' + battle.baseHp + ' <= ' + cap);
+  var healedHp = battle.baseHp;
+  advanceReal(battle, 8.4);
+  assertEqual(battle.hpCap(), battle.maxHp, '解除后上限恢复');
+  assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
 });
 
 test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {

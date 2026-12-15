@@ -2222,6 +2222,30 @@
     ctx.arc(o.x, o.y, o.r - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
     ctx.stroke();
 
+    // 被空投箱压低的上限：外圈用暗红标出，玩家能看出「血条顶到头也没满」
+    var capRatio = C.clamp(battle.hpCap() / battle.maxHp, 0, 1);
+    if (capRatio < 0.999) {
+      ctx.strokeStyle = 'rgba(150,70,52,0.85)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r - 5,
+        -Math.PI / 2 + Math.PI * 2 * capRatio, -Math.PI / 2 + Math.PI * 2 * 0.999);
+      ctx.stroke();
+      txt(ctx, '压', o.x + o.r - 8, o.y - o.r + 6, 9, '#ffb066', 'center', '700');
+    }
+
+    // 霜盾：外圈青色护盾，长度按剩余护盾占耐久上限的比例
+    if (battle.ward > 0) {
+      var wardRatio = C.clamp(battle.ward / battle.maxHp, 0, 1);
+      ctx.strokeStyle = 'rgba(120,220,255,0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r + 3,
+        -Math.PI / 2 + Math.PI * 2 * ratio,
+        -Math.PI / 2 + Math.PI * 2 * Math.min(1, ratio + wardRatio));
+      ctx.stroke();
+    }
+
     drawFire(ctx, o.x, o.y + 11, 0.44, app.time, 0.62);
 
     txt(ctx, String(Math.ceil(battle.baseHp)), o.x, o.y + 17, 10.5, color, 'center', '700');

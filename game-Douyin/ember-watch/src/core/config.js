@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.5.0';
+  var VERSION = '2.6.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -65,6 +65,13 @@
 
   /** 首领狂暴：在场超过 enrageAfter 秒后伤害与攻击频率提升（只用于终结续航僵持） */
   var BOSS_ENRAGE = { damageScale: 1.35, intervalScale: 0.92 };
+
+  /**
+   * 霜盾：霜纹符每次命中敌人会给篝火叠一层护盾，优先吸收冲撞伤害。
+   * 这是「控制流」的独立生存线：不依赖全局减速，而是靠把霜纹打到更多目标上。
+   * 每命中 1 个敌人 +perHit，符印每阶再 +perLevel，总上限 cap。
+   */
+  var WARD = { cap: 32, perHit: 3, perLevel: 2 };
 
   /**
    * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
@@ -384,11 +391,14 @@
       id: 'L3', name: '药烟', subtitle: '学会修补篝火',
       tip: '十字阵 + 空投：每 2 波白得一枚随机符印，记得留空格',
       rule: {
-        id: 'supply-drop', name: '空投增援',
+        id: 'supply-drop', name: '空投堵塞',
         reinforceEvery: 2,
-        lockTime: 10,
-        lockCount: 2,
-        tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子砸在 2 枚符印上，10 秒不能充能'
+        lockTime: 8,
+        lockCount: 3,
+        lockStrongest: true,
+        lockCap: 12,
+        tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子压住 3 枚最高阶符印 8 秒，'
+          + '每压 1 枚篝火耐久上限 -12（治疗也填不回来）'
       },
       pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4, layout: 'cross',
       startCoins: 44, hpScale: 1.35, flow: '回落',
@@ -405,6 +415,7 @@
       rule: {
         id: 'frost', name: '寒霜易感',
         chillRush: 3.2,
+        chillBurst: 20,
         tip: '这一关的怪物「没被冻住就跑得飞快」（移速 ×3.2）：霜纹覆盖断了就会漏怪'
       },
       pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
@@ -710,6 +721,7 @@
     CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,
     BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
     BOSS_ENRAGE: BOSS_ENRAGE,
+    WARD: WARD,
     SIGILS: SIGILS,
     SIGIL_ORDER: SIGIL_ORDER,
     TIERS: TIERS,
