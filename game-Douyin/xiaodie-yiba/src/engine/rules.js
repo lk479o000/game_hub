@@ -494,9 +494,10 @@ function createStarterCard() {
         totalDots: 0,
     };
 }
-function createMatch(playerCount = gameConfig_1.DEFAULT_PLAYER_COUNT, seed = Date.now() >>> 0) {
+function createMatch(playerCount = gameConfig_1.DEFAULT_PLAYER_COUNT, seed = Date.now() >>> 0, options = {}) {
     const count = Math.max(gameConfig_1.MIN_PLAYER_COUNT, Math.min(gameConfig_1.MAX_PLAYER_COUNT, playerCount));
     const template = (0, cards_1.generateDeckTemplate)(seed);
+    const deckSize = Math.max(6, Math.min(gameConfig_1.DECK_SIZE, Math.floor(options.deckSize || gameConfig_1.DECK_SIZE)));
     const players = [];
     for (let i = 0; i < count; i += 1) {
         const color = gameConfig_1.COLOR_ORDER[i % gameConfig_1.COLOR_ORDER.length];
@@ -506,7 +507,7 @@ function createMatch(playerCount = gameConfig_1.DEFAULT_PLAYER_COUNT, seed = Dat
             color,
             symbol: gameConfig_1.PLAYER_COLORS[color].symbol,
             isHuman: i === 0,
-            deck: (0, cards_1.instantiateDeck)(template, i),
+            deck: (0, cards_1.instantiateDeck)(template, i).slice(0, deckSize),
         });
     }
     const starter = {
@@ -529,6 +530,7 @@ function createMatch(playerCount = gameConfig_1.DEFAULT_PLAYER_COUNT, seed = Dat
         ended: false,
         turnCount: 0,
         seed,
+        deckSize,
         log: [`牌局开始：${players[starterIndex].name} 先手`],
     };
 }
@@ -552,8 +554,8 @@ function autoPlayStep(state, choose) {
 function totalRemainingCards(state) {
     return state.players.reduce((sum, p) => sum + p.deck.length, 0);
 }
-function expectedTotalCards(playerCount) {
-    return playerCount * gameConfig_1.DECK_SIZE;
+function expectedTotalCards(playerCount, deckSize = gameConfig_1.DECK_SIZE) {
+    return playerCount * deckSize;
 }
 function cardCountOnBoard(state) {
     return state.board.filter((c) => c.owner >= 0).length;

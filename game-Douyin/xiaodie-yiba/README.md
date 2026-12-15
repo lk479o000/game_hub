@@ -13,7 +13,7 @@
 
 ```bash
 # 可选：本地自检（Node 18+）
-npm test      # 引擎回归（15 局完整对局 + 单独放置）+ 小游戏冒烟测试
+npm test      # 引擎回归 + 局外成长回归 + 小游戏冒烟测试
 npm run check # 工程体检：JSON、入口、小程序残留、require 解析、打包忽略项
 ```
 
@@ -35,15 +35,16 @@ xiaodie-yiba/
 ├── project.config.json     # compileType=game，含打包忽略项
 ├── src/
 │   ├── app.js              # 对局状态机 + 渲染循环 + 输入分发
+│   ├── meta.js             # 局外成长：每日挑战种子/打卡/成就（纯函数）
 │   ├── platform.js         # tt / canvas / storage 适配层
-│   ├── storage.js          # 本地存档（星币、最佳、引导状态）
+│   ├── storage.js          # 本地存档（星币、最佳、每日、成就、引导状态）
 │   ├── ads/                # 广告适配（真实 tt API + 应用内 Mock）
-│   ├── config/             # 游戏参数、颜色、调试开关
-│   ├── engine/             # 纯逻辑：牌组、几何、合法性、计分、AI（含 selftest）
-│   ├── render/             # 画布件：卡面、棋盘、主题
-│   └── ui/                 # 首页、对局、结算、规则、Mock 广告弹层
+│   ├── config/             # 游戏参数、模式、难度、颜色、调试开关
+│   ├── engine/             # 纯逻辑：牌组、几何、合法性、计分、分级 AI（含 selftest）
+│   ├── render/             # 画布件：卡面、棋盘（含落子动效）、主题
+│   └── ui/                 # 首页、对局、结算、规则、成就、Mock 广告弹层
 ├── docs/                   # 玩法设计 / 开发计划 / 广告接入 / 验证报告
-└── tools/                  # 自检脚本（打包时忽略，不进小游戏包）
+└── tools/                  # 自检脚本：engine / meta / 冒烟 / 打包体检（不进小游戏包）
 ```
 
 `src/engine`、`src/config`、`src/utils` 的 JS 由原 TypeScript 源码直接编译而来，规则与数值未改动；
@@ -55,9 +56,28 @@ xiaodie-yiba/
 - 每回合从牌堆顶/底二选一，旋转/翻面后用一个形状精准覆盖桌面同形状。
 - 除对齐形状外不能压其他形状/圆点；只能与一张牌部分重叠。
 - 顶/底都无处可放时，可单独放在空白处。
-- 18 张打完，露出圆点最多者获胜。
+- 牌堆打完，露出圆点最多者获胜。
 - 「叠击」：单次落子压住对手圆点会累积连击，结算获得额外星币（不影响胜负）。
-- 首次进入有分步新手引导；规则弹层提供 30 秒上手图示与教学局。
+- 首次进入有分步新手引导（脉冲描边指出下一步该点哪里）；规则弹层提供 30 秒上手图示与教学局。
+
+### 模式与难度曲线
+
+| 模式 | 牌堆 | AI 强度 | 星币倍率 |
+| --- | --- | --- | --- |
+| 经典局 | 18 张 | ★☆☆ 起 | ×1 |
+| 快攻局 | 12 张 | ★☆☆ 起 | ×0.8 |
+| 极限局 | 18 张 | ★★★ | ×1.6 |
+| 每日挑战 | 18 张 | ★★★ | ×1.4 + 首胜 60 星币 |
+
+- AI 强度 = 模式基础强度 + 熟练度（每 5 局 +1，封顶 ★★★），强度越高思考越快、越会优先压制领先对手；
+- 轻松 AI 会在前几手里随机放过最佳落点，极限 AI 在近似最优解中优先压掉对手点数最多的位置；
+- 每日挑战按设备本地日期取种子（同日期全网同牌序），每天只记录最佳成绩，首次完成发星币，连续打卡累计天数。
+
+### 局外成长
+
+- 星币：结算获得（含叠击加成与模式倍率），可看广告翻倍；
+- 成就：初尝胜果、三连叠击、叠击大师、露点专家、每日打卡、十局老手、星币收藏家；
+- 成就与每日记录全部本地存档（`xiaodie-yiba.profile.v1`），不参与匹配、不影响对局公平。
 
 详细规则与几何实现见 [docs/GAME_DESIGN.md](./docs/GAME_DESIGN.md)，本轮优化与变现方案见 [docs/优化与变现方案.md](./docs/优化与变现方案.md)。
 
@@ -76,23 +96,15 @@ xiaodie-yiba/
 
 ## 验证状态
 
-- 引擎回归：`npm test` 覆盖 2/3/4 人 × 5 个种子的完整对局与单独放置，全部通过。
-- 小游戏冒烟：假 canvas + 假 tt 跑通「首页 → 规则 → 对局 → 选牌 → 候选 → 预览 → 确认 → 提示 → 结算 → 翻倍/回溯」。
+- 引擎回归：`tools/engine.test.js` 覆盖 2/3/4 人 × 5 个种子的完整对局、单独放置、模式牌堆与 AI 分级确定性。
+- 局外成长回归：`tools/meta.test.js` 覆盖每日种子、跨天换题、同日最佳、连续打卡、成就解锁与去重。
+- 小游戏冒烟：假 canvas + 假 tt 跑通「首页 → 模式/人数 → 规则 → 对局 → 选牌 → 候选 → 预览 → 确认 → 提示 → 结算 → 翻倍/回溯 → 每日挑战 → 成就面板」。
 - 静态体检：`npm run check` 校验 JSON、入口文件、无 `app.json`/`app.js` 等小程序残留、require 可解析、打包忽略项。
 - 历史界面证据（小程序形态）见 [docs/evidence/](./docs/evidence/)，说明见 [docs/VERIFICATION.md](./docs/VERIFICATION.md)；小游戏形态需在开发者工具重新导入后复验。
 - 未完成：真实广告位需替换后真机验证；预览/上传当前账号无该 AppID 的 IDE 权限。
 
 ## 调试桥
 
-开发期 `src/config/gameConfig.js` 中 `DEBUG_BRIDGE_ENABLED = true`，抖音模拟器可通过：
-
-```js
-tt.__XIAODIE_DEBUG__.getState()
-tt.__XIAODIE_DEBUG__.start(3, 20261206)
-tt.__XIAODIE_DEBUG__.autoPlayAll()
-tt.__XIAODIE_DEBUG__.tapById('btn-start')
-tt.__XIAODIE_DEBUG__.showRewarded('revive')
-tt.__XIAODIE_DEBUG__.revive()
-```
-
-发布前请改为 `false`。
+开发期 `src/config/gameConfig.js` 中 `DEBUG_BRIDGE_ENABLED = true`（首页页脚会显示「调试桥开启（发布前关闭）」提示），
+抖音模拟器可通过 `tt.__XIAODIE_DEBUG__` 调用 `getState()` / `start(3, 20261206)` / `autoPlayAll()` /
+`tapById('btn-start')` / `showRewarded('revive')` / `revive()`。发布前请改为 `false`。

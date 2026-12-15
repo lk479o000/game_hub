@@ -5,6 +5,6 @@
   "description": "小叠一把 - 几何卡牌叠放覆盖（抖音小游戏，原生 Canvas）",
   "scripts": {
     "check": "node tools/check-pack.js",
-    "test": "node tools/engine.test.js && node tools/tt-smoke.test.js"
+    "test": "node tools/engine.test.js && node tools/meta.test.js && node tools/tt-smoke.test.js"
   }
 }

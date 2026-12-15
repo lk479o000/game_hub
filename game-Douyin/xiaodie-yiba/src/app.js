@@ -5,6 +5,7 @@
 'use strict';
 
 var storage = require('./storage');
+var metaMod = require('./meta');
 var cfg = require('./config/gameConfig');
 var cardsEngine = require('./engine/cards');
 var rulesEngine = require('./engine/rules');
@@ -47,8 +48,6 @@ function computePileLegalCounts(match) {
 function createApp(platform, options) {
   var opts = options || {};
   var adService = adServiceMod.createAdService(platform);
-  var aiDelayMin = opts.aiDelayMin != null ? opts.aiDelayMin : cfg.AI_DELAY_MIN;
-  var aiDelayMax = opts.aiDelayMax != null ? opts.aiDelayMax : cfg.AI_DELAY_MAX;
 
   var aiTimer = null;
   var dirty = true;
@@ -58,6 +57,8 @@ function createApp(platform, options) {
   var state = {
     screen: 'home',
     playerCount: cfg.DEFAULT_PLAYER_COUNT,
+    mode: 'classic',
+    aiLevel: 1,
     match: null,
     starting: false,
 
@@ -92,6 +93,11 @@ function createApp(platform, options) {
     showResult: false,
     rewardDoubled: false,
     lastReward: 0,
+    dailyBonus: 0,
+    unlocked: [],
+    dailyReport: null,
+    resultShownAt: 0,
+    achievementsOpen: false,
     rulesOpen: false,
     rulesScroll: 0,
     rulesContentH: 0,
@@ -99,6 +105,8 @@ function createApp(platform, options) {
     profile: storage.loadProfile(platform),
     view: { zoom: 1, panX: 0, panY: 0 },
     toast: null,
+    tapFx: null,
+    lastPlaceAt: 0,
   };
   state.guideVisible = !state.profile.onboardingDone;
 
@@ -139,9 +147,64 @@ function createApp(platform, options) {
     }
   }
 
+  /** 统一开局：模式只影响牌堆张数 / AI 强度 / 种子，其余状态一致 */
+  function beginMatch(playerCount, mode, seed) {
+    clearAiTimer();
+    var aiLevel = mode.key === 'daily' ? Math.max(3, cfg.aiLevelFor('expert', state.profile.matches)) : cfg.aiLevelFor(mode.key, state.profile.matches);
+    var match = rulesEngine.createMatch(playerCount, seed, { deckSize: mode.deckSize });
+    var first = match.players[match.turn];
+    setState(clearSelectionState());
+    setState({
+      screen: 'playing',
+      playerCount: playerCount,
+      mode: mode.key,
+      aiLevel: aiLevel,
+      match: match,
+      result: null,
+      showResult: false,
+      rewardDoubled: false,
+      lastReward: 0,
+      dailyBonus: 0,
+      unlocked: [],
+      dailyReport: null,
+      resultShownAt: 0,
+      aiThinking: false,
+      adBusy: false,
+      hintFreeUsed: false,
+      combo: 0,
+      bestCombo: 0,
+      coverFx: null,
+      history: [],
+      reviveCount: 0,
+      settlePrevProfile: null,
+      guideVisible: !state.profile.onboardingDone,
+      rulesOpen: false,
+      achievementsOpen: false,
+      starting: false,
+      view: { zoom: 1, panX: 0, panY: 0 },
+      message:
+        mode.name +
+        ' · ' +
+        first.name +
+        ' 先手（外侧最小点数 ' +
+        Math.min(
+          first.deck[0] ? first.deck[0].totalDots : 0,
+          first.deck[first.deck.length - 1] ? first.deck[first.deck.length - 1].totalDots : 0,
+        ) +
+        '）',
+    });
+    syncDerived();
+    actions.scheduleAiIfNeeded();
+  }
+
   var actions = {
     setPlayerCount: function (count) {
       setState({ playerCount: count });
+    },
+
+    setMode: function (modeKey) {
+      if (!cfg.GAME_MODES[modeKey] || modeKey === state.mode) return;
+      setState({ mode: modeKey });
     },
 
     setMessage: function (message) {
@@ -162,6 +225,7 @@ function createApp(platform, options) {
       setState({
         screen: 'home',
         match: null,
+        mode: state.mode === 'daily' ? 'classic' : state.mode,
         result: null,
         showResult: false,
         aiThinking: false,
@@ -173,6 +237,10 @@ function createApp(platform, options) {
         coverFx: null,
         reviveCount: 0,
         settlePrevProfile: null,
+        unlocked: [],
+        dailyReport: null,
+        dailyBonus: 0,
+        achievementsOpen: false,
         pileLegalCounts: { top: 0, bottom: 0 },
         visibleScores: [],
         rulesOpen: false,
@@ -182,44 +250,20 @@ function createApp(platform, options) {
       setState(clearSelectionState());
     },
 
-    startMatch: function (count) {
-      clearAiTimer();
+    startMatch: function (count, modeKey) {
       var playerCount = count || state.playerCount;
-      var match = rulesEngine.createMatch(playerCount, Date.now() >>> 0);
-      var first = match.players[match.turn];
-      setState(clearSelectionState());
-      setState({
-        screen: 'playing',
-        playerCount: playerCount,
-        match: match,
-        result: null,
-        showResult: false,
-        rewardDoubled: false,
-        lastReward: 0,
-        aiThinking: false,
-        adBusy: false,
-        hintFreeUsed: false,
-        combo: 0,
-        bestCombo: 0,
-        coverFx: null,
-        history: [],
-        reviveCount: 0,
-        settlePrevProfile: null,
-        guideVisible: !state.profile.onboardingDone,
-        rulesOpen: false,
-        starting: false,
-        view: { zoom: 1, panX: 0, panY: 0 },
-        message:
-          first.name +
-          ' 先手（外侧最小点数 ' +
-          Math.min(
-            first.deck[0] ? first.deck[0].totalDots : 0,
-            first.deck[first.deck.length - 1] ? first.deck[first.deck.length - 1].totalDots : 0,
-          ) +
-          '）',
-      });
-      syncDerived();
-      actions.scheduleAiIfNeeded();
+      var mode = cfg.GAME_MODES[modeKey] || cfg.GAME_MODES[state.mode] || cfg.GAME_MODES.classic;
+      beginMatch(playerCount, mode, Date.now() >>> 0);
+    },
+
+    startDaily: function () {
+      var view = metaMod.dailyView(state.profile, now());
+      beginMatch(3, cfg.DAILY_MODE, view.seed);
+      setState({ message: '每日挑战 ' + view.key + ' · 同日期同牌序，只记最佳成绩' });
+    },
+
+    toggleAchievements: function (open) {
+      setState({ achievementsOpen: open == null ? !state.achievementsOpen : !!open });
     },
 
     scheduleAiIfNeeded: function () {
@@ -229,7 +273,10 @@ function createApp(platform, options) {
       if (!player || player.isHuman) return;
       if (aiTimer) return;
       setState({ aiThinking: true });
-      var delay = aiDelayMin + Math.random() * Math.max(0, aiDelayMax - aiDelayMin);
+      var delayCfg = cfg.aiDelayFor(state.aiLevel);
+      var min = opts.aiDelayMin != null ? opts.aiDelayMin : delayCfg.min;
+      var max = opts.aiDelayMax != null ? opts.aiDelayMax : delayCfg.max;
+      var delay = min + Math.random() * Math.max(0, max - min);
       aiTimer = setTimeout(function () {
         aiTimer = null;
         actions.runAiTurn();
@@ -247,7 +294,7 @@ function createApp(platform, options) {
         setState({ aiThinking: false });
         return;
       }
-      var move = aiEngine.chooseAiMove(match, match.turn);
+      var move = aiEngine.chooseAiMove(match, match.turn, state.aiLevel);
       var ok = false;
       if (move) ok = rulesEngine.applyPlacement(match, move);
       if (!ok) {
@@ -258,6 +305,7 @@ function createApp(platform, options) {
       setState({
         match: match,
         aiThinking: false,
+        lastPlaceAt: ok ? now() : state.lastPlaceAt,
         message: ok ? player.name + ' 已出牌' : 'AI 无法出牌',
       });
       if (!ok) return;
@@ -440,8 +488,9 @@ function createApp(platform, options) {
         history: nextHistory,
         combo: nextCombo,
         bestCombo: Math.max(state.bestCombo, nextCombo),
-        coverFx: cover.dots > 0 ? { id: now(), dots: cover.dots, combo: nextCombo, owners: cover.owners } : null,
+        coverFx: cover.dots > 0 ? { id: now(), dots: cover.dots, combo: nextCombo, owners: cover.owners, x: placement.x, y: placement.y } : null,
         coverFxAt: now(),
+        lastPlaceAt: now(),
         message: cover.dots > 0 ? '压制 ' + cover.dots + ' 点！' : player.name + ' 已放置',
       });
       syncDerived();
@@ -475,6 +524,7 @@ function createApp(platform, options) {
         history: state.history.concat([snapshot]).slice(-12),
         combo: 0,
         coverFx: null,
+        lastPlaceAt: now(),
         message: '已单独放置在空白处',
       });
       syncDerived();
@@ -637,17 +687,26 @@ function createApp(platform, options) {
       var match = state.match;
       if (!match || !match.ended || state.showResult) return;
       var result = rulesEngine.computeResult(match);
-      var reward = cfg.calcStarReward(result.humanScore, state.bestCombo);
+      var mode = cfg.GAME_MODES[state.mode] || cfg.GAME_MODES.classic;
+      var rewardBase = cfg.calcStarReward(result.humanScore, state.bestCombo, mode.rewardMul);
       var prevProfile = Object.assign({}, state.profile);
-      var profile = Object.assign({}, prevProfile);
-      profile.starCoins += reward;
-      profile.bestScore = Math.max(profile.bestScore, result.humanScore);
-      profile.bestCombo = Math.max(profile.bestCombo, state.bestCombo);
-      profile.matches += 1;
+      var record = metaMod.recordMatch(prevProfile, {
+        score: result.humanScore,
+        bestCombo: state.bestCombo,
+        won: result.winnerIndexes.indexOf(0) >= 0,
+        mode: state.mode,
+        reward: rewardBase,
+        now: now(),
+      });
+      var profile = record.profile;
       setState({
         result: result,
         showResult: true,
-        lastReward: reward,
+        resultShownAt: now(),
+        lastReward: rewardBase,
+        dailyBonus: Math.max(0, record.reward - rewardBase),
+        dailyReport: record.daily,
+        unlocked: record.unlocked,
         rewardDoubled: false,
         settlePrevProfile: prevProfile,
         profile: profile,
@@ -672,21 +731,33 @@ function createApp(platform, options) {
     },
 
     nextMatch: function () {
-      actions.startMatch(state.playerCount);
+      if (state.mode === 'daily') {
+        actions.startDaily();
+        return;
+      }
+      actions.startMatch(state.playerCount, state.mode);
     },
 
-    debugStartMatch: function (count, seed) {
+    debugStartMatch: function (count, seed, modeKey) {
       clearAiTimer();
-      var match = rulesEngine.createMatch(count, seed);
+      var mode = cfg.GAME_MODES[modeKey] || cfg.GAME_MODES[state.mode] || cfg.GAME_MODES.classic;
+      var aiLevel = cfg.aiLevelFor(mode.key, state.profile.matches);
+      var match = rulesEngine.createMatch(count, seed, { deckSize: mode.deckSize });
       setState(clearSelectionState());
       setState({
         screen: 'playing',
         playerCount: count,
+        mode: mode.key,
+        aiLevel: aiLevel,
         match: match,
         result: null,
         showResult: false,
         rewardDoubled: false,
         lastReward: 0,
+        dailyBonus: 0,
+        unlocked: [],
+        dailyReport: null,
+        resultShownAt: 0,
         aiThinking: false,
         adBusy: false,
         hintFreeUsed: false,
@@ -723,7 +794,7 @@ function createApp(platform, options) {
         if (!ok) break;
       }
       syncDerived();
-      setState(Object.assign({ match: match, aiThinking: false }, clearSelectionState()));
+      setState(Object.assign({ match: match, aiThinking: false, lastPlaceAt: now() }, clearSelectionState()));
       if (match.ended) actions.finishCurrentMatch();
     },
 
@@ -775,6 +846,9 @@ function createApp(platform, options) {
         playerCount: state.playerCount,
         showResult: state.showResult,
         aiThinking: state.aiThinking,
+        mode: state.mode,
+        aiLevel: state.aiLevel,
+        deckSize: state.match ? state.match.deckSize : null,
         selectedPile: state.selectedPile,
         selectedCardId: state.selectedCardId,
         candidateCount: state.candidates.length,
@@ -793,6 +867,11 @@ function createApp(platform, options) {
         pileLegalCounts: state.pileLegalCounts,
         guideVisible: state.guideVisible,
         profile: state.profile,
+        daily: metaMod.dailyView(state.profile, now()),
+        achievements: { total: metaMod.ACHIEVEMENTS.length, unlocked: metaMod.unlockedCount(state.profile), last: state.unlocked.map(function (a) { return a.id; }) },
+        dailyReport: state.dailyReport,
+        dailyBonus: state.dailyBonus,
+        resultShownAt: state.resultShownAt,
         result: state.result
           ? {
               humanScore: state.result.humanScore,
@@ -859,6 +938,7 @@ function createApp(platform, options) {
   }
 
   function dispatchTap(x, y) {
+    state.tapFx = { x: x, y: y, at: now() };
     for (var i = hotspots.length - 1; i >= 0; i -= 1) {
       var hit = hotspots[i];
       if (inside(hit, x, y)) {
@@ -890,13 +970,16 @@ function createApp(platform, options) {
       } else {
         gameView.draw(ctx, app);
       }
-      if (state.rulesOpen) {
+      if (state.achievementsOpen) {
+        overlays.drawAchievements(ctx, app);
+      } else if (state.rulesOpen) {
         overlays.drawRules(ctx, app);
       } else if (state.showResult && state.result) {
         overlays.drawResult(ctx, app);
       }
       overlays.drawMockAd(ctx, app);
       overlays.drawToast(ctx, app);
+      overlays.drawTapFx(ctx, app);
       dirty = false;
     },
     tap: function (x, y) {
@@ -972,7 +1055,11 @@ function createApp(platform, options) {
         state.screen === 'home' ||
         (state.coverFx && now() - state.coverFxAt < 1250) ||
         state.combo >= 2 ||
-        !!state.toast;
+        !!state.toast ||
+        (state.tapFx && now() - state.tapFx.at < 260) ||
+        (state.lastPlaceAt > 0 && now() - state.lastPlaceAt < 280) ||
+        (state.showResult && now() - state.resultShownAt < 300) ||
+        (state.guideVisible && state.screen === 'playing');
       if (dirty || animate) app.render();
       else dirty = false;
       platform.raf(app.frame);
