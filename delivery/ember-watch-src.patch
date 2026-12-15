@@ -1,19 +1,18 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..dd4cbbd
+index 0000000..a4b2987
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
-@@ -0,0 +1,693 @@
+@@ -0,0 +1,768 @@
 +# 篝火守夜人 · Ember Watch
 +
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.9）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.10）
 +>
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> v2.9 做三件事：**符印稀有度**（白绿蓝橙红彩，接进携带池、商店与升级成长）、
-+> **两条战斗交互**（暴击 + 钉住，配合矛/弓与霜纹）、
-+> **L5 关卡方式改成「护送」**（提灯人当拦截点与补给线），并把 L6 aoe 从 38% 拉回 67%。
-+> 仍然没有用首领免疫、全体减伤、额外冲撞伤害。
++> v2.10 只做两件事：**把 L5「带月光草的单体流」从 0% 救回 58%**（护送溢出改护罩 +
++> 月光回响），以及**给 L6 加一条非 DPS 过关条件「黎明时篝火 ≥40% 耐久」**，把 balanced 从 96% 压回 63%。
++> 仍然没有用首领免疫、全体减伤、额外冲撞伤害，也没有加回商店。
 +> 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
 +
 +| 30 秒准备 · 商店 + 稀有度 | 战场补给（第 1 波后金币去向） | L5 护送 · 提灯人守灯火 |
@@ -23,7 +22,81 @@ index 0000000..dd4cbbd
 +10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
 +> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
 +
-+## v2.9：先列问题（玩家视角）
++## v2.10：先列问题（玩家视角）
++
++| # | 问题 | 证据（v2.9 · 24 种子） |
++| --- | --- | --- |
++| 1 | **L5 带月光草的单体流仍然 0%**：护送补给把治疗位挤成了废位，4 格里少一个输出就清不完 | L5 single 0%（W5×16 + W4×8） |
++| 2 | **上一轮「护送溢出抬耐久上限」是无效设计**：满血送达只是把上限从 70 抬到 94，挡不住漏怪，也换不来清场速度 | 24 种子逐项相同：single 仍 0%，其余五路一字未变 |
++| 3 | **L6 balanced 96%**：混搭流既有霜纹破甲、又有火环清群，只靠 DPS 就能通关，长夜没有第二个门槛 | L6 balanced 96%（仅 1 负） |
++
++## v2.10：对标 1 条可迁移优点 → 2 条落地
++
++| # | 可迁移优点 | 可核验来源 | 本轮 |
++| --- | --- | --- | --- |
++| 1 | 塔防的过关条件不只有「全清」：守点/限时/护送的判定可以改成「撑住一段时间后按状态结算」 | Kingdom Rush 的关卡目标除了 kill all 还有 survive / protect，胜负看「有没有守住」<https://allgameguides.com/games/kingdom-rush/guides/tips/>；《保卫萝卜》用「守住萝卜血量」作为结算口径 <https://a.9game.cn/news/12204182.html> | **落地 2**：L6 加「黎明时篝火 ≥40% 耐久」的非 DPS 结算口径 |
++| 2 | 辅助位要能被「转化」成输出，否则就是白占编队格子 | 《向僵尸开炮》技能搭配里，辅助/控制技能要能触发二次伤害才进主流构筑 <https://m.ali213.net/news/gl2606/1781087.html> | **落地 1**：L5「月光回响」+「提灯护罩」，让月光草与护送补给都能转成战力 |
++
++## v2.10：改了什么
++
++**1）L5：护送溢出从「抬耐久上限」改成「提灯护罩」**
++
++- 提灯人抵达时先补耐久缺口（12 点），**补满后溢出的补给凝成护罩**（每次最多 +8、本关累计 24），
++  护罩**不挑伤害来源**——连蚀根虫的穿盾根须也一起吸收（霜盾挡不住的，护罩挡得住）。
++- UI：篝火外圈金色护罩弧 + `罩 12` 小字；HUD 护送行末尾追加 `· 护罩 12`；受击时飘 `护罩 -7`。
++- **验证结论（诚实记录）**：单改护罩对 24 种子**完全没有影响**（single 仍 0%，其余五路一字未变）——
++  因为单体的瓶颈不是「挨不挨打」，而是「4 个格子少一个输出就清不完」。这条改动保留，但它不是解药。
++
++**2）L5：「月光回响」——把治疗位变成输出位（这条才是解药）**
++
++- 本关规则 `herbEcho`：月光草每次开火时，**最高阶的守夜矛/月牙弓立刻跟着白打一枪**（不消耗它的充能）。
++  月光草之前因为「满血就不开火」几乎不参与战斗，现在它成了给单体符印加速的引擎。
++- 表现：月光草的绿色治疗环之外，对应符印格会闪一圈绿光并飘「月光回响」。
++- 效果：**L5 single 0% → 58%**，而 aoe / pure / support / balanced / casual **五路一个百分点都没动**。
++
++**3）L6：「黎明时篝火 ≥ 40% 耐久」——非 DPS 过关条件**
++
++- 清完最后一波不再直接判胜：还要看**黎明那一刻篝火剩多少耐久**。不足 40% 判「天亮火灭」
++  （`defeatReason = 'ember'`），结算页写明差在哪，且**不提供复活**（跟黎明超时同一条规则）。
++- HUD 在波次条下面常驻一行 `黎明需 ≥ 40% 耐久 · 当前 63%`（不达标时变橙红）。
++- 效果：**L6 balanced 96% → 63%**；aoe 67→63、support 83→79、single 63 不变、casual 4 不变。
++  它压的不是「伤害够不够」，而是「有没有让怪贴脸把火打空」。
++
++**验证**：headless **102/102**（新增：护罩吸收穿盾伤害 / 护送溢出凝成护罩且不再抬上限 /
++月光回响触发 / L6 耐久不足判负 + 达标判胜）、抖音入口冒烟、浏览器 E2E **116/116**
++（新增「补给溢出凝成护罩」「第 6 关有黎明耐久门槛」，并把 L6 演示种子换成能过门槛的）。
++新增截图 `38-finish-threshold.png`，`37-escort-result.png` 换成纯单体通关图。
++
++## v2.10：24 种子前后对比（同种子、同 6 种机器人）
++
++| 关 · 打法 | v2.9 | v2.10 | Δ | v2.10 失败波次 |
++| --- | --- | --- | --- | --- |
++| L1–L4 · 全部 6 种 | 71–100% | 71–100% | 0 | 无回退（逐项对比） |
++| **L5 · single（带月光草）** | **0%** | **58%** | **+58** | W5×10 |
++| L5 · aoe | 71% | 71% | 0 | W5×7 |
++| L5 · pure | 71% | 71% | 0 | W5×7 |
++| L5 · support | 79% | 79% | 0 | W5×5 |
++| L5 · balanced | 83% | 83% | 0 | W5×4 |
++| L5 · casual | 25% | 25% | 0 | W5×18 |
++| **L6 · balanced** | **96%** | **63%** | **−33** | W6×9（含耐久不达标） |
++| L6 · aoe | 67% | 63% | −4 | W6×9 |
++| L6 · single | 63% | 63% | 0 | W6×9 |
++| L6 · support | 83% | 79% | −4 | W6×5 |
++| L6 · pure | 0% | 0% | 0 | W5×7 / W6×17 |
++| L6 · casual | 4% | 4% | 0 | W6×23 |
++
++## v2.10：已知限制
++
++- **「护送溢出改护罩」本身不改胜率**：它只把「满血送达」的浪费从「抬上限」换成「可消耗的护罩」，
++  24 种子结果与 v2.9 完全一致。真正的解药是「月光回响」，两条一起上才把 single 拉到 58%。
++- **L5 single 58% 略低于 aoe/pure 的 71%**：带月光草的构筑仍然要牺牲一点清场速度，
++  但它已经从「必输」变成「可过」，且失败样本集中在第 5 波黎明前（不是第 4 波崩盘）。
++- **L6 的 40% 耐久门槛是硬阈值**：耐久比例在 38%–42% 之间的种子会非常敏感（一次冲撞决定胜负）。
++  选 40% 是因为它把 balanced 拉到 63% 且没有波及 single；若后续要更平滑，应改成「按耐久比例扣分」而不是二进制判负。
++- **L4 / L6 的 pure 仍 0%**：L4 寒霜易感、L6 冰甲都要求霜纹，属于「解法明确但不带就过不了」的关。
++- 音效仍复用现有 24 个生成音效；护罩吸收复用 `blocks`/`hit` 音，月光回响复用 `herb`。
++
++## v2.9：符印稀有度 + 暴击/钉住 + L5 护送
 +
 +| # | 问题 | 证据（v2.8 · 24 种子） |
 +| --- | --- | --- |
@@ -444,6 +517,8 @@ index 0000000..dd4cbbd
 +  越稀有的符印越值得攒钱与优先合成；边框/底色/抽到提示都按这一档着色。
 +- **暴击 / 连击（v2.9）**：只有单体符印（矛/弓）会暴击（7% + 3%/阶 + 1.5%/档，×1.8 伤害，
 +  命中被钉住目标概率 ×2）；连续命中同一目标 +12%/次、封顶 +36%，停火 1.6 秒清零。群伤/控制不吃。
++- **月光回响（v2.10，仅 L5）**：月光草每次开火时，最高阶的矛/弓立刻跟着白打一枪（不消耗它的充能）——
++  这是让「治疗位」在护送关里不当白板的关键。
 +
 +
 +- **霜盾**（v2.6）：霜纹符每次开火，按「命中目标数 ×（3 + 2×(阶-1)）」给篝火叠盾，总上限 32；
@@ -478,8 +553,8 @@ index 0000000..dd4cbbd
 +| 2 | 双焰 | 全 3×3 | 4 | 守夜矛、月牙弓 | 2 / 3 | 32 | 1.15 | **双线夜袭**：只从左右出怪；每波整波压在随机一侧并进入「黑暗」（**只有同侧符印能命中**），漏掉一侧就漏怪 |
 +| 3 | 药烟 | 十字阵 | 4 | 矛、弓、月光草 | 2 / 4 | 44 | 1.35 | **空投堵塞**：有空格才白得一枚；**没空格则箱子压住 3 枚最高阶符印 8 秒**，每压 1 枚篝火耐久上限 -12（治疗填不回上限），逼你留格或卖符 |
 +| 4 | 霜夜 | 林障 3×3 | 5 | 矛、火、霜纹符、月光草 | 3 / 5 | 66 | 2.00 | **寒霜易感 + 冰爆**：怪物**没被冻住时移速 ×3.2**，冲撞额外 20 伤害；霜纹只减速被命中的目标，覆盖断了就漏 |
-+| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮 · 黎明 + 护送**：篝火 70 耐久、82 秒天亮前必须清完；每波一位**提灯人**走向篝火（守灯火时拦怪、抵达补耐久/抬上限，单体符印在灯火下射程更远）；蚀根虫 8 秒结茧羽化成石背獾，獾倒下裂 3 只苔团 |
-+| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **霜封长夜**：首领 3 层甲，每层要**累计冻结 3 秒**才冻裂（单次冻结被压到 1.6 秒）；甲没碎完时长夜每 2.5 秒侵蚀篝火且封住治疗 |
++| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮 · 黎明 + 护送**：篝火 70 耐久、82 秒天亮前必须清完；每波一位**提灯人**走向篝火（守灯火时拦怪、抵达补耐久，补满后溢出的补给凝成**提灯护罩**，连穿盾根须都挡）；**月光回响**让月光草顺手给最高阶矛/弓补一枪；蚀根虫 8 秒结茧羽化成石背獾，獾倒下裂 3 只苔团 |
++| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **霜封长夜**：首领 3 层甲，每层要**累计冻结 3 秒**才冻裂（单次冻结被压到 1.6 秒）；甲没碎完时长夜每 2.5 秒侵蚀篝火且封住治疗；**非 DPS 过关条件：黎明时篝火必须剩 ≥40% 耐久**，清完但火只剩一两成也判「天亮火灭」 |
 +
 +- 机制只影响规则层（出怪方向 / 空投 / 符印数值 / 耐久上限 / 首领压力），渲染层不知道这些差异，全部读 `battle` 状态。
 +- 关卡选择页把机制名写在每行第二行（`布局 · 波数 · 机制`），进关时再弹一次机制说明，避免「不知道这关在考什么」。
@@ -623,7 +698,7 @@ index 0000000..dd4cbbd
 +- `balanced` 均衡：按本关池各买一枚，再合成；
 +- `casual` 手生：会按推荐随手买、但**从不合成**、马上开波、不挑阵容。
 +
-+**24 种子胜率 / 失败波次 / 真实均时（模拟 ÷ 0.78）/ 胜利时剩余耐久（v2.9）**
++**24 种子胜率 / 失败波次 / 真实均时（模拟 ÷ 0.78）/ 胜利时剩余耐久（v2.10）**
 +
 +| 关 | aoe | single | pure | support | balanced | casual |
 +| --- | --- | --- | --- | --- | --- | --- |
@@ -631,17 +706,18 @@ index 0000000..dd4cbbd
 +| L2 | 92%（W4×2）/ 57.6s / 39 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 75%（W4×6）/ 60.8s / 23 |
 +| L3 | 88%（W4×3）/ 69.1s / 89 | 100% / 57.3s / 39 | 100% / 57.3s / 39 | 88%（W4×3）/ 69.1s / 89 | 100% / 57.3s / 39 | 46%（W4×13）/ 64.6s / 37 |
 +| L4 | 96%（W5×1）/ 64.9s / 100 | 96%（W5×1）/ 86.7s / 97 | 0%（W4×23 W5×1）/ – / 0 | 92%（W5×2）/ 69.4s / 100 | 71%（W5×7）/ 62.6s / 65 | 92%（W5×2）/ 72.8s / 93 |
-+| L5 | 71%（W5×7）/ 98.4s / 92 | 0%（W4×8 W5×16）/ – / 0 | 71%（W5×7）/ 97.9s / 65 | 79%（W5×5）/ 98.3s / 89 | 83%（W5×4）/ 100s / 54 | 25%（W5×18）/ 102.4s / 33 |
-+| L6 | 67%（W6×8）/ 173.5s / 64 | 63%（W6×9）/ 179.8s / 97 | 0%（W5×7 W6×17）/ – / 0 | 83%（W6×4）/ 178.5s / 85 | 96%（W6×1）/ 180.7s / 51 | 4%（W6×23）/ 196.5s / 100 |
++| L5 | 71%（W5×7）/ 98.4s / 70 | 58%（W5×10）/ 100.7s / 57 | 71%（W5×7）/ 97.9s / 55 | 79%（W5×5）/ 98.3s / 69 | 83%（W5×4）/ 99.9s / 49 | 25%（W5×18）/ 102.4s / 30 |
++| L6 | 63%（W6×9）/ 173s / 66 | 63%（W6×9）/ 179.8s / 97 | 0%（W5×7 W6×17）/ – / 0 | 79%（W6×5）/ 178.4s / 89 | 63%（W6×9）/ 180.4s / 63 | 4%（W6×23）/ 196.5s / 100 |
 +
 +读法与结论：
 +
-+- **L5 不再「没群伤就 0%」**：`pure`（矛+弓，无火种/霜纹）71%，和 aoe 的 71% 持平；
-+  失败样本落在第 5 波黎明前，而不是像 v2.8 那样 20/24 卡在第 4 波。
-+- **L6 aoe 38% → 67%**：霜封进度靠「冻结时长」不变，但暴击 + 连击让单霜纹构筑的磨血效率上来，
-+  长夜侵蚀跳的次数变少；代价是 balanced 也水涨船高（96%）。
-+- **L2 / L3 / L4 仍有失败样本**（aoe/support/casual 都在 71%–96%），`pure` 在 L4 是 0%
-+  说明「霜纹覆盖」仍不可替代——但那是 L4 的教学目标，不是 L5 的问题。
++- **L5 六路都在 25%–83%**：带月光草的 `single` 从 0% 回到 58%（月光回响），
++  纯单体 `pure` 71%，和 aoe 持平；失败样本全在第 5 波黎明前。
++- **L6 五路挤在 63%–79%**（`pure` 0%、`casual` 4%）：`balanced` 从 96% 掉到 63%，
++  其中 W6×9 里有相当一部分是「清完了但黎明时耐久不到 40%」，也就是新加的非 DPS 口径在起作用。
++- **L2 / L3 / L4 仍有失败样本**（aoe/support/casual 都在 46%–96%），`pure` 在 L4 是 0%
++  说明「霜纹覆盖」仍不可替代——但那是 L4 的教学目标。
++
 +
 +- **对比上一轮（24 种子，v2.5 → v2.6）**：
 +
@@ -679,11 +755,10 @@ index 0000000..dd4cbbd
 +- **第 1 波后的金币消耗口已补上，但没有做「商店常驻」**：现在只能花在战场补给（修补/疾风，次数与冷却受限）
 +  和波末利息的取舍上；如果你想要更丰富的后期经济（例如波间战术卡、符文重铸），需要新开一轮设计。
 +  补给按钮是固定位置，暂时不支持自定义。
-+- **平衡靠模拟**：难度由 `test/bots.js` 的 6 种打法（含 v2.9 新增的 `pure` 纯单体）× 24 个种子校准。
-+  当前：L2 75–92%、L3 46–100%、L4 0/71–96%、L5 0/25–83%、L6 0/4–96%。
-+  - **L5「single（带月光草）」0%**：提灯人就是补给线，月光草在 L5 成为冗余位；
-+    同样的 4 格，带 2 矛 2 弓（`pure`）能到 71%，带 1 草就清不完。这是取舍，已在关卡提示写明。
-+  - **L6 balanced 96%**：暴击 + 连击 + 稀有度让熟练混搭流接近必胜；按约定本轮不再压 L6 数值。
++- **平衡靠模拟**：难度由 `test/bots.js` 的 6 种打法（含 `pure` 纯单体）× 24 个种子校准。
++  当前：L2 75–92%、L3 46–100%、L4 0/71–96%、L5 25–83%、L6 0/4–79%。
++  - **L5 single 58%**：靠「月光回响」把治疗位变成输出位；只改护送护罩（不改变量）时它仍是 0%。
++  - **L6 balanced 63%**：靠「黎明 ≥40% 耐久」这条非 DPS 口径压下来；单看 DPS 它是 L6 最强的一路。
 +  - **L3 casual 46%**：不合成 → 3/4 符印停摆时没有输出，是「不合成」的直接代价。
 +  - **L4 / L6 的 `pure` 0%**：L4 要霜纹覆盖、L6 冰甲只吃冻结时长，属于「解法明确但不带就过不了」的关。
 +- **关卡机制仍偏「规则型」**：双线夜袭 / 空投堵塞 / 寒霜易感 + 冰爆 / 兽潮分裂 / 长夜强攻 / 护送都是对现有循环的约束与加成，
@@ -823,13 +898,13 @@ index 0000000..ec0c083
 +}
 diff --git a/game-Douyin/ember-watch/package.json b/game-Douyin/ember-watch/package.json
 new file mode 100644
-index 0000000..4045a64
+index 0000000..2b9f019
 --- /dev/null
 +++ b/game-Douyin/ember-watch/package.json
 @@ -0,0 +1,14 @@
 +{
 +  "name": "ember-watch",
-+  "version": "2.9.0",
++  "version": "2.10.0",
 +  "private": true,
 +  "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
 +  "scripts": {
@@ -843,10 +918,10 @@ index 0000000..4045a64
 +}
 diff --git a/game-Douyin/ember-watch/preview/boot.js b/game-Douyin/ember-watch/preview/boot.js
 new file mode 100644
-index 0000000..186c54a
+index 0000000..101677e
 --- /dev/null
 +++ b/game-Douyin/ember-watch/preview/boot.js
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,449 @@
 +/**
 + * 浏览器预览启动 + 自动化验证辅助。
 + * 游戏本身不依赖这里；仅预览与截图脚本使用。
@@ -1126,6 +1201,8 @@ index 0000000..186c54a
 +        escortArrived: battle ? battle.escortArrived : 0,
 +        escortLost: battle ? battle.escortLost : 0,
 +        lanternLit: battle && battle.lanternLit ? battle.lanternLit() : false,
++        lampShield: battle ? battle.lampShield : 0,
++        finishHp: (battle && battle.level.rule && battle.level.rule.finishHp) || 0,
 +        crits: battle ? battle.crits : 0,
 +        pins: battle ? battle.pins : 0,
 +        tutorial: {
@@ -1371,170 +1448,174 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..97a62be
+index 0000000..4e39c54
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..632d25a
+index 0000000..a8ae5af
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..fc5f9ac
+index 0000000..603d024
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..dd67c09
+index 0000000..3a1526a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..a2b3945
+index 0000000..c3f0a63
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..d0307ba
+index 0000000..a8f91fc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..a77c93c
+index 0000000..cda8afe
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..457228c
+index 0000000..8fce95c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..ce12768
+index 0000000..2412a71
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..f103901
+index 0000000..665181d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..3e43965
+index 0000000..fd586cf
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..0da0269
+index 0000000..3b497e2
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..a88f5dc
+index 0000000..dbaaf6f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..10ba2ec
+index 0000000..ee6bce7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..b8fe2f4
+index 0000000..837d57b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..c1992d2
+index 0000000..77ddd67
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..a5fe32b
+index 0000000..af1570e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..db9743d
+index 0000000..5233b78
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..8d9e80f
+index 0000000..6c59df2
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..216cae5
+index 0000000..cf128a7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..cf44e61
+index 0000000..12d4e4b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..7c06d09
+index 0000000..d946d10
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..059158f
+index 0000000..1ac1185
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..9a31d9a
+index 0000000..3f097bc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..d1060c6
+index 0000000..05a3f3e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..fa42e97
+index 0000000..89cfc0c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..b0168ed
+index 0000000..d26f476
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..eb0e68b
+index 0000000..ca6e671
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..5394f3f
+index 0000000..4b3d1ff
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..1ead998
+index 0000000..9aa4adc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..3d0999e
+index 0000000..a009166
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..0fa76ba
+index 0000000..fb4ff51
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png
 new file mode 100644
-index 0000000..6eb7838
+index 0000000..d5cd0d1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png
 new file mode 100644
-index 0000000..0896d8e
+index 0000000..4adaf76
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/35-shop-rarity.png b/game-Douyin/ember-watch/screenshots/35-shop-rarity.png
 new file mode 100644
-index 0000000..480085e
+index 0000000..8edc90e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/35-shop-rarity.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/36-escort.png b/game-Douyin/ember-watch/screenshots/36-escort.png
 new file mode 100644
-index 0000000..73133a7
+index 0000000..13bcf3a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/36-escort.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/37-escort-result.png b/game-Douyin/ember-watch/screenshots/37-escort-result.png
 new file mode 100644
-index 0000000..399b32a
+index 0000000..44d4d45
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/37-escort-result.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/38-finish-threshold.png b/game-Douyin/ember-watch/screenshots/38-finish-threshold.png
+new file mode 100644
+index 0000000..c4ae88d
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/38-finish-threshold.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..0e3d8a3
+index 0000000..dfa1e58
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..e5ddba6
+index 0000000..58f7d4a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..8056821
+index 0000000..37e9aa0
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
-index 0000000..c70c354
+index 0000000..89a0c86
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/app.js
-@@ -0,0 +1,1495 @@
+@@ -0,0 +1,1513 @@
 +/**
 + * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
 + * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
@@ -1948,6 +2029,7 @@ index 0000000..c70c354
 +      if (this.ad) return;
 +      if (this.lastSummary && this.lastSummary.defeat
 +        && this.lastSummary.defeatReason !== 'dawn'
++        && this.lastSummary.defeatReason !== 'ember'
 +        && UI.pointInRect(p.x, p.y, UI.result.revive)) {
 +        this.startAd('revive');
 +        return;
@@ -2888,6 +2970,12 @@ index 0000000..c70c354
 +              this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
 +              this.playSound('herb');
 +            }
++            // 「月光回响」：月光顺手给矛/弓补了一枪，要在牌面上读得出来
++            if (e.overcharge >= 0) {
++              var op = UI.cellCenter(e.overcharge);
++              this.effects.ring(op.x, op.y, 30, '#b6f0c0', 0.4, 2);
++              this.effects.text(op.x, op.y - 18, '月光回响', '#c8f4cc', 9.5, -26);
++            }
 +          } else if (e.kind === 'aoe') {
 +            var ac = UI.worldToScreen(0, 0);
 +            this.effects.ring(ac.x, ac.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
@@ -2986,6 +3074,17 @@ index 0000000..c70c354
 +          var pp = UI.worldToScreen(e.x, e.y);
 +          this.effects.ring(pp.x, pp.y, 26, '#a8c8ff', 0.4, 2);
 +          this.effects.text(pp.x, pp.y - 26, '定身', '#cfe4ff', 10, -28);
++          break;
++        }
++        case 'lampAbsorb': {
++          var lp = UI.worldToScreen(0, 0);
++          this.effects.ring(lp.x, lp.y, 46, '#ffe3a8', 0.35, 2);
++          this.effects.text(lp.x - 26, lp.y - 44, '护罩 -' + e.absorbed, '#ffe9b0', 9.5, -26);
++          break;
++        }
++        case 'emberFail': {
++          this.showToast('天亮时篝火只剩 ' + Math.round(e.ratio * 100) + '%，没守住', 'warn');
++          this.playSound('error');
 +          break;
 +        }
 +        case 'waveStart': {
@@ -3172,10 +3271,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..f1974a6
+index 0000000..0161bfa
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1753 @@
+@@ -0,0 +1,1823 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -3279,7 +3378,9 @@ index 0000000..f1974a6
 +    this.escortArrived = 0;
 +    this.escortLost = 0;
 +    this.escortRepair = 0;
-+    this.escortMaxGain = 0;
++    // 提灯护罩（L5）：护送溢出的补给凝成的护罩，任何伤害都先扣它
++    this.lampShield = 0;
++    this.lampAbsorbed = 0;
 +    // 战斗交互：暴击 / 钉住（定身）统计，供结算与测试读取
 +    this.crits = 0;
 +    this.critDamage = 0;
@@ -3297,6 +3398,7 @@ index 0000000..f1974a6
 +    this.realElapsed = 0;
 +    this.dawnBase = 0;             // L5 黎明计时的起点（第一波开始时设置）
 +    this.dawnStarted = false;
++    this.dawnSurvived = false;     // 「撑到天亮」过关（只剩零星杂兵）
 +    this.acc = 0;
 +    this.alpha = 0;
 +    this.slowTimer = 0;
@@ -3688,11 +3790,25 @@ index 0000000..f1974a6
 +    // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
 +    var dawnLimit = (this.level.rule && this.level.rule.timeLimit) || 0;
 +    if (dawnLimit > 0 && this.dawnStarted && this.dawnLeft() <= 0 && this.state !== 'victory') {
++      // 「撑到天亮」：天亮时如果只剩零星几只、火还没灭，就算守住了
++      // （给清场慢的流派一条非 DPS 的过关口径，而不是只有「全清」一条线）
++      var grace = (this.level.rule && this.level.rule.dawnGrace) || 0;
++      var left = this.waveRemaining();
++      if (grace > 0 && left <= grace && this.baseHp > 0) {
++        this.state = 'victory';
++        this.dawnSurvived = true;
++        this.events.push({
++          t: 'dawnSurvive', limit: dawnLimit, wave: this.wave, left: left,
++          grace: grace, hp: this.baseHp, score: this.getScore()
++        });
++        this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave, dawn: true });
++        return;
++      }
 +      this.state = 'defeat';
 +      this.defeatReason = 'dawn';
 +      this.events.push({
 +        t: 'dawn', limit: dawnLimit, wave: this.wave,
-+        left: this.waveRemaining(), score: this.getScore()
++        left: left, score: this.getScore()
 +      });
 +      this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'dawn' });
 +      return;
@@ -3855,7 +3971,8 @@ index 0000000..f1974a6
 +      targets = this.enemiesInRadius(radius, index);
 +      if (!targets.length) return false;
 +    } else if (stats.kind === 'heal') {
-+      if (this.baseHp >= this.hpCap()) return false;
++      // L5「月光灌溉」：篝火满耐久时，月光不再浪费，而是灌满另一枚符印的充能
++      if (this.baseHp >= this.hpCap() && !(rule.herbEcho)) return false;
 +    }
 +
 +    item.charge = 0;
@@ -3904,10 +4021,38 @@ index 0000000..f1974a6
 +      if (sealed) amount = 0;
 +      this.baseHp += amount;
 +      this.healed += amount;
++      var overcharged = null;
++      if (rule.herbEcho && !sealed) {
++        // 「月光回响」：月光浇在矛/弓上，让最高阶的单体符印立刻跟着开一枪（不消耗它的充能）。
++        // 这是把「治疗位」变成输出位的唯一办法：月光草在 L5 不再是白占一个格子。
++        var best = null;
++        var bestLevel = -1;
++        var items = this.board.items();
++        for (var oi = 0; oi < items.length; oi++) {
++          if (items[oi].index === index) continue;
++          var oType = items[oi].item.type;
++          if (C.SIGILS[oType].kind !== 'pierce' && C.SIGILS[oType].kind !== 'volley') continue;
++          if (items[oi].item.level > bestLevel) {
++            bestLevel = items[oi].item.level;
++            best = items[oi];
++          }
++        }
++        if (best) {
++          var echoStats = C.sigilStats(best.item.type, best.item.level);
++          var echoCharge = best.item.charge;
++          if (this.fireSigil(best.index, best.item, echoStats)) {
++            this.herbEchoes = (this.herbEchoes || 0) + 1;
++            overcharged = best;
++            best.item.charge = echoCharge;
++          }
++        }
++      }
 +      this.events.push({
 +        t: 'sigilFire', index: index, type: item.type, kind: 'heal',
 +        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1,
-+        sealed: sealed
++        sealed: sealed,
++        overcharge: overcharged ? overcharged.index : -1,
++        overchargeType: overcharged ? overcharged.item.type : null
 +      });
 +    } else if (stats.kind === 'haste') {
 +      this.heroBuffTimer = stats.buffTime;
@@ -4346,26 +4491,23 @@ index 0000000..f1974a6
 +        s.x = 0;
 +        s.y = 0;
 +        s.alive = false;
-+        // 补给分两段：先补当前缺口，补满后剩下的「灯油」把火养旺（提高本关耐久上限）
++        // 补给分两段：先补当前缺口；补满后剩下的「灯油」凝成护罩
++        // （护罩不挑怪：连蚀根虫的穿盾根须也挡得住，所以它救的是「带月光草、清场慢」的流派）
 +        var heal = Math.max(0, Math.min(cfg.repair || 0, this.hpCap() - this.baseHp));
 +        this.baseHp += heal;
 +        this.healed += heal;
 +        var spare = Math.max(0, (cfg.repair || 0) - heal);
 +        var gain = 0;
-+        if (spare > 0 && cfg.maxGain) {
-+          gain = Math.min(spare, cfg.maxGain, Math.max(0, (cfg.maxHpCap || 0) - this.escortMaxGain));
-+          if (gain > 0) {
-+            this.maxHp += gain;
-+            this.baseHp += gain;
-+            this.escortMaxGain += gain;
-+          }
++        if (spare > 0 && cfg.shieldPer) {
++          gain = Math.min(spare, cfg.shieldPer, Math.max(0, (cfg.shieldCap || 0) - this.lampShield));
++          if (gain > 0) this.lampShield += gain;
 +        }
-+        this.escortRepair += heal + gain;
++        this.escortRepair += heal;
 +        this.escortArrived += 1;
 +        this.escorts.splice(i, 1);
 +        this.events.push({
 +          t: 'escortArrive', x: 0, y: 0, id: s.id, amount: heal, gain: gain,
-+          hp: this.baseHp, cap: this.hpCap(), maxHp: this.maxHp, side: s.side, wave: this.wave
++          shield: this.lampShield, hp: this.baseHp, cap: this.hpCap(), side: s.side, wave: this.wave
 +        });
 +        continue;
 +      }
@@ -4482,6 +4624,16 @@ index 0000000..f1974a6
 +      });
 +    }
 +    var hpDamage = damage - absorbed;
++    // 提灯护罩：不挑伤害来源（穿盾的根须也挡），但只有护送线才给
++    if (hpDamage > 0 && this.lampShield > 0) {
++      var lampAbsorb = Math.min(this.lampShield, hpDamage);
++      this.lampShield -= lampAbsorb;
++      this.lampAbsorbed += lampAbsorb;
++      hpDamage -= lampAbsorb;
++      this.events.push({
++        t: 'lampAbsorb', x: e.x, y: e.y, absorbed: lampAbsorb, left: this.lampShield
++      });
++    }
 +    this.baseHp = Math.max(0, this.baseHp - hpDamage);
 +    this.leaks++;
 +    this.campfireHits++;
@@ -4690,6 +4842,19 @@ index 0000000..f1974a6
 +      t: 'waveClear', wave: this.wave, bonus: bonus, interest: interest
 +    });
 +    if (this.wave >= this.totalWaves) {
++      // 「长夜尾声」：清完不算赢，黎明时火必须还旺（耐久比例达标）——
++      // 非 DPS 过关条件：只顾堆伤害、让怪贴脸打完的构筑，天亮时火已经剩不下什么
++      var finishHp = (this.level.rule && this.level.rule.finishHp) || 0;
++      var ratio = this.hpCap() > 0 ? this.baseHp / this.hpCap() : 0;
++      if (finishHp > 0 && ratio < finishHp) {
++        this.state = 'defeat';
++        this.defeatReason = 'ember';
++        this.events.push({
++          t: 'emberFail', ratio: ratio, need: finishHp, hp: this.baseHp, wave: this.wave
++        });
++        this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'ember' });
++        return;
++      }
 +      this.state = 'victory';
 +      this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
 +      return;
@@ -4905,6 +5070,10 @@ index 0000000..f1974a6
 +      crits: this.crits,
 +      critDamage: this.critDamage,
 +      pins: this.pins,
++      dawnSurvived: this.dawnSurvived,
++      herbEchoes: this.herbEchoes || 0,
++      lampShield: this.lampShield,
++      lampAbsorbed: this.lampAbsorbed,
 +      wardAbsorbed: this.wardAbsorbed,
 +      wardGained: this.wardGained,
 +      bought: this.bought,
@@ -5105,10 +5274,10 @@ index 0000000..00d9759
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
 new file mode 100644
-index 0000000..e1ceae4
+index 0000000..610bf81
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/config.js
-@@ -0,0 +1,905 @@
+@@ -0,0 +1,914 @@
 +/**
 + * 篝火守夜人 · 数值与规则配置
 + * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
@@ -5125,7 +5294,7 @@ index 0000000..e1ceae4
 +}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 +  'use strict';
 +
-+  var VERSION = '2.9.0';
++  var VERSION = '2.10.0';
 +
 +  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
 +  var WIDTH = 480;
@@ -5617,6 +5786,7 @@ index 0000000..e1ceae4
 +        id: 'swarm', name: '兽潮·黎明',
 +        maxHp: 70,
 +        timeLimit: 82,
++        herbEcho: true,
 +        splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
 +        evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
 +        /**
@@ -5628,13 +5798,14 @@ index 0000000..e1ceae4
 +        escort: {
 +          every: 1, startWave: 1,
 +          hp: 110, speed: 0.5, hold: 8, repair: 12,
-+          maxGain: 8, maxHpCap: 24,
++          shieldPer: 8, shieldCap: 24,
 +          blockRadius: 0.9, hitDamageScale: 0.55, minHit: 1, lanternRange: 1.15,
 +          burn: 9, burnRadius: 1.6, burnTick: 0.5
 +        },
 +        tip: '篝火只有 70 耐久，82 秒天亮前必须清完兽潮；'
 +          + '每波一位提灯人从树线走向篝火——怪会停下来围攻他，他活着抵达会补耐久'
-+          + '（补满后把上限养高）；他本身就是补给，别再占位置带月光草。'
++          + '（补满后溢出的补给凝成护罩，连穿盾根须都挡得住）。'
++          + '月光草在 L5 会「月光回响」：每次开火顺手让最高阶的矛/弓白打一枪。'
 +          + '蚀根虫的根须穿盾，活 8 秒会结茧羽化——优先点杀或冻住打断'
 +      },
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
@@ -5656,9 +5827,16 @@ index 0000000..e1ceae4
 +        bossDamageScale: 1.12,
 +        armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
 +        nightDrain: { every: 2.5, amount: 6, perLayer: 4, wardBlock: 0 },
++        /**
++         * 「长夜尾声」（非 DPS 过关条件）：清完最后一波不算赢，
++         * 黎明时篝火必须还剩 40% 耐久。只堆伤害、让怪一路贴脸打完的构筑，
++         * 天亮时火已经剩不下什么——所以这条线压的是「有没有守住」，不是「打了多少伤害」。
++         */
++        finishHp: 0.4,
 +        tip: '首领披着三层长夜冰甲：每层要累计冻结 3 秒才冻裂，解冻后进度保留；'
 +          + '冰甲隔绝寒意（单次冻结最多 1.6 秒），单发霜纹冻得太慢。'
-+          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），而且月光草/修补都回不了血——先冻甲'
++          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），月光草/修补都回不了血——先冻甲。'
++          + '这一夜还要求「黎明时篝火剩 ≥40% 耐久」：清完不算赢，让怪一路贴脸打完就会天亮火灭'
 +      },
 +      pool: ['frost', 'spear', 'bow', 'flame', 'herb', 'haste'],
 +      typeLimit: 5, countLimit: 6, layout: 'hedge',
@@ -7638,10 +7816,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..6833e16
+index 0000000..3f789a6
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3442 @@
+@@ -0,0 +1,3471 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -10128,6 +10306,20 @@ index 0000000..6833e16
 +
 +    drawFire(ctx, o.x, o.y + 11, 0.44, app.time, 0.62);
 +
++    // 提灯护罩（L5 护送溢出）：金色外环，和青色霜盾区分开
++    if (battle.lampShield > 0) {
++      var lampRatio = C.clamp(battle.lampShield / Math.max(1, battle.hpCap()), 0, 1);
++      ctx.strokeStyle = 'rgba(255,214,138,0.95)';
++      ctx.lineWidth = 3.5;
++      ctx.beginPath();
++      ctx.arc(o.x, o.y, o.r + 7,
++        -Math.PI / 2 + Math.PI * 2 * 0.5,
++        -Math.PI / 2 + Math.PI * 2 * (0.5 + lampRatio * 0.9));
++      ctx.stroke();
++      txt(ctx, '罩' + Math.ceil(battle.lampShield), o.x - o.r - 4, o.y + 20, 8.5,
++        '#ffe3a8', 'center', '700', 'rgba(30,18,8,0.6)');
++    }
++
 +    txt(ctx, String(Math.ceil(battle.baseHp)), o.x, o.y + 17, 10.5, color, 'center', '700');
 +    txt(ctx, '篝火', o.x, o.y + o.r + 11, 9.5, 'rgba(226,212,180,0.85)', 'center', '600');
 +  }
@@ -10171,9 +10363,19 @@ index 0000000..6833e16
 +      var alive = (battle.escorts || []).length;
 +      var chip = '护送 ' + battle.escortArrived + ' 送达'
 +        + (alive ? ' · 提灯人在场' : '')
-+        + (lit ? ' · 灯火照亮' : '');
++        + (lit ? ' · 灯火照亮' : '')
++        + (battle.lampShield > 0 ? ' · 护罩 ' + Math.ceil(battle.lampShield) : '');
 +      txt(ctx, chip, w.x, w.y + 13, 9.5,
 +        lit ? '#ffe0a0' : 'rgba(214,196,158,0.78)', 'center', '600', 'rgba(10,8,5,0.62)');
++    }
++    // 长夜尾声：黎明时篝火必须还剩多少耐久（L6 非 DPS 过关条件）
++    var finishHp = battle.level.rule && battle.level.rule.finishHp;
++    if (finishHp && !battle.isTerminal()) {
++      var hpRatio = battle.hpCap() > 0 ? battle.baseHp / battle.hpCap() : 0;
++      var ok = hpRatio >= finishHp;
++      txt(ctx, '黎明需 ≥ ' + Math.round(finishHp * 100) + '% 耐久 · 当前 '
++        + Math.round(hpRatio * 100) + '%', w.x, w.y + 13, 9.5,
++      ok ? 'rgba(214,196,158,0.78)' : '#ffb07a', 'center', '600', 'rgba(10,8,5,0.62)');
 +    }
 +  }
 +
@@ -10920,15 +11122,20 @@ index 0000000..6833e16
 +        'rgba(214,226,186,0.75)', 'center', '600');
 +    } else {
 +      var dawn = summary.defeatReason === 'dawn';
++      var ember = summary.defeatReason === 'ember';
++      var needPct = ember ? Math.round(((C.LEVELS[app.levelIndex].rule || {}).finishHp || 0) * 100) : 0;
 +      ctx.save();
 +      ctx.shadowColor = dawn ? 'rgba(230,170,90,0.4)' : 'rgba(220,90,60,0.4)';
 +      ctx.shadowBlur = 22;
-+      txt(ctx, dawn ? '黎明已至' : '篝火熄灭', 240, 218, 32,
++      txt(ctx, dawn ? '黎明已至' : (ember ? '天亮火灭' : '篝火熄灭'), 240, 218, 32,
 +        dawn ? '#f0c884' : titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
 +      ctx.restore();
 +      txt(ctx, dawn
 +        ? '天亮时兽潮还在：下次把清场速度再压一压'
-+        : '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
++        : (ember
++          ? '长夜扫平了，但黎明时篝火只剩 ' + Math.round((summary.baseHp / (summary.maxHp || 1)) * 100)
++            + '%：这条夜路要求黎明时火还旺（≥ ' + needPct + '%）'
++          : '夜袭还没结束，下一次守得更久一点'), 240, 250, 11.5,
 +      dawn ? 'rgba(232,206,160,0.8)' : 'rgba(220,196,178,0.72)', 'center', '600');
 +    }
 +
@@ -10980,7 +11187,7 @@ index 0000000..6833e16
 +
 +    // mock 广告复活：失败时提供一次「篝火复燃」，敌人退回森林
 +    // 天亮失败不提供复活：时间已经过了，复活会立刻再次判负
-+    if (summary.defeat && summary.defeatReason !== 'dawn') {
++    if (summary.defeat && summary.defeatReason !== 'dawn' && summary.defeatReason !== 'ember') {
 +      var reviveLeft = C.AD_PLACEMENTS.revive.limit
 +        - ((app.battle && app.battle.adUses.revive) || 0);
 +      if (reviveLeft > 0) {
@@ -11509,10 +11716,10 @@ index 0000000..5a851c8
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..7e1ff6b
+index 0000000..2059de2
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1924 @@
+@@ -0,0 +1,1982 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -13335,7 +13542,7 @@ index 0000000..7e1ff6b
 +  assertEqual(boss.pin || 0, 0, '首领不吃定身');
 +});
 +
-+test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并抬高上限', function () {
++test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久，溢出凝成护罩', function () {
 +  var battle = new Battle({ seed: 5, levelIndex: 4 });
 +  var rule = battle.level.rule.escort;
 +  assert(rule, 'L5 配置了护送');
@@ -13344,7 +13551,7 @@ index 0000000..7e1ff6b
 +  assertEqual(battle.escortSpawned, 1, '统计放行数');
 +
 +  var escort = battle.escorts[0];
-+  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成「火更旺」
++  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成护罩
 +  var maxBefore = battle.maxHp;
 +  // 直接推进到「守灯火」阶段
 +  var guard = 0;
@@ -13356,9 +13563,67 @@ index 0000000..7e1ff6b
 +  guard = 0;
 +  while (battle.escorts.length && guard++ < 3000) battle.updateEscorts(1 / 60);
 +  assertEqual(battle.escortArrived, 1, '提灯人抵达');
-+  assert(battle.maxHp > maxBefore, '满血送达会把耐久上限养高: ' + maxBefore + ' → ' + battle.maxHp);
-+  assert(battle.escortRepair > 0, '记录补给量');
++  assertEqual(battle.maxHp, maxBefore, '不再抬高耐久上限');
++  assert(battle.lampShield > 0, '满血送达会把补给凝成护罩: ' + battle.lampShield);
 +  assert(!battle.lanternLit(), '离场后灯火熄灭');
++});
++
++test('提灯护罩：连穿盾的根须也一起吸收', function () {
++  var battle = new Battle({ seed: 21, levelIndex: 4 });
++  battle.startWave();
++  battle.lampShield = 12;
++  var hpBefore = battle.baseHp;
++  // 蚀根虫带 wardPierce：霜盾挡不住，护罩要挡
++  var grub = battle.spawnEnemy('grub');
++  grub.x = 0.2; grub.y = -1.8;
++  battle.attackCampfire(grub);
++  assert(battle.lampShield < 12, '护罩被消耗: ' + battle.lampShield);
++  assertEqual(battle.baseHp, hpBefore, '护罩挡住时篝火不掉耐久');
++  assert(battle.lampAbsorbed > 0, '统计吸收量');
++});
++
++test('月光回响（L5）：月光草开火时，最高阶的矛/弓跟着白打一枪', function () {
++  var battle = new Battle({ seed: 31, levelIndex: 4 });
++  var layout = battle.layout;
++  // 摆一枚月光草 + 一枚 2 阶守夜矛
++  var cells = layout.placeable;
++  var herbCell = cells[0];
++  var spearCell = cells[1];
++  battle.board.place(herbCell, battle.board.createItem('herb', 1));
++  battle.board.place(spearCell, battle.board.createItem('spear', 2));
++  var e = battle.spawnEnemy('mite');
++  e.x = 0.2; e.y = -1.4; e.hp = 9999; e.maxHp = 9999;
++  var firesBefore = battle.fires;
++  var fired = battle.fireSigil(herbCell, battle.board.at(herbCell), Config.sigilStats('herb', 1));
++  assert(fired, '满血时月光草现在也会开火');
++  assert(battle.fires > firesBefore, '回响让矛也开了一枪');
++  assertEqual(battle.herbEchoes, 1, '统计到一次月光回响');
++  var lastFire = null;
++  for (var i = battle.events.length - 1; i >= 0; i--) {
++    if (battle.events[i].t === 'sigilFire' && battle.events[i].type === 'herb') lastFire = battle.events[i];
++  }
++  assert(lastFire && lastFire.overcharge === spearCell, '事件里带上被回响的格子');
++});
++
++test('长夜尾声（L6）：清完但耐久不足 40% 判负', function () {
++  var battle = new Battle({ seed: 41, levelIndex: 5 });
++  var need = battle.level.rule.finishHp;
++  assert(need > 0 && need < 1, 'L6 配了黎明耐久门槛: ' + need);
++  battle.wave = battle.totalWaves;
++  battle.baseHp = Math.floor(battle.maxHp * (need - 0.1));
++  battle.enemies.length = 0;
++  battle.spawnQueue.length = 0;
++  battle.clearWave();
++  assertEqual(battle.state, 'defeat', '耐久不够就天亮火灭');
++  assertEqual(battle.defeatReason, 'ember', '失败原因是 ember');
++
++  var ok = new Battle({ seed: 41, levelIndex: 5 });
++  ok.wave = ok.totalWaves;
++  ok.baseHp = Math.ceil(ok.maxHp * (need + 0.1));
++  ok.enemies.length = 0;
++  ok.spawnQueue.length = 0;
++  ok.clearWave();
++  assertEqual(ok.state, 'victory', '耐久达标才算守住');
 +});
 +
 +test('护送：提灯人被围攻会掉血，倒下后这一波没有补给', function () {
@@ -13798,10 +14063,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..2d26485
+index 0000000..eb7d4d0
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,859 @@
+@@ -0,0 +1,877 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -14463,11 +14728,11 @@ index 0000000..2d26485
 +
 +  /** 第 6 关实战：固定种子跑机器人，验证首领关可通关 */
 +  async function level6Victory() {
-+    var seeds = [1000, 8919, 16838, 24757];
++    var seeds = [24757, 48514, 40595, 127704, 159380];
 +    var summary = null;
 +    for (var i = 0; i < seeds.length; i++) {
 +      await evaluate('window.__QA__.openLoadout(5)');
-+      await evaluate('window.__QA__.app.startBattle(5, window.__QA__.app.loadout, ' + seeds[i] + ')');
++      await evaluate('window.__QA__.app.startBattle(5, null, ' + seeds[i] + ')');
 +      await sleep(200);
 +      summary = await evaluate('window.__QA__.autoplay(420)');
 +      if (summary && summary.victory) break;
@@ -14493,6 +14758,11 @@ index 0000000..2d26485
 +      && s.rarity.every(function (r) { return r.indexOf('·') > 0; }), s.rarity);
 +    await screenshot('35-shop-rarity.png');
 +
++    // 换纯单体携带 + 已知能守住的种子，跑完整一局护送
++    await evaluate('window.__QA__.openLoadout(4)');
++    await evaluate("window.__QA__.app.startBattle(4, ['spear','bow','spear','bow'], 72271)");
++    await sleep(200);
++
 +    var sawEscort = false;
 +    var sawLit = false;
 +    for (var i = 0; i < 24 && !(sawEscort && sawLit); i++) {
@@ -14513,9 +14783,22 @@ index 0000000..2d26485
 +    var escortStats = (summary && summary.escorts) || { arrived: s.escortArrived };
 +    check('提灯人送达会给篝火补给', escortStats.arrived >= 1,
 +      escortStats);
++    check('补给溢出会凝成提灯护罩（耐久上限不再被抬高）',
++      (s.lampShield > 0) || (summary && summary.lampShield > 0)
++        || (summary && summary.lampAbsorbed > 0),
++      { shield: s.lampShield, absorbed: summary && summary.lampAbsorbed });
 +    check('战斗中记录暴击次数（暴击从特效可读）', (summary && summary.crits) >= 0,
 +      summary && summary.crits);
 +    await screenshot('37-escort-result.png');
++
++    // 第 6 关：黎明耐久门槛（非 DPS 过关条件）
++    await evaluate('window.__QA__.openLoadout(5)');
++    await evaluate("window.__QA__.app.startBattle(5, window.__QA__.app.loadout, 1000)");
++    await sleep(200);
++    s = await state();
++    check('第 6 关有黎明耐久门槛', s.finishHp > 0 && s.finishHp < 1, s.finishHp);
++    await evaluate('window.__QA__.autoplay(4)');
++    await screenshot('38-finish-threshold.png');
 +  }
 +
 +  console.log('构造战斗场景…');
