@@ -109,7 +109,7 @@ normal 在 W3–W5 追加 `NORMAL_MID`（强制猎幼兵小队 + 远程/轻骑�
 ## 9. 必选卡与可选卡
 
 **必选（26 张）**：C01、C03、C04、E04、P01、P04、P05、F01、F02、F03、F04、U01、U02、U03、UI01、UI02、UI03、UI04、A01、A02、A03、Q01、Q03、Q04、M01、M03。
-**可选**：Q02（禁兵种对照不如「自动落位 vs 手放」直接，但可用于四兵种差异化）。
+**可选**：Q02（禁兵种对照不如「自动落位 vs 手放」直接，但可用于四兵种差异化）、C05（局外成长）、P06（关卡参数化）、UI05（设备适配）、Q05（留存度量）。
 
 > 注：F05 是「暴击/连击/定身」，T2 已有重击/眩晕；若需要单体爆发，建议先复用 F02/F03，不要叠两套随机暴击。
 
@@ -127,3 +127,15 @@ normal 在 W3–W5 追加 `NORMAL_MID`（强制猎幼兵小队 + 远程/轻骑�
 按 [docs-map.md](../docs-map.md) 的 T2 列生成：
 `GDD.md`、`balance-sheet.md`、`wave-pacing.md`、`ui-flow.md`、`vfx-contract.md`（JSON + 说明）、`acceptance.md`、`milestones.md`。
 额外要求：`vfx-contract.md` 必须逐单位写 5 状态时间轴；`acceptance.md` 必须包含「自动落位 vs 手放」与「重试清空质变」两项。
+
+## 12. v1 扩展点（可选）
+
+| 扩展 | 何时加 | 卡片 | 文档骨架 |
+| --- | --- | --- | --- |
+| 局外成长 | 单局跑通后，只做纪录/解锁 | C05 | [meta-liveops.md](../docs-kit/meta-liveops.md) |
+| 内容产能 | 第 2 关起用数据表扩，不复制代码 | P06 | [wave-pacing.md](../docs-kit/wave-pacing.md) |
+| 设备适配 | 上线前必须过 3 种比例 + 摇杆热区 | UI05 | [device-matrix.md](../docs-kit/device-matrix.md) |
+| 留存度量 | 上线前补事件与漏斗 | Q05 | [acceptance.md](../docs-kit/acceptance.md) |
+| 音频契约 | 有音频/音效时 | A01、A03 | [audio-contract.md](../docs-kit/audio-contract.md) |
+
+这些是可选扩展，不改变第 9 节的必选卡与第 8 节测试门槛；新增文档只写设计/验收，不要把游戏代码或素材放进知识库。

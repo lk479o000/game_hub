@@ -10,16 +10,23 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CARDS = os.path.join(ROOT, "cards")
 TEMPLATES = os.path.join(ROOT, "templates")
+DOCS_KIT = os.path.join(ROOT, "docs-kit")
 
 CATEGORIES = {"核心循环", "经济", "关卡节奏", "战斗手感", "单位与稀有度", "UI反馈", "美术动画", "商业化", "QA度量"}
 STATUSES = {"已验证", "实验性", "已否决"}
 REQUIRED_FM = ["id", "name", "category", "status", "templates", "source_games", "summary"]
 REQUIRED_HEADINGS = ["解决的问题", "规则与可调参数", "表现与反馈", "代价 / 反例", "证据", "适配模板", "验证方式"]
+TEMPLATE_HEADINGS = ["适用目标", "核心循环", "经济", "关卡节奏", "单位与稀有度", "UI / VFX", "数值基线", "测试门槛", "必选卡与可选卡", "明确不建议照搬的点", "生成文档清单", "v1 扩展点（可选）"]
+CORE_DOCS = ["gdd.md", "balance-sheet.md", "wave-pacing.md", "ui-flow.md", "vfx-contract.md", "acceptance.md", "milestones.md"]
+OPTIONAL_DOCS = ["meta-liveops.md", "device-matrix.md", "audio-contract.md"]
+ALLOWED_EXTENSIONS = {".md", ".py", ".json", ".yaml", ".yml", ".txt"}
+MAX_CARDS = 40
 CARD_ID = re.compile(r"\b((?:UI|C|E|P|F|U|A|M|Q)\d{2})\b")
 
 
@@ -125,6 +132,72 @@ def check_template_mapping(cards):
     return errors
 
 
+def check_template_structure():
+    errors = []
+    files = sorted(f for f in os.listdir(TEMPLATES) if f.endswith(".md"))
+    if len(files) != 3:
+        errors.append(f"expected 3 templates, found {len(files)}")
+    for filename in files:
+        text = open(os.path.join(TEMPLATES, filename), encoding="utf-8").read()
+        for index, heading in enumerate(TEMPLATE_HEADINGS, start=1):
+            pattern = rf"^## {index}\.\s*{re.escape(heading)}"
+            if not re.search(pattern, text, re.M):
+                errors.append(f"{filename}: missing section {index}. {heading}")
+    return errors
+
+
+def check_index_coverage(ids):
+    errors = []
+    path = os.path.join(ROOT, "index.md")
+    if not os.path.exists(path):
+        return ["index.md is missing"]
+    text = open(path, encoding="utf-8").read()
+    for card_id in sorted(ids):
+        if card_id not in text:
+            errors.append(f"index.md: card {card_id} not listed")
+    for template_id in ("T1", "T2", "T3"):
+        if template_id not in text:
+            errors.append(f"index.md: template {template_id} not mentioned")
+    return errors
+
+
+def check_selection_scorecard():
+    path = os.path.join(ROOT, "selection-scorecard.md")
+    if not os.path.exists(path):
+        return ["selection-scorecard.md is missing"]
+    text = open(path, encoding="utf-8").read()
+    errors = []
+    for token in ("T1", "T2", "T3", "一票否决", "权重"):
+        if token not in text:
+            errors.append(f"selection-scorecard.md: missing {token}")
+    return errors
+
+
+def check_docs_kit():
+    errors = []
+    if not os.path.isdir(DOCS_KIT):
+        return ["docs-kit/ is missing"]
+    docs_map_path = os.path.join(ROOT, "docs-map.md")
+    docs_map = open(docs_map_path, encoding="utf-8").read() if os.path.exists(docs_map_path) else ""
+    for filename in CORE_DOCS + OPTIONAL_DOCS:
+        if not os.path.exists(os.path.join(DOCS_KIT, filename)):
+            errors.append(f"docs-kit/{filename} is missing")
+        if filename not in docs_map:
+            errors.append(f"docs-map.md: {filename} not linked")
+    return errors
+
+
+def check_purity():
+    errors = []
+    for dirpath, dirnames, files in os.walk(ROOT):
+        dirnames[:] = [name for name in dirnames if name != "__pycache__"]
+        for filename in files:
+            extension = os.path.splitext(filename)[1].lower()
+            if extension not in ALLOWED_EXTENSIONS:
+                errors.append(f"non-knowledge file: {os.path.relpath(os.path.join(dirpath, filename), ROOT)}")
+    return errors
+
+
 def collect_external_links():
     links = set()
     for dirpath, _, files in os.walk(ROOT):
@@ -159,8 +232,13 @@ def main():
     errors.extend(link_errors)
     errors.extend(check_template_refs(ids))
     errors.extend(check_template_mapping(cards))
-    if not 30 <= len(cards) <= 40:
-        errors.append(f"card count {len(cards)} outside 30-40")
+    errors.extend(check_template_structure())
+    errors.extend(check_index_coverage(ids))
+    errors.extend(check_selection_scorecard())
+    errors.extend(check_docs_kit())
+    errors.extend(check_purity())
+    if not 30 <= len(cards) <= MAX_CARDS:
+        errors.append(f"card count {len(cards)} outside 30-{MAX_CARDS}")
     report = {
         "cards": len(cards),
         "status": {status: sum(1 for card in cards if card.get("status") == status) for status in STATUSES},

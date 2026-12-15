@@ -118,7 +118,7 @@ target_session: 每关 0.6–3 分钟，6 关
 ## 9. 必选卡与可选卡
 
 **必选（24 张）**：C01、C02、E02、E03、P01、P04、P05、F04、F05、U01、U02、U03、UI01、UI02、UI03、UI04、A01、A03、Q01、Q03、Q04、M01、M02、M03。
-**可选**：A02（符印若用汉字/字形表现）。
+**可选**：A02（符印若用汉字/字形表现）、C05（局外成长）、P06（关卡参数化）、UI05（设备适配）、Q05（留存度量）。
 
 > 跨模板扩展：C03（站位职责）、C04（三选一）、P02/P03（聚怪/精英波）、F01–F03（动作状态机/重击/眩晕）与 T3 的「静态巡逻 + 规则关」结构不同；如要引入，先确认不会让英雄变成战斗主体。
 
@@ -137,3 +137,15 @@ target_session: 每关 0.6–3 分钟，6 关
 按 [docs-map.md](../docs-map.md) 的 T3 列生成：
 `GDD.md`、`balance-sheet.md`、`level-pacing.md`、`ui-flow.md`、`vfx-contract.md`、`acceptance.md`、`milestones.md`。
 额外要求：`level-pacing.md` 必须逐关写「机制 / 池 / 上限 / 开局币 / 血量系数」；`acceptance.md` 必须包含「6 打法 × 24 种子」矩阵与「黎明判负不可复活」。
+
+## 12. v1 扩展点（可选）
+
+| 扩展 | 何时加 | 卡片 | 文档骨架 |
+| --- | --- | --- | --- |
+| 局外成长 | 单局跑通后，只做纪录/解锁 | C05 | [meta-liveops.md](../docs-kit/meta-liveops.md) |
+| 内容产能 | 第 2 关起用数据表扩，不复制代码 | P06 | [wave-pacing.md](../docs-kit/wave-pacing.md) |
+| 设备适配 | 上线前必须过 3 种比例 + 3×3 大格 | UI05 | [device-matrix.md](../docs-kit/device-matrix.md) |
+| 留存度量 | 上线前补事件与漏斗 | Q05 | [acceptance.md](../docs-kit/acceptance.md) |
+| 音频契约 | 有音频/音效时 | A01、A03 | [audio-contract.md](../docs-kit/audio-contract.md) |
+
+这些是可选扩展，不改变第 9 节的必选卡与第 8 节测试门槛；新增文档只写设计/验收，不要把游戏代码或素材放进知识库。
