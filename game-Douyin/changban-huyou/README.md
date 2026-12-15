@@ -567,6 +567,8 @@ python3 -m http.server 8090
 | 封面 | `promo/cover-1080x1920.png`（1080×1920） | 第 6 波首领战真实帧 + 标题排版；画面里能看到督战旗、冲锋红扇预警、兵符稀有度 |
 | 动态图 | `promo/gameplay.gif`（420 宽 · 10fps · 约 3.4MB） | 10 秒连续对局：走位、挥枪、重击「重」字、盾卫/轻骑、首领进场 |
 | 视频 | `promo/trailer.mp4`（720×1280 · 20fps · H.264） | 与动态图同源，可作竖屏投放素材 |
+| 横版封面 | `promo/cover-1920x1080.png`（1920×1080） | 信息流投放用：右侧是现场抓的第 6 波首领战竖屏窗口（含督战旗、冲锋红扇、兵符稀有度），左侧排版标题与卖点 |
+| 低配动态图 | `promo/gameplay-low.gif`（300 宽 · 8fps · **899KB**） | 给「加载慢/流量敏感」的场景：同源连拍降档编码，仍 < 1MB |
 
 做法（`scripts/make-promo.mjs`）：
 
@@ -581,8 +583,14 @@ python3 -m http.server 8090
 
 ```bash
 npm i playwright@1.66.0
-node scripts/make-promo.mjs      # 需要本机 Chrome（CHROME_PATH 可覆盖）与 ffmpeg
+node scripts/make-promo.mjs        # 竖版封面 + GIF + MP4（需要本机 Chrome 与 ffmpeg）
+node scripts/make-promo-extra.mjs  # 16:9 横版封面 + <1MB 低配 GIF（不动上面三件）
 ```
+
+`make-promo-extra.mjs` 的两个细节：
+
+- 横版封面里的游戏画面是**现场重新抓帧**（第 6 波 + 都督 + 三件不同稀有度友军），不是拿旧图裁的；
+- 低配 GIF 先读 `promo/_frames/` 的连拍；没有连拍时从已提交的 `promo/trailer.mp4` 回抽帧，所以任何克隆都能重建。编码从 300 宽 / 8fps / 64 色起，超 1MB 会自动降档（280 宽 48 色 → 260 宽 32 色）。
 
 ## 本轮：修掉小游戏启动时的 `Can't resolve 'node:assert'`
 
