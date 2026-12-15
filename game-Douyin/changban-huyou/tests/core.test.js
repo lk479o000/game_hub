@@ -511,15 +511,17 @@ test('兵营：同兵种同级才能合成，Lv3 封顶', () => {
   assert.equal(c.mergeTray(0, 2), false, 'Lv3 已封顶');
 });
 
-test('兵营：Lv2 兵符出阵成为友军并能输出', () => {
+test('兵营：兵符出阵成为友军并能输出（Lv1 可上，Lv2 更强）', () => {
   const c = new GameCore({ seed: 13 });
   c.startRun();
   c.enemies = [];
   c.projectiles = [];
   c.tray = [{ kind: 'qiang', level: 1 }, { kind: 'qiang', level: 2 }, null, null];
-  assert.equal(c.deployTray(0), false, 'Lv1 不能出阵');
+  assert.ok(c.deployTray(0), 'Lv1 也能出阵（本轮把门槛从「等级」改成「强度」）');
+  assert.equal(c.companions[0].maxHp, Config.COMPANION.hp, 'Lv1 友军是基础血量');
   assert.ok(c.deployTray(1), 'Lv2 可以出阵');
-  assert.equal(c.companions.length, 1);
+  assert.ok(c.companions[1].maxHp > c.companions[0].maxHp, 'Lv2 比 Lv1 更强');
+  assert.equal(c.companions.length, 2, 'Lv1 + Lv2 各出一名');
   assert.equal(c.tray[1], null);
   const e = c.debugSpawnAt('spear', 360, 700);
   e.spawning = 0;
@@ -596,10 +598,10 @@ function idleCore(seed) {
   return c;
 }
 
-test('出阵放在指定格：等级/营地/占用/上限都有明确原因', () => {
+test('出阵放在指定格：营地/占用/上限都有明确原因（Lv1 不再被拦）', () => {
   const c = idleCore(21);
   c.tray = [{ kind: 'qiang', level: 1 }, { kind: 'qiang', level: 2 }, { kind: 'dao', level: 2 }, null];
-  assert.equal(c.placeCheck(0, 1, 2).reason, 'level', 'Lv1 不能出阵');
+  assert.equal(c.placeCheck(0, 1, 2).reason, 'ok', 'Lv1 也能出阵（门槛改成强度而非等级）');
   assert.equal(c.placeCheck(3, 1, 2).reason, 'empty', '空槽不能出阵');
   const camp = c.campCell();
   assert.equal(c.placeCheck(1, camp.col, camp.row).reason, 'camp', '营地格不能放');

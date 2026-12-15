@@ -516,7 +516,7 @@
 
   var PLACE_REASON = {
     empty: '兵符已空',
-    level: '合到 Lv.2 才能出阵',
+    level: 'Lv.1 也能出阵，合到 Lv.2 更强',
     max: '友军已满 4 名',
     bounds: '棋盘外不能放',
     camp: '营地格要留给阿斗',
@@ -1838,7 +1838,7 @@
     ctx.font = '12px ' + FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('拖动走位 · 点两张同兵符合成 · Lv.2 再点一次出阵 · 点友军换位', 360, 1162);
+    ctx.fillText('拖动走位 · Lv.1 就能上场（合到 Lv.2 更强）· 点友军换位 · build 20261215a', 360, 1162);
     ctx.restore();
 
     // 威喝生效时的咆哮环

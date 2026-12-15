@@ -18,7 +18,7 @@
     dash: { x: 318, y: 1082, r: 50 },
     shield: { x: 204, y: 1082, r: 50 },
     taunt: { x: 90, y: 1082, r: 50 },
-    joystickDead: 0.12,
+    joystickDead: 0.26,
     joystickRadius: 72,
     tray: { y: 914, x0: 40, slot: 106, gap: 8, count: 4 },
     recruit: { x: 498, y: 914, w: 186, h: 106 },

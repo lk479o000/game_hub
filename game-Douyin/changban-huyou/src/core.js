@@ -428,7 +428,17 @@
   GameCore.prototype.recruit = function () {
     if (this.state !== 'battle') return false;
     if (this.coins < Config.MERGE.recruitCost) return false;
-    var slot = this.addTile();
+    // 征兵偏向「盘里已有的兵种」：合成靠规划而不是纯抽卡
+    var kind = null;
+    var bias = Config.MERGE.recruitSameBias || 0;
+    if (bias > 0 && this.rng.next() < bias) {
+      var pool = [];
+      for (var i = 0; i < this.tray.length; i++) {
+        if (this.tray[i]) pool.push(this.tray[i].kind);
+      }
+      if (pool.length) kind = pool[Math.floor(this.rng.next() * pool.length)];
+    }
+    var slot = this.addTile(kind);
     if (slot < 0) return false;
     this.coins -= Config.MERGE.recruitCost;
     this.emit('recruit', { slot: slot, kind: this.tray[slot].kind, coins: this.coins });

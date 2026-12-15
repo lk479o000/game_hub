@@ -541,7 +541,7 @@ try {
   const coinsBefore = (await state()).coins;
   await clickLogical(590, 967);
   s = await state();
-  check('征兵消耗兵符钱并补充兵符', s.coins === coinsBefore - 10, `${coinsBefore} -> ${s.coins}`);
+  check('征兵消耗兵符钱并补充兵符', s.coins === coinsBefore - 8, `${coinsBefore} -> ${s.coins}（征兵单价 8，本轮从 10 下调）`);
 
   // 神秘商人
   await clickLogical(560, 1082);

@@ -626,7 +626,7 @@
       if (t && t.level >= Config.MERGE.deployMinLevel) {
         this.beginPlace(slot);
       } else if (t) {
-        this.toastMsg('合到 Lv.2 才能出阵', 1.6);
+        this.toastMsg('Lv.1 可直接出阵；合到 Lv.2 更强（伤害 x1.6）', 1.8);
         this.traySel = -1;
       }
       return;
@@ -657,7 +657,7 @@
     var t = core.tray[slot];
     if (!t) return false;
     if (t.level < Config.MERGE.deployMinLevel) {
-      this.toastMsg('合到 Lv.2 才能出阵', 1.6);
+      this.toastMsg('Lv.1 可直接出阵；合到 Lv.2 更强（伤害 x1.6）', 1.8);
       return false;
     }
     if (core.companions.length >= Config.COMPANION.max) {
@@ -1006,7 +1006,9 @@
       }
       if (this.core.state === 'battle') {
         var input = this.input.poll();
-        this.core.update(dt, input);
+        // 合兵/放置时自动减速：手忙脚乱是操作问题，不是数值问题
+        var slow = (this.traySel >= 0 || this.placeMode) ? 0.55 : 1;
+        this.core.update(dt * slow, input);
         this.handleEvents(this.core.drainEvents());
       } else {
         this.input.poll();

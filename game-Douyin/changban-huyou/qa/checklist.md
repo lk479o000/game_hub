@@ -130,3 +130,12 @@ node scripts/bot-report.mjs
 - [ ] 重击才有白冲击波与震屏，普通命中只有细环 + 碎片（不打脸、不糊屏）
 - [ ] `promo/hitfx-units-1440x1080.png` 与 `src/hitfx.js` 的 STYLES 表一致
 - [ ] `npm test` 85 项、`e2e`、`check:pack` 全绿
+
+## 用户反馈闭环（缓存 / 招兵 / 操作）
+
+- [ ] 不传参打开，底栏能看到 `build 20261215a`；`?art=ink` 仍可切回老视觉
+- [ ] 征兵 8 钱，且大概率给盘里已有的兵种（连点两次常能合成）
+- [ ] Lv.1 兵符点一次 → 点棋盘格即可出阵；Lv.2 明显更强
+- [ ] 点按不移动、按住拖动才走（死区 0.26）
+- [ ] 选中兵符/放置期间画面减速到 0.55 倍
+- [ ] `npm test` 85 · `npm run test:e2e` 64 PASS · `npm run check:pack` 通过

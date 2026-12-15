@@ -33,9 +33,10 @@
   var MERGE = {
     refill: 6.5,        // 兵符自然补充间隔
     maxLevel: 3,
-    recruitCost: 10,
+    recruitCost: 8,
+    recruitSameBias: 0.6,   // 征兵有 60% 给「盘里已有的兵种」，让合成可控
     startCoins: 15,
-    deployMinLevel: 2,
+    deployMinLevel: 1,      // Lv.1 就能上场；合到 Lv.2/3 才是「变强」，不是「能不能玩」
     waveBonus: 6
   };
 
