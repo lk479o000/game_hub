@@ -18,6 +18,10 @@ game_hub/
 └── .gitignore
 ```
 
+## 设计知识库
+
+[design/knowledge-base](design/knowledge-base/README.md) 沉淀抖音竖屏小游戏的机制结论：36 张机制卡、3 套立项模板（汉字合成塔防 / 动作护送 / 巡逻符印守城）、选择索引与文档生成清单，证据来自 `game-Douyin` 三款切片。
+
 ## 游戏列表
 
 ### PC 端游戏
