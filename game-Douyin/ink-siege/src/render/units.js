@@ -331,7 +331,10 @@
       var buffTxt = n.buff.atk ? ('攻 +' + Math.round(n.buff.atk * 100) + '%')
         : n.buff.def ? ('守 +' + Math.round(n.buff.def * 100) + '%')
           : n.buff.ink ? ('墨 +' + n.buff.ink.toFixed(2) + '/s')
-            : '';
+            : n.buff.speed ? ('行 +' + Math.round(n.buff.speed * 100) + '%')
+              : n.buff.regen ? ('医 +' + n.buff.regen.toFixed(2) + '/s')
+                : n.buff.arrow ? ('弩 ' + n.buff.arrow.toFixed(1))
+                  : '';
       if (buffTxt) Pen.text(ctx, buffTxt, n.x, n.y + r * 1.5, Math.max(8, r * 0.36), color, 'center', 'middle', 'bold');
     }
   }
@@ -363,6 +366,93 @@
       ctx.lineTo(19, -22);
       ctx.stroke();
       ctx.restore();
+    } else if (art === 'militia' || art === 'scout') {
+      soldier(ctx, {
+        cls: art === 'scout' ? 'cav' : 'spear',
+        x: 0, y: 14, size: art === 'scout' ? 1.18 : 1.26,
+        color: color || INK, t: 0.6, moving: true, engaged: true, ratio: 0.72
+      });
+    } else if (art === 'catapult') {
+      // 投石车：车架 + 抛臂 + 石头
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-16, 12);
+      ctx.lineTo(14, 12);
+      ctx.moveTo(-12, 12);
+      ctx.lineTo(-12, 2);
+      ctx.moveTo(10, 12);
+      ctx.lineTo(10, 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-12, 15, 4.2, 0, Math.PI * 2);
+      ctx.arc(10, 15, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.lineTo(12, -12);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(12, -12);
+      ctx.lineTo(20, -6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(20, -8, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (art === 'fire') {
+      // 火焰三笔
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 20);
+      ctx.quadraticCurveTo(-16, 6, -2, -16);
+      ctx.quadraticCurveTo(2, -4, 6, -12);
+      ctx.quadraticCurveTo(18, 4, 0, 20);
+      ctx.stroke();
+      ctx.globalAlpha = 0.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 16, 12, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (art === 'snare') {
+      // 绊马索：绳圈 + 木桩
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 2, 13, 0.2, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-14, 16);
+      ctx.lineTo(-6, 10);
+      ctx.moveTo(14, 16);
+      ctx.lineTo(6, 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-2, -2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (art === 'wall') {
+      // 城墙垛口
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, 16);
+      ctx.lineTo(18, 16);
+      ctx.stroke();
+      for (var bw = -18; bw < 18; bw += 9) {
+        ctx.strokeRect(bw, 0, 7, 10);
+      }
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(-18, 11, 36, 4);
+    } else if (art === 'conscript') {
+      // 征兵令：卷轴 + 印
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-13, -14, 26, 28);
+      ctx.beginPath();
+      ctx.moveTo(-8, -6);
+      ctx.lineTo(8, -6);
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(8, 0);
+      ctx.moveTo(-8, 6);
+      ctx.lineTo(4, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#b8453a';
+      ctx.fillRect(6, 4, 7, 7);
     } else if (art === 'rain') {
       // 云与雨
       ctx.beginPath();

@@ -251,6 +251,36 @@ function pixelStats() {
   var modes = await evaluate('({pvp: __IS_APP__.layouts.level.pvp, three: __IS_APP__.layouts.level.three})');
   check('关卡页有三档模式按钮', !!modes.pvp && !!modes.three);
 
+  console.log('\n[出征卡组]');
+  var deckBtn = await evaluate('__IS_APP__.layouts.level.deck');
+  await tap(deckBtn.x + deckBtn.w / 2, deckBtn.y + deckBtn.h / 2);
+  check('打开出征卡组', (await evaluate('__IS_APP__.modal')) === 'deck');
+  await sleep(250);
+  shot = await screenshot('03b-deck');
+  check('卡组页截图有内容（> 15KB）', shot.length > 15360, shot.length);
+  var picks = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var deck = app.save.deck();
+    var cards = app.layouts.deck.cards;
+    var out = { remove: null, add: null };
+    cards.forEach(function (c) {
+      if (!out.remove && deck.indexOf(c.id) >= 0 && window.InkSiege.Config.CARDS[c.id].cat !== 'unit') out.remove = c;
+    });
+    cards.forEach(function (c) {
+      if (!out.add && deck.indexOf(c.id) < 0) out.add = c;
+    });
+    return out;
+  });
+  await tap(picks.remove.x + picks.remove.w / 2, picks.remove.y + picks.remove.h / 2);
+  check('点卡下阵（8 → 7）', (await evaluate('__IS_APP__.deckDraft.length')) === 7);
+  await tap(picks.add.x + picks.add.w / 2, picks.add.y + picks.add.h / 2);
+  var deckAfter = await evaluate('__IS_APP__.deckDraft.slice()');
+  check('点卡上阵（7 → 8）且含新卡', deckAfter.length === 8 && deckAfter.indexOf(picks.add.id) >= 0, deckAfter);
+  var doneBtn = await evaluate('__IS_APP__.layouts.deck.done');
+  await tap(doneBtn.x + doneBtn.w / 2, doneBtn.y + doneBtn.h / 2);
+  check('整军完毕返回关卡页', (await evaluate('__IS_APP__.modal')) === null);
+  check('卡组写入存档', (await evaluate('__IS_APP__.save.deck().length')) === 8 && (await evaluate('__IS_APP__.save.deck().indexOf("' + picks.add.id + '")')) >= 0);
+
   console.log('\n[两军对战 → 战斗]');
   await evaluate('__IS_APP__.levelId = 5; __IS_APP__.save.data.lastLevel = 5; true');
   await tap(modes.pvp.x + modes.pvp.w / 2, modes.pvp.y + modes.pvp.h / 2);
@@ -290,6 +320,36 @@ function pixelStats() {
   check('战场有墨色兵与据点（暗像素 3%~70%）', px.dark > 0.03 && px.dark < 0.7, px);
   check('战场有红墨敌军（红色像素 > 0.1%）', px.red > 0.001, px);
 
+  console.log('\n[三路 / 队列 / 决战]');
+  var firstLane = await evalFn(function () {
+    var list = window.__IS_APP__.battle.units.filter(function (u) { return u.side === 'blue'; });
+    return list.length ? list[list.length - 1].lane : null;
+  });
+  check('出兵按落点分路（左/中/右）', firstLane === 'center' || firstLane === 'left' || firstLane === 'right', firstLane);
+  await evalFn(function () { window.__IS_APP__.battle.sides.blue.ink = 0; return true; });
+  var hud2 = await evaluate('({cards: __IS_APP__.hudLay().cards, field: __IS_APP__.hudLay().field.field, w: __IS_APP__.w})');
+  await drag(hud2.cards[0].x + hud2.cards[0].w / 2, hud2.cards[0].y + hud2.cards[0].h / 2,
+    hud2.w * 0.2, hud2.field.y + hud2.field.h * 0.6);
+  var queued = await evaluate('({q: __IS_APP__.battle.sides.blue.queue.length})');
+  check('墨不足自动入队', queued.q >= 1, queued);
+  await evalFn(function () { window.__IS_APP__.battle.sides.blue.ink = 10; return true; });
+  await sleep(700);
+  check('队列回墨后自动出牌', (await evaluate('__IS_APP__.battle.sides.blue.queue.length')) === 0);
+  var leftLane = await evalFn(function () {
+    var list = window.__IS_APP__.battle.units.filter(function (u) {
+      return u.side === 'blue' && u.lane === 'left';
+    });
+    return list.length;
+  });
+  check('左路落点派出左路兵', leftLane >= 1, leftLane);
+  await evalFn(function () {
+    var s = window.__IS_APP__.battle;
+    s.t = s.duration - 29;
+    return true;
+  });
+  await sleep(220);
+  check('最后 30 秒进入决战', (await evaluate('__IS_APP__.lastPhase')) === 'final');
+
   console.log('\n[占点 / 墨相消]');
   await evalFn(function () {
     var app = window.__IS_APP__;
@@ -297,7 +357,12 @@ function pixelStats() {
     var node = sim.nodes[4];
     sim.spawnSquad('blue', { cls: 'shield', count: 4 }, node.x, node.y);
     sim.units.forEach(function (u) {
-      if (u.side === 'blue' && u.phase === 'order') { u.x = node.x; u.y = node.y; }
+      if (u.side === 'neutral') { u.ink = 0; u.dead = true; }
+      if (u.side === 'blue') {
+        u.x = node.x; u.y = node.y;
+        u.tx = node.x; u.ty = node.y;
+        u.phase = 'assault'; u.target = node.id;
+      }
     });
     sim.fastForward(4.5);
     return true;
@@ -308,6 +373,29 @@ function pixelStats() {
   check('墨相消/占领有粒子特效', fxCount > 0, fxCount);
   await sleep(300);
   await screenshot('07-capture');
+
+  console.log('\n[技卡协同]');
+  await evalFn(function () {
+    var app = window.__IS_APP__;
+    var sim = app.battle;
+    var x = 300, y = 430;
+    for (var i = 0; i < 3; i++) {
+      sim.units.push({
+        id: 900000 + i, side: 'red', cls: 'shield', ink: 6, maxInk: 6,
+        x: x + (i - 1) * 14, y: y + 8, tx: x, ty: y,
+        phase: 'assault', target: 'core', speed: 0, range: 24,
+        engaged: false, flash: 0, bob: 0, wet: 0, slow: 0, defT: 0
+      });
+    }
+    sim.spawnZone('blue', window.InkSiege.Config.CARDS.ink_rain, x, y);
+    sim.fastForward(0.5);
+    sim.spawnZone('blue', window.InkSiege.Config.CARDS.fire_oil, x, y);
+    return true;
+  });
+  await sleep(260);
+  var combo = await evaluate('({n: __IS_APP__.battle.stats.combos, last: __IS_APP__.lastCombo})');
+  check('墨雨 + 火计触发「蒸腾」', combo.n >= 1, combo);
+  check('蒸腾有播报', combo.last === '蒸腾', combo.last);
 
   console.log('\n[暂停]');
   var pauseBtn = await evaluate('__IS_APP__.hudLay().pause');

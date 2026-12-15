@@ -250,6 +250,36 @@
       }
     }
 
+    // 据点加成带（同类型取最高；不同类型并列）
+    var chips = [];
+    var bf = blue.buffs;
+    if (bf.atk > 1.001) chips.push(['攻', '+' + Math.round((bf.atk - 1) * 100) + '%', '#a5352c']);
+    if (bf.def > 1.001) chips.push(['守', '+' + Math.round((bf.def - 1) * 100) + '%', '#2c5459']);
+    if (bf.inkBonus > 0.001) chips.push(['粮', '+' + bf.inkBonus.toFixed(2), '#8a6a24']);
+    if (bf.speed > 1.001) chips.push(['驿', '+' + Math.round((bf.speed - 1) * 100) + '%', '#4a6b3a']);
+    if (bf.regen > 0.001) chips.push(['医', '+' + bf.regen.toFixed(2), '#7a5a3a']);
+    var archCount = 0;
+    for (var na = 0; na < sim.nodes.length; na++) {
+      if (sim.nodes[na].type === 'archery' && sim.nodes[na].owner === 'blue') archCount++;
+    }
+    if (archCount > 0) chips.push(['弩', '×' + archCount, '#5b4a6e']);
+    if (chips.length) {
+      ctx.save();
+      var cxp = lay.w - 10;
+      for (var ci2 = chips.length - 1; ci2 >= 0; ci2--) {
+        var txt = chips[ci2][0] + chips[ci2][1];
+        ctx.font = 'bold 9px "Songti SC","Noto Serif CJK SC",serif';
+        var tw2 = ctx.measureText(txt).width;
+        cxp -= tw2 + 10;
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = chips[ci2][2];
+        ctx.fillRect(cxp, bar.y - 16, 4, 9);
+        Pen.text(ctx, txt, cxp + 7, bar.y - 12, 9, 'rgba(38,32,26,0.92)', 'left', 'middle', 'bold', true);
+        cxp -= 6;
+      }
+      ctx.restore();
+    }
+
     // 墨条
     var ink = lay.ink;
     Pen.text(ctx, '墨', ink.x - 9, ink.y + ink.h / 2, 11, '#2b2620', 'center', 'middle', 'bold');

@@ -24,7 +24,9 @@
     gate: 'assets/audio/gate.wav',
     win: 'assets/audio/win.wav',
     lose: 'assets/audio/lose.wav',
-    match: 'assets/audio/match.wav'
+    match: 'assets/audio/match.wav',
+    fire: 'assets/audio/fire.wav',
+    combo: 'assets/audio/combo.wav'
   };
 
   /** 参数与 tools/gen-audio.js 共用，改一处两处一起改。 */
@@ -40,7 +42,9 @@
     gate: { tones: [{ f: 70, to: 44, d: 0.5, g: 0.36, type: 'sine' }, { f: 140, to: 90, d: 0.4, g: 0.18, type: 'square' }], noise: { d: 0.4, g: 0.2, cut: 400 } },
     win: { tones: [{ f: 392, to: 392, d: 0.18, g: 0.18, type: 'triangle' }, { f: 523, to: 523, d: 0.22, g: 0.18, type: 'triangle', at: 0.13 }, { f: 659, to: 659, d: 0.5, g: 0.18, type: 'triangle', at: 0.26 }], noise: { d: 0.12, g: 0.02, cut: 4200 } },
     lose: { tones: [{ f: 300, to: 250, d: 0.32, g: 0.18, type: 'triangle' }, { f: 196, to: 132, d: 0.6, g: 0.2, type: 'triangle', at: 0.2 }], noise: { d: 0.34, g: 0.06, cut: 800 } },
-    match: { tones: [{ f: 110, to: 82, d: 0.6, g: 0.3, type: 'sine' }, { f: 220, to: 196, d: 0.5, g: 0.14, type: 'triangle', at: 0.08 }], noise: { d: 0.5, g: 0.12, cut: 520 } }
+    match: { tones: [{ f: 110, to: 82, d: 0.6, g: 0.3, type: 'sine' }, { f: 220, to: 196, d: 0.5, g: 0.14, type: 'triangle', at: 0.08 }], noise: { d: 0.5, g: 0.12, cut: 520 } },
+    fire: { tones: [{ f: 540, to: 120, d: 0.3, g: 0.16, type: 'saw' }, { f: 90, to: 60, d: 0.5, g: 0.26, type: 'sine' }], noise: { d: 0.55, g: 0.26, cut: 2600 } },
+    combo: { tones: [{ f: 330, to: 660, d: 0.18, g: 0.2, type: 'triangle' }, { f: 495, to: 990, d: 0.34, g: 0.18, type: 'sine', at: 0.06 }, { f: 660, to: 1320, d: 0.4, g: 0.12, type: 'triangle', at: 0.12 }], noise: { d: 0.18, g: 0.05, cut: 3800 } }
   };
 
   function wave(type, phase) {
