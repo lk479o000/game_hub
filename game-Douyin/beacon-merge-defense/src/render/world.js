@@ -342,6 +342,12 @@
         A.text(ctx, '炎', size * 0.34, -size * 0.32, 13, '#d8662f');
         ctx.restore();
       }
+      if (e.healer) {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        A.text(ctx, '医', size * 0.34, -size * 0.32, 12, '#3f6f4a');
+        ctx.restore();
+      }
       if (boss) {
         ctx.save();
         ctx.globalAlpha = 0.9;

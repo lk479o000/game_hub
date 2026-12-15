@@ -59,6 +59,15 @@
             x0: ev.from.x, y0: ev.from.y, x1: ev.to.x, y1: ev.to.y,
             t: 0, dur: Math.max(0.08, Math.min(0.26, dist / 1500)), hero: ev.hero || null
           });
+          // 弓的副箭：同一次射击的第二支箭（视觉上必须能看出「一弓两箭」）
+          if (ev.to2) {
+            var dx2 = ev.to2.x - ev.from.x, dy2 = ev.to2.y - ev.from.y;
+            var dist2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+            arrows.push({
+              x0: ev.from.x, y0: ev.from.y, x1: ev.to2.x, y1: ev.to2.y,
+              t: -0.04, dur: Math.max(0.08, Math.min(0.26, dist2 / 1500)), hero: ev.hero || null
+            });
+          }
         }
       } else {
         play(ev.uid, ATTACK[ev.anim] || ATTACK.slash);
@@ -285,7 +294,7 @@
     function drawArrows(ctx) {
       for (var i = 0; i < arrows.length; i++) {
         var a = arrows[i];
-        var k = Math.min(1, a.t / a.dur);
+        var k = Math.max(0, Math.min(1, a.t / a.dur));
         var x = a.x0 + (a.x1 - a.x0) * k;
         var y = a.y0 + (a.y1 - a.y0) * k;
         var ang = Math.atan2(a.y1 - a.y0, a.x1 - a.x0);
