@@ -90,6 +90,23 @@
       unlock: 3,
       desc: '隔空放箭，怕近身'
     },
+    chi: {
+      key: 'chi',
+      name: '斥候',
+      chain: ['走', '奔'],
+      cost: 2,
+      cd: 3.2,
+      hp: 42,
+      atk: 16,
+      range: 70,
+      speed: 168,
+      interval: 0.75,
+      style: 'thrust',
+      ranged: false,
+      fortMul: 2.2,
+      unlock: 4,
+      desc: '跑得快，拆关隘伤害 ×2.2'
+    },
     jiang: {
       key: 'jiang',
       name: '将军',
@@ -109,7 +126,7 @@
     }
   };
 
-  var ORDER = ['zu', 'jia', 'dao', 'gong', 'jiang'];
+  var ORDER = ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'];
 
   // 每升一阶的乘区（幂次叠加，保证 3 阶明显更强但不失控）
   var TIER = {
@@ -157,7 +174,8 @@
       size: Math.pow(TIER.size, step),
       glyph: glyphFor(key, tier),
       style: t.style,
-      ranged: t.ranged
+      ranged: t.ranged,
+      fortMul: t.fortMul || 1
     };
   }
 

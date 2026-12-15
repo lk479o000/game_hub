@@ -1,9 +1,11 @@
 /**
  * 浏览器端到端 + 截图断言（无第三方依赖，直接走 Chrome DevTools Protocol）。
  *
- * 覆盖：标题 → 选关 → 第 3 关自动推进 → 合成/占城 → 真实点击出兵 → 升级 → 暂停 → 结算。
+ * 覆盖：标题（广告位）→ 选关 → 新手引导 → 第 3 关自动推进 → 合成/占城 → 真实点击出兵
+ *       → 升级 → 暂停 → 胜利结算 → 结算广告 → 插屏 → 词条三选一 → 失败结算
+ *       → 四尺寸（360×640 / 375×667 / 390×844 / 430×932）不裁切校验。
  * 断言：无 JS 异常、状态数值、点击热区、PNG 尺寸、画布墨色像素分布、截图互不相同。
- * 产物：screenshots/01-title.png ... 10-result-lose.png
+ * 产物：screenshots/01-title.png ... 18-size-360x640-battle.png
  *
  * 用法：node test/browser.e2e.js
  * 前置：本机有 /opt/google/chrome/chrome 或 CHROME_BIN 指定的 Chrome。
@@ -275,7 +277,23 @@ async function main() {
   check('页面加载并启动 App', booted === true);
   var screen = await evaluate('window.__ZB_APP__.debug().screen');
   check('初始在标题页', screen === 'title', screen);
+  check('未发布版本走 Mock 广告', (await evaluate('window.__ZB_APP__.ads.isMock()')) === true);
   await shot('01-title');
+
+  // ---------- 首页激励视频（Mock） ----------
+  var adRect = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.buttons.title.adOffline)'));
+  var bannerBefore = await evaluate('window.__ZB_APP__.ads.bannerVisible');
+  check('首页 Banner 已展示', bannerBefore === true);
+  await tap(adRect.x + adRect.w / 2, adRect.y + adRect.h / 2);
+  var adOpen = await evaluate('!!window.__ZB_APP__.ads.pending');
+  check('点首页广告位打开 Mock 广告', adOpen === true);
+  var adLabel = await evaluate('window.__ZB_APP__.ads.pending ? window.__ZB_APP__.ads.pending.label : ""');
+  check('Mock 广告标注「模拟广告 · 未发布」', String(adLabel).indexOf('模拟广告') >= 0, adLabel);
+  await sleep(120);
+  await shot('11-ad-mock');
+  await evaluate('window.__ZB_APP__.ads.finishMock(true); 1');
+  var bonus = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.save.bonus)'));
+  check('完整看完发「下场 +8 兵符」', bonus.supply === 8, bonus);
 
   // ---------- 选关 ----------
   await tap(195, 650);
@@ -283,9 +301,18 @@ async function main() {
   check('点击「起兵」进入选关', screen === 'levels', screen);
   var levelInfo = await evaluate('JSON.stringify((window.__ZB_APP__.levelRects||[]).map(function(r){return r.locked;}))');
   var locks = JSON.parse(levelInfo || '[]');
-  check('选关页 12 关', locks.length === 12, locks.length);
+  check('选关页 16 关', locks.length === 16, locks.length);
   check('只解锁第 1 关', locks[0] === false && locks[1] === true, locks.slice(0, 3));
   await shot('02-levels');
+
+  // ---------- 第 1 关：新手引导 + 开局奖励 ----------
+  var firstRect = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.levelRects[0])'));
+  await tap(firstRect.x + firstRect.w / 2, firstRect.y + firstRect.h / 2);
+  var t1 = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.debug())'));
+  check('点第 1 关进入战斗', t1.screen === 'battle' && t1.level === 1, t1.screen);
+  check('第 1 关出现新手引导', t1.tutorial === 0, t1.tutorial);
+  check('广告奖励已带进开局（兵符 > 基础 6）', t1.supply > 6, t1.supply);
+  await shot('12-tutorial');
 
   // ---------- 战斗（自动推进） ----------
   await evaluate('window.__ZB_APP__.startLevel(3, 99); window.__ZB_APP__.stepFor(12, true); window.__ZB_APP__.paused = true; 1');
@@ -354,6 +381,31 @@ async function main() {
   check('胜利写入存档', win.save.cleared >= 1, win.save.cleared);
   await shot('08-result-win');
 
+  // ---------- 结算广告 → 下一关插屏 → 词条 ----------
+  await evaluate('window.__ZB_APP__.render(); 1');
+  var resAd = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.resultAd)'));
+  check('结算页有激励视频位', !!resAd, resAd);
+  await tap(resAd.x + resAd.w / 2, resAd.y + resAd.h / 2);
+  check('结算广告位可点开（Mock）', (await evaluate('!!window.__ZB_APP__.ads.pending')) === true);
+  await evaluate('window.__ZB_APP__.ads.finishMock(true); 1');
+  var bonus2 = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.save.bonus)'));
+  check('结算看完广告得下场开局奖励', bonus2.supply >= 4 && bonus2.ink >= 4, bonus2);
+
+  var rb0 = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.resultButtons[0])'));
+  await tap(rb0.x + rb0.w / 2, rb0.y + rb0.h / 2);
+  check('下一关先弹插屏（Mock）', (await evaluate('!!window.__ZB_APP__.ads.pending')) === true);
+  await evaluate('window.__ZB_APP__.ads.finishMock(true); window.__ZB_APP__.render(); 1');
+  var boonScreen = await evaluate('window.__ZB_APP__.debug().screen');
+  check('插屏结束进入词条三选一', boonScreen === 'boon', boonScreen);
+  var boonCount = await evaluate('window.__ZB_APP__.boonRects.length');
+  check('词条页有 3 个选项', boonCount === 3, boonCount);
+  await shot('13-boon');
+  var boonRect = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.boonRects[0])'));
+  await tap(boonRect.x + boonRect.w / 2, boonRect.y + boonRect.h / 2);
+  var boonState = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.debug())'));
+  check('选词条后进入第 2 关', boonState.screen === 'battle' && boonState.level === 2, boonState.screen);
+  check('词条已带进战斗', !!boonState.boon, boonState.boon);
+
   // ---------- 失败结算 ----------
   await evaluate('window.__ZB_APP__.startLevel(9, 5); window.__ZB_APP__.battle.sides.player.baseHp = 1; window.__ZB_APP__.paused = false; window.__ZB_APP__.stepFor(170, false); 1');
   var lose = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.debug())'));
@@ -388,6 +440,54 @@ async function main() {
   var w = buf.readUInt32BE(16);
   var h = buf.readUInt32BE(20);
   check('截图尺寸为 780×1688', w === 780 && h === 1688, { w: w, h: h });
+
+  // ---------- 四种手机尺寸：不裁切 ----------
+  var SIZES = [
+    { w: 360, h: 640, name: '360x640' },
+    { w: 375, h: 667, name: '375x667' },
+    { w: 390, h: 844, name: '390x844' },
+    { w: 430, h: 932, name: '430x932' }
+  ];
+  for (var si = 0; si < SIZES.length; si++) {
+    var sz = SIZES[si];
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: sz.w, height: sz.h, deviceScaleFactor: 2, mobile: true
+    });
+    await cdp.send('Page.navigate', { url: BASE });
+    await sleep(700);
+    var info = JSON.parse(await evaluate(`(function(){
+      var a = window.__ZB_APP__;
+      var L = window.ZiBing.Layout;
+      a.render();
+      var cards = L.cards(6);
+      var last = cards[cards.length - 1];
+      var t = a.buttons.title || {};
+      return JSON.stringify({
+        H: L.H,
+        offY: a.view.offY,
+        offX: a.view.offX,
+        cardBottom: last.y + last.h,
+        bannerBottom: t.banner ? t.banner.y + t.banner.h : 0,
+        startBottom: t.start ? t.start.y + t.start.h : 0,
+        adBottom: t.adOffline ? t.adOffline.y + t.adOffline.h : 0,
+        fieldBottom: L.field.bottom,
+        cardTop: L.cardTop
+      });
+    })()`));
+    check('尺寸 ' + sz.name + ' 设计高度在 660~940', info.H >= 660 && info.H <= 940, info.H);
+    check('尺寸 ' + sz.name + ' 竖向不裁切（offY≈0）', Math.abs(info.offY) < 1, info.offY);
+    check('尺寸 ' + sz.name + ' 兵牌在屏内', info.cardBottom <= info.H + 0.5, info);
+    check('尺寸 ' + sz.name + ' 首页按钮/广告位/Banner 不越界',
+      info.startBottom <= info.adBottom && info.adBottom <= info.bannerBottom && info.bannerBottom <= info.H + 0.5, info);
+    await shot('1' + (4 + si) + '-size-' + sz.name);
+    if (sz.name === '360x640') {
+      await evaluate('window.__ZB_APP__.startLevel(3, 21); window.__ZB_APP__.stepFor(10, true); window.__ZB_APP__.paused = true; window.__ZB_APP__.render(); 1');
+      var small = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.debug())'));
+      check('360x640 战斗画面有双方单位', small.units > 0, small.units);
+      await shot('18-size-360x640-battle');
+    }
+  }
+  check('四尺寸截图齐全', Object.keys(shots).length >= 18, Object.keys(shots).length);
 
   console.log('\n浏览器 E2E：' + passed + ' 通过 / ' + failed + ' 失败');
   console.log('截图输出：' + SHOTS);

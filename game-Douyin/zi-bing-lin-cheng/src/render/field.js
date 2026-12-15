@@ -72,7 +72,7 @@
       s = (s * 16807) % 2147483647;
       var x = (s % 390);
       s = (s * 16807) % 2147483647;
-      var y = (s % 844);
+      var y = (s % Math.round(Layout.H));
       ctx.fillRect(x, y, 2, 2);
     }
     // 边缘压暗
@@ -176,7 +176,7 @@
       x: x, footY: wallTop - 6, size: 46, ink: ink, halo: 'rgba(242,233,214,0.85)'
     });
     // 旗
-    var flagY = wallTop - 96;
+    var flagY = Math.max(116, wallTop - 96);
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -202,6 +202,7 @@
     var top = Layout.laneY[0] - 56;
     var bottom = Layout.laneY[2] + 26;
     var w = 68;
+    var fsize = 76 * Math.max(0.78, Math.min(1, Layout.density || 1));
     // 关隘牌位：一块竖着的木牌，字就刻在上面
     ctx.save();
     ctx.fillStyle = 'rgba(242,233,214,0.62)';
@@ -218,7 +219,7 @@
     ctx.stroke();
     ctx.restore();
     Pen.draw(ctx, Rig.apply(glyph, pose), {
-      x: x + shake, footY: (top + bottom) / 2 + 38, size: 76, ink: ink, halo: 'rgba(242,233,214,0.9)'
+      x: x + shake, footY: (top + bottom) / 2 + 38, size: fsize, ink: ink, halo: 'rgba(242,233,214,0.9)'
     });
     // 血条
     var bw = 52;
@@ -252,7 +253,7 @@
     return Rig.pose('idle', unit.animT, { phase: unit.id * 0.43 });
   }
 
-  function drawUnit(ctx, unit, time) {
+  function drawUnit(ctx, unit, time, battle) {
     var glyph = Glyphs.get(unit.glyph);
     if (!glyph) return;
     var x = Layout.worldToX(unit.x);
@@ -260,8 +261,9 @@
     var pose = unitPose(unit);
     // 敌军朝左冲：只翻转前冲位移，不镜像字（镜像后字就不认得了）
     if (unit.side === 'enemy') pose.ox = -pose.ox;
-    var ink = unit.side === 'player' ? COLORS.playerInk : COLORS.enemyInk;
-    var size = 38 * (unit.size || 1);
+    var skin = unit.side === 'player' && battle && battle.skin === 'qing';
+    var ink = unit.side === 'player' ? (skin ? '#20463c' : COLORS.playerInk) : COLORS.enemyInk;
+    var size = 38 * (unit.size || 1) * Math.max(0.82, Math.min(1, Layout.density || 1));
     if (unit.state === 'die') {
       // 倒下的字：散架 + 墨迹
       ctx.save();
@@ -381,7 +383,7 @@
       return a.x - b.x;
     });
     for (var i = 0; i < battle.forts.length; i++) drawFort(ctx, battle.forts[i], time);
-    for (var u = 0; u < list.length; u++) drawUnit(ctx, list[u], time);
+    for (var u = 0; u < list.length; u++) drawUnit(ctx, list[u], time, battle);
     drawShots(ctx, battle.shots);
     if (effects) drawEffects(ctx, effects);
   }

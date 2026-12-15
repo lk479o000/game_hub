@@ -85,7 +85,7 @@
         pool: ['zu', 'dao'], tierByTime: [[0, 1], [22, 2]]
       },
       forts: [fort(480, 289)],
-      unlock: ['zu', 'jia', 'dao', 'gong'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi'],
       mods: []
     },
     {
@@ -101,7 +101,7 @@
         pool: ['zu', 'dao'], tierByTime: [[0, 1], [18, 2]]
       },
       forts: [fort(380, 255), fort(650, 289)],
-      unlock: ['zu', 'jia', 'dao', 'gong'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi'],
       mods: []
     },
     {
@@ -117,7 +117,7 @@
         pool: ['zu', 'dao', 'gong'], tierByTime: [[0, 1], [16, 2]], speedMul: 1.18
       },
       forts: [fort(470, 272)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: ['night']
     },
     {
@@ -133,7 +133,7 @@
         pool: ['zu', 'dao', 'gong'], tierByTime: [[0, 1], [14, 2]]
       },
       forts: [fort(400, 272), fort(660, 306)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: ['fire']
     },
     {
@@ -149,7 +149,7 @@
         pool: ['zu', 'jia', 'dao'], tierByTime: [[0, 1], [26, 2], [999, 3]], hpMul: 1.0
       },
       forts: [fort(470, 306)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: []
     },
     {
@@ -165,7 +165,7 @@
         pool: ['zu', 'dao', 'gong'], tierByTime: [[0, 1], [14, 2], [999, 3]]
       },
       forts: [fort(390, 289), fort(650, 323)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: []
     },
     {
@@ -181,7 +181,7 @@
         pool: ['zu', 'dao', 'gong'], tierByTime: [[0, 1], [12, 2], [58, 3]], speedMul: 1.12
       },
       forts: [fort(380, 289), fort(650, 323)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: ['night']
     },
     {
@@ -197,7 +197,7 @@
         pool: ['zu', 'dao', 'gong', 'jia'], tierByTime: [[0, 1], [20, 2], [999, 3]], hpMul: 1.0
       },
       forts: [fort(470, 323)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: ['fire']
     },
     {
@@ -213,7 +213,71 @@
         pool: ['zu', 'dao', 'gong', 'jia', 'jiang'], tierByTime: [[0, 1], [18, 2], [999, 3]], hpMul: 1.0
       },
       forts: [fort(390, 289), fort(650, 323)],
-      unlock: ['zu', 'jia', 'dao', 'gong', 'jiang'],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
+      mods: ['night']
+    },
+    {
+      id: 13,
+      name: '夜渡',
+      brief: '夜里渡河，双关隘卡住中段。斥候跑得快，先拆关再让大部队过。',
+      tip: '斥候对关隘伤害 ×2.2，破关比刀斧快得多',
+      supply: { start: 9, rate: 0.98, max: 16 },
+      ink: 13,
+      base: { hp: 1020, tower: { interval: 2.0, dmg: 13, range: 250 } },
+      enemy: {
+        baseHp: 1680, start: 4, rate: 0.58, max: 14, interval: 1.9,
+        pool: ['zu', 'dao', 'gong'], tierByTime: [[0, 1], [16, 2], [999, 3]], speedMul: 1.2
+      },
+      forts: [fort(380, 289), fort(650, 323)],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
+      mods: ['night']
+    },
+    {
+      id: 14,
+      name: '连营',
+      brief: '对面也学会用斥候偷关。两座关隘来回易手，别把兵全压在一路。',
+      tip: '占城会给我军回血 12%，抢回来比死守划算',
+      supply: { start: 9, rate: 1.0, max: 16 },
+      ink: 13,
+      base: { hp: 1040, tower: { interval: 2.0, dmg: 13, range: 252 } },
+      enemy: {
+        baseHp: 1760, start: 4, rate: 0.60, max: 14, interval: 1.9,
+        pool: ['zu', 'dao', 'gong', 'chi'], tierByTime: [[0, 1], [15, 2], [70, 3]]
+      },
+      forts: [fort(380, 306), fort(660, 340)],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
+      mods: []
+    },
+    {
+      id: 15,
+      name: '暴雨',
+      brief: '暴雨压住弓弦：远程出手变慢，火攻也点不着。这一关要靠前排硬碰。',
+      tip: '暴雨：远程出手间隔 ×1.35，火油失效',
+      supply: { start: 9, rate: 1.02, max: 17 },
+      ink: 14,
+      base: { hp: 1040, tower: { interval: 1.95, dmg: 14, range: 255 } },
+      enemy: {
+        baseHp: 1840, start: 4, rate: 0.62, max: 15, interval: 1.85,
+        pool: ['zu', 'dao', 'gong', 'chi'], tierByTime: [[0, 1], [14, 2], [999, 3]]
+      },
+      forts: [fort(390, 306), fort(660, 340)],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
+      mods: ['storm']
+    },
+    {
+      id: 16,
+      name: '王城',
+      brief: '三座关隘、夜袭、守将压阵。把词条与三路调度都用上，字兵临城。',
+      tip: '三关隘逐个占：每占一座都会回血并加兵符产出',
+      supply: { start: 10, rate: 1.04, max: 17 },
+      ink: 15,
+      base: { hp: 1060, tower: { interval: 1.9, dmg: 15, range: 258 } },
+      enemy: {
+        baseHp: 1960, start: 4, rate: 0.62, max: 16, interval: 1.8,
+        pool: ['zu', 'dao', 'gong', 'jia', 'chi', 'jiang'], tierByTime: [[0, 1], [14, 2], [999, 3]]
+      },
+      forts: [fort(360, 306), fort(520, 323), fort(680, 340)],
+      unlock: ['zu', 'jia', 'dao', 'gong', 'chi', 'jiang'],
       mods: ['night']
     }
   ];
