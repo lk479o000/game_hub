@@ -128,8 +128,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => {
     const d = window.__BMD_DEBUG__; const g = d.game;
     g.baseHp = g.baseMax = 9;
-    g.wavesCleared = 7;
-    g._startWave(7);
+    g.wavesCleared = 8;
+    g._startWave(window.BMD.Config.WAVES.length - 1);
     g.wavePhase = 'fight';
     g.waveT = 2;
     for (let i = 0; i < 60 * 3; i++) d.step(1 / 60);

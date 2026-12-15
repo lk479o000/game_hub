@@ -138,6 +138,25 @@ function serve(port) {
   });
   check('同兵种同阶合成升到 2 阶', merged && level === 2, 'level=' + level);
 
+  // 稀有度：合成取高者 / 同档提纯，并随 merge 事件带出（HUD 描边与浮字靠它）
+  const rar = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    g.board[3 * 7 + 4] = null;
+    g.unlocked[3 * 7 + 4] = true;
+    g._place(g._makeUnit('blade', 1, undefined, null, 2), 3, 4);
+    g.tray[0] = g._piece('unit', 'blade', 1, undefined, 2);
+    g.events.length = 0;
+    const r = g.deploy(0, 3, 4);
+    const u = g.board[3 * 7 + 4];
+    const ev = g.events.filter((e) => e.type === 'merge')[0];
+    window.__BMD_DEBUG__.render();
+    return { ok: r.ok, rarity: u && u.rarity, evRarity: ev && ev.rarity, prev: ev && ev.prevRarity };
+  });
+  check('稀有度合成：蓝+蓝提纯为橙并进事件',
+    rar.ok && rar.rarity === 3 && rar.evRarity === 3 && rar.prev === 2, JSON.stringify(rar));
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: path.join(OUT, '03b-rarity-merge.png') });
+
   // 征兵按钮
   await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
   const trayBefore = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
@@ -188,8 +207,8 @@ function serve(port) {
   const boss = await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;
     const g = d.game;
-    g.wavesCleared = 7;
-    g._startWave(7);
+    g.wavesCleared = 8;
+    g._startWave(window.BMD.Config.WAVES.length - 1);
     g.wavePhase = 'fight';
     g.waveT = 2;
     for (let lane = 2; lane <= 4; lane++) {
@@ -222,12 +241,51 @@ function serve(port) {
       sawWindup, sawStomp, windupBeforeStomp
     };
   });
-  check('第 8 波首领真的出场（不再自动判胜）', boss.spawned && boss.maxHp > 0, JSON.stringify(boss));
+  check('首领波真的出场（不再自动判胜）', boss.spawned && boss.maxHp > 0, JSON.stringify(boss));
   check('践踏先有 0.9s 预警再有伤害', boss.sawWindup && boss.sawStomp && boss.windupBeforeStomp, JSON.stringify(boss));
   check('首领可被集火打伤', boss.maxHp === 0 || boss.hp < boss.maxHp, 'hp=' + boss.hp + '/' + boss.maxHp);
   check('预警状态可截图（红圈渲染）', boss.warn, JSON.stringify({ warn: boss.warn }));
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(OUT, '07-boss.png') });
+
+  // 精英波（第 8 波）：督军排在队列末尾，击杀掉军功与铲子
+  const eliteSpawn = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.enemies.length = 0;
+    g.boss = null;
+    g.wavesCleared = 7;
+    g._startWave(7);
+    g.wavePhase = 'fight';
+    const lastKind = g.queue[g.queue.length - 1].kind;
+    g.events.length = 0;
+    const e = g._spawnEnemy(3, 'elite');
+    e.x = 520;
+    const spawnEv = g.events.some((ev) => ev.type === 'eliteSpawn');
+    g.events.length = 0;
+    d.render();
+    return { lastKind, elite: !!e.elite, spawnEv };
+  });
+  check('精英波：督军排在出怪队列末尾', eliteSpawn.lastKind === 'elite', JSON.stringify(eliteSpawn));
+  await page.waitForTimeout(2300); // 等上一波的横幅淡出，再截精英牌面
+  await page.screenshot({ path: path.join(OUT, '07b-elite.png') });
+
+  const elite = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    const e = g.enemies.filter((x) => x.elite)[0];
+    if (!e) return { elite: false };
+    const merit0 = g.merit, tray0 = g.tray.filter(Boolean).length;
+    g._hitEnemy(e, 99999, null);
+    const down = g.events.some((ev) => ev.type === 'eliteDown');
+    g.events.length = 0;
+    return {
+      elite: true, spawnEv: true, down,
+      merit: g.merit - merit0, tray: g.tray.filter(Boolean).length - tray0
+    };
+  });
+  check('精英赏格：击杀 +3 军功 +1 铲子且有播报',
+    elite.elite && elite.spawnEv && elite.down && elite.merit >= 3 && elite.tray >= 1,
+    JSON.stringify(elite));
 
   // 失败结算：显示死因
   await page.evaluate(() => {

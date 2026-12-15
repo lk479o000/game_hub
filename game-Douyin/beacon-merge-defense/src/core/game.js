@@ -28,6 +28,9 @@
 
   Game.prototype.reset = function () {
     this.rng = Rng.create(this.seed);
+    // 稀有度用独立随机流：不挤占主随机流，A/B 审计里「抽到的兵种/阶数」完全一致，
+    // 只有稀有度不同——否则每抽一次多消耗一个随机数，整局的抽卡序列都会漂移。
+    this.rarityRng = Rng.create((this.seed ^ 0x9e3779b9) >>> 0);
     this.events = [];
     this.phase = 'battle';
     this.elapsed = 0;
@@ -97,8 +100,8 @@
     return ev;
   };
 
-  Game.prototype._piece = function (kind, type, level, frag) {
-    return { uid: this.uid++, kind: kind, type: type, level: level || 1, frag: frag };
+  Game.prototype._piece = function (kind, type, level, frag, rarity) {
+    return { uid: this.uid++, kind: kind, type: type, level: level || 1, frag: frag, rarity: rarity || 0 };
   };
 
   // ---------- 波次 ----------
@@ -134,6 +137,9 @@
       blocks: true,
       bounty: base.bounty,
       boss: !!base.boss,
+      elite: !!base.elite,
+      // 精英/首领免疫击退：否则轻骑一次冲锋把督军顶一格，慢速单位永远走不到城墙
+      knockImmune: !!(base.boss || base.elite),
       ranged: !!base.ranged,
       hurt: 0,
       step: this.rng.range(0, 6.28),
@@ -148,6 +154,7 @@
       this._emit({ type: 'bossSpawn', lane: lane });
     }
     this.enemies.push(e);
+    if (e.elite) this._emit({ type: 'eliteSpawn', lane: lane, x: e.x, y: cy(lane) });
     return e;
   };
 
@@ -405,9 +412,17 @@
 
   Game.prototype._killEnemy = function (e, idx) {
     var wasBoss = !!e.boss;
+    var wasElite = !!e.elite;
     this._removeEnemyAt(idx);
     this.kills += 1;
     this.gold += e.bounty;
+    // 精英赏格：军功 + 铲子。这笔收益固定在蛮王之前到账，
+    // 让「集火掉督军」直接换成首领战的资源，而不是又一层数值墙。
+    if (wasElite) {
+      this.merit += 3;
+      var slot = this._grantPiece('shovel');
+      this._emit({ type: 'eliteDown', x: e.x, y: cy(e.lane), merit: 3, shovel: slot >= 0 });
+    }
     if (wasBoss) this._emit({ type: 'bossDown', x: e.x, y: cy(e.lane) });
     this._emit({ type: 'enemyDead', x: e.x, y: cy(e.lane), kind: e.kind, bounty: e.bounty, boss: e.boss });
   };
@@ -552,7 +567,7 @@
   // 冲锋撞击：把目标往后顶 knock 格（首领免疫）。这是骑兵独有的「控场」职责——
   // 弓手负责输出，只有骑兵能把压到脸上的敌人重新顶回去，换来重新集火的时间。
   Game.prototype._chargeKnockback = function (target) {
-    if (!target || target.boss) return;
+    if (!target || target.knockImmune) return;
     var maxX = B.x + B.cols * B.cell + 34;
     var nx = Math.min(maxX, target.x + B.cell * C.UNITS.rider.knock);
     if (nx > target.x) {
@@ -562,8 +577,9 @@
     }
   };
 
-  Game.prototype._liveStats = function (u) {    if (u.hero) return R.heroStats(u.hero, this.passive);
-    return R.unitStats(u.type, u.level, this.passive);
+  Game.prototype._liveStats = function (u) {
+    if (u.hero) return R.heroStats(u.hero, this.passive);
+    return R.unitStats(u.type, u.level, this.passive, u.rarity);
   };
 
   Game.prototype._hitEnemy = function (e, dmg, from, tag) {
@@ -706,7 +722,12 @@
     if (this.rng.chance(C.DRAW.level3Chance)) lvl = 3;
     else if (this.rng.chance(C.DRAW.level2Chance)) lvl = 2;
     if (this.wavesCleared >= 5 && lvl === 1 && this.rng.chance(C.DRAW.lateLevelUp)) lvl = 2;
-    return this._piece('unit', type, lvl);
+    // 稀有度：白 60 / 绿 27 / 蓝 10 / 橙 3，高阶牌另有下限（2 阶至少绿、3 阶至少蓝）
+    var pairs = C.RARITY.map(function (r, i) { return [i, r.weight]; });
+    var rarity = this.rarityRng.weighted(pairs);
+    var floor = C.DRAW.rarityLevelFloor[lvl - 1] || 0;
+    if (rarity < floor) rarity = floor;
+    return this._piece('unit', type, lvl, undefined, rarity);
   };
 
   Game.prototype._grantPiece = function (kind) {
@@ -723,7 +744,7 @@
     return slot;
   };
 
-  Game.prototype._makeUnit = function (type, level, frag, hero) {
+  Game.prototype._makeUnit = function (type, level, frag, hero, rarity) {
     if (frag) {
       // 字牌：不是作战单位，不可被攻击、不拦截敌人
       return {
@@ -733,11 +754,12 @@
       };
     }
     var stats = hero ? R.heroStats(hero, this.passive) : null;
-    if (!stats) stats = R.unitStats(type, level, this.passive);
+    if (!stats) stats = R.unitStats(type, level, this.passive, rarity);
     var u = {
       uid: this.uid++,
       type: type,
       level: level,
+      rarity: rarity || 0,
       frag: frag,
       hero: hero || null,
       hp: stats.maxHp,
@@ -807,10 +829,10 @@
 
     // 兵牌
     if (!cell) {
-      var u = this._makeUnit(piece.type, piece.level, undefined, null);
+      var u = this._makeUnit(piece.type, piece.level, undefined, null, piece.rarity);
       this._place(u, lane, col);
       this.tray[slotIndex] = null;
-      this._emit({ type: 'place', lane: lane, col: col, unit: piece.type, level: piece.level });
+      this._emit({ type: 'place', lane: lane, col: col, unit: piece.type, level: piece.level, rarity: piece.rarity });
       return { ok: true, kind: 'place' };
     }
     if (cell.frag !== undefined) return this._reject('字牌格不能放兵');
@@ -818,13 +840,18 @@
       if (cell.level >= C.LEVELS.max) return this._reject('已是最高阶，不能再合成');
       return this._reject('需同兵种同阶才能合成');
     }
+    var prevRarity = cell.rarity || 0;
     cell.level += 1;
-    var st = R.unitStats(cell.type, cell.level, this.passive);
+    cell.rarity = R.mergeRarity(cell.rarity, piece.rarity);
+    var st = R.unitStats(cell.type, cell.level, this.passive, cell.rarity);
     cell.maxHp = st.maxHp;
     cell.hp = st.maxHp;
     cell.flash = 0.4;
     this.tray[slotIndex] = null;
-    this._emit({ type: 'merge', lane: lane, col: col, level: cell.level, unitType: cell.type });
+    this._emit({
+      type: 'merge', lane: lane, col: col, level: cell.level, unitType: cell.type,
+      rarity: cell.rarity, prevRarity: prevRarity
+    });
     return { ok: true, kind: 'merge', level: cell.level };
   };
 
@@ -858,13 +885,18 @@
       }
     }
     if (R.canMergeUnit(dst, src)) {
+      var prevRarity2 = dst.rarity || 0;
       dst.level += 1;
-      var st = R.unitStats(dst.type, dst.level, this.passive);
+      dst.rarity = R.mergeRarity(dst.rarity, src.rarity);
+      var st = R.unitStats(dst.type, dst.level, this.passive, dst.rarity);
       dst.maxHp = st.maxHp;
       dst.hp = st.maxHp;
       dst.flash = 0.4;
       this.board[fi] = null;
-      this._emit({ type: 'merge', lane: toLane, col: toCol, level: dst.level, unitType: dst.type });
+      this._emit({
+        type: 'merge', lane: toLane, col: toCol, level: dst.level, unitType: dst.type,
+        rarity: dst.rarity, prevRarity: prevRarity2
+      });
       return { ok: true, kind: 'merge', level: dst.level };
     }
     return this._reject('需同兵种同阶才能合成');

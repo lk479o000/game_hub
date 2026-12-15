@@ -125,13 +125,16 @@
         var p = game.tray[i];
         var dragging = drag && drag.active && drag.fromTray === i;
         rects.tray.push({ index: i, x: x, y: y, w: T.slot, h: T.h });
+        // 稀有度直接落在牌面上：底色 + 描边 + 左上角「白/绿/蓝/橙」，
+        // 汉字棋子没有立绘可换，这是唯一能在手牌托盘里一眼分档的地方。
+        var rar = (p && p.kind === 'unit') ? C.RARITY[p.rarity || 0] : null;
         ctx.save();
         if (dragging) ctx.globalAlpha = 0.35;
         A.roundRect(ctx, x, y, T.slot, T.h, 8);
-        ctx.fillStyle = p ? 'rgba(250,241,219,0.98)' : 'rgba(255,249,233,0.2)';
+        ctx.fillStyle = p ? (rar ? rar.tile : 'rgba(250,241,219,0.98)') : 'rgba(255,249,233,0.2)';
         ctx.fill();
-        ctx.strokeStyle = p ? 'rgba(43,33,24,0.42)' : 'rgba(43,33,24,0.2)';
-        ctx.lineWidth = p ? 2 : 1.5;
+        ctx.strokeStyle = p ? (rar ? rar.color : 'rgba(43,33,24,0.42)') : 'rgba(43,33,24,0.2)';
+        ctx.lineWidth = p ? (rar && p.rarity > 0 ? 2.8 : 2) : 1.5;
         if (!p) ctx.setLineDash([6, 5]);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -149,6 +152,11 @@
           }
           A.text(ctx, glyph, x + T.slot / 2, y + 36, 40, P.ink, { stroke: 'rgba(255,250,235,0.7)', strokeWidth: 3 });
           A.text(ctx, sub, x + T.slot / 2, y + 70, 12, subColor, { weight: '400' });
+          if (rar && p.rarity > 0) {
+            A.text(ctx, rar.name, x + 12, y + 12, 11, rar.color, { weight: '700' });
+            ctx.fillStyle = rar.color;
+            ctx.fillRect(x + 7, y + T.h - 5, T.slot - 14, 2.6);
+          }
           if (p.kind === 'unit' && p.level > 1) {
             ctx.beginPath();
             ctx.fillStyle = P.seal;

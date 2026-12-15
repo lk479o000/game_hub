@@ -357,6 +357,7 @@ function runOne(kind, seed, opts) {
     frags: 0, shovels: 0, bossSpawnT: null, bossDownT: null, summons: 0,
     maxCol: 1, maxLevel: 1, traySum: 0, traySamples: 0, skillUses: 0, upgrades: 0,
     draws: {}, mergesByLevel: {}, chargeHits: 0, chargeEvents: 0,
+    elites: 0, eliteKills: 0, eliteReward: 0,
     dmgByAnim: { slash: 0, thrust: 0, shoot: 0, charge: 0 }, dmgByType: {}
   };
   var waveLog = [];
@@ -446,6 +447,8 @@ function runOne(kind, seed, opts) {
       else if (e.type === 'stomp') trace.stomps += 1;
       else if (e.type === 'summon') trace.summons += 1;
       else if (e.type === 'bossSpawn') trace.bossSpawnT = Math.round(game.elapsed * 10) / 10;
+      else if (e.type === 'eliteSpawn') trace.elites += 1;
+      else if (e.type === 'eliteDown') { trace.eliteKills += 1; trace.eliteReward += (e.merit || 0); }
       else if (e.type === 'bossDown') trace.bossDownT = Math.round(game.elapsed * 10) / 10;
       else if (e.type === 'recruit') {
         trace.costPaid.push(e.cost);
@@ -515,6 +518,7 @@ function runOne(kind, seed, opts) {
     drawEqTotal: (function () { var n = 0; for (var k in trace.draws) n += trace.draws[k].eq; return n; })(),
     drawEqMax: (function () { var m = 0; for (var k in trace.draws) m = Math.max(m, trace.draws[k].eq); return m; })(),
     bossSpawnT: trace.bossSpawnT, bossDownT: trace.bossDownT,
+    elites: trace.elites, eliteKills: trace.eliteKills, eliteReward: trace.eliteReward,
     bossMinHp: trace.bossMinHp === undefined ? null : trace.bossMinHp,
     bossMaxHp: trace.bossMaxHp || null,
     stomps: trace.stomps, summons: trace.summons, leaks: trace.leaks,

@@ -172,6 +172,7 @@
       var isHero = !!u.hero;
       var def = isHero ? C.HEROES[u.hero] : C.UNITS[u.type];
       var accent = isHero ? def.color : def.accent;
+      var rar = (!isHero && u.rarity) ? C.RARITY[u.rarity] : null;
       var fighting = u.flash > 0;
       var w = isHero ? 78 : 70;
       var h = isHero ? 74 : 68;
@@ -188,9 +189,20 @@
       ctx.shadowBlur = 6;
       ctx.shadowOffsetY = 2;
       A.tile(ctx, -w / 2, -h / 2, w, h,
-        isHero ? 'rgba(250,231,186,0.98)' : 'rgba(250,241,219,0.97)',
-        isHero ? '#8f6a24' : 'rgba(43,33,24,0.32)', 7);
+        isHero ? 'rgba(250,231,186,0.98)' : (rar ? rar.tile : 'rgba(250,241,219,0.97)'),
+        isHero ? '#8f6a24' : (rar ? rar.color : 'rgba(43,33,24,0.32)'), 7);
       ctx.restore();
+
+      // 稀有度光环：只有蓝/橙才发光，白/绿靠底色与描边区分（避免整屏都在闪）
+      if (rar && u.rarity >= 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.5 + Math.abs(Math.sin(time * 2.6)) * 0.3;
+        ctx.strokeStyle = rar.glow;
+        ctx.lineWidth = u.rarity >= 3 ? 3 : 2;
+        A.roundRect(ctx, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 9);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // 兵种色带
       ctx.fillStyle = accent;
@@ -330,7 +342,8 @@
       var x = e.x;
       var bob = Math.sin(time * 6 + e.step) * 2.2;
       var boss = !!e.boss;
-      var size = boss ? 80 : 62;
+      var elite = !!e.elite;
+      var size = boss ? 80 : (elite ? 74 : 62);
 
       ctx.save();
       ctx.translate(x, y + bob);
@@ -341,8 +354,8 @@
       ctx.shadowBlur = 6;
       ctx.shadowOffsetY = 2;
       A.tile(ctx, -size / 2, -size / 2, size, size,
-        boss ? 'rgba(52,24,18,0.97)' : 'rgba(250,240,218,0.97)',
-        boss ? '#c0392b' : '#8d3a2b', boss ? 8 : 7);
+        boss ? 'rgba(52,24,18,0.97)' : (elite ? 'rgba(58,38,16,0.97)' : 'rgba(250,240,218,0.97)'),
+        boss ? '#c0392b' : (elite ? '#b07a2a' : '#8d3a2b'), boss ? 8 : 7);
       ctx.restore();
 
       if (boss) {
@@ -350,11 +363,17 @@
         ctx.lineWidth = 3;
         A.roundRect(ctx, -size / 2 - 4, -size / 2 - 4, size + 8, size + 8, 10);
         ctx.stroke();
+      } else if (elite) {
+        // 精英：金色呼吸描边，和普通兵的朱砂描边区分开
+        ctx.strokeStyle = 'rgba(214,166,80,' + (0.4 + Math.abs(Math.sin(time * 2.4)) * 0.4).toFixed(2) + ')';
+        ctx.lineWidth = 2.6;
+        A.roundRect(ctx, -size / 2 - 3, -size / 2 - 3, size + 6, size + 6, 9);
+        ctx.stroke();
       }
 
-      A.text(ctx, e.glyph, 0, 0, boss ? 48 : 38,
-        e.hurt > 0 ? '#fff3d8' : (boss ? '#f4dfb8' : '#7a2a1c'),
-        { stroke: boss ? 'rgba(28,10,6,0.9)' : 'rgba(252,244,226,0.85)', strokeWidth: 4 });
+      A.text(ctx, e.glyph, 0, 0, boss ? 48 : (elite ? 42 : 38),
+        e.hurt > 0 ? '#fff3d8' : (boss ? '#f4dfb8' : (elite ? '#f6dfae' : '#7a2a1c')),
+        { stroke: (boss || elite) ? 'rgba(28,10,6,0.9)' : 'rgba(252,244,226,0.85)', strokeWidth: 4 });
 
       if (e.burn) {
         ctx.save();
@@ -367,21 +386,27 @@
         ctx.globalAlpha = 0.9;
         A.text(ctx, '王', 0, size / 2 - 12, 11, 'rgba(244,223,184,0.8)', { weight: '400' });
         ctx.restore();
+      } else if (elite) {
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        A.text(ctx, '精英', 0, size / 2 - 12, 11, 'rgba(246,223,174,0.85)', { weight: '400' });
+        ctx.restore();
       }
       ctx.restore();
 
       // 血条
-      var hw = boss ? 132 : 60;
-      var hh = boss ? 8 : 6;
+      var hw = boss ? 132 : (elite ? 100 : 60);
+      var hh = boss ? 8 : (elite ? 7 : 6);
       var hy = y - size / 2 - 13;
       ctx.fillStyle = 'rgba(43,33,24,0.5)';
       ctx.fillRect(x - hw / 2, hy, hw, hh);
-      ctx.fillStyle = boss ? '#d0402f' : '#b8402c';
+      ctx.fillStyle = boss ? '#d0402f' : (elite ? '#c08a32' : '#b8402c');
       ctx.fillRect(x - hw / 2, hy, hw * Math.max(0, e.hp / e.maxHp), hh);
       ctx.strokeStyle = 'rgba(250,242,222,0.7)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x - hw / 2, hy, hw, hh);
       if (boss) A.text(ctx, '蛮王', x, hy - 14, 15, '#7a1f16', { stroke: 'rgba(250,240,220,0.85)', strokeWidth: 3 });
+      if (elite) A.text(ctx, '督军', x, hy - 14, 14, '#7a5218', { stroke: 'rgba(250,240,220,0.85)', strokeWidth: 3 });
     }
 
     function drawAttacks(ctx) {

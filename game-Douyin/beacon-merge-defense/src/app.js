@@ -109,11 +109,24 @@
             world.addRipple(WorldMod.cellRect(ev.lane, ev.col).x + 45, WorldMod.cellRect(ev.lane, ev.col).y + 45, 'rgba(63,111,90,0.5)', 40);
             break;
           case 'merge':
-            audio.play('merge');
             var r1 = WorldMod.cellRect(ev.lane, ev.col);
-            fx.ring(r1.x + 45, r1.y + 45, 'rgba(201,154,63,0.9)', 52, 5);
-            fx.goldBurst(r1.x + 45, r1.y + 45, 12);
-            fx.damageNumber(r1.x + 45, r1.y + 12, '升阶 ' + ev.level, '#c9973b', 20);
+            var mcx = r1.x + 45, mcy = r1.y + 45;
+            var mrar = C.RARITY[ev.rarity || 0];
+            var mtier = C.LEVELS.names[ev.level - 1];
+            // 4/5 阶用名将音色 + 闪白 + 震屏，把「都伯 → 校尉」做成一次大事件；
+            // 1~3 阶保持轻量，否则一局 11 次合成会吵。
+            audio.play(ev.level >= 4 ? 'hero' : 'merge');
+            fx.ring(mcx, mcy, mrar.glow, 40 + ev.level * 9, ev.level >= 4 ? 6 : 4);
+            fx.goldBurst(mcx, mcy, 8 + ev.level * 3);
+            fx.popText(mcx, r1.y + 10, mtier, mrar.color, 18 + ev.level * 2);
+            if (ev.rarity > (ev.prevRarity || 0)) {
+              fx.popText(mcx, r1.y + 34, mrar.name + '·提纯', mrar.color, 13);
+            }
+            if (ev.level >= 4) {
+              fx.whiteFlash(0.14);
+              fx.shake(3 + ev.level);
+              platform.vibrate();
+            }
             break;
           case 'heroForm':
             audio.play('hero');
@@ -176,6 +189,17 @@
             fx.shake(8);
             fx.showBanner('蛮王亲征', '红圈亮起就拖兵让开，再集火中路', '#7a1f16');
             break;
+          case 'eliteSpawn':
+            audio.play('boss');
+            fx.shake(5);
+            fx.showBanner('精英督军压阵', '血厚走得慢：先清杂兵，再集火', '#8a5a18');
+            break;
+          case 'eliteDown':
+            audio.play('waveClear');
+            fx.ring(ev.x, ev.y, 'rgba(192,138,50,0.9)', 130, 6);
+            fx.goldBurst(ev.x, ev.y, 20);
+            fx.showBanner('督军授首', '+3 军功' + (ev.shovel ? '   铲子 ×1' : ''), '#8a5a18');
+            break;
           case 'bossWindup':
             audio.play('warn');
             fx.ring(ev.x, ev.y, 'rgba(196,44,30,0.75)', C.ENEMIES.boss.stomp.radius * C.LAYOUT.board.cell, 6);
@@ -227,6 +251,17 @@
             break;
           case 'recruit':
             audio.play('tap');
+            // 掉落提示：蓝/橙是抽卡的正反馈，必须说出来；白/绿不打扰
+            var rp = ev.piece;
+            if (rp && rp.kind === 'unit' && rp.rarity >= 2) {
+              var rr = C.RARITY[rp.rarity];
+              toast(rr.name + ' · ' + C.UNITS[rp.type].name +
+                (rp.level > 1 ? ' ' + C.LEVELS.names[rp.level - 1] : ''));
+              if (rp.rarity >= 3) {
+                audio.play('hero');
+                fx.goldBurst(360, 790, 16);
+              }
+            }
             break;
           case 'upgrade':
             audio.play('upgrade');

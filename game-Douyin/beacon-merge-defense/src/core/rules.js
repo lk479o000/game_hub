@@ -19,17 +19,19 @@
     };
   }
 
-  function unitStats(typeKey, level, passive) {
+  function unitStats(typeKey, level, passive, rarity) {
     var base = C.UNITS[typeKey];
     var i = Math.max(0, Math.min(C.LEVELS.max - 1, (level || 1) - 1));
     var f = passiveFactor(passive);
+    var r = C.RARITY[rarity || 0] || C.RARITY[0];
     var rate = base.rate * C.LEVELS.rateMult[i] * f.rate;
     return {
       type: typeKey,
       glyph: base.glyph,
       level: level,
-      maxHp: Math.round(base.hp * C.LEVELS.hpMult[i]),
-      dmg: base.dmg * C.LEVELS.dmgMult[i] * f.dmg,
+      rarity: rarity || 0,
+      maxHp: Math.round(base.hp * C.LEVELS.hpMult[i] * r.mult),
+      dmg: base.dmg * C.LEVELS.dmgMult[i] * f.dmg * r.mult,
       rate: rate,
       interval: 1 / rate,
       range: base.range,
@@ -37,6 +39,20 @@
       anim: base.anim,
       accent: base.accent
     };
+  }
+
+  /*
+   * 合成的稀有度规则（确定性，方便玩家算、也方便测试）：
+   *   同稀有度合成 → 提纯一档（白+白=绿，绿+绿=蓝，蓝+蓝=橙，橙+橙=橙）
+   *   不同稀有度合成 → 取高者（白+蓝=蓝，不额外提纯）
+   * 这样「要不要把两张蓝牌拿去合一张橙牌」是一个真实取舍，而不是纯随机。
+   */
+  function mergeRarity(a, b) {
+    var max = C.RARITY.length - 1;
+    a = a || 0;
+    b = b || 0;
+    if (a === b) return Math.min(max, a + 1);
+    return Math.max(a, b);
   }
 
   function heroStats(heroKey, passive) {
@@ -102,7 +118,7 @@
    */
   function buildWaveQueue(wave, rng) {
     var out = [];
-    var remaining = wave.plan.map(function (p) { return { kind: p.kind, left: p.count }; });
+    var remaining = wave.plan.map(function (p) { return { kind: p.kind, left: p.count, last: !!p.last }; });
     var lanes = wave.lanes && wave.lanes.length ? wave.lanes : [3];
     var recent = {};
     lanes.forEach(function (l) { recent[l] = 0; });
@@ -117,6 +133,10 @@
     while (guard++ < 500) {
       var pool = remaining.filter(function (p) { return p.left > 0; });
       if (!pool.length) break;
+      // plan 里标了 last 的条目（精英督军）压到最后一个出场：
+      // 玩家先清杂兵、再把火力并到一条路，精英才不是「混在小怪里的一坨血」。
+      var regular = pool.filter(function (p) { return !p.last; });
+      if (regular.length) pool = regular;
       var pairs = [];
       for (var i = 0; i < pool.length; i++) {
         var p = pool[i];
@@ -199,6 +219,7 @@
     unitStats: unitStats,
     heroStats: heroStats,
     canMergeUnit: canMergeUnit,
+    mergeRarity: mergeRarity,
     fragmentMerge: fragmentMerge,
     cellIndex: cellIndex,
     canDig: canDig,

@@ -71,6 +71,15 @@
       });
     }
 
+    // 合成浮字：比伤害数字飘得慢、留得久，用来念出「都伯 → 校尉」与「提纯」。
+    function popText(x, y, text, color, size) {
+      if (numbers.length > 40) numbers.shift();
+      numbers.push({
+        x: x, y: y, text: String(text), life: 1.0, maxLife: 1.0,
+        color: color || '#8f2a20', size: size || 20, vy: -38, vx: 0
+      });
+    }
+
     function ring(x, y, color, maxR, width) {
       rings.push({ x: x, y: y, r: 6, maxR: maxR || 46, life: 0.45, maxLife: 0.45, color: color || 'rgba(168,52,42,0.8)', width: width || 4 });
     }
@@ -192,7 +201,7 @@
 
     return {
       inkBurst: inkBurst, embers: embers, goldBurst: goldBurst,
-      damageNumber: damageNumber, ring: ring, shake: shake, whiteFlash: whiteFlash,
+      damageNumber: damageNumber, popText: popText, ring: ring, shake: shake, whiteFlash: whiteFlash,
       showBanner: showBanner, update: update, shakeOffset: shakeOffset,
       drawParticles: drawParticles, drawNumbers: drawNumbers, drawFlash: drawFlash,
       get banner() { return banner; },

@@ -261,17 +261,102 @@ test('难度曲线非单调：第 3、6 波是喘息波', function () {
   assert.ok(p[2] < p[1], '第 3 波应低于第 2 波，实际 ' + p[2] + ' vs ' + p[1]);
   assert.ok(p[5] < p[4], '第 6 波应低于第 5 波，实际 ' + p[5] + ' vs ' + p[4]);
   assert.ok(p[4] > p[3] && p[6] > p[5], '压力波应高于前一波');
-  assert.ok(p[7] > p[0], '首领波应最重');
+  assert.ok(p[8] > p[0], '首领波应最重');
+  assert.ok(p[8] > p[7], '首领波应重于精英波');
 });
 
-test('关卡结构：8 波 / 3 种敌人 / 1 首领 / 3 条升级 / 1 主动技能', function () {
-  assert.strictEqual(C.WAVES.length, 8);
+test('关卡结构：9 波（8 精英 + 9 首领）/ 4 种敌人 / 3 条升级 / 1 主动技能', function () {
+  assert.strictEqual(C.WAVES.length, 9);
   var kinds = {};
   C.WAVES.forEach(function (w) { (w.plan || []).forEach(function (p) { kinds[p.kind] = 1; }); });
-  assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'foot', 'raider']);
+  assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'elite', 'foot', 'raider']);
   assert.strictEqual(C.WAVES.filter(function (w) { return w.boss; }).length, 1);
+  assert.strictEqual(C.WAVES[7].id, 8, '第 8 波应是精英波');
   assert.strictEqual(C.UPGRADES.length, 3);
   assert.ok(C.SKILL.cd > 0);
+});
+
+test('稀有度：合成提纯规则确定（同档升一档，异档取高者）', function () {
+  assert.strictEqual(R.mergeRarity(0, 0), 1);
+  assert.strictEqual(R.mergeRarity(1, 1), 2);
+  assert.strictEqual(R.mergeRarity(2, 2), 3);
+  assert.strictEqual(R.mergeRarity(3, 3), 3, '橙+橙仍是橙');
+  assert.strictEqual(R.mergeRarity(0, 2), 2, '白+蓝取蓝，不额外提纯');
+  assert.strictEqual(R.mergeRarity(3, 0), 3);
+  // 稀有度只加伤害与血量，不动攻速：避免变成「橙=更快」的第二条成长曲线
+  var w = R.unitStats('blade', 1, null, 0), o = R.unitStats('blade', 1, null, 3);
+  assert.ok(o.dmg > w.dmg && o.maxHp > w.maxHp);
+  assert.strictEqual(o.rate, w.rate);
+});
+
+test('稀有度：征兵概率白>绿>蓝>橙，高阶军牌有保底', function () {
+  var g = new Game({ seed: 77 });
+  var counts = [0, 0, 0, 0], n = 0, floorBad = 0;
+  while (n < 1200) {
+    g.tray = [null, null, null, null, null];
+    g.gold = 99999;
+    var r = g.recruit();
+    if (!r.ok || !r.piece || r.piece.kind !== 'unit') continue;
+    counts[r.piece.rarity] += 1;
+    n += 1;
+    if (r.piece.level >= 2 && r.piece.rarity < 1) floorBad += 1;
+    if (r.piece.level >= 3 && r.piece.rarity < 2) floorBad += 1;
+  }
+  assert.ok(counts[0] > counts[1] && counts[1] > counts[2] && counts[2] > counts[3],
+    '白>绿>蓝>橙，实际 ' + counts.join('/'));
+  assert.ok(counts[3] >= 10, '1200 抽里应出现橙，实际 ' + counts[3]);
+  assert.strictEqual(floorBad, 0, '2 阶至少绿、3 阶至少蓝');
+});
+
+test('稀有度：合成取高者/同档提纯后属性重算', function () {
+  var g = new Game({ seed: 78 });
+  g.unlocked[3 * B.cols] = true;
+  var u = g._makeUnit('blade', 1, undefined, null, 2);
+  g._place(u, 3, 0);
+  var s0 = R.unitStats('blade', 2, g.passive, 2);
+  var p = g._piece('unit', 'blade', 1, undefined, 0);
+  g.tray[0] = p;
+  var r = g.deploy(0, 3, 0);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(u.rarity, 2, '白+蓝应取蓝');
+  assert.strictEqual(u.maxHp, s0.maxHp, '合成后按新稀有度重算血量');
+  assert.strictEqual(u.hp, s0.maxHp, '合成会回满血');
+
+  g.tray[0] = g._piece('unit', 'blade', 2, undefined, 2);
+  var r2 = g.deploy(0, 3, 0);
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(u.rarity, 3, '蓝+蓝应提纯成橙');
+});
+
+test('精英波：督军压到最后出场，击杀掉军功与铲子', function () {
+  var w = C.WAVES[7];
+  assert.ok(w.plan.some(function (p) { return p.kind === 'elite' && p.last; }), '第 8 波应有 last 标记的督军');
+  var q = R.buildWaveQueue(w, Rng.create(9));
+  var eliteIdx = -1;
+  q.forEach(function (s, i) { if (s.kind === 'elite') eliteIdx = i; });
+  assert.ok(eliteIdx >= 0, '队列里应有督军');
+  assert.strictEqual(eliteIdx, q.length - 1, '督军应最后一个出场');
+
+  var g = new Game({ seed: 91 });
+  g.waveIndex = 7;
+  g.wave = w;
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 0;
+  var merit0 = g.merit, tray0 = g.tray.filter(Boolean).length;
+  var e = g._spawnEnemy(3, 'elite');
+  assert.ok(e.elite, '应标记为精英');
+  assert.strictEqual(e.knockImmune, true, '精英免疫冲锋击退');
+  g._hitEnemy(e, 99999, null);
+  assert.ok(g.merit >= merit0 + 3, '击杀精英应给 3 军功');
+  assert.ok(g.tray.filter(Boolean).length >= tray0 + 1, '击杀精英应给铲子');
+  var hasEliteDown = false, hasDead = false;
+  g.events.forEach(function (ev) {
+    if (ev.type === 'eliteDown') hasEliteDown = true;
+    if (ev.type === 'enemyDead' && ev.kind === 'elite') hasDead = true;
+  });
+  assert.ok(hasEliteDown, '应发 eliteDown 事件（UI 播报用）');
+  assert.ok(hasDead, '应同时发 enemyDead');
 });
 
 test('征兵：费用递增，清波后回落；手牌满时拒绝', function () {
@@ -421,7 +506,7 @@ test('上阵事件类型为 place：避免键名覆盖导致无音效/无反馈'
 test('首领波：开场空窗不会误判清波，必须先解决蛮王', function () {
   var g = new Game({ seed: 11 });
   g.wavesCleared = 7;
-  g._startWave(7);
+  g._startWave(C.WAVES.length - 1);
   g.wavePhase = 'fight';
   for (var i = 0; i < 60 * 3; i++) { g.tick(1 / 60); g.events.length = 0; }
   assert.strictEqual(g.phase, 'battle', '开场空场不应直接判胜');
@@ -432,7 +517,7 @@ test('首领波：开场空窗不会误判清波，必须先解决蛮王', funct
 test('蛮王撞城：在城墙前持续掉命，击杀后才算清波', function () {
   var g = new Game({ seed: 12 });
   g.wavesCleared = 7;
-  g._startWave(7);
+  g._startWave(C.WAVES.length - 1);
   g.wavePhase = 'fight';
   g.waveT = 2;
   g._spawnTick(1 / 60);
@@ -459,7 +544,7 @@ test('蛮王撞城：在城墙前持续掉命，击杀后才算清波', function
 test('践踏：先 0.9s 定身预警再造成伤害（可躲）', function () {
   var g = new Game({ seed: 13 });
   g.wavesCleared = 7;
-  g._startWave(7);
+  g._startWave(C.WAVES.length - 1);
   g.wavePhase = 'fight';
   g.waveT = 2;
   g._spawnTick(1 / 60);
@@ -768,7 +853,7 @@ test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', func
 
 test('Boss 波：首领会召唤增援并被击杀后清波', function () {
   var g = new Game({ seed: 11 });
-  g._startWave(7);
+  g._startWave(C.WAVES.length - 1);
   g.wavePhase = 'fight';
   g.waveT = 5;
   g._spawnTick(1 / 60);

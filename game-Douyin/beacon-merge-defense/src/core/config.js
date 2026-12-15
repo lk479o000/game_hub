@@ -1,7 +1,7 @@
 /*
  * 烽火·赤壁 —— 配置与数值
  * 参考拆解结论集中在这里：棋盘 7x7、征兵抽卡（费用递增）、四类汉字兵种、
- * 同类同阶合成、铲子开格、单字武将碎片、阿斗命条、8 波节奏。
+ * 同类同阶合成、铲子开格、单字武将碎片、阿斗命条、9 波节奏。
  */
 ;(function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -83,6 +83,21 @@
 
   var UNIT_ORDER = ['blade', 'spear', 'bow', 'rider'];
 
+  /*
+   * 稀有度：白 / 绿 / 蓝 / 橙 四档。
+   * 为什么汉字棋子适合做稀有度、不适合做逐帧动作：
+   *   兵种立绘就是一个静态汉字 + 笔触色带，能读出来的差异只有「描边 / 底色 / 字色 / 角标」，
+   *   所以稀有度必须落在「牌面样式 + 一个可解释的小数值」上，而不是新动作帧。
+   * mult 只作用在伤害与血量（不含攻速），平均倍率约 1.04——是「抽到橙将开心一下」，
+   * 不是新的最优解；合成的稀有度规则见 rules.mergeRarity。
+   */
+  var RARITY = [
+    { key: 'white', name: '白', weight: 60, mult: 1.00, color: '#8b8272', tile: 'rgba(250,245,230,0.98)', glow: 'rgba(139,130,114,0.5)' },
+    { key: 'green', name: '绿', weight: 27, mult: 1.06, color: '#3f7a4e', tile: 'rgba(238,247,234,0.98)', glow: 'rgba(63,122,78,0.55)' },
+    { key: 'blue', name: '蓝', weight: 10, mult: 1.13, color: '#2f6f9a', tile: 'rgba(231,241,250,0.98)', glow: 'rgba(47,111,154,0.6)' },
+    { key: 'orange', name: '橙', weight: 3, mult: 1.22, color: '#c0762a', tile: 'rgba(253,241,224,0.98)', glow: 'rgba(192,118,42,0.72)' }
+  ];
+
   // 合成阶：两级同类同阶 -> 高一阶；数值成长明显（这是核心爽点）
   var LEVELS = {
     max: 5,
@@ -136,6 +151,14 @@
       key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 30, dmg: 7, rate: 1.25,
       range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
     },
+    // 精英督军：第 8 波（精英波）末尾登场的单个高血低速单位。
+    // 它不是「再加一层数值」——它慢（14px/s）、只有一个、且免疫击退，
+    // 玩家要做的是「先清掉杂兵，再把火力集中到一条路」，击杀后掉铲子 + 军功，
+    // 这笔收益正好在蛮王之前到账，用来补上第 9 波的缺口。
+    elite: {
+      key: 'elite', glyph: '督', name: '督军', hp: 340, speed: 18, dmg: 20, rate: 0.9,
+      range: 1.15, bounty: 14, elite: true, color: '#3d1a14', tone: '#b07a2a'
+    },
     boss: {
       key: 'boss', glyph: '王', name: '蛮王', hp: 1100, speed: 20, dmg: 26, rate: 1.15,
       range: 1.15, bounty: 40, boss: true, color: '#3d1a14', tone: '#a8342a',
@@ -144,7 +167,7 @@
     }
   };
 
-  // ---- 8 波：难度刻意起伏（3/6 为喘息波，5/7 为压力波，8 为首领） ----
+  // ---- 9 波：难度刻意起伏（3/6 为喘息波，5/7 为压力波，8 精英，9 首领） ----
   // 每波两个新参数（0~1）：
   //   stack —— 同列推进的概率：敌人成串压上，而不是被均匀摊到每条路
   //   pack  —— 一次刷 2~3 人小队的概率：他们同时到位，前后排队
@@ -152,6 +175,8 @@
   // 轻骑的贯穿（一次打穿队列）与整列击退才有用武之地；
   // 2/5/7 同时加 0.45 以上会把胜率从 44.8% 打到 26.6%（前排被碾），所以只取 0.2。
   // 3/6 保持摊开当喘息波，4 保持全摊开（弓手全排抛射的舞台）。
+  // 第 8 波是本轮新增的精英波：只有一个慢速督军 + 少量杂兵，用来把蛮王前的一波
+  // 从「又一轮数值」换成「集火一个目标」，击杀奖励正好补上首领战的消耗。
   var WAVES = [
     {
       id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.6, gap: [1.8, 2.4], stack: 0, pack: 0,
@@ -189,7 +214,14 @@
       reward: { gold: 30, merit: 2 }, tip: '决战前夜：留一次烽火给下一波'
     },
     {
-      id: 8, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],
+      id: 8, title: '精英压阵', scale: 1.0, firstDelay: 2.2, gap: [1.7, 2.2], stack: 0, pack: 0.3,
+      lanes: [2, 3, 4],
+      plan: [{ kind: 'foot', count: 5 }, { kind: 'raider', count: 2 }, { kind: 'elite', count: 1, last: true }],
+      reward: { gold: 40, merit: 2 },
+      tip: '督军血厚走得慢：先清杂兵再集火，斩杀掉铲子与军功'
+    },
+    {
+      id: 9, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],
       lanes: [3], plan: [], boss: true,
       reward: { gold: 60, merit: 4 }, tip: '首领战：红圈亮起时把兵拖开，躲过践踏再集火'
     }
@@ -238,6 +270,9 @@
     lateLevelUp: 0.25,
     // 征兵向「你已经在用的兵种」轻微倾斜：不改变总抽数，只降低凑不齐同兵种的挫败感
     typeBias: 0.25,
+    // 稀有度只在「军牌」上滚，且高阶军牌有稀有度保底（2 阶至少绿、3 阶至少蓝），
+    // 所以抽到高阶牌不只是省一次合成，也是稀有度下限更高——掉落提示值得播报。
+    rarityLevelFloor: [0, 1, 2],
     fragmentFromWave: 2
   };
 
@@ -259,6 +294,7 @@
     UNITS: UNITS,
     UNIT_ORDER: UNIT_ORDER,
     LEVELS: LEVELS,
+    RARITY: RARITY,
     HEROES: HEROES,
     FRAGMENTS: FRAGMENTS,
     ENEMIES: ENEMIES,
