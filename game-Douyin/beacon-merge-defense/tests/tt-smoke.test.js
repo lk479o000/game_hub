@@ -175,7 +175,8 @@ test('征兵 / 技能 / 升级 按钮可点，且不抛异常', function () {
   touch('end', sk.x, sk.y);
   assert.ok(game.skillCd > 0, '技能应进入冷却');
 
-  var up = toScreen(117 + 78, 1014 + 48);
+  // 4 条升级并排：总宽 4×156 + 3×16 = 672，左边距 24，第一个按钮中心在 x=102
+  var up = toScreen(24 + 78, 1014 + 48);
   touch('start', up.x, up.y);
   touch('end', up.x, up.y);
   assert.strictEqual(game.passive.blade, 1);

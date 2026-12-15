@@ -80,7 +80,8 @@ function runBot(g, maxSeconds) {
   var guard = 0;
   while (g.phase === 'battle' && guard++ < 60 * maxSeconds) {
     if (g.skillCd <= 0 && g.enemies.length >= 5) g.castSkill();
-    ['blade', 'drill', 'wall'].forEach(function (k) {
+    C.UPGRADES.forEach(function (u) {
+      var k = u.key;
       var info = g.upgradeInfo(k);
       if (info && info.level < info.max && g.merit >= info.cost) g.buyUpgrade(k);
     });
@@ -123,11 +124,13 @@ function runBot(g, maxSeconds) {
 
 process.stdout.write('\n[烽火·赤壁] headless 核心规则测试\n');
 
-test('开局状态：48 馒头 / 5 命条 / 2 张手牌 / 第 1 波', function () {
+test('开局状态：48 馒头 / 6 命条 / 2 张起手牌 / 第 1 波', function () {
   var g = new Game({ seed: 1 });
   assert.strictEqual(g.gold, C.ECON.startGold);
   assert.strictEqual(g.baseHp, C.BASE.hp);
   assert.strictEqual(g.tray.filter(Boolean).length, 2);
+  assert.strictEqual(g.tray[0].type, 'blade');
+  assert.strictEqual(g.tray[1].type, 'bow');
   assert.strictEqual(g.wave.id, 1);
   assert.strictEqual(g.recruitCost(), C.ECON.recruitBase);
 });
@@ -243,6 +246,35 @@ test('构建标记：版本号可用于排查开发者工具缓存', function ()
   assert.ok(/^\d{8}/.test(C.BUILD), 'BUILD 应为日期串，实际 ' + C.BUILD);
 });
 
+test('版本串一致：index.html 每个脚本都带 ?v=BUILD，且 heroes.js 先于 world.js', function () {
+  var fs = require('fs');
+  var path = require('path');
+  var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  var srcs = html.match(/<script src="[^"]+"><\/script>/g) || [];
+  assert.ok(srcs.length >= 14, '脚本数量异常：' + srcs.length);
+  srcs.forEach(function (tag) {
+    assert.ok(tag.indexOf('?v=' + C.BUILD) > 0, '缺少版本串或与 BUILD 不一致：' + tag);
+  });
+  var heroesIdx = html.indexOf('render/heroes.js');
+  var worldIdx = html.indexOf('render/world.js');
+  assert.ok(heroesIdx > 0 && heroesIdx < worldIdx, 'heroes.js 必须在 world.js 之前加载');
+});
+
+test('优先级：武将不能再合成/换位成兵，拖到空格才是移动', function () {
+  var g = new Game({ seed: 13 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var hero = g._makeUnit('blade', C.LEVELS.max, undefined, 'guanyu');
+  g._place(hero, 3, 1);
+  var blade = put(g, 3, 0, 'blade', C.LEVELS.max);
+  var r = g.moveUnit(3, 0, 3, 1);
+  assert.ok(r.ok && r.kind === 'swap', '武将不吃合成，只能是换位，实际 ' + JSON.stringify(r));
+  assert.strictEqual(g.board[3 * B.cols + 1].type, 'blade');
+  var mv = g.moveUnit(3, 0, 4, 1);
+  assert.ok(mv.ok && mv.kind === 'move', '空格是移动，实际 ' + JSON.stringify(mv));
+});
+
 test('字牌不能合成不同武将', function () {
   var g = new Game({ seed: 1 });
   g.tray[0] = piece('frag', null, 1, 'f_zhaoyun_0');
@@ -307,14 +339,15 @@ test('难度曲线非单调：第 3、6 波是喘息波', function () {
   assert.ok(p[8] > p[7], '首领波应重于精英波');
 });
 
-test('关卡结构：9 波（8 精英 + 9 首领）/ 5 种敌人 / 3 条升级 / 1 主动技能', function () {
+test('关卡结构：9 波（8 精英 + 9 首领）/ 5 种敌人 / 4 条升级 / 1 主动技能', function () {
   assert.strictEqual(C.WAVES.length, 9);
   var kinds = {};
   C.WAVES.forEach(function (w) { (w.plan || []).forEach(function (p) { kinds[p.kind] = 1; }); });
   assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'elite', 'foot', 'healer', 'raider']);
   assert.strictEqual(C.WAVES.filter(function (w) { return w.boss; }).length, 1);
   assert.strictEqual(C.WAVES[7].id, 8, '第 8 波应是精英波');
-  assert.strictEqual(C.UPGRADES.length, 3);
+  assert.strictEqual(C.UPGRADES.length, 4, '第九轮新增「箭术」后应有 4 条升级');
+  assert.ok(C.UPGRADES.some(function (u) { return u.key === 'archery'; }), '应有箭术');
   assert.ok(C.SKILL.cd > 0);
 });
 
@@ -931,6 +964,15 @@ test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', func
   assert.strictEqual(f1.length, 1, '第 3 波应给 1 张字牌');
   var hero = C.FRAGMENTS[f1[0].frag].hero;
 
+  // 第 3 波还给了铲子：玩家会用掉它（否则起手 3 张 + 字牌 + 铲子会占满 5 格）
+  var shovelSlot = -1;
+  for (var si = 0; si < g.tray.length; si++) if (g.tray[si] && g.tray[si].kind === 'shovel') shovelSlot = si;
+  if (shovelSlot >= 0) {
+    for (var cc = 2; cc < B.cols; cc++) {
+      if (!g.unlocked[3 * B.cols + cc] && g.deploy(shovelSlot, 3, cc).ok) break;
+    }
+  }
+
   clearWave(5);
   var f2 = g.tray.filter(function (p) { return p && p.kind === 'frag'; });
   assert.strictEqual(f2.length, 2, '第 6 波应再给 1 张字牌');
@@ -951,6 +993,67 @@ test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', func
   assert.strictEqual(form.ok, true);
   assert.strictEqual(form.kind, 'hero');
   assert.strictEqual(g.board[3 * B.cols].hero, hero, '应合体成对应武将');
+});
+
+test('保底字牌：手牌满时不丢失，腾出格子后自动补回', function () {
+  var g = new Game({ seed: 31 });
+  // 塞满 5 格（起手 3 张 + 2 张）
+  while (g.freeSlot() >= 0) g.tray[g.freeSlot()] = piece('unit', 'blade', 1);
+  var slot = g._grantFrag('zhangfei', 1);
+  assert.strictEqual(slot, -1, '满手牌时先挂起');
+  assert.strictEqual(g.pendingFrags.length, 1);
+  // 空出一格 → tick 后自动落回手牌
+  g.tray[0] = null;
+  g.tick(1 / 60);
+  assert.strictEqual(g.pendingFrags.length, 0);
+  assert.ok(g.tray.some(function (p) { return p && p.frag === 'f_zhangfei_1'; }), '右字应补进手牌');
+});
+
+test('箭术（第 4 条升级）：弓的射程变长，判定与画出来的射程圈一致', function () {
+  var g = new Game({ seed: 41 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var bow = put(g, 3, 0, 'bow', 1);
+  assert.ok(Math.abs(g.effRange(bow) - C.UNITS.bow.range) < 1e-6, '未升级时应等于基础射程');
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = bow._x + 3.2 * B.cell;          // 3.2 格：比基础 3.0 远一点
+  assert.strictEqual(g._unitAttackTarget(bow, 3 * B.cols + 0), null, '未升级时打不到 3.2 格');
+
+  g.merit = 20;
+  assert.strictEqual(g.buyUpgrade('archery').ok, true);
+  assert.ok(Math.abs(g.effRange(bow) - (C.UNITS.bow.range + 0.3)) < 1e-6, '一级箭术应 +0.3 格');
+  assert.ok(g._unitAttackTarget(bow, 3 * B.cols + 0), '升级后应能打到 3.2 格');
+
+  // 只加成弓：近战射程不变
+  var blade = put(g, 4, 0, 'blade', 1);
+  assert.ok(Math.abs(g.effRange(blade) - C.UNITS.blade.range) < 1e-6, '箭术不影响近战');
+});
+
+test('蛮王暴怒：半血进入破绽（受伤 ×1.25，践踏更急）并播报', function () {
+  var g = new Game({ seed: 43 });
+  g._startWave(C.WAVES.length - 1);
+  g.wavePhase = 'fight';
+  g.waveT = 3;
+  g._spawnTick(1 / 60);
+  var boss = g.boss;
+  assert.ok(boss, '首领应出场');
+  boss.hp = boss.maxHp * 0.5;
+  g.events.length = 0;
+  g.tick(1 / 60);
+  assert.ok(boss.enraged, '半血应进入暴怒');
+  assert.ok(g.events.some(function (e) { return e.type === 'bossEnrage'; }), '应播报破绽');
+
+  var before = boss.hp;
+  g._hitEnemy(boss, 100, { type: 'blade' }, 'unit');
+  var dealt = before - boss.hp;
+  assert.ok(Math.abs(dealt - 125) < 1.5, '破绽期伤害应为 125，实际 ' + dealt);
+
+  // 践踏冷却也变短（×0.8）
+  boss.stompCd = 0.0001;
+  g.tick(1 / 60);
+  assert.ok(Math.abs(boss.stompCd - C.ENEMIES.boss.stomp.cd * C.ENEMIES.boss.enrage.stompMult) < 0.05,
+    '暴怒后践踏冷却应 ×0.8，实际 ' + boss.stompCd);
 });
 
 test('Boss 波：首领会召唤增援并被击杀后清波', function () {
@@ -1233,7 +1336,7 @@ test('第 8 波：双督军 + 巫医护航，督军攻城更快', function () {
   assert.strictEqual(elites.length, 1);
   assert.strictEqual(elites[0].count, 1, '第 8 波应有 1 名督军（绕最外一路）');
   assert.ok((w.plan || []).some(function (p) { return p.kind === 'healer'; }), '应有巫医护航');
-  assert.strictEqual(C.ENEMIES.elite.wall.interval, 5.5, '督军攻城间隔应为 5.5s');
+  assert.strictEqual(C.ENEMIES.elite.wall.interval, 6.5, '督军攻城间隔应为 6.5s（给回防留窗口）');
 });
 
 test('武将视觉身份：六名武将各有独立的棋牌外形 / 武器 / 命中 / 技能', function () {

@@ -243,8 +243,10 @@ function makeBot(kind) {
   }
 
   function upgradePolicy(game, meta) {
-    var order = ['blade', 'drill', 'wall'];
-    if (game.baseHp <= 3) order = ['wall', 'blade', 'drill'];
+    // 军功是稀缺资源，顺序就是机器人的「构筑偏好」：
+    // 先通用伤害，再给弓点一条箭术（第九轮新增的第 4 条升级），最后攻速/城防。
+    var order = ['blade', 'archery', 'drill', 'wall'];
+    if (game.baseHp <= 3) order = ['wall', 'blade', 'archery', 'drill'];
     for (var i = 0; i < order.length; i++) {
       var info = game.upgradeInfo(order[i]);
       if (!info || info.level >= info.max) continue;
@@ -529,7 +531,7 @@ function runOne(kind, seed, opts) {
     stomps: trace.stomps, summons: trace.summons, leaks: trace.leaks,
     goldLeft: game.gold,
     meritLeft: game.merit,
-    passive: { blade: game.passive.blade, drill: game.passive.drill, wall: game.passive.wall },
+    passive: { blade: game.passive.blade, drill: game.passive.drill, wall: game.passive.wall, archery: game.passive.archery || 0 },
     meta: meta,
     trace: trace,
     waves: waveLog
