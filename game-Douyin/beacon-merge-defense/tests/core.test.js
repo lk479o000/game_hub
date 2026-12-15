@@ -8,6 +8,7 @@ var Rng = require('../src/core/rng.js');
 var GM = require('../src/core/game.js');
 var Records = require('../src/core/records.js');
 var Bots = require('./audit/bots.js');
+var Anim = require('../src/render/anim.js');
 
 var Game = GM.Game;
 var B = C.LAYOUT.board;
@@ -646,7 +647,7 @@ test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
   e1.x = 300;
   var e2 = g._spawnEnemy(3, 'foot');
   e2.x = 360;
-  var e3 = g._spawnEnemy(2, 'foot');
+  var e3 = g._spawnEnemy(0, 'foot');
   e3.x = 320;
   put(g, 3, 0, 'rider', 1);
   var hp2 = e2.hp, hp3 = e3.hp, knocks = 0;
@@ -657,7 +658,7 @@ test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
   }
   assert.ok(e2.hp < hp2, '身后敌人应被冲锋贯穿');
   assert.ok(knocks >= 1, '被贯穿的敌人应被击退');
-  assert.strictEqual(e3.hp, hp3, '另外一排不受伤');
+  assert.strictEqual(e3.hp, hp3, '隔两路（射程 2.8 格之外）不受伤');
 });
 
 test('敌人在同列排队：不重叠、后排不抢着打同一个守军', function () {
@@ -752,10 +753,11 @@ test('波次队列：pack 会把 2~3 人排成同列小队，总兵力不变', f
   });
 });
 
-test('弓手射程已从 6.4 收到 5.0（弓不再能站在城墙边打满全场）', function () {
-  assert.ok(C.UNITS.bow.range <= 5.2 && C.UNITS.bow.range >= 4.9,
-    '弓手射程应落在 4.9~5.2，实际 ' + C.UNITS.bow.range);
+test('弓手射程 3.0 格（圆形），不会覆盖整块棋盘', function () {
+  assert.ok(C.UNITS.bow.range <= 3.2 && C.UNITS.bow.range >= 2.8,
+    '弓手射程应落在 2.8~3.2，实际 ' + C.UNITS.bow.range);
   assert.ok(C.UNITS.bow.range < B.cols, '弓手射程不应覆盖整块棋盘');
+  assert.ok(C.UNITS.bow.range > C.UNITS.rider.range, '弓仍是最远的那个');
 });
 
 test('刀盾兵：减伤 + 受击反击（职责：抗线）', function () {
@@ -922,6 +924,189 @@ test('Boss 波：首领会召唤增援并被击杀后清波', function () {
   var adds0 = g.enemies.length;
   g._spawnTick(6);
   assert.ok(g.enemies.length >= adds0, '召唤计时器不会崩');
+});
+
+/* ---------------- 第七轮：换位 / 空间职责 / 帧动画 ---------------- */
+
+test('换位：两枚棋子互换位置，免费，事件带两格', function () {
+  var g = new Game({ seed: 51 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  g.unlocked[3 * B.cols + 2] = true;
+  g.unlocked[5 * B.cols + 0] = true;
+  var a = put(g, 3, 2, 'blade', 1);
+  var b = put(g, 5, 0, 'bow', 1);
+  var gold0 = g.gold, merit0 = g.merit;
+  var r = g.swapUnits(3, 2, 5, 0);
+  assert.ok(r.ok && r.kind === 'swap', JSON.stringify(r));
+  assert.strictEqual(g.board[3 * B.cols + 2].uid, b.uid, 'A 格应换成 B');
+  assert.strictEqual(g.board[5 * B.cols + 0].uid, a.uid, 'B 格应换成 A');
+  assert.strictEqual(a.lane, 5);
+  assert.strictEqual(a.col, 0);
+  assert.strictEqual(b.lane, 3);
+  assert.strictEqual(b.col, 2);
+  assert.strictEqual(g.gold, gold0, '换位不花馒头');
+  assert.strictEqual(g.merit, merit0, '换位不花军功');
+  var ev = g.events.filter(function (e) { return e.type === 'swap'; })[0];
+  assert.ok(ev && ev.a.lane === 3 && ev.a.col === 2 && ev.b.lane === 5 && ev.b.col === 0,
+    'swap 事件应带两格坐标');
+  assert.strictEqual(g.swapUnits(3, 2, 4, 4).ok, false, '空格不能换位');
+  assert.strictEqual(g.swapUnits(3, 2, 6, 6).ok, false, '未解锁格不能换位');
+});
+
+test('拖拽到另一枚棋子上：不能合成时改为换位（不再报错）', function () {
+  var g = new Game({ seed: 56 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var a = put(g, 3, 0, 'blade', 1);
+  var b = put(g, 4, 0, 'bow', 1);
+  var r = g.moveUnit(3, 0, 4, 0);
+  assert.ok(r.ok && r.kind === 'swap', JSON.stringify(r));
+  assert.strictEqual(g.board[3 * B.cols + 0].uid, b.uid);
+  assert.strictEqual(g.board[4 * B.cols + 0].uid, a.uid);
+});
+
+test('选目标：欧氏距离——邻路能打，同路 4 格打不到', function () {
+  var g = new Game({ seed: 52 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var bow = put(g, 2, 1, 'bow', 1);
+  var same = g._spawnEnemy(2, 'foot');
+  same.x = bow._x + 4 * B.cell;
+  assert.strictEqual(g._unitAttackTarget(bow, 2 * B.cols + 1), null, '同路 4 格超出 3.0，打不到');
+  same.x = bow._x + 2.5 * B.cell;
+  assert.strictEqual(g._unitAttackTarget(bow, 2 * B.cols + 1), same, '同路 2.5 格可打');
+  var side = g._spawnEnemy(3, 'foot');
+  side.x = bow._x + B.cell * 1.2;   // 邻路 1.2 格远
+  assert.strictEqual(g._unitAttackTarget(bow, 2 * B.cols + 1), side, '邻路贴脸目标也能打');
+  var far = g._spawnEnemy(6, 'foot');
+  far.x = bow._x + 10;
+  g.enemies.length = 0;
+  g.enemies.push(far);
+  assert.strictEqual(g._unitAttackTarget(bow, 2 * B.cols + 1), null, '隔 4 路超出圆射程，打不到');
+});
+
+test('职责表：四类兵与六名武将都有 role 与不过大的射程', function () {
+  ['blade', 'spear', 'bow', 'rider'].forEach(function (t) {
+    var u = C.UNITS[t];
+    assert.ok(C.ROLES[u.role], t + ' 应有合法 role');
+    assert.ok(u.range > 0 && u.range <= 3.4, t + ' 射程应在 3.4 格以内，实际 ' + u.range);
+  });
+  var roles = {};
+  Object.keys(C.HEROES).forEach(function (k) {
+    var h = C.HEROES[k];
+    assert.ok(C.ROLES[h.role], h.name + ' 应有合法 role');
+    assert.ok(h.range > 0 && h.range <= 3.4, h.name + ' 应有明确且不过大的射程');
+    var st = R.heroStats(k, {});
+    assert.strictEqual(st.range, h.range, h.name + ' 属性应带射程');
+    assert.strictEqual(st.role, h.role, h.name + ' 属性应带职责');
+    roles[h.role] = true;
+  });
+  assert.ok(roles.melee && roles.ranged && roles.support && roles.summon,
+    '近战 / 远程 / 辅助 / 召唤四类职责都要有人');
+  assert.ok(C.HEROES.zhangfei.knock > 0, '张飞应有击退');
+  assert.ok(C.HEROES.liubei.aura, '刘备应有治疗光环');
+  assert.ok(C.HEROES.caocao.summon, '曹操应有召唤');
+});
+
+test('刘备：光环为半径内残血友军回血，半径外不治', function () {
+  var g = new Game({ seed: 53 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var liu = g._makeUnit('blade', 5, undefined, 'liubei');
+  g._place(liu, 3, 1);
+  var ally = put(g, 4, 1, 'blade', 1);
+  ally.hp = 10;
+  var outside = put(g, 0, 0, 'blade', 1);
+  outside.hp = 10;
+  var hp0 = ally.hp, out0 = outside.hp;
+  for (var i = 0; i < 60 * 5; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(ally.hp > hp0, '刘备应治疗 2 格内的残血友军');
+  assert.strictEqual(outside.hp, out0, '2 格外的友军不治疗');
+});
+
+test('曹操：召唤临时虎豹骑，到期后离场', function () {
+  var g = new Game({ seed: 54 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var cc = g._makeUnit('rider', 5, undefined, 'caocao');
+  g._place(cc, 3, 1);
+  var ev = null;
+  for (var i = 0; i < 60 * 9; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'summonAlly') ev = g.events[k];
+    g.events.length = 0;
+  }
+  assert.ok(ev, '曹操应召唤出友军');
+  var su = g.board[ev.lane * B.cols + ev.col];
+  assert.ok(su && su.summoned && su.life > 0, '召唤物在场上且有寿命');
+  for (var j = 0; j < 60 * 16; j++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.strictEqual(g.board.indexOf(su), -1, '寿命到期应离场');
+});
+
+test('张飞：命中把敌人顶回一格（首领/精英免疫）', function () {
+  var g = new Game({ seed: 55 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var zf = g._makeUnit('blade', 5, undefined, 'zhangfei');
+  g._place(zf, 3, 1);
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = zf._x + B.cell * 0.6;
+  var x0 = e.x;
+  var knocks = 0;
+  for (var i = 0; i < 60; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'knockback') knocks += 1;
+    g.events.length = 0;
+  }
+  assert.ok(knocks >= 1, '张飞命中应触发击退事件');
+  assert.ok(e.x > x0, '敌人应被顶回 x0 之后，实际 ' + Math.round(e.x) + ' vs ' + Math.round(x0));
+});
+
+test('帧动画：弓是「拉弓 3 帧 + 射出 2 帧 + 命中 3 帧」，其他兵种攻击也是多帧', function () {
+  assert.ok(Anim.DRAW.length >= 3, '拉弓至少 3 帧');
+  assert.ok(Anim.ATTACK.shoot.length >= 2, '射出至少 2 帧');
+  assert.ok(Anim.HIT.length >= 3, '命中至少 3 帧');
+  assert.ok(Anim.span(Anim.DRAW) >= 0.25, '拉弓要持续到肉眼可见');
+  ['slash', 'thrust', 'charge'].forEach(function (k) {
+    assert.ok(Anim.ATTACK[k].length >= 3, k + ' 应为 ≥3 帧序列');
+  });
+});
+
+test('帧动画状态机：三帧各不相同，播完回待机；弓射出箭矢并在落点播命中', function () {
+  var an = Anim.create();
+  var u = { uid: 7, anim: 'blade', type: 'blade', cd: 0 };
+  assert.strictEqual(an.pose(u).name, 'idle');
+  an.attack({ uid: 7, anim: 'slash', from: { x: 0, y: 0 }, to: { x: 90, y: 0 } });
+  var f0 = an.pose(u).name;
+  an.update(0.06);
+  var f1 = an.pose(u).name;
+  an.update(0.10);
+  var f2 = an.pose(u).name;
+  assert.ok(f0 !== f1 && f1 !== f2, '三帧应各不相同：' + [f0, f1, f2].join('/'));
+  an.update(0.2);
+  assert.strictEqual(an.pose(u).name, 'idle', '播完回到待机');
+
+  var b = { uid: 8, anim: 'shoot', type: 'bow', cd: 0 };
+  an.attack({ uid: 8, anim: 'shoot', from: { x: 0, y: 0 }, to: { x: 180, y: 0 } });
+  assert.strictEqual(an.info().arrows, 1, '弓攻击应生成一支箭');
+  an.update(0.1);
+  var shootFrame = an.pose(b).name;
+  assert.ok(shootFrame === 'loose' || shootFrame === 'recoil', '射出两帧之一，实际 ' + shootFrame);
+  an.update(0.2);
+  assert.strictEqual(an.info().marks, 1, '箭矢落地应生成命中帧');
+
+  var names = {};
+  [0.30, 0.18, 0.06].forEach(function (cd) {
+    names[an.pose({ uid: 9, anim: 'shoot', type: 'bow', cd: cd }).name] = true;
+  });
+  assert.ok(names.nock && names.pull && names.full, '拉弓应依次经过 nock/pull/full');
 });
 
 process.stdout.write('\n通过 ' + pass + ' / ' + (pass + fail) + '\n');

@@ -143,7 +143,9 @@
           var glyph, sub = '', subColor = P.seal;
           if (p.kind === 'unit') {
             glyph = C.UNITS[p.type].glyph;
-            sub = C.LEVELS.names[p.level - 1];
+            // 手牌上直接写职责：玩家在抽到牌的瞬间就知道它站哪、打什么
+            var roleDef = C.ROLES[C.UNITS[p.type].role];
+            sub = C.LEVELS.names[p.level - 1] + (roleDef ? '·' + roleDef.name : '');
             subColor = p.level >= 3 ? P.seal : 'rgba(43,33,24,0.6)';
           } else if (p.kind === 'shovel') {
             glyph = '铲'; sub = '开一格'; subColor = P.jade;

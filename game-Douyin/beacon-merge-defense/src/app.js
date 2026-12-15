@@ -44,6 +44,8 @@
     var view = { scale: 1, offX: 0, offY: 0 };
     var drag = null;
     var selectedTray = -1;
+    // 点选换位：第一次点棋盘上的棋子 → 高亮并显示射程；第二次点另一枚 → 互换
+    var selectedUnit = null;
     var touch = {};
     var result = null;
     var tutorial = { step: 0, timer: 0 };
@@ -108,6 +110,29 @@
             audio.play('place');
             world.addRipple(WorldMod.cellRect(ev.lane, ev.col).x + 45, WorldMod.cellRect(ev.lane, ev.col).y + 45, 'rgba(63,111,90,0.5)', 40);
             break;
+          case 'swap':
+            // 换位反馈：两格涟漪 + 一道双向笔触 + 「换位」浮字，拖拽与点选都走这里
+            audio.play('place');
+            var sa = WorldMod.cellRect(ev.a.lane, ev.a.col);
+            var sb = WorldMod.cellRect(ev.b.lane, ev.b.col);
+            world.addSwap(ev.a, ev.b);
+            fx.ring(sa.x + sa.w / 2, sa.y + sa.h / 2, 'rgba(63,111,90,0.75)', 40, 4);
+            fx.ring(sb.x + sb.w / 2, sb.y + sb.h / 2, 'rgba(63,111,90,0.75)', 40, 4);
+            fx.popText((sa.x + sb.x + sa.w) / 2, (sa.y + sb.y) / 2 + 34, '换位', '#3f6f5a', 16);
+            break;
+          case 'support':
+            // 刘备·仁德：绿色光环 + 回血数字
+            fx.ring(ev.x, ev.y, 'rgba(63,111,90,0.8)', (ev.radius || 2) * C.LAYOUT.board.cell, 4);
+            fx.popText(ev.x, ev.y - 26, '+' + ev.heal, '#3f6f5a', 18);
+            break;
+          case 'summonAlly':
+            audio.play('tap');
+            fx.inkBurst(ev.x, ev.y, 10, 'rgba(47,79,122,0.7)', 90);
+            fx.popText(ev.x, ev.y - 20, '召', '#2f4f7a', 20);
+            break;
+          case 'unitGone':
+            fx.inkBurst(ev.x, ev.y, 4, 'rgba(47,79,122,0.5)', 50);
+            break;
           case 'merge':
             var r1 = WorldMod.cellRect(ev.lane, ev.col);
             var mcx = r1.x + 45, mcy = r1.y + 45;
@@ -142,7 +167,8 @@
             world.addRipple(ev.x, ev.y, 'rgba(43,33,24,0.45)', 46);
             break;
           case 'unitAttack':
-            world.addAttack(ev);
+            // 攻击交给帧动画：刀/枪/骑 3 帧，弓是「拉弓 3 帧 + 射出 2 帧 + 箭矢 + 命中 3 帧」
+            world.playAttack(ev);
             if (ev.anim === 'shoot') audio.play('shoot');
             else if (ev.anim === 'thrust') audio.play('thrust');
             else if (ev.anim === 'charge') audio.play('charge');
@@ -317,6 +343,7 @@
       result = { res: res, info: info, reveal: 0, revived: game.revives > 0 };
       screen = 'result';
       selectedTray = -1;
+      selectedUnit = null;
       drag = null;
     }
 
@@ -327,6 +354,7 @@
       world.update(0.016);
       screen = 'battle';
       selectedTray = -1;
+      selectedUnit = null;
       drag = null;
       result = null;
       tutorial = { step: records.seenGuide ? 3 : 0, timer: 0 };
@@ -356,6 +384,24 @@
       if (!u) return true;
       if (u.isFrag) return false;
       return u.type === piece.type && u.level === piece.level && u.level < C.LEVELS.max;
+    }
+
+    // 棋盘内拖拽的落点语义：merge（同兵同阶/字牌合体）> move（空格）> swap（换位）
+    function boardDragMode(fromLane, fromCol, cell) {
+      var B = C.LAYOUT.board;
+      if (!game.unlocked[cell.idx]) return null;
+      if (cell.lane === fromLane && cell.col === fromCol) return null;
+      var src = game.board[fromLane * B.cols + fromCol];
+      if (!src) return null;
+      var dst = game.board[cell.idx];
+      if (!dst) return 'move';
+      if (src.isFrag && dst.isFrag) {
+        var fa = C.FRAGMENTS[src.frag], fb = C.FRAGMENTS[dst.frag];
+        if (fa && fb && fa.hero === fb.hero && fa.index === 0 && fb.index === 1) return 'merge';
+      }
+      if (!src.isFrag && !dst.isFrag && src.type === dst.type &&
+          src.level === dst.level && src.level < C.LEVELS.max) return 'merge';
+      return 'swap';
     }
 
     function onDown(x, y, count) {
@@ -407,11 +453,18 @@
       var cell = cellAt(p.x, p.y);
       if (cell) {
         if (game.board[cell.idx]) {
-          drag = { active: false, fromBoard: true, fromLane: cell.lane, fromCol: cell.col, x: p.x, y: p.y, lane: cell.lane, col: cell.col, valid: false, startX: p.x, startY: p.y };
+          drag = { active: false, fromBoard: true, fromLane: cell.lane, fromCol: cell.col, x: p.x, y: p.y, lane: cell.lane, col: cell.col, valid: false, mode: null, startX: p.x, startY: p.y };
           return;
         }
         if (selectedTray >= 0) {
           deploySelected(cell.lane, cell.col);
+          return;
+        }
+        // 已选中场上的兵：点空格 = 移动过去（和拖拽等价的一条快捷通道）
+        if (selectedUnit) {
+          var mv = game.moveUnit(selectedUnit.lane, selectedUnit.col, cell.lane, cell.col);
+          if (mv.ok) { selectedUnit = null; audio.play('place'); }
+          return;
         }
       }
     }
@@ -425,11 +478,15 @@
       var cell = cellAt(p.x, p.y);
       if (cell) {
         drag.lane = cell.lane; drag.col = cell.col;
-        drag.valid = drag.fromBoard
-          ? (game.unlocked[cell.idx] && !(cell.lane === drag.fromLane && cell.col === drag.fromCol))
-          : pieceDragValidity(drag.piece, cell);
+        if (drag.fromBoard) {
+          drag.mode = boardDragMode(drag.fromLane, drag.fromCol, cell);
+          drag.valid = !!drag.mode;
+        } else {
+          drag.mode = null;
+          drag.valid = pieceDragValidity(drag.piece, cell);
+        }
       } else {
-        drag.lane = -1; drag.col = -1; drag.valid = false;
+        drag.lane = -1; drag.col = -1; drag.valid = false; drag.mode = null;
       }
     }
 
@@ -438,9 +495,24 @@
       var d = drag;
       drag = null;
       if (!d.active) {
-        // 轻点：选中/取消选中手牌
+        // 轻点：手牌 → 选中/取消选中；棋子 → 选中它（再点另一枚即换位）
         if (d.fromTray !== undefined) {
           selectedTray = selectedTray === d.fromTray ? -1 : d.fromTray;
+          selectedUnit = null;
+          audio.play('tap');
+          return;
+        }
+        if (d.fromBoard) {
+          if (selectedUnit && (selectedUnit.lane !== d.fromLane || selectedUnit.col !== d.fromCol)) {
+            var sr = game.swapUnits(selectedUnit.lane, selectedUnit.col, d.fromLane, d.fromCol);
+            if (sr.ok) { selectedUnit = null; return; }
+          }
+          if (selectedUnit && selectedUnit.lane === d.fromLane && selectedUnit.col === d.fromCol) {
+            selectedUnit = null;
+            audio.play('tap');
+            return;
+          }
+          selectedUnit = { lane: d.fromLane, col: d.fromCol };
           audio.play('tap');
         }
         return;
@@ -464,7 +536,7 @@
         }
       } else if (d.fromBoard) {
         var r2 = game.moveUnit(d.fromLane, d.fromCol, cell.lane, cell.col);
-        if (r2.ok) selectedTray = -1;
+        if (r2.ok) { selectedTray = -1; selectedUnit = null; }
       }
     }
 
@@ -473,6 +545,7 @@
       var r = game.deploy(selectedTray, lane, col);
       if (r.ok) {
         selectedTray = -1;
+        selectedUnit = null;
         if (tutorial.step === 0) { tutorial.step = 1; records.seenGuide = true; Records.save(platform.storage, records); }
       }
     }
@@ -568,12 +641,16 @@
       A.clouds(ctx, time);
       world.drawBoard(ctx, game, time);
       world.drawWall(ctx, game, time);
+      // 选中单位先画：范围圈压在兵牌下面，不挡字
+      world.drawSelection(ctx, game, selectedUnit, time);
       for (var i = 0; i < game.board.length; i++) {
         var u = game.board[i];
         if (u) world.drawUnit(ctx, u, Math.floor(i / C.LAYOUT.board.cols), i % C.LAYOUT.board.cols, time, game.passive);
       }
       for (var e = 0; e < game.enemies.length; e++) world.drawEnemy(ctx, game.enemies[e], time);
-      world.drawAttacks(ctx);
+      world.drawMarks(ctx);
+      world.drawProjectiles(ctx);
+      world.drawSwaps(ctx);
       world.drawRipples(ctx);
       fx.drawParticles(ctx);
       hud.drawTop(ctx, game, touch);
@@ -1029,6 +1106,7 @@
 
     return {
       game: game,
+      world: world,
       get screen() { return screen; },
       set screen(v) { screen = v; },
       setScreen: function (v) { screen = v; },
@@ -1043,6 +1121,7 @@
       get result() { return result; },
       get drag() { return drag; },
       get selectedTray() { return selectedTray; },
+      get selectedUnit() { return selectedUnit; },
       get time() { return time; },
       view: view
     };

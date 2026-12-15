@@ -157,6 +157,165 @@ function serve(port) {
   await page.waitForTimeout(220);
   await page.screenshot({ path: path.join(OUT, '03b-rarity-merge.png') });
 
+  // ---- 换位：拖拽到另一枚棋子上（不能合成时互换，而不是拒绝） ----
+  async function dragBoard(fromLane, fromCol, toLane, toCol) {
+    const pts = await page.evaluate(({ fromLane, fromCol, toLane, toCol }) => {
+      const v = window.__BMD_DEBUG__.app.view;
+      const L = window.BMD.Config.LAYOUT;
+      const S2 = (dx, dy) => ({ x: dx * v.scale + v.offX, y: dy * v.scale + v.offY });
+      const at = (lane, col) => S2(L.board.x + col * L.board.cell + L.board.cell / 2,
+        L.board.y + lane * L.board.cell + L.board.cell / 2);
+      return { from: at(fromLane, fromCol), to: at(toLane, toCol) };
+    }, { fromLane, fromCol, toLane, toCol });
+    await page.mouse.move(pts.from.x, pts.from.y);
+    await page.mouse.down();
+    await page.mouse.move((pts.from.x + pts.to.x) / 2, (pts.from.y + pts.to.y) / 2, { steps: 4 });
+    await page.mouse.move(pts.to.x, pts.to.y, { steps: 4 });
+    await page.mouse.up();
+  }
+
+  const swapReady = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    g.enemies.length = 0;
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 0;
+    for (const [lane, col] of [[3, 0], [4, 0], [5, 0], [6, 0]]) g.unlocked[lane * 7 + col] = true;
+    g.board[3 * 7 + 0] = null; g.board[4 * 7 + 0] = null;
+    g.board[5 * 7 + 0] = null; g.board[6 * 7 + 0] = null;
+    g._place(g._makeUnit('blade', 1), 3, 0);
+    g._place(g._makeUnit('bow', 1), 4, 0);
+    g._place(g._makeUnit('spear', 1), 5, 0);
+    g._place(g._makeUnit('rider', 1), 6, 0);
+    g.events.length = 0;
+    // 事件会被主循环 consume，可能比 evaluate 先被吃掉：在 emit 处挂一个只记 swap 的探针
+    window.__swapLog = [];
+    const origEmit = g._emit.bind(g);
+    g._emit = function (ev) {
+      if (ev && ev.type === 'swap') window.__swapLog.push(ev);
+      return origEmit(ev);
+    };
+    window.__BMD_DEBUG__.render();
+    return g.board[3 * 7 + 0].type + '>' + g.board[4 * 7 + 0].type;
+  });
+  await dragBoard(3, 0, 4, 0);
+  const swapped = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const ev = window.__swapLog[0];
+    d.render();
+    return {
+      a: g.board[3 * 7 + 0].type, b: g.board[4 * 7 + 0].type,
+      ev: !!ev, gold: g.gold
+    };
+  });
+  check('拖拽换位：两枚棋子互换（不再报错）', swapReady === 'blade>bow' && swapped.a === 'bow' && swapped.b === 'blade', JSON.stringify(swapped));
+  check('换位有可读反馈：swap 事件 + 双向笔触 + 两格涟漪', swapped.ev, JSON.stringify(swapped));
+  await page.waitForTimeout(90);
+  await page.screenshot({ path: path.join(OUT, '08-swap.png') });
+
+  // ---- 点选换位：点 A 高亮（显示射程），再点 B 直接互换 ----
+  const cell5 = await page.evaluate(() => window.__S(
+    window.BMD.Config.LAYOUT.board.x + 0 * 90 + 45,
+    window.BMD.Config.LAYOUT.board.y + 5 * 90 + 45));
+  const cell6 = await page.evaluate(() => window.__S(
+    window.BMD.Config.LAYOUT.board.x + 0 * 90 + 45,
+    window.BMD.Config.LAYOUT.board.y + 6 * 90 + 45));
+  await page.mouse.click(cell5.x, cell5.y);
+  await page.waitForTimeout(120);
+  const selected = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.render();
+    return { sel: d.app.selectedUnit, type: d.game.board[5 * 7 + 0].type };
+  });
+  check('点选棋子进入选中态（可看攻击范围）',
+    selected.sel && selected.sel.lane === 5 && selected.type === 'spear', JSON.stringify(selected));
+  await page.screenshot({ path: path.join(OUT, '08a-swap-select.png') });
+  await page.mouse.click(cell6.x, cell6.y);
+  await page.waitForTimeout(120);
+  const tapped = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    return {
+      a: g.board[5 * 7 + 0].type, b: g.board[6 * 7 + 0].type,
+      sel: window.__BMD_DEBUG__.app.selectedUnit
+    };
+  });
+  check('点选换位：点第二个棋子即互换并清空选中',
+    tapped.a === 'rider' && tapped.b === 'spear' && !tapped.sel, JSON.stringify(tapped));
+
+  // ---- 弓的帧动画：拉弓 → 射出（箭矢在飞）→ 命中 ----
+  const bowFrames = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const an = d.app.world.anim;
+    g.enemies.length = 0;
+    g.queue = [];
+    g.spawned = 1;
+    g.wavePhase = 'fight';
+    for (let i = 0; i < g.board.length; i++) g.board[i] = null;
+    const bow = g._makeUnit('bow', 1);
+    g._place(bow, 3, 1);
+    const e = g._spawnEnemy(3, 'foot');
+    e.x = bow._x + 170;
+    e.speed = 0;
+    bow.cd = 0.30;
+    const seen = {};
+    let arrows = 0, marks = 0;
+    for (let i = 0; i < 60 * 2; i++) {
+      d.step(1 / 60);
+      const p = an.pose(bow);
+      seen[p.name] = (seen[p.name] || 0) + 1;
+      arrows = Math.max(arrows, an.info().arrows);
+      marks = Math.max(marks, an.info().marks);
+      g.events.length = 0;
+      if (marks > 0) break;
+    }
+    d.render();
+    return { seen, arrows, marks };
+  });
+  check('弓有拉弓三帧（nock/pull/full）与射出帧（loose/recoil）',
+    bowFrames.seen.nock && bowFrames.seen.pull && bowFrames.seen.full &&
+    (bowFrames.seen.loose || bowFrames.seen.recoil), JSON.stringify(bowFrames.seen));
+  check('弓的攻击不是单帧闪光：箭矢飞行 + 落点命中帧',
+    bowFrames.arrows >= 1 && bowFrames.marks >= 1, JSON.stringify(bowFrames));
+  await page.screenshot({ path: path.join(OUT, '09-bow-anim.png') });
+
+  // 逐帧截图：同一支弓的拉弓 / 射出 / 命中各截一张，便于肉眼对比
+  const shootShot = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const an = d.app.world.anim;
+    const bow = g.board[3 * 7 + 1];
+    an.clear();
+    bow.cd = 0.34;
+    d.step(1 / 60);
+    d.render();
+    return an.pose(bow).name;
+  });
+  await page.screenshot({ path: path.join(OUT, '09b-bow-draw.png') });
+  const looseShot = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const an = d.app.world.anim;
+    const bow = g.board[3 * 7 + 1];
+    for (let i = 0; i < 60 && an.info().arrows === 0; i++) { d.step(1 / 60); g.events.length = 0; }
+    d.render();
+    return { pose: an.pose(bow).name, arrows: an.info().arrows };
+  });
+  await page.screenshot({ path: path.join(OUT, '09c-bow-shoot.png') });
+  const hitShot = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const an = d.app.world.anim;
+    for (let i = 0; i < 60 && an.info().marks === 0; i++) { d.step(1 / 60); g.events.length = 0; }
+    d.render();
+    return { arrows: an.info().arrows, marks: an.info().marks };
+  });
+  await page.screenshot({ path: path.join(OUT, '09d-bow-hit.png') });
+  check('逐帧截图可对比：拉弓帧与射出/命中帧不同',
+    !!shootShot && (looseShot.pose === 'loose' || looseShot.pose === 'recoil') && hitShot.marks >= 1,
+    JSON.stringify({ shootShot, looseShot, hitShot }));
+
   // 征兵按钮
   await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
   const trayBefore = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);

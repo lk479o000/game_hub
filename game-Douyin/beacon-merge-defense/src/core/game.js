@@ -442,17 +442,28 @@
   };
 
   // ---------- 我方 ----------
+  // 选目标：欧氏距离（格），只打「身前」的目标，最多跨一路。
+  // 不再要求同一行——邻路贴脸的敌人也能打（《保卫萝卜》式的空间覆盖），
+  // 但射程是圆 + 跨路上限，弓 3.0 / 骑 2.8 / 枪 2.1 / 刀 1.3 都覆盖不到半块棋盘。
   Game.prototype._unitAttackTarget = function (u, idx) {
-    var lane = Math.floor(idx / B.cols);
-    var ux = u._x;
-    var best = null, bestX = Infinity;
+    var ux = u._x, uy = u._y;
+    var uLane = u.lane === undefined ? Math.floor(idx / B.cols) : u.lane;
+    var spread = C.COMBAT.maxLaneSpread;
+    var rangePx = u.range * B.cell;
+    var best = null, bestD = Infinity, bestX = Infinity;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
-      if (e.hp <= 0 || e.lane !== lane) continue;
+      if (e.hp <= 0) continue;
+      if (Math.abs(e.lane - uLane) > spread) continue;
       var dx = e.x - ux;
-      if (dx < -B.cell * 0.5) continue;
-      if (dx > u.range * B.cell) continue;
-      if (e.x < bestX) { bestX = e.x; best = e; }
+      if (dx < -B.cell * 0.5) continue;          // 不向后打
+      var dy = cy(e.lane) - uy;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d > rangePx) continue;
+      // 最近优先；同样近时先打更靠近城墙的那一个
+      if (d < bestD - 1e-6 || (Math.abs(d - bestD) <= 1e-6 && e.x < bestX)) {
+        best = e; bestD = d; bestX = e.x;
+      }
     }
     return best;
   };
@@ -463,18 +474,25 @@
       if (!u || u.isFrag) continue;
       if (u.hurt > 0) u.hurt -= dt;
       if (u.flash > 0) u.flash -= dt;
-      u.cd -= dt;
-      if (u.hero) {
-        u.skillCd -= dt;
-        if (u.skillCd <= 0) {
-          var alive = this.enemies.some(function (e) { return e.hp > 0; });
-          if (alive) this._heroSkill(u, i);
+      // 召唤物寿命：到期安静离场并释放格子（不是阵亡，不播阵亡音）
+      if (u.life !== undefined) {
+        u.life -= dt;
+        if (u.life <= 0) {
+          this.board[i] = null;
+          this._emit({
+            type: 'unitGone', lane: Math.floor(i / B.cols), col: i % B.cols,
+            x: u._x, y: u._y
+          });
+          continue;
         }
       }
+      u.cd -= dt;
+      if (u.hero) this._heroTick(u, i, dt);
       if (u.cd > 0) continue;
       var target = this._unitAttackTarget(u, i);
       if (!target) { u.cd = 0; continue; }
       var stats = this._liveStats(u);
+      var def = u.hero ? C.HEROES[u.hero] : null;
       u.cd = 1 / stats.rate;
 
       var dmg = stats.dmg;
@@ -483,7 +501,7 @@
         var bonus = C.UNITS.spear.vsKind[target.kind];
         if (bonus) dmg *= bonus;
       }
-      if (u.type === 'rider') {
+      if (u.type === 'rider' && !u.hero) {
         u.chargeT = (u.chargeT || 0) + 1 / stats.rate;
         if (u.chargeT >= C.UNITS.rider.chargeCd) {
           u.chargeT = 0;
@@ -494,7 +512,11 @@
           this._emit({ type: 'charge', x: u._x, y: u._y });
         }
       }
+      // 隔路支援打折：斜射只补位，不能替代「把兵摆到那一路」
+      if (target.lane !== u.lane) dmg *= C.COMBAT.crossLaneMult;
       this._hitEnemy(target, dmg, u);
+      // 张飞：命中即击退（和轻骑同源，但不贯穿、不加速）
+      if (def && def.knock) this._chargeKnockback(target);
       // 刀盾兵横斩：顺带扫到相邻两路上贴脸的敌人（前排群体，像《保卫萝卜》的太阳塔）
       if (u.type === 'blade' && !u.hero) this._bladeCleave(u, target, dmg);
       // 长枪突刺穿透：同排、目标身后 reach 格内最多 count 名敌人吃 mult 伤害
@@ -507,9 +529,9 @@
       }
       u.flash = 0.22;
       this._emit({
-        type: 'unitAttack', anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
+        type: 'unitAttack', uid: u.uid, anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
         from: { x: u._x, y: u._y }, to: { x: target.x, y: cy(target.lane) },
-        dmg: Math.round(dmg), hero: u.hero || null
+        dmg: Math.round(dmg), hero: u.hero || null, kind: target.kind
       });
     }
   };
@@ -620,31 +642,130 @@
     }
   };
 
+  // 武将的持续职责：光环（刘备）、召唤（曹操）、技能冷却。
+  Game.prototype._heroTick = function (u, idx, dt) {
+    var def = C.HEROES[u.hero];
+    u.skillCd -= dt;
+    if (u.skillCd <= 0) {
+      var alive = this.enemies.some(function (e) { return e.hp > 0; });
+      if (alive) this._heroSkill(u, idx);
+      else if (def.skill.kind !== 'support' && def.skill.kind !== 'summon') u.skillCd = 0;
+    }
+    if (def.aura) {
+      u.auraT = (u.auraT === undefined ? def.aura.interval : u.auraT) - dt;
+      if (u.auraT <= 0) {
+        u.auraT = def.aura.interval;
+        this._heroAura(u, def.aura);
+      }
+    }
+    if (def.summon) {
+      u.summonT = (u.summonT === undefined ? def.summon.cd : u.summonT) - dt;
+      if (u.summonT <= 0) {
+        u.summonT = def.summon.cd;
+        this._heroSummon(u, idx, def.summon);
+      }
+    }
+  };
+
+  // 刘备·仁德：给半径内至多 max 名残血友军回血（不含自己，避免变成单兵不死）
+  Game.prototype._heroAura = function (u, aura) {
+    var r = aura.radius * B.cell;
+    var healed = 0, total = 0;
+    for (var i = 0; i < this.board.length; i++) {
+      var t = this.board[i];
+      if (!t || t.isFrag || t === u) continue;
+      if (t.hp >= t.maxHp) continue;
+      var dx = t._x - u._x, dy = t._y - u._y;
+      if (dx * dx + dy * dy > r * r) continue;
+      if (healed >= aura.max) break;
+      var h = Math.min(aura.heal, t.maxHp - t.hp);
+      t.hp += h;
+      healed += 1;
+      total += h;
+    }
+    if (healed) {
+      this._emit({
+        type: 'support', x: u._x, y: u._y, count: healed,
+        heal: Math.round(total), radius: aura.radius
+      });
+    }
+  };
+
+  // 曹操·虎豹骑：在半径内最近的空格召出一名临时友军，到期自行离场
+  Game.prototype._heroSummon = function (u, idx, cfg) {
+    var lane0 = Math.floor(idx / B.cols), col0 = idx % B.cols;
+    var best = -1, bestD = Infinity;
+    for (var i = 0; i < this.board.length; i++) {
+      if (!this.unlocked[i] || this.board[i]) continue;
+      var d = Math.abs(Math.floor(i / B.cols) - lane0) + Math.abs(i % B.cols - col0);
+      if (d > cfg.radius) continue;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return false;
+    var s = this._makeUnit(cfg.kind, cfg.level, undefined, null, 1);
+    s.summoned = true;
+    s.life = cfg.life;
+    this._place(s, Math.floor(best / B.cols), best % B.cols);
+    this._emit({
+      type: 'summonAlly', lane: Math.floor(best / B.cols), col: best % B.cols,
+      x: s._x, y: s._y, kind: cfg.kind
+    });
+    return true;
+  };
+
   Game.prototype._heroSkill = function (u, idx) {
     var st = this._liveStats(u);
     var sk = st.skill;
     var lane = Math.floor(idx / B.cols);
-    u.skillCd = sk.cd;
     var self = this;
     if (sk.kind === 'lane') {
+      u.skillCd = sk.cd;
       for (var h = 0; h < sk.hits; h++) {
         var list = this.enemies.filter(function (e) { return e.hp > 0 && e.lane === lane; });
         list.forEach(function (e) { self._hitEnemy(e, sk.dmg, u); });
       }
       this._emit({ type: 'heroSkill', hero: u.hero, kind: 'lane', lane: lane, x: u._x, y: u._y });
     } else if (sk.kind === 'cleave') {
+      u.skillCd = sk.cd;
       var near = this.enemies
         .filter(function (e) { return e.hp > 0 && Math.abs(e.lane - lane) <= 1 && e.x > u._x - B.cell; })
         .sort(function (a, b) { return a.x - b.x; })
         .slice(0, 4);
-      near.forEach(function (e) { self._hitEnemy(e, sk.dmg, u); e.stun = 0.5; });
+      near.forEach(function (e) {
+        self._hitEnemy(e, sk.dmg, u);
+        e.stun = Math.max(e.stun || 0, sk.stun || 0.5);
+      });
       this._emit({ type: 'heroSkill', hero: u.hero, kind: 'cleave', lane: lane, x: u._x, y: u._y });
+    } else if (sk.kind === 'support') {
+      // 仁德：只治疗，不抢输出；没人可治就把冷却压到 1 秒，不浪费一次技能
+      var r = (sk.radius || 2.6) * B.cell;
+      var healed = 0;
+      for (var bi = 0; bi < this.board.length; bi++) {
+        var t = this.board[bi];
+        if (!t || t.isFrag || t === u || t.hp >= t.maxHp) continue;
+        var dx = t._x - u._x, dy = t._y - u._y;
+        if (dx * dx + dy * dy > r * r) continue;
+        t.hp = Math.min(t.maxHp, t.hp + sk.heal);
+        healed += 1;
+      }
+      if (!healed) { u.skillCd = 1; return; }
+      u.skillCd = sk.cd;
+      this._emit({ type: 'heroSkill', hero: u.hero, kind: 'support', lane: lane, x: u._x, y: u._y, count: healed });
+    } else if (sk.kind === 'summon') {
+      var made = 0;
+      for (var c = 0; c < (sk.count || 1); c++) {
+        if (this._heroSummon(u, idx, { kind: 'rider', level: 1, life: 14, radius: 2 + c })) made += 1;
+      }
+      if (!made) { u.skillCd = 1; return; }
+      u.skillCd = sk.cd;
+      this._emit({ type: 'heroSkill', hero: u.hero, kind: 'summon', lane: lane, x: u._x, y: u._y, count: made });
     } else {
+      u.skillCd = sk.cd;
       var all = this.enemies.filter(function (e) { return e.hp > 0; });
       for (var k = 0; k < 8; k++) {
         if (!all.length) break;
-        var t = all[this.rng.int(0, all.length - 1)];
-        this._hitEnemy(t, sk.dmg, u);
+        var t2 = all[this.rng.int(0, all.length - 1)];
+        this._hitEnemy(t2, sk.dmg, u);
       }
       this._emit({ type: 'heroSkill', hero: u.hero, kind: 'volley', lane: lane, x: u._x, y: u._y });
     }
@@ -794,6 +915,10 @@
       blocks: stats.blocks,
       anim: stats.anim,
       range: stats.range,
+      role: stats.role,
+      // 职责计时器：只有刘备/曹操会用到，其他单位是 undefined（不参与 tick）
+      auraT: stats.aura ? stats.aura.interval : undefined,
+      summonT: stats.summon ? stats.summon.cd : undefined,
       skillCd: hero ? C.HEROES[hero].skill.cd * 0.5 : 0,
       // 轻骑「落地首击冲锋」：新上阵/刚合成的骑兵第一下就冲锋贯穿。
       // 否则要打满 3.5 秒攻击时间才第一次冲锋，等它冲出来，成列的敌人已经把前排打穿。
@@ -923,7 +1048,36 @@
       });
       return { ok: true, kind: 'merge', level: dst.level };
     }
-    return this._reject('需同兵种同阶才能合成');
+    // 不能合成时不再一律拒绝：两枚棋子直接换位（见 swapUnits）。
+    // 玩家把前排兵和后排兵对调、把残血兵换到刘备身边，走的都是这条路。
+    return this.swapUnits(fromLane, fromCol, toLane, toCol);
+  };
+
+  /*
+   * 棋盘换位：两枚棋子互换位置，**免费**。
+   * 经济里只有「抽卡 / 合成 / 铲子」三条出口，换位是操作而不是资源：
+   * 摆错一格已经被少打一轮惩罚，再收一次馒头会让新手直接放弃调整。
+   * 约束：两格都必须已解锁且都有棋子；字牌也能换（只是挪位置，不触发合体）。
+   */
+  Game.prototype.swapUnits = function (aLane, aCol, bLane, bCol) {
+    if (this.phase !== 'battle') return { ok: false, reason: 'phase' };
+    if (aLane === bLane && aCol === bCol) return { ok: false, reason: 'same' };
+    var ai = R.cellIndex(aLane, aCol, B.cols);
+    var bi = R.cellIndex(bLane, bCol, B.cols);
+    if (!this.unlocked[ai] || !this.unlocked[bi]) return this._reject('换位只能在已解锁的格子之间');
+    var a = this.board[ai], b = this.board[bi];
+    if (!a || !b) return this._reject('换位需要两个格子里都有棋子');
+    this.board[ai] = null;
+    this.board[bi] = null;
+    this._place(b, aLane, aCol);
+    this._place(a, bLane, bCol);
+    this._emit({
+      type: 'swap',
+      a: { lane: aLane, col: aCol }, b: { lane: bLane, col: bCol },
+      aType: a.type || 'frag', bType: b.type || 'frag',
+      aHero: a.hero || null, bHero: b.hero || null
+    });
+    return { ok: true, kind: 'swap' };
   };
 
   Game.prototype._reject = function (msg) {
