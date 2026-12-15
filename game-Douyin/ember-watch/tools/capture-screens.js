@@ -405,6 +405,7 @@ async function main() {
   var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
   check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
   check('第四关机制是「寒霜易感」', s.rule === 'frost', s.rule);
+  await screenshot('13-layout-hedge.png');
   var ward = await evaluate('(function(){var b=window.__QA__.app.battle;var C=window.EmberWatch.Config;' +
     'var idx=b.layout.placeable[0];var o=C.worldOf(idx,b.layout);' +
     'b.board.place(idx,b.board.createItem("frost",1));' +
@@ -416,7 +417,10 @@ async function main() {
     'b.ward=0;var e=b.spawnEnemy("mite",0);e.x=0.2;e.y=0.2;e.frozen=0;' +
     'var before=b.baseHp;b.attackCampfire(e);return {loss:before-b.baseHp,burst:b.level.rule.chillBurst};})()');
   check('没被冻住的怪冲撞会触发冰爆', burst.loss >= burst.burst, burst);
-  await screenshot('13-layout-hedge.png');
+  await evaluate('(function(){var b=window.__QA__.app.battle;b.enemies.length=0;' +
+    'b.projectiles.length=0;' +
+    'for(var i=0;i<b.layout.placeable.length;i++){if(b.board.at(b.layout.placeable[i]))' +
+    'b.board.remove(b.layout.placeable[i]);}b.baseHp=b.maxHp;})()');
 
   // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
   await evaluate('window.__QA__.selectShop(window.__QA__.app.battle.shopTypes[0])');

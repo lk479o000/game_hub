@@ -1,17 +1,18 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..e449a6f
+index 0000000..3724ba3
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,464 @@
 +# 篝火守夜人 · Ember Watch
 +
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.5）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.6）
 +>
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> v2.5 把 L2–L5 的机制做成**真实压力**：单侧夜袭+黑暗、空投堵塞、寒霜易感、兽潮分裂，
-+> 让 L2/L3/L4 首次出现失败样本，L5 的 single 从 92% 降到 75%。
++> v2.6 补上 support 的**独立生存线（霜盾）**，并把 L3/L4 的失败样本做出来：
++> L3 空投箱压住 3 枚最高阶符印、同时压低篝火耐久上限；L4 没被冻住的怪冲撞会「冰爆」。
++> 现在 L2–L4 五路打法都不再全胜，L6 support 回到 79%。
 +> 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
 +
 +| 30 秒准备 · 商店 + 倒计时 | 战场补给（第 1 波后金币去向） | 四面出怪 · 长进场路径 |
@@ -20,6 +21,34 @@ index 0000000..e449a6f
 +
 +10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
 +> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
++
++## v2.6：先列问题（玩家视角）
++
++| # | 问题 | 证据（v2.5 · 24 种子） |
++| --- | --- | --- |
++| 1 | **support 没有自己的生存线**：霜纹只会减速，漏一只就实打实掉耐久；L6 只有 54% | L6 support 54%，失败 11/24 全在第 6 波 |
++| 2 | **L3 的 single / balanced 仍 100%**：堵塞只惩罚「格数少」的构筑，单格强度高的打法硬吃停摆 | v2.5 L3：single 100%、balanced 100% |
++| 3 | **L4 除 single 外四路 100%**：寒霜易感只是让怪跑得快，控场断档不会立刻变成掉血 | v2.5 L4：aoe/support/balanced/casual 全 100% |
++| 4 | **L3 的堵塞能被治疗抵消**：月光草把停摆期间漏进来的伤害全补回来 | aoe/support 结算耐久 86–100、0 次失败 |
++| 5 | L6 single 96% 高于 60–80 目标（v2.5 为保 support 回调首领压力后的结果） | v2.5 L6 single 96% |
++
++## v2.6：改了什么
++
++1. **霜盾（support 的独立生存线，和霜纹符联动）**：霜纹符每次开火按
++   「命中目标数 × (3 + 2×(阶-1))」给篝火叠盾，上限 32；敌人冲撞**先扣盾、再扣耐久**。
++   它不依赖全局减速：打到几个目标就叠几层，覆盖一断盾就断，所以「把霜纹扔到怪堆里」变成收益。
++   篝火球外圈画青色护盾弧，受击飘「霜盾 -N」。
++   → L6 support **54% → 79%**（24 种子，≥60 达标）。
++2. **L3 空投堵塞 → 箱压火头**：没有空格时箱子压住 **3 枚最高阶符印 8 秒**（合成品代价最大），
++   并且**每压 1 枚篝火耐久上限 -12**；被压期间治疗只能填到当前上限，箱子搬走后上限恢复、但血不会自己回来。
++   篝火球上出现暗红「压」缺口，事件飘「上限 -36」。
++   → L3 从「single/balanced 100%」变成五路都有失败样本：**96 / 88 / 96 / 88 / 46**。
++3. **L4 寒霜易感补「冰爆」**：没被冻住的怪冲撞时额外 20 伤害，并飘「冰爆 -20」。
++   条件触发、不是全体减伤；控场断档第一次有可见代价。
++   → L4 从「四路 100%」变成 **96 / 88 / 92 / 83 / 96**。
++4. **不新增商店、没有首领免疫 / 全体减伤、本轮没有再加压 L6 数值**：所有压力都挂在关卡规则上。
++5. **验证**：headless 86/86、浏览器 E2E 101/101（新增霜盾、冰爆、上限压制 3 项）、假 `tt` 冒烟通过；
++   `32-rule-supply-block.png` 更新为「压 3 枚 + 上限被压」的版本。
 +
 +## v2.5：先列问题（玩家视角）
 +
@@ -180,7 +209,11 @@ index 0000000..e449a6f
 +| 不灭火种 | 9 | 5 | 3 次 | 以篝火为中心的火环，范围灼烧 | 伤害 72 / 半径 3.0 / 击退 0.1 | ×2.25 |
 +| 月光草 | 7 | 4 | 3 次 | 向篝火注入月光，修复耐久（首领在场时减半） | 治疗 20 | ×1.8 |
 +| 疾行铃 | 8 | 4 | 4 次 | 守夜人加速，踩格更快（连锁） | 移速 ×1.3 / 3.6s | +0.06 倍率 / +0.35s |
-+| 霜纹符 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 伤害（首领减速抗性 0.7） | 伤害 60 / 半径 4.2 / 减速 0.35× / 4s | ×2.25 |
++| 霜纹符 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 伤害（首领减速抗性 0.7），命中即叠霜盾 | 伤害 60 / 半径 4.2 / 减速 0.35× / 4s / 盾 3×命中数（上限 32） | ×2.25 |
++
++- **霜盾**（v2.6）：霜纹符每次开火，按「命中目标数 ×（3 + 2×(阶-1)）」给篝火叠盾，总上限 32；
++  敌人冲撞先扣盾再扣耐久。这是控制流的独立生存线——不依赖减速，只依赖「霜纹能不能覆盖到怪」；
++  盾不衰减，但会被冲撞消耗，覆盖断了就续不上。
 +
 +- 合成到 2 阶的伤害约为 1 阶的 2.25 倍（略高于两枚 1 阶之和），但会**少一格覆盖面**：
 +  合成是「用更少的格子换更高的单格强度」，在数量上限锁死、或需要收首领时更划算。
@@ -208,8 +241,8 @@ index 0000000..e449a6f
 +| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 +| 1 | 初火 | 全 3×3 | 3 | 守夜矛 | 1 / 2 | 18 | 0.95 | **教学夜**：教「买 → 放 → 合 → 开波 → 踩符充能」，无额外规则 |
 +| 2 | 双焰 | 全 3×3 | 4 | 守夜矛、月牙弓 | 2 / 3 | 32 | 1.15 | **双线夜袭**：只从左右出怪；每波整波压在随机一侧并进入「黑暗」（**只有同侧符印能命中**），漏掉一侧就漏怪 |
-+| 3 | 药烟 | 十字阵 | 4 | 矛、弓、月光草 | 2 / 4 | 44 | 1.35 | **空投增援**：有空格才白得一枚；**没空格则箱子砸住 2 枚符印 10 秒不能充能**，逼你留格或卖符 |
-+| 4 | 霜夜 | 林障 3×3 | 5 | 矛、火、霜纹符、月光草 | 3 / 5 | 66 | 2.00 | **寒霜易感**：怪物**没被冻住时移速 ×3.2**（霜纹只减速被命中的目标），覆盖断了就漏 |
++| 3 | 药烟 | 十字阵 | 4 | 矛、弓、月光草 | 2 / 4 | 44 | 1.35 | **空投堵塞**：有空格才白得一枚；**没空格则箱子压住 3 枚最高阶符印 8 秒**，每压 1 枚篝火耐久上限 -12（治疗填不回上限），逼你留格或卖符 |
++| 4 | 霜夜 | 林障 3×3 | 5 | 矛、火、霜纹符、月光草 | 3 / 5 | 66 | 2.00 | **寒霜易感 + 冰爆**：怪物**没被冻住时移速 ×3.2**，冲撞额外 20 伤害；霜纹只减速被命中的目标，覆盖断了就漏 |
 +| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮**：篝火 70 耐久；**石背獾倒下裂成 3 只苔团**，纯单体清不干净 |
 +| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **长夜强攻**：首领冲撞 ×1.12、间隔 1.95s，考「在篝火被拆掉前结束战斗」 |
 +
@@ -360,38 +393,34 @@ index 0000000..e449a6f
 +| --- | --- | --- | --- | --- | --- |
 +| L1 初火（教学） | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 |
 +| L2 双线夜袭 | **96%**（W4×1）/ 59s / 33 | **88%**（W4×3）/ 59.1s / 31 | **88%**（W4×3）/ 59.1s / 31 | **88%**（W4×3）/ 59.1s / 31 | **83%**（W4×4）/ 62.4s / 19 |
-+| L3 空投增援 | **83%**（W4×4）/ 70.3s / 86 | 100% / 59.8s / 82 | **83%**（W4×4）/ 70.3s / 86 | 100% / 59.8s / 82 | **88%**（W4×3）/ 67.9s / 61 |
-+| L4 寒霜易感 | 100% / 65.2s / 96 | **88%**（W5×3）/ 86.4s / 94 | 100% / 69.3s / 91 | 100% / 66.1s / 75 | 100% / 69.1s / 67 |
++| L3 空投堵塞 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **46%**（W4×13）/ 69.5s / 35 |
++| L4 寒霜易感 | **96%**（W5×1）/ 65.2s / 100 | **88%**（W5×3）/ 86.4s / 97 | **92%**（W5×2）/ 69.1s / 100 | **83%**（W5×4）/ 65.7s / 88 | **96%**（W5×1）/ 69.3s / 81 |
 +| L5 兽潮 | 100% / 77.1s / 70 | **75%**（W5×6）/ 98.2s / 47 | 100% / 75.6s / 70 | 100% / 85.5s / 66 | 100% / 87.8s / 62 |
-+| L6 长夜强攻 | **83%**（W6×4）/ 175.6s / 67 | **96%**（W6×1）/ 192.3s / 97 | **54%**（W6×11）/ 182.7s / 88 | **67%**（W6×8）/ 188.6s / 96 | **33%**（W5×2/W6×14）/ 233.9s / 100 |
++| L6 长夜强攻 | **92%**（W6×2）/ 177.1s / 71 | 100% / 191.8s / 97 | **79%**（W6×5）/ 183.3s / 71 | **67%**（W6×8）/ 188.6s / 96 | **33%**（W5×2/W6×14）/ 233.9s / 100 |
 +
 +读法与结论：
 +
-+- **L2 出现真实失败样本**：整波压在随机一侧并进入黑暗，只有同侧符印能命中。
-+  机器人每侧只有 1–2 枚符印，W4 压力一大就漏（83%–96%，失败全在第 4 波）。
-+  「先覆盖两翼」从口号变成决策：单侧要放得下能独立清波的火力。
-+- **L3 出现失败样本**：满棋盘时空投箱砸住 2 枚符印 10 秒，相当于 4 格里有 2 格停摆。
-+  aoe/support/casual 83%–88%（W4 失败），single/balanced 仍 100%——它们的单格强度更高，
-+  10 秒停摆没打穿；这正说明「留一格」对不同构筑的收益不同。
-+- **L4 出现失败样本**：霜纹只减速被命中的目标，没被冻住的怪以 3.2 倍速度冲线。
-+  `single` 88%（W5 失败 3 次）；aoe/support/balanced 仍 100%（火环/治疗/合成把漏怪补回来），
-+  casual 100% 但只剩 67 耐久——压力确实存在，只是没打穿高容错构筑。
-+- **L5 的 single 从 92% 降到 75%**：石背獾裂成 3 只苔团，纯单体必须多打 3 次；
-+  失败集中第 5 波（×6）。这是「只盯 L6」之外的调整。
-+- **L6**：aoe 83%、single 96%、support 54%、balanced 67%、casual 33%。
-+  霜纹改成「只减速被命中目标」后，support 的控场收益下降，为了让 support ≥50%，
-+  首领压力从 ×1.25/1.85s 回调到 ×1.12/1.95s，single 因此回到 96%。
-+  **这是机制取舍，不是数值疏忽**：support 的生存依赖霜纹，而霜纹不再全局生效；
-+  要同时压 single 和保 support，需要给 support 一条不依赖全局减速的生存线（下一轮设计项）。
-+- **对比上一轮**：
++- **L2 保持 v2.5 的压力**：整波压在随机一侧并进入黑暗，只有同侧符印能命中；
++  失败全在第 4 波（83%–96%），「先覆盖两翼」仍是硬决策。
++- **L3 五路都有失败样本**：箱子压住 3 枚最高阶符印 8 秒，同时耐久上限 -36（3×12）。
++  single/balanced 从 100% 掉到 88%——它们的单格强度也被「3/4 停摆 + 上限被压」吃掉了；
++  aoe/support 96% 是因为双月光草在箱子搬走后能把血填回上限（**能补回来，但补不回上限缺口**）；
++  casual 46%——不合成＝四枚 1 阶，被压住 3 枚后几乎没有输出，这是「不合成」的直接代价。
++- **L4 五路都有失败样本**：冰爆让「控场断档」第一次直接掉耐久，失败集中第 5 波；
++  aoe/support 剩余耐久仍是 100（火环/治疗在怪贴身之前清完），但也会因为一次漏怪连锁掉到失败。
++- **L5 未改**：single 75%（石背獾裂 3 只苔团），其余 100%——留给下一轮。
++- **L6 support 54% → 79%**：霜盾把「霜纹覆盖到的目标数」换成护盾，控制流第一次有独立续航；
++  aoe 83%→92%、single 96%→100% 是霜盾外溢 + 24 种子波动，按约定**本轮记录下来、不再加压**。
++- **对比上一轮（24 种子，v2.5 → v2.6）**：
 +
-+| 关/打法 | v2.4 | v2.5（本轮） | 说明 |
++| 关/打法 | v2.5 | v2.6（本轮） | 说明 |
 +| --- | --- | --- | --- |
-+| L2 aoe/single/support | 100% | 96% / 88% / 88% | 首次出现失败样本 |
-+| L3 aoe/support | 100% | 83% / 83% | 空投堵塞生效 |
-+| L4 single | 100% | 88% | 寒霜易感 + 波次加厚 |
-+| L5 single | 92% | 75% | 分裂兽潮 |
-+| L6 aoe/single/support | 79/79/54 | 83/96/54 | 霜纹改单体减速后的取舍 |
++| L3 single / balanced | 100% / 100% | 88% / 88% | 箱压火头：压 3 枚 + 耐久上限 -36 |
++| L3 aoe / support | 83% / 83% | 96% / 96% | 双月光草能补血，但补不回上限缺口 |
++| L3 casual | 88% | 46% | 不合成 → 3/4 符印停摆时没有输出 |
++| L4 aoe / support / balanced / casual | 100 / 100 / 100 / 100 | 96 / 92 / 83 / 96 | 冰爆（未冻住冲撞 +20） |
++| L6 support | 54% | **79%** | 霜盾（霜纹命中叠盾，上限 32） |
++| L6 aoe / single | 83% / 96% | 92% / 100% | 霜盾外溢 + 样本波动，按约定记录不加压 |
 +
 +## 抖音端适配清单（v2.4 补）
 +
@@ -418,11 +447,17 @@ index 0000000..e449a6f
 +- **第 1 波后的金币消耗口已补上，但没有做「商店常驻」**：现在只能花在战场补给（修补/疾风，次数与冷却受限）
 +  和波末利息的取舍上；如果你想要更丰富的后期经济（例如波间战术卡、符文重铸），需要新开一轮设计。
 +  补给按钮是固定位置，暂时不支持自定义。
-+- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 24 个种子校准。L2 83–96%、L3 83–100%、L4 88–100%、
-+  L5 single 75%、L6 aoe 83% / single 96% / support 54% / balanced 67% / casual 33%。
-+  L3/L4 仍有部分打法是 100%（它们的单格强度/火环能补回漏怪）；L6 的 single 96% 是
-+  「霜纹改单体减速后 support 需要让位」的机制取舍，下一轮要给 support 一条不依赖全局减速的生存线。
-+- **关卡机制仍偏「规则型」**：双线/空投/霜纹共鸣/兽潮/长夜强攻都是对现有循环的约束与加成，
++- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 24 个种子校准。L2 83–96%、L3 46–96%、L4 83–96%、
++  L5 single 75%、L6 aoe 92% / single 100% / support 79% / balanced 67% / casual 33%。
++  - **L6 aoe 92% / single 100% 仍高于 60–80 的目标**：v2.5 为保 support 回调过首领压力，
++    v2.6 的霜盾又把带霜纹的构筑整体抬高。按本轮约定**先记录、不再加数值压力**；
++    下一轮考虑非 DPS 目标（例如首领护甲层/限时祭坛），而不是继续加冲撞伤害。
++  - **L3 casual 46%**：手生机器人从不会合成，4 格棋盘被压住 3 枚时几乎没有输出。
++    这是「不合成」的直接代价，但也是目前 6 关里手生胜率最低的一关（L6 33% 除外），
++    下一轮可以给 L3 一个补救口（例如花余烬提前撬开箱子）。
++  - **L5 的 aoe/support/balanced/casual 仍是 100%**：兽潮分裂只压住了纯单体，其他构筑靠火环/治疗覆盖；
++    不在本轮范围。
++- **关卡机制仍偏「规则型」**：双线夜袭 / 空投堵塞 / 寒霜易感 + 冰爆 / 兽潮分裂 / 长夜强攻都是对现有循环的约束与加成，
 +  没有引入新单位或新操作；真正的关卡内容（新怪物技能、地图机关）不在本轮范围。
 +- **性能**：游戏逻辑单帧约 1.1ms（模拟 0.05ms + 绘制调用 1.06ms），headless CDP 无 GPU 时实测 59 fps；
 +  真机 60fps 需要在目标机型复测；如遇掉帧，优先降 DPR（当前上限 2）或粒子上限。
@@ -1096,150 +1131,150 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..0bdeb4a
+index 0000000..91af8a4
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..55b175c
+index 0000000..daa0718
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..8286362
+index 0000000..34516ee
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..d025eb2
+index 0000000..39a6142
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..e21ca7e
+index 0000000..a72579b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..8c1c53e
+index 0000000..0fcee4f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..c416b0f
+index 0000000..e845c41
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..f75eb86
+index 0000000..29892d3
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..ee1c4e3
+index 0000000..0b31711
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..5f542b9
+index 0000000..1c3a481
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..d1b305c
+index 0000000..bea340a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..7ea92be
+index 0000000..4fefba5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..8ca4611
+index 0000000..d459a6d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..546e97a
+index 0000000..609c6e7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..bc014b9
+index 0000000..524c6a1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..e234652
+index 0000000..12e5940
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..b7cf305
+index 0000000..f42bea0
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..f3248fc
+index 0000000..6f07cf4
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..7d82759
+index 0000000..1969157
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..83e550e
+index 0000000..834bb6c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..c76187b
+index 0000000..46850e6
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..95affd7
+index 0000000..bf24e1c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..2d5a10c
+index 0000000..c9c4a5e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..fc23902
+index 0000000..237f009
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..a0102e5
+index 0000000..47ae193
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..36e5fd8
+index 0000000..31fe69b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..bdfbc83
+index 0000000..6507d2b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..6d07fd0
+index 0000000..4e5e942
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..1e2ddb8
+index 0000000..e5d7006
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..66b0237
+index 0000000..30e33f1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..352fa77
+index 0000000..6ad2599
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..45df890
+index 0000000..c138000
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..1f5117a
+index 0000000..1370dac
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..026dcb8
+index 0000000..22a11a7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..298747f
+index 0000000..8d0353e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
-index 0000000..67d9455
+index 0000000..4fabb14
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/app.js
-@@ -0,0 +1,1367 @@
+@@ -0,0 +1,1387 @@
 +/**
 + * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
 + * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
@@ -2419,6 +2454,26 @@ index 0000000..67d9455
 +          this.playSound('hit');
 +          break;
 +        }
++        case 'wardAbsorb': {
++          var wc = UI.worldToScreen(0, 0);
++          this.effects.ring(wc.x, wc.y, 58, '#9fe8ff', 0.4, 3);
++          this.effects.text(wc.x + 34, wc.y - 40, '霜盾 -' + e.absorbed, '#9fe8ff', 11, -28);
++          break;
++        }
++        case 'chillBurst': {
++          this.effects.text(pos.x, pos.y - 24, '冰爆 -' + e.amount, '#a8d8ff', 11, -30);
++          this.effects.ring(pos.x, pos.y, 24, '#bde6ff', 0.32, 2);
++          break;
++        }
++        case 'crateSqueeze': {
++          var capAt = UI.worldToScreen(0, 0);
++          var lost = this.battle.maxHp - e.cap;
++          this.effects.ring(capAt.x, capAt.y, 72, '#d08a5a', 0.55, 3);
++          this.effects.text(capAt.x, capAt.y - 44, '上限 -' + lost, '#ffb066', 11, -28);
++          this.playSound('error');
++          this.showToast('空投箱压住火头 · 篝火耐久上限降到 ' + e.cap, 'warn');
++          break;
++        }
 +        case 'reinforce': {
 +          var rc = UI.cellCenter(e.index);
 +          this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);
@@ -2749,10 +2804,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..af46194
+index 0000000..139cd23
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1197 @@
+@@ -0,0 +1,1264 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -2843,6 +2898,11 @@ index 0000000..af46194
 +    this.buyCount = 0;
 +    this.reinforceCount = 0;
 +    this.supplyBlocks = 0;
++    this.crateSqueeze = 0;
++    this.blockedCount = 0;
++    this.ward = 0;
++    this.wardAbsorbed = 0;
++    this.wardGained = 0;
 +    this.chargeSide = null;
 +    this.chargeCount = 0;
 +    this.sold = 0;
@@ -2914,6 +2974,13 @@ index 0000000..af46194
 +
 +  Battle.prototype.isTerminal = function () {
 +    return this.state === 'victory' || this.state === 'defeat';
++  };
++
++  /** 当前可治疗的耐久上限：空投箱压住符印时上限暂时降低（每枚 lockCap） */
++  Battle.prototype.hpCap = function () {
++    var rule = this.level.rule || {};
++    var penalty = (rule.lockCap || 0) * (this.blockedCount || 0);
++    return Math.max(20, this.maxHp - penalty);
 +  };
 +
 +  Battle.prototype.inPrep = function () {
@@ -3126,9 +3193,14 @@ index 0000000..af46194
 +      var lock = rule.lockTime || 6;
 +      var lockCount = Math.min(rule.lockCount || 1, items.length);
 +      var pool = items.slice();
++      // 空投优先砸「最强的一枚」：不合成/合成后没留格，代价最直观
++      if (rule.lockStrongest) {
++        pool.sort(function (a, b) { return b.item.level - a.item.level; });
++      }
 +      var first = null;
 +      for (var l = 0; l < lockCount; l++) {
-+        var pick = pool.splice(this.rng.int(pool.length), 1)[0];
++        var pickIndex = rule.lockStrongest ? 0 : this.rng.int(pool.length);
++        var pick = pool.splice(pickIndex, 1)[0];
 +        pick.item.lockTimer = lock;
 +        if (!first) first = pick;
 +      }
@@ -3198,10 +3270,26 @@ index 0000000..af46194
 +    }
 +    // 空投箱压住的符印按真实秒解除（和玩家看到的倒计时一致）
 +    var lockSlots = this.board.slots;
++    var blockedNow = 0;
 +    for (var li = 0; li < lockSlots.length; li++) {
 +      var lockedItem = lockSlots[li];
 +      if (lockedItem && lockedItem.lockTimer > 0) {
 +        lockedItem.lockTimer = Math.max(0, lockedItem.lockTimer - dt);
++        if (lockedItem.lockTimer > 0) blockedNow++;
++      }
++    }
++    // 「箱压火头」：被压住的符印占着热源，篝火的耐久上限被压低——
++    // 治疗只能填到当前上限，所以靠月光草续命的打法会被箱子偷走治疗窗口。
++    this.blockedCount = blockedNow;
++    var capRule = (this.level.rule && this.level.rule.lockCap) || 0;
++    if (capRule > 0) {
++      var cap = this.hpCap();
++      if (this.baseHp > cap) {
++        this.crateSqueeze += this.baseHp - cap;
++        this.baseHp = cap;
++        this.events.push({
++          t: 'crateSqueeze', blocked: blockedNow, cap: cap, hp: this.baseHp
++        });
 +      }
 +    }
 +
@@ -3319,7 +3407,7 @@ index 0000000..af46194
 +      targets = this.enemiesInRadius(radius, index);
 +      if (!targets.length) return false;
 +    } else if (stats.kind === 'heal') {
-+      if (this.baseHp >= this.maxHp) return false;
++      if (this.baseHp >= this.hpCap()) return false;
 +    }
 +
 +    item.charge = 0;
@@ -3357,7 +3445,7 @@ index 0000000..af46194
 +    } else if (stats.kind === 'heal') {
 +      var healScale = (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
 +      var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
-+        this.maxHp - this.baseHp);
++        this.hpCap() - this.baseHp);
 +      this.baseHp += amount;
 +      this.healed += amount;
 +      this.events.push({
@@ -3384,10 +3472,19 @@ index 0000000..af46194
 +          this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
 +        }
 +      }
++      // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
++      var wardGain = 0;
++      if (targets.length) {
++        wardGain = targets.length * (C.WARD.perHit + (item.level - 1) * C.WARD.perLevel);
++        var beforeWard = this.ward;
++        this.ward = Math.min(C.WARD.cap, this.ward + wardGain);
++        wardGain = this.ward - beforeWard;
++        this.wardGained += wardGain;
++      }
 +      this.events.push({
 +        t: 'sigilFire', index: index, type: item.type, kind: 'frost',
 +        x: 0, y: 0, radius: radius, seconds: slowTime,
-+        factor: slowFactor, hits: targets.length
++        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain
 +      });
 +    }
 +    return true;
@@ -3589,14 +3686,35 @@ index 0000000..af46194
 +
 +  /** 怪物冲撞篝火：扣耐久、震屏/火花由渲染层根据事件表现 */
 +  Battle.prototype.attackCampfire = function (e) {
-+    this.baseHp = Math.max(0, this.baseHp - e.damage);
++    var rule = this.level.rule || {};
++    var damage = e.damage;
++    // L4 寒霜易感：没被冻住的怪冲撞前「冰爆」，额外掉耐久
++    var burst = 0;
++    if (rule.chillBurst && e.frozen <= 0 && (e.slowResist || 0) < 0.5) {
++      burst = rule.chillBurst;
++      damage += burst;
++      this.events.push({
++        t: 'chillBurst', x: e.x, y: e.y, amount: burst, type: e.type
++      });
++    }
++    // 霜盾优先吸收冲撞伤害（support 的独立生存线）
++    var absorbed = Math.min(this.ward, damage);
++    if (absorbed > 0) {
++      this.ward -= absorbed;
++      this.wardAbsorbed += absorbed;
++      this.events.push({
++        t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
++      });
++    }
++    var hpDamage = damage - absorbed;
++    this.baseHp = Math.max(0, this.baseHp - hpDamage);
 +    this.leaks++;
 +    this.campfireHits++;
 +    e.atkAnim = 0.34;
 +    this.events.push({
 +      t: 'campfireHit',
 +      x: e.x, y: e.y,
-+      damage: e.damage,
++      damage: hpDamage, absorbed: absorbed, burst: burst,
 +      type: e.type,
 +      tier: e.tier,
 +      id: e.id,
@@ -3799,7 +3917,7 @@ index 0000000..af46194
 +    if (used.uses >= def.limit) { state.ok = false; state.reason = 'limit'; return state; }
 +    if (used.cd > 0) { state.ok = false; state.reason = 'cooldown'; return state; }
 +    if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
-+    if (id === 'repair' && this.baseHp >= this.maxHp) {
++    if (id === 'repair' && this.baseHp >= this.hpCap()) {
 +      state.ok = false; state.reason = 'full'; return state;
 +    }
 +    return state;
@@ -3822,7 +3940,7 @@ index 0000000..af46194
 +    slot.cd = def.cooldown;
 +
 +    if (id === 'repair') {
-+      var heal = Math.min(def.heal, this.maxHp - this.baseHp);
++      var heal = Math.min(def.heal, this.hpCap() - this.baseHp);
 +      this.baseHp += heal;
 +      this.healed += heal;
 +      this.events.push({
@@ -3928,6 +4046,10 @@ index 0000000..af46194
 +      },
 +      interestEarned: this.interestEarned,
 +      reinforceCount: this.reinforceCount,
++      supplyBlocks: this.supplyBlocks,
++      crateSqueeze: this.crateSqueeze,
++      wardAbsorbed: this.wardAbsorbed,
++      wardGained: this.wardGained,
 +      bought: this.bought,
 +      adUses: this.adUses,
 +      adCoins: this.adCoins,
@@ -4126,10 +4248,10 @@ index 0000000..00d9759
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
 new file mode 100644
-index 0000000..0988623
+index 0000000..04c7a27
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/config.js
-@@ -0,0 +1,746 @@
+@@ -0,0 +1,758 @@
 +/**
 + * 篝火守夜人 · 数值与规则配置
 + * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
@@ -4146,7 +4268,7 @@ index 0000000..0988623
 +}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 +  'use strict';
 +
-+  var VERSION = '2.5.0';
++  var VERSION = '2.6.0';
 +
 +  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
 +  var WIDTH = 480;
@@ -4197,6 +4319,13 @@ index 0000000..0988623
 +
 +  /** 首领狂暴：在场超过 enrageAfter 秒后伤害与攻击频率提升（只用于终结续航僵持） */
 +  var BOSS_ENRAGE = { damageScale: 1.35, intervalScale: 0.92 };
++
++  /**
++   * 霜盾：霜纹符每次命中敌人会给篝火叠一层护盾，优先吸收冲撞伤害。
++   * 这是「控制流」的独立生存线：不依赖全局减速，而是靠把霜纹打到更多目标上。
++   * 每命中 1 个敌人 +perHit，符印每阶再 +perLevel，总上限 cap。
++   */
++  var WARD = { cap: 32, perHit: 3, perLevel: 2 };
 +
 +  /**
 +   * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
@@ -4516,11 +4645,14 @@ index 0000000..0988623
 +      id: 'L3', name: '药烟', subtitle: '学会修补篝火',
 +      tip: '十字阵 + 空投：每 2 波白得一枚随机符印，记得留空格',
 +      rule: {
-+        id: 'supply-drop', name: '空投增援',
++        id: 'supply-drop', name: '空投堵塞',
 +        reinforceEvery: 2,
-+        lockTime: 10,
-+        lockCount: 2,
-+        tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子砸在 2 枚符印上，10 秒不能充能'
++        lockTime: 8,
++        lockCount: 3,
++        lockStrongest: true,
++        lockCap: 12,
++        tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子压住 3 枚最高阶符印 8 秒，'
++          + '每压 1 枚篝火耐久上限 -12（治疗也填不回来）'
 +      },
 +      pool: ['spear', 'bow', 'herb'], typeLimit: 2, countLimit: 4, layout: 'cross',
 +      startCoins: 44, hpScale: 1.35, flow: '回落',
@@ -4537,6 +4669,7 @@ index 0000000..0988623
 +      rule: {
 +        id: 'frost', name: '寒霜易感',
 +        chillRush: 3.2,
++        chillBurst: 20,
 +        tip: '这一关的怪物「没被冻住就跑得飞快」（移速 ×3.2）：霜纹覆盖断了就会漏怪'
 +      },
 +      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
@@ -4842,6 +4975,7 @@ index 0000000..0988623
 +    CAMPFIRE_BURN_INTERVAL: CAMPFIRE_BURN_INTERVAL,
 +    BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
 +    BOSS_ENRAGE: BOSS_ENRAGE,
++    WARD: WARD,
 +    SIGILS: SIGILS,
 +    SIGIL_ORDER: SIGIL_ORDER,
 +    TIERS: TIERS,
@@ -6500,10 +6634,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..f884e1f
+index 0000000..590e095
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3136 @@
+@@ -0,0 +1,3160 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -8728,6 +8862,30 @@ index 0000000..f884e1f
 +    ctx.arc(o.x, o.y, o.r - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
 +    ctx.stroke();
 +
++    // 被空投箱压低的上限：外圈用暗红标出，玩家能看出「血条顶到头也没满」
++    var capRatio = C.clamp(battle.hpCap() / battle.maxHp, 0, 1);
++    if (capRatio < 0.999) {
++      ctx.strokeStyle = 'rgba(150,70,52,0.85)';
++      ctx.lineWidth = 6;
++      ctx.beginPath();
++      ctx.arc(o.x, o.y, o.r - 5,
++        -Math.PI / 2 + Math.PI * 2 * capRatio, -Math.PI / 2 + Math.PI * 2 * 0.999);
++      ctx.stroke();
++      txt(ctx, '压', o.x + o.r - 8, o.y - o.r + 6, 9, '#ffb066', 'center', '700');
++    }
++
++    // 霜盾：外圈青色护盾，长度按剩余护盾占耐久上限的比例
++    if (battle.ward > 0) {
++      var wardRatio = C.clamp(battle.ward / battle.maxHp, 0, 1);
++      ctx.strokeStyle = 'rgba(120,220,255,0.9)';
++      ctx.lineWidth = 3;
++      ctx.beginPath();
++      ctx.arc(o.x, o.y, o.r + 3,
++        -Math.PI / 2 + Math.PI * 2 * ratio,
++        -Math.PI / 2 + Math.PI * 2 * Math.min(1, ratio + wardRatio));
++      ctx.stroke();
++    }
++
 +    drawFire(ctx, o.x, o.y + 11, 0.44, app.time, 0.62);
 +
 +    txt(ctx, String(Math.ceil(battle.baseHp)), o.x, o.y + 17, 10.5, color, 'center', '700');
@@ -10038,10 +10196,10 @@ index 0000000..3313d89
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..7007999
+index 0000000..689d2a1
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1511 @@
+@@ -0,0 +1,1611 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -10355,7 +10513,7 @@ index 0000000..7007999
 +  assertEqual(normal.charged, false, '另一侧不受影响');
 +});
 +
-+test('关卡机制 · 空投堵塞：满棋盘时压住符印 6 秒，期间不充能', function () {
++test('关卡机制 · 空投堵塞：满棋盘时压住 3 枚符印 8 秒，期间不充能', function () {
 +  var battle = new Battle({ seed: 29, levelIndex: 2 });
 +  var cells = battle.layout.placeable;
 +  for (var i = 0; i < Math.min(cells.length, battle.level.countLimit); i++) {
@@ -10368,15 +10526,115 @@ index 0000000..7007999
 +  assert(events.some(function (e) { return e.t === 'reinforceBlocked'; }), '发出堵塞事件');
 +  assertEqual(battle.reinforceCount, 0, '没有白送符印');
 +  var locked = battle.board.items().filter(function (it) { return it.item.lockTimer > 0; });
-+  assertEqual(locked.length, 2, '压住两枚符印（lockCount=2）');
++  assertEqual(locked.length, 3, '压住三枚符印（lockCount=3）');
 +  var index = locked[0].index;
 +  var beforeCharge = battle.board.at(index).charge;
 +  battle.onHeroEnter({ index: index });
 +  assertEqual(battle.board.at(index).charge, beforeCharge, '堵塞期间踩了也不充能');
-+  advanceReal(battle, 10.4);
-+  assertEqual(battle.board.at(index).lockTimer, 0, '10 秒后解除');
++  advanceReal(battle, 8.4);
++  assertEqual(battle.board.at(index).lockTimer, 0, '8 秒后解除');
 +  battle.onHeroEnter({ index: index });
 +  assert(battle.board.at(index).charge > beforeCharge, '解除后恢复充能');
++});
++
++test('霜盾：霜纹符命中叠盾，冲撞时优先吸收（support 的独立生存线）', function () {
++  var battle = new Battle({ seed: 31, levelIndex: 5 });
++  var cell = battle.layout.placeable[0];
++  battle.board.place(cell, battle.board.createItem('frost', 1));
++  var foes = [];
++  for (var i = 0; i < 3; i++) {
++    var e = battle.spawnEnemy('mite', 0);
++    e.x = 1.2 + i * 0.05;
++    e.y = 0.4;
++    foes.push(e);
++  }
++  battle.enemies = foes;
++  battle.drainEvents();
++  for (var c = 0; c < 3; c++) battle.onHeroEnter({ index: cell });
++  var events = battle.drainEvents();
++  var fire = events.filter(function (ev) { return ev.t === 'sigilFire'; })[0];
++  assert(fire && fire.ward > 0, '霜纹开火叠盾: ' + (fire && fire.ward));
++  assertEqual(fire.ward, 3 * (Config.WARD.perHit), '每命中 1 个敌人 +' + Config.WARD.perHit);
++  assert(battle.ward <= Config.WARD.cap, '盾不超过上限');
++
++  // 冲撞先扣盾
++  var guard = battle.enemies[0];
++  guard.x = 1.75;
++  guard.y = 0;
++  guard.state = 'attack';
++  guard.atkTimer = 0;
++  guard.frozen = 4;      // 冻住，避免冰爆干扰（L6 没有冰爆规则）
++  var hpBefore = battle.baseHp;
++  var wardBefore = battle.ward;
++  battle.updateEnemies(0.02);
++  assert(battle.ward < wardBefore, '盾被消耗');
++  var absorbed = wardBefore - battle.ward;
++  assertEqual(hpBefore - battle.baseHp, Math.max(0, guard.damage - absorbed),
++    '耐久只扣「冲撞伤害 − 吸收」');
++  assertEqual(battle.getSummary().wardAbsorbed, absorbed, '吸收量记入结算');
++});
++
++test('冰爆：L4 没被冻住的怪冲撞额外掉耐久', function () {
++  function hit(frozen) {
++    var battle = new Battle({ seed: 32, levelIndex: 3 });
++    var e = battle.spawnEnemy('mite', 0);
++    e.x = 1.75;
++    e.y = 0;
++    e.state = 'attack';
++    e.atkTimer = 0;
++    e.frozen = frozen;
++    battle.enemies = [e];
++    var before = battle.baseHp;
++    battle.updateEnemies(0.02);
++    return { drop: before - battle.baseHp, base: e.damage };
++  }
++  var rushing = hit(0);
++  var chilled = hit(4);
++  assertEqual(rushing.drop, rushing.base + Config.LEVELS[3].rule.chillBurst, '未冻住：冲撞 + 冰爆');
++  assertEqual(chilled.drop, chilled.base, '冻住：没有冰爆');
++});
++
++test('空投堵塞：满棋盘时优先砸最高阶符印（合成后不留格代价最大）', function () {
++  var battle = new Battle({ seed: 33, levelIndex: 2 });
++  var cells = battle.layout.placeable;
++  var strong = battle.board.createItem('spear', 2);
++  battle.board.place(cells[0], strong);
++  for (var i = 1; i < Math.min(cells.length, battle.level.countLimit); i++) {
++    battle.board.place(cells[i], battle.board.createItem('spear', 1));
++  }
++  battle.wave = 2;
++  battle.state = 'intermission';
++  battle.beginWave(true);
++  assert(strong.lockTimer > 0, '最高阶符印被压住');
++});
++
++test('箱压火头：堵塞期间篝火耐久上限下降，解除后上限恢复但血不回来', function () {
++  var battle = new Battle({ seed: 34, levelIndex: 2 });
++  var cells = battle.layout.placeable;
++  for (var i = 0; i < Math.min(cells.length, battle.level.countLimit); i++) {
++    battle.board.place(cells[i], battle.board.createItem('spear', 1));
++  }
++  battle.baseHp = battle.maxHp;
++  battle.wave = 2;
++  battle.state = 'intermission';
++  battle.beginWave(true);
++  battle.update(1 / 60);
++  var cap = battle.maxHp - 3 * Config.LEVELS[2].rule.lockCap;
++  assertEqual(battle.hpCap(), cap, '三枚被压 → 上限 -36');
++  assertEqual(battle.baseHp, cap, '当前耐久被压到上限');
++  assert(battle.drainEvents().some(function (e) { return e.t === 'crateSqueeze'; }), '发出箱压事件');
++  // 治疗不能越过上限：直接走充能开火路径
++  var herb = battle.board.createItem('herb', 3);
++  battle.board.slots[0] = herb;
++  battle.baseHp = cap - 10;
++  var before = battle.baseHp;
++  battle.fireSigil(0, herb, Config.sigilStats('herb', 3));
++  assert(battle.baseHp > before, '治疗仍然生效');
++  assert(battle.baseHp <= cap, '但填不过被压低的上限: ' + battle.baseHp + ' <= ' + cap);
++  var healedHp = battle.baseHp;
++  advanceReal(battle, 8.4);
++  assertEqual(battle.hpCap(), battle.maxHp, '解除后上限恢复');
++  assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
 +});
 +
 +test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
@@ -11914,10 +12172,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..29f9c8f
+index 0000000..070bbd7
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,763 @@
+@@ -0,0 +1,782 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -12324,8 +12582,23 @@ index 0000000..29f9c8f
 +  check('林障 3×3 有 6 个可放置格（格子拉大到 48px）', hedgeCells === 6, hedgeCells);
 +  var hedgeCellPx = await evaluate('window.__QA__.app.battle && window.EmberWatch.Layout.board.cell');
 +  check('林障格子 ≥44px，图标/充能条可读', hedgeCellPx >= 44, hedgeCellPx);
-+  check('第四关机制是「霜纹共鸣」', s.rule === 'frost', s.rule);
++  check('第四关机制是「寒霜易感」', s.rule === 'frost', s.rule);
 +  await screenshot('13-layout-hedge.png');
++  var ward = await evaluate('(function(){var b=window.__QA__.app.battle;var C=window.EmberWatch.Config;' +
++    'var idx=b.layout.placeable[0];var o=C.worldOf(idx,b.layout);' +
++    'b.board.place(idx,b.board.createItem("frost",1));' +
++    'for(var i=0;i<2;i++){var e=b.spawnEnemy("mite",0);e.x=o.x+0.3+i*0.05;e.y=o.y;e.frozen=0;}' +
++    'b.fireSigil(idx,b.board.at(idx),C.sigilStats("frost",1));' +
++    'return {ward:b.ward,cap:C.WARD.cap};})()');
++  check('霜纹开火叠霜盾（support 的独立生存线）', ward.ward > 0 && ward.ward <= ward.cap, ward);
++  var burst = await evaluate('(function(){var b=window.__QA__.app.battle;' +
++    'b.ward=0;var e=b.spawnEnemy("mite",0);e.x=0.2;e.y=0.2;e.frozen=0;' +
++    'var before=b.baseHp;b.attackCampfire(e);return {loss:before-b.baseHp,burst:b.level.rule.chillBurst};})()');
++  check('没被冻住的怪冲撞会触发冰爆', burst.loss >= burst.burst, burst);
++  await evaluate('(function(){var b=window.__QA__.app.battle;b.enemies.length=0;' +
++    'b.projectiles.length=0;' +
++    'for(var i=0;i<b.layout.placeable.length;i++){if(b.board.at(b.layout.placeable[i]))' +
++    'b.board.remove(b.layout.placeable[i]);}b.baseHp=b.maxHp;})()');
 +
 +  // 出售 → 5 秒内撤销（购买/放置/出售的可逆性）
 +  await evaluate('window.__QA__.selectShop(window.__QA__.app.battle.shopTypes[0])');
@@ -12378,7 +12651,7 @@ index 0000000..29f9c8f
 +  await sleep(250);
 +  await click(240, 690, 700);
 +  s = await state();
-+  check('第三关机制是「空投增援」', s.rule === 'supply-drop', s.rule);
++  check('第三关机制是「空投堵塞」', s.rule === 'supply-drop', s.rule);
 +  var beforeDrop = await evaluate('window.__QA__.app.battle.board.items().length');
 +  await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=2;b.state="intermission";' +
 +    'b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
@@ -12410,7 +12683,7 @@ index 0000000..29f9c8f
 +  check('夜袭怪进入黑暗（只有同侧符印能命中）', charge.shadow === true, charge);
 +  await screenshot('31-rule-lane-charge.png');
 +
-+  // 关卡机制：L3 满棋盘时空投箱压住两枚符印（10 秒不能充能）
++  // 关卡机制：L3 满棋盘时空投箱压住三枚符印（9 秒不能充能 + 压低耐久上限）
 +  await evaluate('window.__QA__.openLoadout(2)');
 +  await sleep(250);
 +  await click(240, 690, 700);
@@ -12420,9 +12693,13 @@ index 0000000..29f9c8f
 +    'b.wave=2;b.state="intermission";b.spawnQueue=[];b.enemies=[];b.beginWave(true);})()');
 +  var locks = await evaluate('window.__QA__.app.battle.board.items()' +
 +    '.filter(function(it){return it.item.lockTimer>0;}).length');
-+  check('满棋盘时空投压住 2 枚符印', locks === 2, locks);
++  check('满棋盘时空投压住 3 枚符印', locks === 3, locks);
 +  var lockEvents = await evaluate('window.__QA__.app.battle.supplyBlocks');
 +  check('记录空投堵塞次数', lockEvents === 1, lockEvents);
++  var capState = await evaluate('(function(){var b=window.__QA__.app.battle;' +
++    'b.update(1/60);return {cap:b.hpCap(),max:b.maxHp,hp:b.baseHp,rule:b.level.rule.lockCap};})()');
++  check('堵塞同时压低篝火耐久上限（每枚 -12）', capState.cap === capState.max - 36, capState);
++  check('耐久被压到上限、治疗填不回来', capState.hp <= capState.cap, capState);
 +  await screenshot('32-rule-supply-block.png');
 +
 +  // 失败 + mock 广告复活
