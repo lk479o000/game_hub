@@ -240,6 +240,7 @@
 
     app.fx.drawOverlay(ctx, Config.LOGICAL.width, this.logicalH || Config.LOGICAL.height);
     this.drawHud(app);
+    if (!app.placeMode && !app.moveMode) this.drawCoach(app);
 
     if (core.state === 'paused') this.drawPause(app);
     else if (core.state === 'upgrade') this.drawUpgrade(app);
@@ -260,7 +261,7 @@
       (root.document && root.document.querySelector
         ? ((root.document.querySelector('meta[name="cbh-build"]') || {}).content || '')
         : '') ||
-      '20261216a';
+      '20261216b';
     var h = this.logicalH || Config.LOGICAL.height;
     var text = 'build ' + label;
     ctx.save();
@@ -1268,6 +1269,26 @@
       ctx.save();
       ctx.fillStyle = i < a.hearts ? (danger ? 'rgba(208,52,40,' + (0.75 + pulse * 0.25) + ')' : '#c99a3c') : 'rgba(120,96,70,0.25)';
       this.drawHeart(startX + i * 13, a.y - 32, 5, ctx.fillStyle);
+      ctx.restore();
+    }
+
+    // 回防号令：阿斗刚掉命的两秒里，营地周围亮一圈金环——「现在赶回去还来得及」
+    if (core.reinforceT > 0) {
+      var rf = Config.ADOU.reinforce || { time: 1.6 };
+      var k = clamp(core.reinforceT / rf.time, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + k * 0.45;
+      ctx.strokeStyle = '#e8c878';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, Config.ADOU.safeRadius + (1 - k) * 46, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = 'rgba(232,200,120,0.95)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('回防', a.x + 70, a.y - 26);
       ctx.restore();
     }
 
@@ -2925,18 +2946,6 @@
     var rating = core.ratingInfo();
     var letter = rating.letter;
     var ratingColor = letter === 'S' ? '#b3301f' : letter === 'A' ? '#a3342a' : letter === 'B' ? '#8a6a20' : letter === 'C' ? '#6a6a5a' : '#5a4a3a';
-    var sourceText = {
-      arrow: '阿斗被流矢射中，最后一命耗尽',
-      spear: '阿斗被枪兵追上，最后一命耗尽',
-      charge: '阿斗被轻骑冲锋撞倒',
-      boss: '阿斗被都督贴身击倒',
-      sweep: '阿斗被都督横扫波及',
-      slam: '阿斗被盾卫的盾击波及',
-      shield: '阿斗被盾卫贴身击倒',
-      shieldBreak: '阿斗受创过重',
-      unknown: '阿斗受创过重'
-    };
-    var loseDetail = sourceText[core.lastAdouSource] || '阿斗受创过重';
     ctx.save();
     ctx.fillStyle = win ? 'rgba(28,22,14,0.62)' : 'rgba(34,14,12,0.70)';
     ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
@@ -2947,7 +2956,7 @@
     ctx.fillStyle = win ? 'rgba(120,88,36,0.95)' : 'rgba(140,44,34,0.95)';
     ctx.font = 'bold 17px ' + FONT;
     ctx.textBaseline = 'middle';
-    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : (core.lastLoseReason === 'adou' ? loseDetail : '赵云力竭，突围失败'), 360, 400);
+    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : '这一次没守住 · 下面写了差在哪、下次怎么打', 360, 400);
     ctx.fillStyle = 'rgba(110,84,58,0.8)';
     ctx.font = '12px ' + FONT;
     ctx.fillText('难度 ' + (Config.getDifficulty(core.difficultyId).name) + ' · 路线 ' + core.buildRoute().name +
@@ -3000,11 +3009,9 @@
       ctx.fillStyle = 'rgba(163,52,42,0.95)';
       ctx.font = 'bold 16px ' + FONT;
       ctx.fillText('新纪录！', 360, 594);
-    } else if (!win && core.lastLoseReason === 'adou') {
-      ctx.fillStyle = 'rgba(140,90,50,0.85)';
-      ctx.font = '12px ' + FONT;
-      ctx.fillText('提示：威喝能把追阿斗的敌人拉走，护心镜可挡箭', 360, 594);
     }
+    // 失败结算：归因 + 差多少 + 「下次这么打」。以前这里对 hp 失败是完全空白的。
+    if (!win) this.drawLoseAdvice(core);
 
     // 护幼成功：把「保住了阿斗」做成结算反馈，而不是只看评级
     if (win) {
@@ -3046,6 +3053,82 @@
     ctx.font = '11px ' + FONT;
     ctx.textAlign = 'center';
     ctx.fillText('Mock 商业化：模拟倒计时，不请求真实广告，不产生支付', 360, 1062);
+    ctx.restore();
+  };
+
+  /** 首局教练：三步（合成 → 出阵 → 回防），事件驱动，走完就不再出现 */
+  Renderer.prototype.drawCoach = function (app) {
+    if (!app.coach || !app.coach.active) return;
+    var text = app.coachText ? app.coachText() : '';
+    if (!text) return;
+    var ctx = this.ctx;
+    var step = (app.coach.step || 0) + 1;
+    var total = app.coachTotal || 3;
+    var body = '教练 ' + step + '/' + total + ' · ' + text;
+    ctx.save();
+    ctx.font = 'bold 13px ' + FONT;
+    var tw = ctx.measureText(body).width;
+    var w = Math.min(660, tw + 44);
+    var x = 360 - w / 2;
+    var y = 158, h = 32;
+    fillRound(ctx, x, y, w, h, 16, 'rgba(30,21,15,0.9)');
+    ctx.strokeStyle = 'rgba(232,196,120,0.8)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, y, w, h, 16);
+    ctx.stroke();
+    // 左侧三颗进度点：还剩几步一眼可见
+    for (var i = 0; i < total; i++) {
+      ctx.beginPath();
+      ctx.fillStyle = i < step ? 'rgba(232,196,120,0.95)' : 'rgba(232,196,120,0.28)';
+      ctx.arc(x + 15 + i * 9, y + h / 2, 2.6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f6e7c4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(body, x + w / 2 + 12, y + h / 2);
+    ctx.restore();
+  };
+
+  /** 失败结算下半区：谁先倒下 / 差多少 / 下次怎么打（数据来自 core.loseAdvice） */
+  Renderer.prototype.drawLoseAdvice = function (core) {
+    var advice = core.loseAdvice ? core.loseAdvice() : null;
+    if (!advice || !advice.reason) return;
+    var ctx = this.ctx;
+    var x = 126, y = 606, w = 468, h = 182;
+    ctx.save();
+    fillRound(ctx, x, y, w, h, 10, 'rgba(250,242,226,0.92)');
+    ctx.strokeStyle = 'rgba(120,86,58,0.35)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, y, w, h, 10);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(150,44,32,0.95)';
+    ctx.font = 'bold 16px ' + FONT;
+    ctx.fillText(advice.title, x + 20, y + 26);
+
+    ctx.fillStyle = 'rgba(104,80,56,0.9)';
+    ctx.font = '12px ' + FONT;
+    ctx.fillText(advice.gap, x + 20, y + 48);
+
+    ctx.strokeStyle = 'rgba(140,108,74,0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 20, y + 62);
+    ctx.lineTo(x + w - 20, y + 62);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(122,88,38,0.95)';
+    ctx.font = 'bold 12px ' + FONT;
+    ctx.fillText('下次这么打', x + 20, y + 78);
+
+    ctx.fillStyle = 'rgba(66,48,34,0.95)';
+    ctx.font = '13px ' + FONT;
+    for (var i = 0; i < advice.tips.length && i < 3; i++) {
+      ctx.fillText('· ' + advice.tips[i], x + 20, y + 102 + i * 24);
+    }
     ctx.restore();
   };
 

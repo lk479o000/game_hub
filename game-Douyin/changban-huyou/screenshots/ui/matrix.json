@@ -16,7 +16,7 @@
       "canvasH": 640,
       "cssW": 360,
       "cssH": 640,
-      "build": "20261216a",
+      "build": "20261216b",
       "usedW": 360,
       "usedH": 640,
       "wasteY": 0,
@@ -36,10 +36,10 @@
           "contrast": 1.9
         },
         "arenaBg": {
-          "min": 18,
-          "max": 139,
-          "avg": 19,
-          "contrast": 1.68
+          "min": 10,
+          "max": 203,
+          "avg": 17,
+          "contrast": 1.2
         },
         "tray": {
           "min": 19,
@@ -76,7 +76,7 @@
       "canvasH": 812,
       "cssW": 375,
       "cssH": 812,
-      "build": "20261216a",
+      "build": "20261216b",
       "usedW": 375,
       "usedH": 812,
       "wasteY": 0,
@@ -96,10 +96,10 @@
           "contrast": 1.9
         },
         "arenaBg": {
-          "min": 18,
-          "max": 139,
-          "avg": 19,
-          "contrast": 1.68
+          "min": 10,
+          "max": 194,
+          "avg": 17,
+          "contrast": 1.26
         },
         "tray": {
           "min": 19,
@@ -136,7 +136,7 @@
       "canvasH": 844,
       "cssW": 390,
       "cssH": 844,
-      "build": "20261216a",
+      "build": "20261216b",
       "usedW": 390,
       "usedH": 843.9,
       "wasteY": 0,
@@ -156,10 +156,10 @@
           "contrast": 1.9
         },
         "arenaBg": {
-          "min": 18,
-          "max": 139,
-          "avg": 19,
-          "contrast": 1.68
+          "min": 10,
+          "max": 203,
+          "avg": 17,
+          "contrast": 1.2
         },
         "tray": {
           "min": 19,
@@ -196,7 +196,7 @@
       "canvasH": 915,
       "cssW": 412,
       "cssH": 915,
-      "build": "20261216a",
+      "build": "20261216b",
       "usedW": 412,
       "usedH": 915,
       "wasteY": 0,
@@ -216,10 +216,10 @@
           "contrast": 1.9
         },
         "arenaBg": {
-          "min": 18,
-          "max": 139,
-          "avg": 19,
-          "contrast": 1.68
+          "min": 10,
+          "max": 195,
+          "avg": 17,
+          "contrast": 1.25
         },
         "tray": {
           "min": 19,

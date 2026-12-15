@@ -1,0 +1,211 @@
+{
+  "generatedAt": "2026-12-15T18:17:47.040Z",
+  "seeds": 32,
+  "route": {
+    "easy": {
+      "attack": {
+        "winRate": 100,
+        "failWave": 0,
+        "heartsPct": 92.2,
+        "intercepts": 0,
+        "deaths": 0.91,
+        "companions": 4,
+        "hp": 72,
+        "loseHp": 0,
+        "loseAdou": 0,
+        "failHist": {}
+      },
+      "defense": {
+        "winRate": 100,
+        "failWave": 0,
+        "heartsPct": 83.9,
+        "intercepts": 0,
+        "deaths": 1.41,
+        "companions": 4,
+        "hp": 124,
+        "loseHp": 0,
+        "loseAdou": 0,
+        "failHist": {}
+      },
+      "escort": {
+        "winRate": 100,
+        "failWave": 0,
+        "heartsPct": 100,
+        "intercepts": 1.31,
+        "deaths": 0.03,
+        "companions": 4,
+        "hp": 87,
+        "loseHp": 0,
+        "loseAdou": 0,
+        "failHist": {}
+      }
+    },
+    "normal": {
+      "attack": {
+        "winRate": 93.8,
+        "failWave": 6,
+        "heartsPct": 85,
+        "intercepts": 0,
+        "deaths": 2.56,
+        "companions": 4,
+        "hp": 48,
+        "loseHp": 2,
+        "loseAdou": 0,
+        "failHist": {
+          "W6": 2
+        }
+      },
+      "defense": {
+        "winRate": 90.6,
+        "failWave": 6,
+        "heartsPct": 68.1,
+        "intercepts": 0,
+        "deaths": 4.72,
+        "companions": 4,
+        "hp": 73,
+        "loseHp": 3,
+        "loseAdou": 0,
+        "failHist": {
+          "W6": 3
+        }
+      },
+      "escort": {
+        "winRate": 93.8,
+        "failWave": 5.5,
+        "heartsPct": 98.4,
+        "intercepts": 3.69,
+        "deaths": 0.19,
+        "companions": 4,
+        "hp": 72,
+        "loseHp": 2,
+        "loseAdou": 0,
+        "failHist": {
+          "W5": 1,
+          "W6": 1
+        }
+      }
+    },
+    "hard": {
+      "attack": {
+        "winRate": 84.4,
+        "failWave": 6,
+        "heartsPct": 78.9,
+        "intercepts": 0,
+        "deaths": 2.97,
+        "companions": 4,
+        "hp": 40,
+        "loseHp": 5,
+        "loseAdou": 0,
+        "failHist": {
+          "W6": 5
+        }
+      },
+      "defense": {
+        "winRate": 71.9,
+        "failWave": 5.9,
+        "heartsPct": 39.1,
+        "intercepts": 0,
+        "deaths": 5.19,
+        "companions": 4,
+        "hp": 75,
+        "loseHp": 3,
+        "loseAdou": 6,
+        "failHist": {
+          "W6": 8,
+          "W5": 1
+        }
+      },
+      "escort": {
+        "winRate": 78.1,
+        "failWave": 5.6,
+        "heartsPct": 99.6,
+        "intercepts": 4.38,
+        "deaths": 0.78,
+        "companions": 4,
+        "hp": 49,
+        "loseHp": 7,
+        "loseAdou": 0,
+        "failHist": {
+          "W6": 4,
+          "W5": 3
+        }
+      }
+    }
+  },
+  "novice": {
+    "easy": {
+      "survive3min": 37.5,
+      "survive90s": 75,
+      "avgWaveAt3min": 4.38,
+      "avgHeartsAt3min": 1.5,
+      "avgHpAt3min": 62,
+      "loseAt3min": 20,
+      "loseHp": 4,
+      "loseAdou": 16
+    },
+    "normal": {
+      "survive3min": 0,
+      "survive90s": 31.3,
+      "avgWaveAt3min": 2.75,
+      "avgHeartsAt3min": 0.13,
+      "avgHpAt3min": 48,
+      "loseAt3min": 32,
+      "loseHp": 1,
+      "loseAdou": 31
+    },
+    "hard": {
+      "survive3min": 0,
+      "survive90s": 9.4,
+      "avgWaveAt3min": 2.47,
+      "avgHeartsAt3min": 0.53,
+      "avgHpAt3min": 42,
+      "loseAt3min": 32,
+      "loseHp": 7,
+      "loseAdou": 25
+    }
+  },
+  "loss": {
+    "loseRuns": 252,
+    "explainable": 0,
+    "avgTips": 0,
+    "byReason": {
+      "hp:arrow": 192,
+      "hp:boss": 3,
+      "hp": 15,
+      "hp:charge": 3,
+      "adou:arrow": 27,
+      "hp:spear": 6,
+      "adou:spear": 6
+    }
+  },
+  "feel": {
+    "deadPx": 18.7,
+    "fullPx": 72,
+    "points": [
+      {
+        "pushPx": 20,
+        "speed": 0.02
+      },
+      {
+        "pushPx": 30,
+        "speed": 0.21
+      },
+      {
+        "pushPx": 45,
+        "speed": 0.49
+      },
+      {
+        "pushPx": 60,
+        "speed": 0.77
+      },
+      {
+        "pushPx": 72,
+        "speed": 1
+      },
+      {
+        "pushPx": 90,
+        "speed": 1
+      }
+    ]
+  }
+}

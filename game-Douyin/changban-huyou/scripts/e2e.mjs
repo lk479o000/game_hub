@@ -192,6 +192,8 @@ try {
     // 出怪带上沿在棋盘顶部 24~220 之间（含左右两侧切入）
     return c.enemies.every((e) => e.y < a.top + 260);
   }), `enemies=${s.enemyCount}`);
+  check('首局教练：开局给第 1 步（合成）', s.coach.active === true && s.coach.step === 0 && s.coach.text.indexOf('合成') === 0,
+    JSON.stringify(s.coach));
 
   // 汉字特效：契约加载 + 赵云挥枪走「事件 → 契约绑定 → 特效实例」链路
   const contractOk = await page.evaluate(() => {
@@ -311,6 +313,8 @@ try {
   await clickRect('Layout.traySlotRect(1)');
   s = await state();
   check('点两张同兵符合成 Lv2', !!(s.tray[1] && s.tray[1].level === 2), JSON.stringify(s.tray));
+  check('教练跟进到第 2 步（出阵）', s.coach.active === true && s.coach.step === 1 && s.coach.text.indexOf('出阵') === 0,
+    JSON.stringify(s.coach));
 
   // 放置模式：再点一次 Lv2 兵符，不再由系统分配位置
   await clickRect('Layout.traySlotRect(1)');
@@ -337,6 +341,8 @@ try {
   check('放到指定后排格，友军职责为守营', s.companions.length === 1 &&
     s.companions[0].col === 1 && s.companions[0].row === 4 && s.companions[0].role === 'guard',
     JSON.stringify(s.companions));
+  check('教练跟进到第 3 步（护幼）', s.coach.active === true && s.coach.step === 2 && s.coach.text.indexOf('护幼') === 0,
+    JSON.stringify(s.coach));
 
   // 前排 = 陷阵（放置后能看出前后排差异）
   await page.evaluate(() => { window.__CBH_APP__.core.tray[2] = { kind: 'dao', level: 2 }; });
@@ -447,6 +453,29 @@ try {
   check('护幼牌 + 守营站位：友军代阿斗挡刀', guardBlock.intercepts >= 1 && guardBlock.hearts === guardBlock.before,
     JSON.stringify(guardBlock));
   await shot('19-guard-block.png');
+  s = await state();
+  check('教练三步走完即收起，且写进本地（下次不再出现）',
+    s.coach.active === false && s.coach.step >= 3 &&
+    (await page.evaluate(() => localStorage.getItem('cbh_coach'))) === '1',
+    JSON.stringify(s.coach));
+
+  // 回防号令：阿斗真的掉命后，赵云获得「往回赶」的加速与更早的威喝
+  const reinforce = await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    core.companions.forEach((c) => { c.interceptCd = 99; c.stagger = 0; });
+    core.adou.invuln = 0;
+    core.player.tauntCd = 5;
+    const before = core.adou.hearts;
+    core.damageAdou(1, 'spear');
+    app.handleEvents(core.drainEvents());
+    return { before, hearts: core.adou.hearts, reinforceT: core.reinforceT, tauntCd: core.player.tauntCd };
+  });
+  check('阿斗掉命触发回防号令（移速 +30%、威喝提前 1.5s）',
+    reinforce.hearts === reinforce.before - 1 && reinforce.reinforceT > 1 &&
+    Math.abs(reinforce.tauntCd - 3.5) < 0.1,
+    JSON.stringify(reinforce));
+  await shot('30-reinforce.png');
 
   // 友军开火：core 事件带 cid/targetId → 契约绑定触发 c<id> 攻击 + 目标受击
   const wired = await page.evaluate(async () => {
@@ -724,6 +753,10 @@ try {
   s = await state();
   check('失败结算显示且写明失败来源', s.state === 'lose' && s.loseReason === 'adou' && s.loseSource === 'charge',
     `${s.state}/${s.loseReason}/${s.loseSource}`);
+  check('失败结算给出「下次这么打」：归因 + 差多少 + ≥2 条可执行建议',
+    !!s.loseAdvice && s.loseAdvice.source === 'charge' && s.loseAdvice.title.length > 0 &&
+    s.loseAdvice.tips.length >= 2 && s.loseAdvice.gap.indexOf('第') === 0,
+    JSON.stringify(s.loseAdvice));
   check('失败也有评级与本地纪录', !!s.rating && !!s.rating.letter && !!s.records.hard, JSON.stringify(s.rating));
   await shot('12-lose.png');
 

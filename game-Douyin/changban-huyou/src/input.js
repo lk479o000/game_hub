@@ -255,6 +255,8 @@
       return;
     }
     var k = Math.min(1, (len - dead) / (max - dead));
+    // 小幅推杆也要立刻走起来：k^0.82 把中低段抬起来，避免「推了半天人不动」
+    k = Math.pow(k, 0.82);
     this.move.x = (dx / len) * k;
     this.move.y = (dy / len) * k;
   };
