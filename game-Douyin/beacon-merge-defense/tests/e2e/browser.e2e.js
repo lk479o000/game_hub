@@ -374,6 +374,80 @@ function serve(port) {
     drawPose === 'pull' && shootInfo.arrows >= 1 && hitInfo.marks >= 1,
     JSON.stringify({ drawPose, shootInfo, hitInfo }));
 
+  // ---- 武将专属形象 / 打击 / 技能：六名各放一枚 ----
+  await page.setViewportSize({ width: 720, height: 1280 });
+  const heroInfo = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const C = window.BMD.Config;
+    g.enemies.length = 0;
+    g.queue = [{ t: 999, lane: 3, kind: 'foot' }];
+    g.spawned = 0;
+    g.wavePhase = 'fight';
+    for (let i = 0; i < g.board.length; i++) g.board[i] = null;
+    Object.keys(C.HEROES).forEach((k, idx) => {
+      g.unlocked[idx * 7 + 1] = true;
+      const u = g._makeUnit(C.HEROES[k].type, 5, undefined, k);
+      g._place(u, idx, 1);
+    });
+    d.app.resize();
+    d.render();
+    return {
+      styleKeys: Object.keys(window.BMD.Heroes.STYLES).sort(),
+      heroKeys: Object.keys(C.HEROES).sort()
+    };
+  });
+  check('六名武将都有独立视觉条目（外形/武器/命中/技能）',
+    JSON.stringify(heroInfo.styleKeys) === JSON.stringify(heroInfo.heroKeys), JSON.stringify(heroInfo));
+  await page.screenshot({
+    path: path.join(OUT, '10-heroes.png'),
+    clip: { x: 40, y: 140, width: 470, height: 640 }
+  });
+
+  const heroFx = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    const an = d.app.world.anim;
+    const C = window.BMD.Config;
+    an.clear();
+    window.__skillLog = [];
+    const H = window.BMD.Heroes;
+    const origSkill = H.drawSkill;
+    H.drawSkill = function (ctx, ev, k) {
+      window.__skillLog.push(ev.hero);
+      return origSkill(ctx, ev, k);
+    };
+    Object.keys(C.HEROES).forEach((k, i) => {
+      const u = g.board[i * 7 + 1];
+      d.app.world.playSkill({ hero: k, x: u._x + 50, y: u._y, lane: i });
+      an.attack({ uid: u.uid, hero: k, anim: u.anim, from: { x: u._x, y: u._y }, to: { x: u._x + 60, y: u._y } });
+    });
+    // 冻住，截图时六种技能形状同时可见
+    window.__animOrig = an.update;
+    an.update = function () {};
+    d.render();
+    const info = an.info();
+    info.drawn = window.__skillLog ? window.__skillLog.slice() : [];
+    return info;
+  });
+  check('六名武将的命中/技能层全部生成（近战命中印 + 黄忠箭矢）',
+    heroFx.skills >= 6 && (heroFx.marks + heroFx.arrows) >= 6 &&
+    heroFx.drawn.indexOf('huangzhong') >= 0, JSON.stringify(heroFx));
+  await page.screenshot({
+    path: path.join(OUT, '10b-hero-fx.png'),
+    clip: { x: 40, y: 140, width: 470, height: 640 }
+  });
+  await page.screenshot({
+    path: path.join(OUT, '10c-hz-rain.png'),
+    clip: { x: 180, y: 220, width: 300, height: 250 }
+  });
+  await page.evaluate(() => {
+    const an = window.__BMD_DEBUG__.app.world.anim;
+    if (window.__animOrig) { an.update = window.__animOrig; delete window.__animOrig; }
+  });
+  await page.setViewportSize({ width: 414, height: 896 });
+  await page.evaluate(() => window.__BMD_DEBUG__.app.resize());
+
   // 回到正常第 1 波，后续「敌人进场 / 技能」用例依赖真实出怪
   await page.evaluate(() => { window.__BMD_DEBUG__.app.startRun(); window.__BMD_DEBUG__.step(1 / 60); });
 

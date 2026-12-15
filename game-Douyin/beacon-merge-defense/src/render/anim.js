@@ -9,12 +9,12 @@
  */
 ;(function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('../core/config.js'), require('./art.js'));
+    module.exports = factory(require('../core/config.js'), require('./art.js'), require('./heroes.js'));
   } else {
     root.BMD = root.BMD || {};
-    root.BMD.Anim = factory(root.BMD.Config, root.BMD.Art);
+    root.BMD.Anim = factory(root.BMD.Config, root.BMD.Art, root.BMD.Heroes);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A, Heroes) {
   'use strict';
 
   var P = A.P;
@@ -41,6 +41,7 @@
     var states = {};   // uid -> { frames, t, total }
     var arrows = [];
     var marks = [];
+    var skills = [];
 
     function play(uid, frames) {
       if (uid === undefined || uid === null) return;
@@ -72,6 +73,16 @@
       } else {
         play(ev.uid, ATTACK[ev.anim] || ATTACK.slash);
       }
+      // 近战武将：每次命中都留一个专属命中印（枪/刀/震波/青芒/黑风各不相同）
+      if (ev.hero && ev.anim !== 'shoot' && ev.to) {
+        marks.push({ x: ev.to.x, y: ev.to.y, t: 0, total: 0.28, hero: ev.hero });
+      }
+    }
+
+    // 主动技：每个武将一套独立形状（整列穿刺/大月牙/箭雨/怒吼/仁德/号令）
+    function skill(ev) {
+      if (!ev || !ev.hero) return;
+      skills.push({ hero: ev.hero, x: ev.x, y: ev.y, lane: ev.lane, t: 0, total: 0.62 });
     }
 
     function update(dt) {
@@ -93,9 +104,14 @@
       }
       for (var m = marks.length - 1; m >= 0; m--) {
         marks[m].t += dt;
-        if (marks[m].t >= HIT_SPAN) marks.splice(m, 1);
+        if (marks[m].t >= (marks[m].total || HIT_SPAN)) marks.splice(m, 1);
       }
       for (var b = 0; b < born.length; b++) marks.push(born[b]);
+      // 武将技能层
+      for (var sk = skills.length - 1; sk >= 0; sk--) {
+        skills[sk].t += dt;
+        if (skills[sk].t >= skills[sk].total) skills.splice(sk, 1);
+      }
     }
 
     // 当前帧：优先攻击序列；弓在没有攻击序列时按冷却余量推「拉弓」三帧
@@ -331,6 +347,10 @@
         var idx = m.t < HIT[0][1] ? 0 : (m.t < HIT[0][1] + HIT[1][1] ? 1 : 2);
         ctx.save();
         ctx.translate(m.x, m.y);
+        if (m.hero && Heroes.drawHit(ctx, m.hero, k)) {
+          ctx.restore();
+          continue;
+        }
         if (idx === 0) {
           ctx.globalAlpha = 0.85;
           ctx.fillStyle = 'rgba(251,244,226,0.9)';
@@ -359,23 +379,32 @@
       }
     }
 
+    // 武将技能层
+    function drawSkills(ctx) {
+      for (var i = 0; i < skills.length; i++) {
+        var s = skills[i];
+        Heroes.drawSkill(ctx, s, Math.min(1, s.t / s.total));
+      }
+    }
+
     function clear() {
       states = {};
       arrows.length = 0;
       marks.length = 0;
+      skills.length = 0;
     }
 
     function info() {
       return {
         attack: ATTACK, draw: DRAW, hit: HIT,
         drawSpan: DRAW_SPAN, hitSpan: HIT_SPAN,
-        live: Object.keys(states).length, arrows: arrows.length, marks: marks.length
+        live: Object.keys(states).length, arrows: arrows.length, marks: marks.length, skills: skills.length
       };
     }
 
     return {
-      attack: attack, update: update, pose: pose, transform: transform,
-      drawWeapon: drawWeapon, drawArrows: drawArrows, drawMarks: drawMarks,
+      attack: attack, skill: skill, update: update, pose: pose, transform: transform,
+      drawWeapon: drawWeapon, drawArrows: drawArrows, drawMarks: drawMarks, drawSkills: drawSkills,
       clear: clear, info: info
     };
   }

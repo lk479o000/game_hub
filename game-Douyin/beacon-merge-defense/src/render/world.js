@@ -1,12 +1,12 @@
 /* 战场绘制：木框棋盘 / 汉字兵牌 / 敌兵 / 阿斗城墙 / 帧动画武器 */
 ;(function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('../core/config.js'), require('./art.js'), require('./anim.js'));
+    module.exports = factory(require('../core/config.js'), require('./art.js'), require('./anim.js'), require('./heroes.js'));
   } else {
     root.BMD = root.BMD || {};
-    root.BMD.World = factory(root.BMD.Config, root.BMD.Art, root.BMD.Anim);
+    root.BMD.World = factory(root.BMD.Config, root.BMD.Art, root.BMD.Anim, root.BMD.Heroes);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A, Anim) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A, Anim, Heroes) {
   'use strict';
 
   var B = C.LAYOUT.board;
@@ -190,14 +190,17 @@
         ctx.scale(tr.sx, tr.sy);
       }
 
-      // 兵牌底
+      // 兵牌底：武将走各自的外形（菱形/印章/六边/铁牌/玉牌/旗牌），普通兵仍是兵牌
       ctx.save();
       ctx.shadowColor = 'rgba(40,25,10,0.32)';
       ctx.shadowBlur = 6;
       ctx.shadowOffsetY = 2;
-      A.tile(ctx, -w / 2, -h / 2, w, h,
-        isHero ? 'rgba(250,231,186,0.98)' : (rar ? rar.tile : 'rgba(250,241,219,0.97)'),
-        isHero ? '#8f6a24' : (rar ? rar.color : 'rgba(43,33,24,0.32)'), 7);
+      var heroTile = isHero && Heroes.drawTile(ctx, u, w, h, time);
+      if (!heroTile) {
+        A.tile(ctx, -w / 2, -h / 2, w, h,
+          rar ? rar.tile : 'rgba(250,241,219,0.97)',
+          rar ? rar.color : 'rgba(43,33,24,0.32)', 7);
+      }
       ctx.restore();
 
       // 稀有度光环：只有蓝/橙才发光，白/绿靠底色与描边区分（避免整屏都在闪）
@@ -235,8 +238,8 @@
       }
       ctx.restore();
 
-      // 武器笔触：交给帧动画（刀/枪/骑 3 帧，弓 拉弓 3 帧 + 射出 2 帧）
-      anim.drawWeapon(ctx, u, accent, pose);
+      // 武器笔触：武将用专属武器，普通兵交给帧动画
+      if (!isHero || !Heroes.drawWeapon(ctx, u, pose)) anim.drawWeapon(ctx, u, accent, pose);
 
       // 阶数徽标（右上角，避免压住字）
       if (!isHero) {
@@ -514,8 +517,10 @@
       // 帧动画：攻击由 app 转发 unitAttack 事件，箭矢/命中由这里统一画
       anim: anim,
       playAttack: function (ev) { anim.attack(ev); },
+      playSkill: function (ev) { anim.skill(ev); },
       drawProjectiles: function (ctx) { anim.drawArrows(ctx); },
-      drawMarks: function (ctx) { anim.drawMarks(ctx); }
+      drawMarks: function (ctx) { anim.drawMarks(ctx); },
+      drawSkills: function (ctx) { anim.drawSkills(ctx); }
     };
   }
 
