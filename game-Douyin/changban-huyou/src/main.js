@@ -17,6 +17,7 @@
   var FxMod = hasNode ? require('./fx.js') : root.CBH.Fx;
   var VfxMod = hasNode ? require('./vfx.js') : root.CBH.Vfx;
   var RendererMod = hasNode ? require('./renderer.js') : root.CBH.Renderer;
+  var Theme = hasNode ? require('./theme.js') : root.CBH.Theme;
   var Layout = hasNode ? require('./layout.js') : root.CBH.Layout;
   var PlatformMod = hasNode ? require('./platform.js') : root.CBH.Platform;
   var InputMod = hasNode ? require('./input.js') : root.CBH.Input;
@@ -169,6 +170,14 @@
         return self.settings[key];
       },
       setDifficulty: function (id) { self.action('setDifficulty', id); },
+      // 美术方案：?art=ink|cel|neon，或这里手动切
+      setArt: function (id) {
+        var def = Theme.apply(Theme.normalize(id));
+        self.art = def.id;
+        try { if (root.localStorage) root.localStorage.setItem('cbh.art', def.id); } catch (e) {}
+        return def;
+      },
+      art: function () { return Theme.art(); },
       openSettings: function () { self.settingsOpen = true; },
       closeSettings: function () { self.settingsOpen = false; },
       spawnAt: function (type, x, y) {
@@ -1016,12 +1025,49 @@
     this.rafId = this.platform.raf(function (t) { self.frame(t); });
   };
 
+  /** 启动参数：art 选美术方案；auto=1 直接开局（对比页/截图用） */
+  function applyBootParams(app) {
+    var q = '';
+    try {
+      if (root.location && root.location.search) q = String(root.location.search);
+    } catch (e) { q = ''; }
+    var m = /[?&]art=([a-z]+)/.exec(q);
+    var id = m ? Theme.normalize(m[1]) : null;
+    if (!id) {
+      try { id = root.localStorage ? root.localStorage.getItem('cbh.art') : null; } catch (e) { id = null; }
+    }
+    app.art = Theme.apply(Theme.normalize(id || 'ink')).id;
+    if (/[?&]auto=1/.test(q)) {
+      setTimeout(function () {
+        try {
+          app.beginRun();
+          app.core.coins = 120;
+          app.core.tray[0] = { kind: 'qiang', level: 2, rarity: 4 };
+          app.core.tray[1] = { kind: 'dao', level: 2, rarity: 2 };
+          app.core.tray[2] = { kind: 'gong', level: 2, rarity: 5 };
+          app.placeAtCell && (function () {
+            app.beginPlace(0); app.placeAtCell(1, 3);
+            app.beginPlace(1); app.placeAtCell(3, 3);
+            app.beginPlace(2); app.placeAtCell(1, 1);
+          })();
+          app.core.adou.hearts = app.core.adou.max;
+          app.core.player.x = 360; app.core.player.y = 690;
+          if (app.core.debugSkipToWave) app.core.debugSkipToWave(6);
+          app.core.debugSpawnAt && app.core.debugSpawnAt('boss', 360, 300);
+          app.core.debugSpawnAt && app.core.debugSpawnAt('charge', 470, 440);
+          app.handleEvents(app.core.drainEvents());
+        } catch (e) { /* 截图辅助，失败不影响游戏 */ }
+      }, 120);
+    }
+  }
+
   function start() {
     if (root.__CBH_STARTED__) return root.__CBH_APP__;
     root.__CBH_STARTED__ = true;
     var platform = PlatformMod.create();
     var app = new App(platform);
     root.__CBH_APP__ = app;
+    applyBootParams(app);
     app.startLoop();
     return app;
   }

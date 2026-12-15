@@ -14,6 +14,7 @@
   var hasNode = typeof module === 'object' && module.exports && typeof require === 'function';
   var Config = hasNode ? require('./config.js') : root.CBH.Config;
   var Layout = hasNode ? require('./layout.js') : root.CBH.Layout;
+  var Theme = hasNode ? require('./theme.js') : root.CBH.Theme;
 
   var TAU = Math.PI * 2;
   var FONT = '"Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STSong", serif';
@@ -65,7 +66,9 @@
 
   function Renderer(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.rawCtx = canvas.getContext('2d');
+    // 颜色重映射：三套美术方案的调色在这里统一生效（渲染层其余代码不用改）
+    this.ctx = (Theme && Theme.wrapCtx) ? Theme.wrapCtx(this.rawCtx) : this.rawCtx;
     this.viewW = 720;
     this.viewH = 1280;
     this.dpr = 1;
@@ -165,6 +168,7 @@
     this.time += dt;
     // 汉字特效运行时由 main 注入；菜单/引导没有 vfx
     this.vfx = app.vfx || null;
+    this.art = (Theme && Theme.art) ? Theme.art() : null;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#171310';
@@ -296,6 +300,50 @@
     vig.addColorStop(1, 'rgba(40,28,18,0.30)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
+    this.drawMaterial(w, h);
+  };
+
+  /** 美术方案的材质层：三套风格在这里分道扬镳，游戏逻辑零改动 */
+  Renderer.prototype.drawMaterial = function (w, h) {
+    var ctx = this.ctx;
+    var art = this.art;
+    if (!art) return;
+    if (art.material === 'cutout') {
+      // 剪纸：深色块压边 + 纸片硬边，让圆角纸片浮起来
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      var g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, 'rgba(18,35,43,0.22)');
+      g.addColorStop(0.45, 'rgba(18,35,43,0)');
+      g.addColorStop(1, 'rgba(18,35,43,0.26)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    } else if (art.material === 'scan') {
+      // 霓虹：扫描线 + 顶部火光，低端机可通过 Theme.art().material 关掉
+      ctx.save();
+      ctx.fillStyle = 'rgba(63,208,255,0.045)';
+      for (var y = 120; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+      var fg = ctx.createRadialGradient(w / 2, 120, 40, w / 2, 320, 420);
+      fg.addColorStop(0, 'rgba(255,90,60,0.20)');
+      fg.addColorStop(1, 'rgba(255,90,60,0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, w, 620);
+      ctx.restore();
+    } else {
+      // 墨卷：极轻的纸纤维与飞白
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120,92,62,0.05)';
+      ctx.lineWidth = 1;
+      for (var i = 0; i < this.fibers.length; i += 2) {
+        var f = this.fibers[i];
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x + f.len, f.y + 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   };
 
   Renderer.prototype.drawRidge = function (pts, color, offsetY) {
@@ -1044,7 +1092,8 @@
 
       this.drawUnitTile(e.x, e.y, size, def.glyph, {
         fill: e.type === 'boss' ? '#e6c9a4' : e.stun > 0 ? '#f6e6c0' : '#f1ddc4',
-        border: e.stun > 0 ? '#c8a13a' : def.color,
+        border: e.stun > 0 ? '#c8a13a'
+          : (e.elite && Config.ELITES && Config.ELITES[e.elite] ? Config.ELITES[e.elite].color : def.color),
         glyphColor: e.type === 'boss' ? '#4a130f' : '#6d3521',
         thick: e.type === 'boss' ? 5 : 3,
         hp: e.hp,
@@ -1799,23 +1848,41 @@
     }
     if (opt.lean) ctx.rotate(opt.lean);
     if (opt.scaleX || opt.scaleY) ctx.scale(opt.scaleX || 1, opt.scaleY || 1);
-    // 投影
-    ctx.fillStyle = 'rgba(40,26,16,0.16)';
-    fillRound(ctx, -half + 3, -half + 5, size, size, 7, 'rgba(40,26,16,0.16)');
+    // 牌面样式来自当前美术方案（圆角/描边/发光/投影语言）
+    var T = (this.art && this.art.tile) || null;
+    var radius = T ? T.radius : 7;
+    var isCut = this.art && this.art.material === 'cutout';
+    var isNeon = this.art && this.art.material === 'scan';
+    // 投影：剪纸用硬投影（无模糊、偏移大），其余用软投影
+    if (isCut) {
+      fillRound(ctx, -half + 5, -half + 6, size, size, radius, 'rgba(18,35,43,0.55)');
+    } else if (!isNeon) {
+      fillRound(ctx, -half + 3, -half + 5, size, size, radius, 'rgba(40,26,16,0.16)');
+    }
     // 牌面
     var fill = opt.fill || '#f4e8cf';
-    fillRound(ctx, -half, -half, size, size, 7, fill);
+    if (isNeon) {
+      ctx.save();
+      ctx.shadowColor = T ? T.border : 'rgba(63,208,255,0.6)';
+      ctx.shadowBlur = T ? T.glow : 12;
+      fillRound(ctx, -half, -half, size, size, radius, fill);
+      ctx.restore();
+    } else {
+      fillRound(ctx, -half, -half, size, size, radius, fill);
+    }
     // 内框
     var pad = Math.max(3, size * 0.09);
-    ctx.strokeStyle = opt.inner || 'rgba(90,64,42,0.35)';
-    ctx.lineWidth = 1.4;
-    roundRect(ctx, -half + pad, -half + pad, size - pad * 2, size - pad * 2, 4);
+    ctx.strokeStyle = opt.inner || (T ? T.inner : 'rgba(90,64,42,0.35)');
+    ctx.lineWidth = isCut ? 2 : 1.4;
+    roundRect(ctx, -half + pad, -half + pad, size - pad * 2, size - pad * 2, Math.max(2, radius - 3));
     ctx.stroke();
     // 外框
-    ctx.strokeStyle = opt.border || '#4a3327';
-    ctx.lineWidth = opt.thick || 3;
-    roundRect(ctx, -half, -half, size, size, 7);
+    ctx.strokeStyle = opt.border || (T ? T.border : '#4a3327');
+    ctx.lineWidth = opt.thick || (T ? T.thick : 3);
+    if (isNeon) { ctx.save(); ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = T ? T.glow : 14; }
+    roundRect(ctx, -half, -half, size, size, radius);
     ctx.stroke();
+    if (isNeon) ctx.restore();
     if (opt.flash > 0) {
       ctx.fillStyle = 'rgba(255,255,255,' + clamp(opt.flash * 5, 0, 0.65) + ')';
       fillRound(ctx, -half, -half, size, size, 7, 'rgba(255,255,255,' + clamp(opt.flash * 5, 0, 0.65) + ')');
@@ -1828,7 +1895,7 @@
     ctx.translate(0, size * 0.04);
     ctx.scale(gsx, gsy);
     ctx.fillStyle = glyphColor;
-    ctx.font = 'bold ' + Math.round(size * 0.6) + 'px ' + FONT;
+    ctx.font = 'bold ' + Math.round(size * 0.6) + 'px ' + (T && T.glyphFont ? T.glyphFont : FONT);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (fx && fx.stroke > 0) {
@@ -2226,10 +2293,33 @@
     // 标题
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(40,28,20,0.92)';
-    ctx.font = 'bold 82px ' + FONT;
+    var TY = (this.art && this.art.type) || null;
     ctx.textBaseline = 'middle';
-    ctx.fillText('长坂护幼', 360, 260);
+    if (TY && TY.spacing) {
+      // 字标：逐字排版，字距与描边由方案决定
+      var tfont = 'bold ' + TY.size + 'px ' + TY.title;
+      ctx.font = tfont;
+      var chars = '长坂护幼'.split('');
+      var widths = chars.map(function (ch) { return ctx.measureText(ch).width; });
+      var totalW = widths.reduce(function (a, b) { return a + b; }, 0) + TY.spacing * (chars.length - 1);
+      var cx0 = 360 - totalW / 2;
+      for (var ci = 0; ci < chars.length; ci++) {
+        var cx1 = cx0 + widths[ci] / 2;
+        if (TY.stroke) {
+          ctx.strokeStyle = 'rgba(18,35,43,0.9)';
+          ctx.lineWidth = TY.stroke;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(chars[ci], cx1, 260);
+        }
+        ctx.fillStyle = 'rgba(40,28,20,0.92)';
+        ctx.fillText(chars[ci], cx1, 260);
+        cx0 += widths[ci] + TY.spacing;
+      }
+    } else {
+      ctx.fillStyle = 'rgba(40,28,20,0.92)';
+      ctx.font = 'bold 82px ' + (TY ? TY.title : FONT);
+      ctx.fillText('长坂护幼', 360, 260);
+    }
     ctx.fillStyle = 'rgba(140,48,36,0.9)';
     ctx.font = 'bold 18px ' + FONT;
     ctx.fillText('赵 云 · 阿 斗 · 突 围', 360, 330);
@@ -2454,13 +2544,14 @@
     opt = opt || {};
     var ctx = this.ctx;
     var x = rect.x, y = rect.y, w = rect.w, h = rect.h;
+    var P = (this.art && this.art.panel) || null;
     var grd = ctx.createLinearGradient(0, y, 0, y + h);
     if (opt.primary) {
-      grd.addColorStop(0, '#3d2b20');
-      grd.addColorStop(1, '#241a13');
+      grd.addColorStop(0, P ? P.primaryTop : '#3d2b20');
+      grd.addColorStop(1, P ? P.primaryBottom : '#241a13');
     } else {
-      grd.addColorStop(0, 'rgba(250,242,224,0.92)');
-      grd.addColorStop(1, 'rgba(232,214,182,0.92)');
+      grd.addColorStop(0, P ? P.top : 'rgba(250,242,224,0.92)');
+      grd.addColorStop(1, P ? P.bottom : 'rgba(232,214,182,0.92)');
     }
     ctx.save();
     ctx.shadowColor = 'rgba(40,28,18,0.25)';
@@ -2468,12 +2559,12 @@
     ctx.shadowOffsetY = 4;
     fillRound(ctx, x, y, w, h, opt.small ? 22 : 14, grd);
     ctx.shadowColor = 'transparent';
-    ctx.strokeStyle = opt.primary ? 'rgba(201,151,63,0.9)' : 'rgba(90,66,44,0.55)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = opt.primary ? 'rgba(201,151,63,0.9)' : (P ? P.border : 'rgba(90,66,44,0.55)');
+    ctx.lineWidth = (this.art && this.art.material === 'cutout') ? 4 : 2;
     roundRect(ctx, x + 1, y + 1, w - 2, h - 2, opt.small ? 21 : 13);
     ctx.stroke();
-    ctx.fillStyle = opt.primary ? '#f7edd6' : '#4a3424';
-    ctx.font = 'bold ' + (opt.small ? 20 : 26) + 'px ' + FONT;
+    ctx.fillStyle = opt.primary ? '#f7edd6' : (P && P.top === '#fffaf0' ? '#12232b' : '#4a3424');
+    ctx.font = 'bold ' + (opt.small ? 20 : 26) + 'px ' + ((this.art && this.art.type) ? this.art.type.sub : FONT);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x + w / 2, y + h / 2 + (opt.sub ? -7 : 0));
