@@ -3,7 +3,7 @@ id: UI08
 name: 大数字可读化：缩写、单位与位宽
 category: UI反馈
 status: 实验性
-templates: [T6, T7]
+templates: [T6, T7, T10]
 source_games: [冒险资本家, 梅尔沃放置]
 summary: 数值超过 6 位后必须缩写并固定小数位；同时保留「精确值」入口，否则玩家无法比较两件装备。
 ---

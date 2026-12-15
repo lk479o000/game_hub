@@ -3,7 +3,7 @@ id: M05
 name: 赛季通行证的双轨结构
 category: 商业化
 status: 实验性
-templates: [T6, T7]
+templates: [T6, T7, T8]
 source_games: [皇室战争]
 summary: 免费轨给保底资源、付费轨给外观与选择节点；两轨同进度，避免「付费才有内容」的观感。
 ---

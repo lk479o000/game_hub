@@ -3,7 +3,7 @@ id: E08
 name: 离线收益与上限：把「不在线」变成资源
 category: 经济
 status: 实验性
-templates: [T6]
+templates: [T6, T10]
 source_games: [梅尔沃放置, 冒险资本家]
 summary: 离线按在线速率结算、封顶 8–24 小时，回归时一次性领取；用上限而不是衰减，既奖励回归又不惩罚长时离线。
 ---
