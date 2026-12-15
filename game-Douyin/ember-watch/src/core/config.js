@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.14.0';
+  var VERSION = '2.15.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -201,6 +201,45 @@
   };
 
   var SIGIL_ORDER = ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'];
+
+  /**
+   * 符印羁绊（v2.15）：棋盘上同时存在指定两种符印时自动生效的被动。
+   * 目的不是再叠一层数值，而是让「带什么」本身产生组合差异：
+   * 单体流（矛+弓）拿到交叉火力，群伤流（火+霜）拿到霜火，续航流（草+铃）拿到守望。
+   * 面板上看得到（携带页/战斗 HUD），也写进结算摘要，方便测试断言。
+   */
+  var SYNERGIES = [
+    {
+      id: 'crossfire', name: '交叉火力', pair: ['spear', 'bow'],
+      color: '#ffd08a', tag: '矛 + 弓', short: '矛 +20% / 2 阶弓多 1 箭',
+      effect: '守夜矛伤害 +20%；2 阶以上的月牙弓多 1 箭；连击上限 0.36 → 0.54',
+      damage: 0.2, shots: 1, minLevel: 2, combo: 0.18
+    },
+    {
+      id: 'frostfire', name: '霜火', pair: ['flame', 'frost'],
+      color: '#9fd8ff', tag: '火 + 霜', short: '火环对冻住的敌人 +35%',
+      effect: '火环对已被冻住的敌人伤害 +35%',
+      bonusVsFrozen: 0.35
+    },
+    {
+      id: 'vigil', name: '守望', pair: ['herb', 'haste'],
+      color: '#b8e893', tag: '草 + 铃', short: '治疗 +25% / 加速 +15%',
+      effect: '治疗量 +25%，加速持续时间 +15%',
+      heal: 0.25, haste: 0.15
+    }
+  ];
+
+  /** 传入棋盘上的符印类型数组，返回当前生效的羁绊列表（顺序固定，便于测试） */
+  function synergyOf(types) {
+    var have = {};
+    for (var i = 0; i < (types || []).length; i++) have[types[i]] = true;
+    var out = [];
+    for (var s = 0; s < SYNERGIES.length; s++) {
+      var def = SYNERGIES[s];
+      if (have[def.pair[0]] && have[def.pair[1]]) out.push(def);
+    }
+    return out;
+  }
 
   /**
    * 怪物分三档：normal（普通）/ elite（精英）/ boss（首领）。
@@ -1225,6 +1264,8 @@
     resistOf: resistOf,
     SIGILS: SIGILS,
     SIGIL_ORDER: SIGIL_ORDER,
+    SYNERGIES: SYNERGIES,
+    synergyOf: synergyOf,
     TIERS: TIERS,
     ENEMIES: ENEMIES,
     ENEMY_ORDER: ENEMY_ORDER,

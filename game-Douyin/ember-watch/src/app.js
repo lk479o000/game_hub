@@ -116,6 +116,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     // 第一关分步引导（买 → 放 → 开波 → 充能），只出现一次
     this.tutorialSeen = !Tutorial.shouldShow(this.adapter.storage.get(STORAGE_TUTORIAL));
     this.tutorial = Tutorial.create();
+    // 当前生效的羁绊 id（v2.15）：用来判断「刚凑齐」时飘提示
+    this.synergyIds = [];
     // mock 广告遮罩（本地倒计时，不发真实请求）
     this.ad = null;
     this.monthCard = Monetize.parseMonthCard(this.adapter.storage.get(STORAGE_MONTHCARD));
@@ -288,7 +290,31 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     this.view.scale = scale;
     this.view.offsetX = (width - C.WIDTH * scale) / 2;
     this.view.offsetY = (height - C.HEIGHT * scale) / 2;
+    // 全面屏（19.5:9）比 480×854 更细长，等比缩放后上下会留出黑边。
+    // 这里把黑边换算成逻辑单位交给背景做「铺满」（painter.drawBackground），
+    // 交互区域仍然是 480×854，所以不会出现按钮跑到奇怪的位置。
+    this.view.bleedX = this.view.offsetX / scale;
+    this.view.bleedY = this.view.offsetY / scale;
     if (this.adapter.resizeCanvas) this.adapter.resizeCanvas(width, height);
+  };
+
+  /**
+   * 宽松命中：小按钮在 360px 屏上只有 20~30 物理像素高，按不准。
+   * 逻辑坐标下把矩形向外扩到「至少 44 物理像素」再判一次，
+   * 视觉不变、热区变大，这是抖音小游戏常见做法。
+   */
+  App.prototype.hitRect = function (x, y, rect) {
+    if (UI.pointInRect(x, y, rect)) return true;
+    var scale = this.view && this.view.scale > 0 ? this.view.scale : 1;
+    var min = 44 / scale;
+    var w = Math.max(rect.w, min);
+    var h = Math.max(rect.h, min);
+    return UI.pointInRect(x, y, {
+      x: rect.x - (w - rect.w) / 2,
+      y: rect.y - (h - rect.h) / 2,
+      w: w,
+      h: h
+    });
   };
 
   App.prototype.toLogical = function (px, py) {
@@ -344,18 +370,18 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
         this.toggleMute();
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.start.play)) {
+      if (this.hitRect(p.x, p.y, UI.start.play)) {
         this.playSound('click');
         if (this.guideSeen) this.openLevels();
         else this.screen = 'guide';
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.start.guide)) {
+      if (this.hitRect(p.x, p.y, UI.start.guide)) {
         this.playSound('click');
         this.screen = 'guide';
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.start.talents)) {
+      if (this.hitRect(p.x, p.y, UI.start.talents)) {
         this.playSound('click');
         this.openTalents();
         return;
@@ -365,16 +391,16 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
 
     if (this.screen === 'talents') {
       for (var t = 0; t < Talents.BRANCHES.length; t++) {
-        if (UI.pointInRect(p.x, p.y, this.talentRow(t))) {
+        if (this.hitRect(p.x, p.y, this.talentRow(t))) {
           this.upgradeTalent(Talents.BRANCHES[t].id);
           return;
         }
       }
-      if (UI.pointInRect(p.x, p.y, UI.talents.reset)) {
+      if (this.hitRect(p.x, p.y, UI.talents.reset)) {
         this.resetTalents();
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.talents.back)) {
+      if (this.hitRect(p.x, p.y, UI.talents.back)) {
         this.playSound('click');
         this.screen = 'start';
         return;
@@ -383,14 +409,14 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     }
 
     if (this.screen === 'guide') {
-      if (UI.pointInRect(p.x, p.y, UI.guide.start)) {
+      if (this.hitRect(p.x, p.y, UI.guide.start)) {
         this.playSound('click');
         this.guideSeen = true;
         this.adapter.storage.set(STORAGE_GUIDE, '1');
         this.openLevels();
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.guide.back)) {
+      if (this.hitRect(p.x, p.y, UI.guide.back)) {
         this.playSound('click');
         this.screen = 'start';
         return;
@@ -400,18 +426,18 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
 
     if (this.screen === 'levels') {
       for (var i = 0; i < C.LEVELS.length; i++) {
-        if (!UI.pointInRect(p.x, p.y, this.levelRow(i))) continue;
+        if (!this.hitRect(p.x, p.y, this.levelRow(i))) continue;
         this.playSound('click');
         if (this.isUnlocked(i)) this.openLoadout(i);
         else this.showToast('先通过上一关再解锁', 'warn');
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.levels.month)) {
+      if (this.hitRect(p.x, p.y, UI.levels.month)) {
         this.playSound('click');
         this.monthCardAction();
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.levels.back)) {
+      if (this.hitRect(p.x, p.y, UI.levels.back)) {
         this.playSound('click');
         this.screen = 'start';
         return;
@@ -423,16 +449,16 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
       var level = C.LEVELS[this.levelIndex];
       // 右上角的「−」先把选中的符印减一
       for (var m = 0; m < level.pool.length; m++) {
-        if (!UI.pointInRect(p.x, p.y, this.loadoutMinusRect(m))) continue;
+        if (!this.hitRect(p.x, p.y, this.loadoutMinusRect(m))) continue;
         this.removeLoadout(level.pool[m]);
         return;
       }
       for (var k = 0; k < level.pool.length; k++) {
-        if (!UI.pointInRect(p.x, p.y, this.loadoutCard(k))) continue;
+        if (!this.hitRect(p.x, p.y, this.loadoutCard(k))) continue;
         this.toggleLoadout(level.pool[k]);
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.loadout.start)) {
+      if (this.hitRect(p.x, p.y, UI.loadout.start)) {
         var check = Sigils.validateLoadout(level, this.loadout);
         if (!check.ok) {
           this.playSound('error');
@@ -443,7 +469,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
         this.startBattle(this.levelIndex, this.loadout);
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.loadout.back)) {
+      if (this.hitRect(p.x, p.y, UI.loadout.back)) {
         this.playSound('click');
         this.openLevels();
         return;
@@ -456,26 +482,31 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
       if (this.lastSummary && this.lastSummary.defeat
         && this.lastSummary.defeatReason !== 'dawn'
         && this.lastSummary.defeatReason !== 'ember'
-        && UI.pointInRect(p.x, p.y, UI.result.revive)) {
+        && this.hitRect(p.x, p.y, UI.result.revive)) {
         this.startAd('revive');
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.result.again)) {
+      if (this.hitRect(p.x, p.y, UI.result.again)) {
         this.playSound('click');
         this.startBattle(this.levelIndex, this.loadout);
         return;
       }
-      if (this.canNextLevel() && UI.pointInRect(p.x, p.y, UI.result.next)) {
+      if (this.canNextLevel() && this.hitRect(p.x, p.y, UI.result.next)) {
         this.playSound('click');
         this.openLoadout(this.levelIndex + 1);
         return;
       }
-      if (!this.canNextLevel() && UI.pointInRect(p.x, p.y, UI.result.next)) {
+      if (!this.canNextLevel() && this.hitRect(p.x, p.y, UI.result.next)) {
         this.playSound('click');
         this.startBattle(this.levelIndex, this.loadout);
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.result.home)) {
+      if (this.hitRect(p.x, p.y, UI.result.change)) {
+        this.playSound('click');
+        this.openLoadout(this.levelIndex);
+        return;
+      }
+      if (this.hitRect(p.x, p.y, UI.result.home)) {
         this.playSound('click');
         this.openLevels();
         return;
@@ -489,7 +520,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     if (this.ad) return;
 
     if (this.introCard) {
-      if (UI.pointInRect(p.x, p.y, UI.intro.ok)) {
+      if (this.hitRect(p.x, p.y, UI.intro.ok)) {
         this.playSound('click');
         this.dismissIntro();
       }
@@ -497,17 +528,17 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     }
 
     if (this.paused) {
-      if (UI.pointInRect(p.x, p.y, UI.pause.resume)) {
+      if (this.hitRect(p.x, p.y, UI.pause.resume)) {
         this.playSound('click');
         this.paused = false;
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.pause.restart)) {
+      if (this.hitRect(p.x, p.y, UI.pause.restart)) {
         this.playSound('click');
         this.startBattle(this.levelIndex, this.loadout);
         return;
       }
-      if (UI.pointInRect(p.x, p.y, UI.pause.home)) {
+      if (this.hitRect(p.x, p.y, UI.pause.home)) {
         this.playSound('click');
         this.openLevels();
         return;
@@ -515,13 +546,13 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
       return;
     }
 
-    if (UI.pointInRect(p.x, p.y, UI.hud.speed)) {
+    if (this.hitRect(p.x, p.y, UI.hud.speed)) {
       this.speed = this.speed === 1 ? 2 : 1;
       this.playSound('click');
       this.showToast('速度 x' + this.speed);
       return;
     }
-    if (UI.pointInRect(p.x, p.y, UI.hud.pause)) {
+    if (this.hitRect(p.x, p.y, UI.hud.pause)) {
       this.playSound('click');
       this.paused = true;
       this.selection = null;
@@ -535,18 +566,18 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     }
 
     // mock 商业化入口（全部本地模拟，不发真实请求）
-    if (UI.pointInRect(p.x, p.y, UI.ads.coins)) {
+    if (this.hitRect(p.x, p.y, UI.ads.coins)) {
       this.startAd('coins');
       return;
     }
-    if (UI.pointInRect(p.x, p.y, UI.ads.month)) {
+    if (this.hitRect(p.x, p.y, UI.ads.month)) {
       this.playSound('click');
       this.monthCardAction();
       return;
     }
 
     // 第一关引导：随时可以跳过
-    if (this.tutorialActive() && UI.pointInRect(p.x, p.y, UI.tutorial.skip)) {
+    if (this.tutorialActive() && this.hitRect(p.x, p.y, UI.tutorial.skip)) {
       this.skipTutorial();
       return;
     }
@@ -555,20 +586,20 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     if (this.battle.state !== 'prep' && !this.battle.isTerminal()
       && UI.supply) {
       // 商店开关：战斗中也能随时展开买符印（取消购买限制）
-      if (UI.shop.toggle && UI.pointInRect(p.x, p.y, UI.shop.toggle)) {
+      if (UI.shop.toggle && this.hitRect(p.x, p.y, UI.shop.toggle)) {
         this.toggleShop();
         return;
       }
       if (this.shopOpenUi) {
         // 商店展开时，面板上的「收起」按钮优先接管点击
-        if (UI.pointInRect(p.x, p.y, UI.shop.start)) {
+        if (this.hitRect(p.x, p.y, UI.shop.start)) {
           this.toggleShop();
           return;
         }
       } else {
         for (var sp = 0; sp < C.SUPPLY_ORDER.length; sp++) {
           var supplyId = C.SUPPLY_ORDER[sp];
-          if (!UI.pointInRect(p.x, p.y, UI.supply[supplyId])) continue;
+          if (!this.hitRect(p.x, p.y, UI.supply[supplyId])) continue;
           this.useSupply(supplyId);
           return;
         }
@@ -577,16 +608,16 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
 
     // 准备阶段操作：开始波次 / 撤销出售 / 出售 / 商店选符印（战斗中商店不再关闭）
     if (this.battle.state === 'prep' && this.battle.canUndoSell()
-      && UI.pointInRect(p.x, p.y, UI.shop.undo)) {
+      && this.hitRect(p.x, p.y, UI.shop.undo)) {
       this.undoSell();
       return;
     }
-    if (this.battle.state === 'prep' && UI.pointInRect(p.x, p.y, UI.shop.start)) {
+    if (this.battle.state === 'prep' && this.hitRect(p.x, p.y, UI.shop.start)) {
       this.startWave();
       return;
     }
     if (this.battle.state === 'prep' && this.selection !== null && this.selection !== undefined
-      && UI.pointInRect(p.x, p.y, UI.shop.sell)) {
+      && this.hitRect(p.x, p.y, UI.shop.sell)) {
       this.sellSelected();
       return;
     }
@@ -1095,6 +1126,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
     this.tutorial = Tutorial.create();
     this.effects.clear();
     this.toast = null;
+    this.synergyIds = [];
     // 关卡机制：进关先说清楚「这一关在教我什么 / 考我什么」
     if (level.rule && level.rule.tip && this.levelIndex > 0) {
       this.showToast(level.rule.name + ' · ' + level.rule.tip);
@@ -1195,6 +1227,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
 
   App.prototype.finish = function () {
     if (!this.battle || this.screen !== 'playing') return;
+    // 结算页不再显示战斗中的飘字（否则会盖住失败诊断的标题）
+    this.toast = null;
     var summary = this.battle.getSummary();
     this.lastSummary = summary;
     var level = C.LEVELS[summary.levelIndex];
@@ -1727,6 +1761,28 @@ function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) 
           break;
       }
     }
+    this.refreshSynergies();
+  };
+
+  /**
+   * 羁绊提示（v2.15）：棋盘上第一次凑齐一对符印时飘一条，之后只做静默记录，
+   * 避免每买一枚都刷屏。
+   */
+  App.prototype.refreshSynergies = function () {
+    if (!this.battle) {
+      this.synergyIds = [];
+      return;
+    }
+    var active = this.battle.activeSynergies();
+    var ids = active.map(function (def) { return def.id; });
+    if (!this.synergyIds) this.synergyIds = [];
+    for (var i = 0; i < active.length; i++) {
+      if (this.synergyIds.indexOf(active[i].id) < 0) {
+        this.showToast('羁绊 · ' + active[i].name + ' 生效', 'good');
+        this.playSound('clear');
+      }
+    }
+    this.synergyIds = ids;
   };
 
   return App;

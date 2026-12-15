@@ -806,6 +806,22 @@
     return false;
   };
 
+  /** 当前棋盘上生效的符印羁绊（v2.15，见 config.SYNERGIES） */
+  Battle.prototype.activeSynergies = function () {
+    var items = this.board.items();
+    var types = [];
+    for (var i = 0; i < items.length; i++) types.push(items[i].item.type);
+    return C.synergyOf(types);
+  };
+
+  Battle.prototype.synergy = function (id) {
+    var list = this.activeSynergies();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return null;
+  };
+
   /** 优惠「弓术精研」：月牙弓伤害 +20%（其它符印不吃） */
   Battle.prototype.damagePerkScale = function (type) {
     if (type === 'bow' && this.hasPerk('bowPower')) return 1 + C.PERKS.bowPower.damage;
@@ -838,6 +854,10 @@
     var range = stats.range * reach;
     var radius = stats.radius * reach;
     if (stats.kind === 'frost') radius *= frostBoost;
+    // 符印羁绊（v2.15）：同一套符印里凑齐两种就自动生效
+    var crossfire = this.synergy('crossfire');
+    var frostfire = this.synergy('frostfire');
+    var vigil = this.synergy('vigil');
     // 「灯火照亮」：提灯人守在结界边时，单体符印（矛/弓）射程变远——
     // 群伤符印（火环/霜环）完全不吃这个加成，所以它是补给线专门给单体流的那条腿。
     var lit = false;
@@ -847,7 +867,11 @@
     }
     var targets;
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
-      targets = this.findTargets(origin.x, origin.y, range, stats.shots, false, index);
+      // 「交叉火力」：矛多贯穿 1 个、弓多射 1 箭（单体流对群怪的那条腿）
+      var shotCount = stats.shots
+        + (crossfire && stats.kind === 'volley' && item.level >= crossfire.minLevel
+          ? crossfire.shots : 0);
+      targets = this.findTargets(origin.x, origin.y, range, shotCount, false, index);
       if (!targets.length) return false;
     } else if (stats.kind === 'aoe' || stats.kind === 'frost') {
       targets = this.enemiesInRadius(radius, index);
@@ -868,6 +892,7 @@
         var chance = C.critChance(item.type, item.level, target.pin > 0) + this.critPerk();
         if (chance > 0 && this.rng.next() < chance) crit = true;
         var raw = stats.damage * damageScale * perkScale * (this.talentPower || 1)
+          * (crossfire && stats.kind === 'pierce' ? 1 + crossfire.damage : 1)
           * (crit ? C.CRIT.mult : 1);
         this.projectiles.push({
           x: origin.x,
@@ -878,6 +903,7 @@
           speed: C.SIGILS[item.type].projectileSpeed,
           damage: raw,
           crit: crit,
+          synCombo: crossfire ? crossfire.combo : 0,
           kind: item.type,
           life: 3
         });
@@ -890,7 +916,11 @@
       });
     } else if (stats.kind === 'aoe') {
       for (var k = 0; k < targets.length; k++) {
-        this.hitEnemy(targets[k], stats.damage * damageScale * perkScale * (this.talentPower || 1), 'flame');
+        // 「霜火」羁绊：先冻住再点火，火环对被冻住的目标额外 +35%
+        var steam = frostfire && targets[k].frozen > 0
+          ? 1 + frostfire.bonusVsFrozen : 1;
+        this.hitEnemy(targets[k],
+          stats.damage * damageScale * perkScale * (this.talentPower || 1) * steam, 'flame');
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
@@ -898,7 +928,8 @@
       });
     } else if (stats.kind === 'heal') {
       var sealed = this.healSealed();
-      var healScale = sealed ? 0 : (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
+      var healScale = sealed ? 0 : (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel
+        * (vigil ? 1 + vigil.heal : 1);
       var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
         this.hpCap() - this.baseHp);
       if (sealed) amount = 0;
@@ -938,12 +969,13 @@
         overchargeType: overcharged ? overcharged.item.type : null
       });
     } else if (stats.kind === 'haste') {
-      this.heroBuffTimer = stats.buffTime;
+      var hasteTime = stats.buffTime * (vigil ? 1 + vigil.haste : 1);
+      this.heroBuffTimer = hasteTime;
       this.heroBuffScale = stats.buffScale;
       this.hero.speedScale = stats.buffScale * (this.talentSpeed || 1);
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'haste',
-        x: origin.x, y: origin.y, seconds: stats.buffTime, scale: stats.buffScale
+        x: origin.x, y: origin.y, seconds: hasteTime, scale: stats.buffScale
       });
     } else if (stats.kind === 'frost') {
       var slowTime = stats.slowTime * frostBoost;
@@ -1618,7 +1650,9 @@
           // 连击：单体符印连续打同一目标伤害递增（换目标/停火后清零）
           var comboMul = 1;
           if (C.COMBO.types.indexOf(p.kind) >= 0) {
-            comboMul = C.comboMul(p.target.combo || 0);
+            // 「交叉火力」羁绊把连击上限从 0.36 抬到 0.54
+            comboMul = 1 + Math.min(C.COMBO.cap + (p.synCombo || 0),
+              C.COMBO.step * (p.target.combo || 0));
           }
           this.hitEnemy(p.target, p.damage * comboMul, p.kind, { crit: p.crit, combo: comboMul });
         }
@@ -1963,12 +1997,96 @@
       + (this.state === 'victory' ? 600 : 0);
   };
 
+  /**
+   * 失败诊断（v2.15）：把「怎么输的」翻译成一句人话 + 一条可执行的下一步。
+   * 只用本局已有的确定性数据（不掷骰子），所以同种子可复现、也能在测试里断言。
+   * 返回 { code, title, line, tip, focus }，胜利时 code = 'clear'。
+   */
+  Battle.prototype.diagnose = function () {
+    var items = this.board.items();
+    var kinds = {};
+    var levelSum = 0;
+    for (var i = 0; i < items.length; i++) {
+      var def = C.SIGILS[items[i].item.type];
+      if (def) kinds[def.kind] = true;
+      levelSum += items[i].item.level;
+    }
+    var avgLevel = items.length ? levelSum / items.length : 0;
+    var cap = this.boardCap();
+    var mergeable = this.board.mergeablePairs().length;
+    var leftWaves = Math.max(0, this.totalWaves - this.wave);
+    var poolHas = function (type) { return (this.level.pool || []).indexOf(type) >= 0; }.bind(this);
+
+    if (this.state === 'victory') {
+      return {
+        code: 'clear', focus: 'clear',
+        title: '这一夜守住了',
+        line: '第 ' + this.wave + '/' + this.totalWaves + ' 波 · 篝火剩 '
+          + Math.round((this.baseHp / (this.hpCap() || 1)) * 100) + '%',
+        tip: '换个阵容再打一次，分数还能更高'
+      };
+    }
+    if (this.defeatReason === 'dawn') {
+      return {
+        code: 'dawn', focus: 'dps',
+        title: '天亮时兽潮还没清完',
+        line: '第 ' + this.wave + '/' + this.totalWaves + ' 波 · 清场速度不够',
+        tip: '群伤符印放到出怪最多的一侧，再用疾行铃把充能踩快'
+      };
+    }
+    if (this.defeatReason === 'ember') {
+      var needPct = Math.round(((this.level.rule || {}).finishHp || 0) * 100);
+      return {
+        code: 'ember', focus: 'sustain',
+        title: '怪清完了，火却不旺',
+        line: '黎明耐久 ' + Math.round((this.baseHp / (this.hpCap() || 1)) * 100)
+          + '% / 需要 ' + needPct + '%',
+        tip: '带月光草补耐久，别让怪贴到结界再打死'
+      };
+    }
+    // 有钱、有空位却没买：典型的「攒利息攒到输」
+    if (this.coins >= 40 && items.length < cap) {
+      return {
+        code: 'hoard', focus: 'economy',
+        title: '还有 ' + this.coins + ' 余烬没花出去',
+        line: '第 ' + this.wave + '/' + this.totalWaves + ' 波 · 棋盘还空着 '
+          + (this.boardCap() - items.length) + ' 格',
+        tip: '波末利息很香，但先补一枚符印或多合一阶，活着才有下一波'
+      };
+    }
+    if (mergeable > 0 && avgLevel < 1.6) {
+      return {
+        code: 'no-merge', focus: 'merge',
+        title: '格子铺满了，但都是 1 阶',
+        line: '平均 ' + avgLevel.toFixed(1) + ' 阶 · 还能合 ' + mergeable + ' 组',
+        tip: '同样多的钱，合成一阶的输出远高于多铺一枚'
+      };
+    }
+    if (poolHas('frost') && !kinds.frost && this.affixSpawns > 0) {
+      return {
+        code: 'no-control', focus: 'control',
+        title: '精英词缀一直没被处理',
+        line: '本局精英带词缀 ' + this.affixSpawns + ' 只 · 没有霜纹',
+        tip: '带一枚霜纹：冻住能打断再生、也让疾行怪走不动'
+      };
+    }
+    return {
+      code: 'thin-dps', focus: 'dps',
+      title: '第 ' + this.wave + ' 波没顶住',
+      line: '还剩 ' + leftWaves + ' 波 · 击杀 ' + this.kills + ' 只',
+      tip: '把单体换成群伤，或先合成一枚 2 阶再开下一波'
+    };
+  };
+
   Battle.prototype.getSummary = function () {
     return {
       score: this.getScore(),
       victory: this.state === 'victory',
       defeat: this.state === 'defeat',
       defeatReason: this.defeatReason,
+      diagnosis: this.diagnose(),
+      synergies: this.activeSynergies().map(function (def) { return def.id; }),
+      coins: this.coins,
       levelIndex: this.levelIndex,
       levelId: this.level.id,
       levelName: this.level.name,

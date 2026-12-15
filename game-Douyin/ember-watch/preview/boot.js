@@ -338,6 +338,10 @@
         talentPower: battle ? battle.talentPower : 1,
         talentSpeed: battle ? battle.talentSpeed : 1,
         affixSpawns: battle ? battle.affixSpawns : 0,
+        // v2.15：符印羁绊（携带页/战斗内都读这一份）
+        synergies: battle ? battle.activeSynergies().map(function (def) { return def.id; })
+          : C.synergyOf(app.loadout).map(function (def) { return def.id; }),
+        toast: app.toast ? app.toast.text : null,
         baseHp: battle ? battle.baseHp : null,
         wave: battle ? battle.wave : null,
         totalWaves: battle ? battle.totalWaves : null,

@@ -2522,6 +2522,178 @@ test('棋盘：8 种形态，环廊/窄道/错位真正进入关卡且格子仍�
   });
 });
 
+test('失败诊断：六种输法各自给出一句人话 + 一条建议', function () {
+  function defeat(levelIndex, loadout) {
+    var battle = new Battle({ seed: 1, levelIndex: levelIndex, loadout: loadout });
+    battle.state = 'defeat';
+    return battle;
+  }
+  // 1) 黎明限时
+  var dawn = defeat(4, ['spear', 'spear']);
+  dawn.defeatReason = 'dawn';
+  dawn.wave = 3;
+  assertEqual(dawn.diagnose().code, 'dawn', '天亮失败 → dawn');
+  // 2) 黎明耐久门槛
+  var ember = defeat(5, ['spear', 'spear']);
+  ember.defeatReason = 'ember';
+  ember.baseHp = 20;
+  var emberDiag = ember.diagnose();
+  assertEqual(emberDiag.code, 'ember', '耐久不达标 → ember');
+  assert(emberDiag.line.indexOf('需要') >= 0, '写清黎明耐久门槛: ' + emberDiag.line);
+  // 3) 钱没花出去
+  var hoard = defeat(0, ['spear', 'spear']);
+  hoard.coins = 57;
+  assertEqual(hoard.diagnose().code, 'hoard', '剩 57 币 → hoard');
+  assert(hoard.diagnose().title.indexOf('57') >= 0, '诊断里带具体余烬数');
+  // 4) 铺满但不合成（先买再判负：结束后不能再买）
+  var noMerge = new Battle({ seed: 1, levelIndex: 0, loadout: ['spear', 'spear'] });
+  noMerge.coins = 99;
+  noMerge.buy('spear', 0);
+  noMerge.buy('spear', 1);
+  noMerge.coins = 0;
+  noMerge.state = 'defeat';
+  var noMergeDiag = noMerge.diagnose();
+  assertEqual(noMergeDiag.code, 'no-merge', '两枚 1 阶可合 → no-merge');
+  assertEqual(noMergeDiag.focus, 'merge', '建议方向是合成');
+  // 5) 有霜纹池却没带霜纹 + 精英词缀
+  var noControl = new Battle({ seed: 1, levelIndex: 3, loadout: ['spear', 'spear'] });
+  noControl.coins = 0;
+  noControl.buy('spear', 0);
+  noControl.affixSpawns = 3;
+  noControl.state = 'defeat';
+  assertEqual(noControl.diagnose().code, 'no-control', 'L4 有霜纹池却没霜纹 → no-control');
+  // 6) 兜底：输出不够
+  var thin = defeat(0, ['spear', 'spear']);
+  thin.coins = 0;
+  thin.wave = 2;
+  assertEqual(thin.diagnose().code, 'thin-dps', '都没命中 → thin-dps');
+  // 7) 胜利也有一句复盘
+  var win = new Battle({ seed: 1, levelIndex: 0, loadout: ['spear', 'spear'] });
+  win.state = 'victory';
+  assertEqual(win.diagnose().code, 'clear', '胜利 → clear');
+  // 8) 结算摘要里带诊断（UI 直接读这一份）
+  var summary = thin.getSummary();
+  assert(!!summary.diagnosis, 'getSummary 带 diagnosis');
+  assertEqual(summary.diagnosis.code, thin.diagnose().code, '摘要与实时诊断一致');
+  assert(typeof summary.coins === 'number', '摘要带剩余金币（诊断要用）');
+});
+
+test('符印羁绊：交叉火力 / 霜火 / 守望 各自生效', function () {
+  // 配置层：三对组合与「没凑齐就没有」
+  assertEqual(Config.synergyOf(['spear', 'bow'])[0].id, 'crossfire', '矛+弓 → 交叉火力');
+  assertEqual(Config.synergyOf(['flame', 'frost'])[0].id, 'frostfire', '火+霜 → 霜火');
+  assertEqual(Config.synergyOf(['herb', 'haste'])[0].id, 'vigil', '草+铃 → 守望');
+  assertEqual(Config.synergyOf(['spear', 'flame']).length, 0, '没凑齐就没有羁绊');
+
+  function prepare(levelIndex, types) {
+    var battle = new Battle({ seed: 7, levelIndex: levelIndex, loadout: types });
+    battle.state = 'prep';
+    battle.coins = 999;
+    for (var i = 0; i < types.length; i++) {
+      battle.buy(types[i], battle.firstEmptyCell());
+    }
+    return battle;
+  }
+  function itemCell(battle, type) {
+    var items = battle.board.items();
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].item.type === type) return items[i].index;
+    }
+    return -1;
+  }
+  function lineOf(battle, index, count) {
+    var cell = Config.worldOf(index, battle.layout);
+    var list = [];
+    for (var i = 0; i < count; i++) {
+      var e = battle.spawnEnemy('mite');
+      e.x = cell.x + 0.3 + i * 0.25;
+      e.y = cell.y + 0.1;
+      list.push(e);
+    }
+    return list;
+  }
+
+  // 交叉火力：多贯穿 1 个目标，并把连击上限抬到 0.54（L3 的池子里同时有矛和弓）
+  var solo = prepare(2, ['spear']);
+  lineOf(solo, itemCell(solo, 'spear'), 4);
+  solo.drainEvents();
+  var soloAt = itemCell(solo, 'spear');
+  solo.fireSigil(soloAt, solo.board.at(soloAt), Config.sigilStats('spear', 1));
+  var soloFire = solo.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
+  assertEqual(soloFire.shots, 2, '单独守夜矛贯穿 2 个');
+  var duo = prepare(2, ['spear', 'bow']);
+  var duoAt = itemCell(duo, 'spear');
+  lineOf(duo, duoAt, 4);
+  duo.drainEvents();
+  duo.fireSigil(duoAt, duo.board.at(duoAt), Config.sigilStats('spear', 1));
+  var duoFire = duo.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
+  assertEqual(duoFire.shots, 2, '矛的贯穿数不变（改的是伤害）');
+  assertEqual(duo.projectiles[0].synCombo, 0.18, '连击上限加成写进弹道');
+  assert(Math.abs(duo.projectiles[1].damage / solo.projectiles[1].damage - 1.2) < 1e-9,
+    '守夜矛伤害 +20%');
+
+  // 月牙弓：交叉火力下多射 1 箭
+  var bowSolo = prepare(2, ['bow']);
+  lineOf(bowSolo, itemCell(bowSolo, 'bow'), 5);
+  bowSolo.drainEvents();
+  var bowAt = itemCell(bowSolo, 'bow');
+  bowSolo.fireSigil(bowAt, bowSolo.board.at(bowAt), Config.sigilStats('bow', 1));
+  var bowSoloFire = bowSolo.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
+  assertEqual(bowSoloFire.shots, 3, '单独月牙弓射 3 箭');
+  // 羁绊的「多 1 箭」只对 2 阶以上生效：奖励合成，而不是白送 1 星铺场
+  var bowDuo = prepare(2, ['spear', 'bow']);
+  lineOf(bowDuo, itemCell(bowDuo, 'bow'), 5);
+  var bowDuoAt = itemCell(bowDuo, 'bow');
+  bowDuo.board.at(bowDuoAt).level = 2;
+  bowDuo.drainEvents();
+  bowDuo.fireSigil(bowDuoAt, bowDuo.board.at(bowDuoAt), Config.sigilStats('bow', 2));
+  var bowDuoFire = bowDuo.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
+  assertEqual(bowDuoFire.shots, 4, '交叉火力下 2 阶月牙弓射 4 箭');
+  var bowDuoLow = prepare(2, ['spear', 'bow']);
+  lineOf(bowDuoLow, itemCell(bowDuoLow, 'bow'), 5);
+  var bowLowAt = itemCell(bowDuoLow, 'bow');
+  bowDuoLow.drainEvents();
+  bowDuoLow.fireSigil(bowLowAt, bowDuoLow.board.at(bowLowAt), Config.sigilStats('bow', 1));
+  assertEqual(bowDuoLow.drainEvents().filter(function (e) {
+    return e.t === 'sigilFire';
+  })[0].shots, 3, '1 阶月牙弓不吃额外箭（要先合成）');
+
+  // 霜火：同样的火环，对冻住的目标多 35%（L4 的池子里有火与霜）
+  function frostFireTest(withFrost) {
+    var battle = prepare(3, withFrost ? ['flame', 'frost'] : ['flame']);
+    var e = battle.spawnEnemy('mite');
+    e.x = 0.2;
+    e.y = 0.2;
+    e.hp = 9999;
+    e.maxHp = 9999;
+    e.frozen = 5;
+    var at = itemCell(battle, 'flame');
+    battle.fireSigil(at, battle.board.at(at), Config.sigilStats('flame', 1));
+    return 9999 - e.hp;
+  }
+  var plainFlame = frostFireTest(false);
+  var steamFlame = frostFireTest(true);
+  assert(Math.abs(steamFlame / plainFlame - 1.35) < 0.01,
+    '霜火对冻结目标 ×1.35（' + plainFlame + ' → ' + steamFlame + '）');
+
+  // 守望：治疗 +25%（L5 的池子里有草与铃）
+  function healTest(withHaste) {
+    var battle = prepare(4, withHaste ? ['herb', 'haste'] : ['herb']);
+    battle.baseHp = 30;
+    var at = itemCell(battle, 'herb');
+    battle.fireSigil(at, battle.board.at(at), Config.sigilStats('herb', 1));
+    return battle.baseHp - 30;
+  }
+  var plainHeal = healTest(false);
+  var vigilHeal = healTest(true);
+  assert(vigilHeal > plainHeal, '守望让治疗更多（' + plainHeal + ' → ' + vigilHeal + '）');
+  assert(Math.abs(vigilHeal / plainHeal - 1.25) < 0.06, '治疗量约 +25%');
+
+  // 结算摘要里带羁绊，UI 与测试都读这一份
+  var summary = duo.getSummary();
+  assert(summary.synergies.indexOf('crossfire') >= 0, 'getSummary 带 synergies');
+});
+
 cases.forEach(function (item) {
   try {
     item.fn();

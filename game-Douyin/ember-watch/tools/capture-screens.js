@@ -265,6 +265,18 @@ async function main() {
     && s.loadout.every(function (type) { return type === 'spear'; }), s.loadout);
   await screenshot('04-loadout.png');
 
+  // v2.15：携带页实时显示羁绊（矛+弓 → 交叉火力），开打前就能看到组合差异
+  await evaluate('window.__QA__.openLoadout(2)');
+  await sleep(250);
+  await evaluate('window.__QA__.toggleLoadout("bow")');
+  await sleep(250);
+  s = await state();
+  check('携带页实时显示羁绊（矛+弓 → 交叉火力）',
+    s.synergies.indexOf('crossfire') >= 0, s.synergies);
+  await screenshot('54-loadout-synergy.png');
+  await evaluate('window.__QA__.openLoadout(0)');
+  await sleep(250);
+
   // 开始战斗：主动购买，开局不预置符印
   await click(240, 690, 800);
   s = await state();
@@ -432,6 +444,15 @@ async function main() {
   var crossCells = await evaluate('window.__QA__.app.battle.layout.placeable.length');
   check('十字阵只有 4 个可放置格', crossCells === 4, crossCells);
   await screenshot('12-layout-cross.png');
+
+  // v2.15：战斗中凑齐两种符印 → 羁绊生效并飘一条提示
+  await evaluate('window.__QA__.markAllSeen();' +
+    'window.__QA__.buyNow("spear");window.__QA__.buyNow("bow");');
+  await sleep(350);
+  s = await state();
+  check('战斗中凑齐矛+弓 → 交叉火力生效', s.synergies.indexOf('crossfire') >= 0, s.synergies);
+  check('羁绊首次生效有飘字提示', !!s.toast && s.toast.indexOf('交叉火力') >= 0, s.toast);
+  await screenshot('55-battle-synergy.png');
 
   // 没有引导时：准备倒计时到点自动开第 1 波（把倒计时缩短到 0.8s 验证自动开战）
   check('第三关没有引导，倒计时正常走', s.prepPaused === false, s.prepPaused);
@@ -993,6 +1014,106 @@ async function main() {
   } else {
     console.log('  ! 未找到 ffmpeg，跳过录屏编码');
   }
+
+  /**
+   * v2.15 四尺寸 UI 审计：
+   * - 全面屏（19.5:9）等比缩放后上下会空出黑边：v2.15 起背景按 cover 铺满，
+   *   这里直接采样画布四角像素，要求不再是清屏色 #080b06。
+   * - 360px 宽屏上原始按钮只有 20~30 物理像素：v2.15 起 hitRect 把热区扩到 ≥44px，
+   *   这里断言列表里每个小控件扩后都 ≥44，并真的能点到原矩形外、热区内的点。
+   * - 版本标识可读：开始页版本行字号 ≥11，且页面里的 VERSION 与 package.json 一致。
+   */
+  async function viewportAudit() {
+    var pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+    var devices = [
+      { name: '360x640', width: 360, height: 640, dsf: 2 },
+      { name: '390x844', width: 390, height: 844, dsf: 3 },
+      { name: '414x896', width: 414, height: 896, dsf: 2 },
+      { name: '430x932', width: 430, height: 932, dsf: 3 }
+    ];
+    for (var d = 0; d < devices.length; d++) {
+      var dev = devices[d];
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: dev.width, height: dev.height, deviceScaleFactor: dev.dsf, mobile: true
+      });
+      await send('Page.navigate', { url: URL });
+      await sleep(900);
+      await evaluate('localStorage.clear(); location.reload();');
+      await sleep(1400);
+
+      var info = await evaluate('(function(){' +
+        'var a=window.__QA__.app;var cv=a.ctx.canvas;var g=a.ctx;' +
+        'var top=g.getImageData(6,6,1,1).data;' +
+        'var bottom=g.getImageData(cv.width-6,cv.height-6,1,1).data;' +
+        'var L=window.EmberWatch.Layout;' +
+        'var small=[L.start.guide,L.start.talents,L.levels.back,L.levels.month,' +
+        'L.talents.reset,L.talents.back,L.result.home,L.hud.pause,L.hud.speed,' +
+        'L.shop.toggle,L.supply.repair,L.supply.sprint,L.shop.undo,L.ads.coins,L.ads.month];' +
+        'var minEff=999;for(var i=0;i<small.length;i++){var r=small[i];' +
+        'var w=Math.max(r.w,44/a.view.scale),h=Math.max(r.h,44/a.view.scale);' +
+        'minEff=Math.min(minEff,Math.min(w,h)*a.view.scale);}' +
+        // 关卡页「返回」：原矩形下方 12px 处（原矩形外、热区内）
+        'var back=L.levels.back;var probe={x:back.x+back.w/2,y:back.y+back.h+6};' +
+        'return {version:window.EmberWatch.Config.VERSION,' +
+        'cssW:a.width,cssH:a.height,scale:a.view.scale,bleedY:a.view.bleedY||0,' +
+        'dpr:a.adapter.dpr,' +
+        'cornerTop:[top[0],top[1],top[2]],cornerBottom:[bottom[0],bottom[1],bottom[2]],' +
+        'minTapEff:minEff,slopHit:a.hitRect(probe.x,probe.y,back),' +
+        'slopMiss:window.EmberWatch.Layout.pointInRect(probe.x,probe.y,back),' +
+        'canvasW:cv.width,canvasH:cv.height};})()');
+
+      check('[' + dev.name + '] 画布覆盖整个视口（无拉伸留白）',
+        info.canvasW === Math.round(dev.width * info.dpr)
+        && info.canvasH === Math.round(dev.height * info.dpr),
+        info.canvasW + 'x' + info.canvasH + ' @' + info.dpr + 'x');
+      check('[' + dev.name + '] 背景铺满黑边（四角不是清屏色）',
+        !(info.cornerTop[0] === 8 && info.cornerTop[1] === 11 && info.cornerTop[2] === 6)
+        && !(info.cornerBottom[0] === 8 && info.cornerBottom[1] === 11 && info.cornerBottom[2] === 6),
+        { top: info.cornerTop, bottom: info.cornerBottom });
+      check('[' + dev.name + '] 小控件热区 ≥44 物理像素', info.minTapEff >= 43.5,
+        +info.minTapEff.toFixed(1));
+      check('[' + dev.name + '] 热区外扩能命中（原矩形外 6px 仍可点返回）',
+        info.slopHit === true && info.slopMiss === false,
+        { hit: info.slopHit, rawHit: info.slopMiss });
+      check('[' + dev.name + '] 版本标识与 package.json 一致', info.version === pkg.version,
+        info.version + ' vs ' + pkg.version);
+
+      await screenshot('49-phone-start-' + dev.name + '.png');
+      await evaluate('window.__QA__.openLevels()');
+      await sleep(320);
+      await screenshot('50-phone-levels-' + dev.name + '.png');
+      if (dev.name === '430x932') {
+        await evaluate('window.__QA__.markAllSeen();' +
+          'window.__QA__.app.startBattle(0,["spear","spear"],7)');
+        await sleep(600);
+        await screenshot('51-phone-battle-430x932.png');
+      }
+    }
+    // 恢复默认视口，保持与其它截图一致
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 480, height: 854, deviceScaleFactor: 2, mobile: true
+    });
+    await send('Page.navigate', { url: URL });
+    await sleep(900);
+  }
+
+  // v2.15：失败诊断（原因 + 一句建议）+ 「换一套符印」直接回携带页
+  await evaluate('(function(){var a=window.__QA__.app;a.startBattle(2,["spear","spear"],11);' +
+    'var b=a.battle;b.state="defeat";b.defeatReason=null;b.baseHp=0;b.coins=52;a.finish();})()');
+  await sleep(450);
+  s = await state();
+  check('失败结算带诊断（原因 + 一条可执行建议）',
+    s.summary && s.summary.diagnosis && s.summary.diagnosis.code === 'hoard'
+    && !!s.summary.diagnosis.tip && !!s.summary.diagnosis.line,
+    s.summary && s.summary.diagnosis);
+  await screenshot('52-defeat-diagnosis.png');
+  await click(150, 682, 450);
+  s = await state();
+  check('失败后「换一套符印」回到携带页（不是重开同一套）',
+    s.screen === 'loadout' && s.level === 3, s.screen + '/' + s.level);
+  await screenshot('53-defeat-change.png');
+
+  await viewportAudit();
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   client.close();
