@@ -41,13 +41,21 @@
   var UNITS = {
     blade: {
       key: 'blade', glyph: '刀', name: '刀盾兵', family: 'blade',
+      // 盾：唯一带减伤的前排（竞品《保卫萝卜》的炮塔职责分工——刀=抗线，不靠数值堆）
+      // 减伤 28% + 横斩相邻两路 + 受击反击 35%：越挨打输出越高，被成列敌人围攻时才值钱。
       dmg: 7.2, rate: 1.15, range: 1.05, hp: 62, blocks: true, anim: 'slash',
-      color: '#2f2a24', accent: '#a8342a', desc: '近身横斩，可拦截敌军'
+      shield: 0.28, thorns: 0.35,
+      cleave: { count: 2, mult: 0.5 },
+      color: '#2f2a24', accent: '#a8342a', desc: '扛线减伤，横斩三路，挨打反击'
     },
     spear: {
       key: 'spear', glyph: '枪', name: '长枪兵', family: 'spear',
+      // 突刺穿透：目标身后 3.4 格内最多 3 名排队敌人吃 55%（同《保卫萝卜》的「直线穿透」风扇塔）。
+      // 配合敌人 1.05 格排队，枪是清理「一列」的廉价手段；对游骑额外 30%（枪克骑）。
       dmg: 6.4, rate: 0.9, range: 2.1, hp: 54, blocks: true, anim: 'thrust',
-      color: '#2f2a24', accent: '#2f6f8f', desc: '两格外突刺，长于压线'
+      pierce: { count: 3, reach: 3.4, mult: 0.55 },
+      vsKind: { raider: 1.3 },
+      color: '#2f2a24', accent: '#2f6f8f', desc: '两格外突刺，一枪穿透整列，克游骑'
     },
     bow: {
       key: 'bow', glyph: '弓', name: '弓手', family: 'bow',
@@ -166,9 +174,9 @@
       reward: { gold: 24, merit: 1 }, tip: '这一波敌人摊得最开：我方弓手吃满射程，敌弓手只有轻骑够得到'
     },
     {
-      id: 5, title: '三面合围', scale: 1.15, firstDelay: 2.0, gap: [1.5, 2.0], stack: 0, pack: 0.2,
-      lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 9 }, { kind: 'raider', count: 4 }, { kind: 'archer', count: 2 }],
-      reward: { gold: 28, merit: 2 }, tip: '压力波：小队成列压上，轻骑一次冲锋能贯穿整串'
+      id: 5, title: '三面合围', scale: 1.05, firstDelay: 2.0, gap: [1.6, 2.1], stack: 0, pack: 0.5,
+      lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 8 }, { kind: 'raider', count: 4 }],
+      reward: { gold: 28, merit: 2 }, tip: '纯近战成队压上：等小队挤在一路再放烽火，一刀一片'
     },
     {
       id: 6, title: '喘息之机', scale: 1.1, firstDelay: 4.2, gap: [2.8, 3.4], stack: 0, pack: 0,

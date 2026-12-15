@@ -213,7 +213,17 @@
             fx.embers(ev.x, ev.y, 12);
             break;
           case 'charge':
+            audio.play('charge');
             fx.inkBurst(ev.x, ev.y, 4, 'rgba(120,75,31,0.7)', 80);
+            fx.shake(2.5);
+            break;
+          case 'cleaveHit':
+            audio.play('cleave');
+            fx.inkBurst(ev.x, ev.y, 3, 'rgba(168,52,42,0.6)', 62);
+            break;
+          case 'pierceHit':
+            audio.play('pierce');
+            fx.inkBurst(ev.x + 18, ev.y, 2, 'rgba(47,111,143,0.6)', 54);
             break;
           case 'recruit':
             audio.play('tap');
@@ -516,8 +526,10 @@
     }
 
     function drawWorldScene() {
-      A.parchment(ctx);
-      A.mountains(ctx, time);
+      // 背景（宣纸 + 远山）是静态的：缓存到离屏画布，避免每帧重画 46 条纤维 + 3 层山脊
+      ensureBgLayer();
+      if (bgLayer) ctx.drawImage(bgLayer, 0, 0, C.VIEW.w, C.VIEW.h);
+      else { A.parchment(ctx); A.mountains(ctx, time); }
       A.clouds(ctx, time);
       world.drawBoard(ctx, game, time);
       world.drawWall(ctx, game, time);
@@ -541,6 +553,26 @@
       drawTutorial();
       if (game.baseHp <= 2) drawDangerVignette();
       fx.drawFlash(ctx);
+    }
+
+    // 静态背景缓存：优先 DOM canvas，其次抖音 tt.createCanvas，都不支持就退回每帧直绘
+    var bgLayer = null, bgFallback = false;
+    function ensureBgLayer() {
+      if (bgLayer || bgFallback) return;
+      var c = null;
+      try {
+        if (typeof document !== 'undefined' && document.createElement) c = document.createElement('canvas');
+        else if (typeof tt !== 'undefined' && tt && tt.createCanvas) c = tt.createCanvas();
+      } catch (e) { c = null; }
+      if (!c) { bgFallback = true; return; }
+      try {
+        c.width = C.VIEW.w;
+        c.height = C.VIEW.h;
+        var g = c.getContext('2d');
+        A.parchment(g);
+        A.mountains(g, 0);
+        bgLayer = c;
+      } catch (e2) { bgFallback = true; }
     }
 
     function drawTutorial() {
@@ -650,7 +682,13 @@
     var GUIDE = [
       {
         title: '一、征兵与布阵',
-        lines: ['消耗「馒头」征兵，费用会逐次递增。', '每次随机开出一张兵牌：刀 / 枪 / 弓 / 骑，', '也可能是铲子或武将字牌。', '', '把兵牌拖到战场方格，兵种立刻自动作战。'],
+        lines: [
+          '消耗「馒头」征兵，费用逐次递增；每次随机开出一张兵牌。',
+          '刀 / 枪 / 弓 / 骑 + 铲子 + 武将字牌，拖到战场即自动作战。',
+          '',
+          '职责分工：刀盾扛线减伤、长枪穿透一列、',
+          '弓手远射全排、轻骑冲锋贯穿队列。'
+        ],
         demo: 'tray'
       },
       {

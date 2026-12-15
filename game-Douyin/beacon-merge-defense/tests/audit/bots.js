@@ -357,7 +357,7 @@ function runOne(kind, seed, opts) {
     frags: 0, shovels: 0, bossSpawnT: null, bossDownT: null, summons: 0,
     maxCol: 1, maxLevel: 1, traySum: 0, traySamples: 0, skillUses: 0, upgrades: 0,
     draws: {}, mergesByLevel: {}, chargeHits: 0, chargeEvents: 0,
-    dmgByAnim: { slash: 0, thrust: 0, shoot: 0, charge: 0 }
+    dmgByAnim: { slash: 0, thrust: 0, shoot: 0, charge: 0 }, dmgByType: {}
   };
   var waveLog = [];
   var curWave = null;
@@ -413,6 +413,11 @@ function runOne(kind, seed, opts) {
       if (e.type === 'enemyDead') {
         note('firstKillT', game.elapsed);
         if (curWave) curWave.lastDeath = Math.round((game.elapsed - curWave.start) * 10) / 10;
+      }
+      else if (e.type === 'dmg') {
+        // 按来源统计真实伤害（含贯穿/反击），比 unitAttack 事件更准
+        var src = e.tag === 'thorns' ? 'thorns' : (e.by || 'none');
+        trace.dmgByType[src] = (trace.dmgByType[src] || 0) + (e.value || 0);
       }
       else if (e.type === 'unitAttack') {
         // 伤害构成：按攻击动作归类（slash=刀 / thrust=枪 / shoot=弓 / charge=骑）。
@@ -506,7 +511,7 @@ function runOne(kind, seed, opts) {
     frags: trace.frags, shovels: trace.shovels,
     draws: trace.draws, mergesByLevel: trace.mergesByLevel,
     chargeEvents: trace.chargeEvents, chargeHits: trace.chargeHits,
-    dmgByAnim: trace.dmgByAnim,
+    dmgByAnim: trace.dmgByAnim, dmgByType: trace.dmgByType,
     drawEqTotal: (function () { var n = 0; for (var k in trace.draws) n += trace.draws[k].eq; return n; })(),
     drawEqMax: (function () { var m = 0; for (var k in trace.draws) m = Math.max(m, trace.draws[k].eq); return m; })(),
     bossSpawnT: trace.bossSpawnT, bossDownT: trace.bossDownT,

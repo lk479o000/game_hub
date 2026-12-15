@@ -382,8 +382,16 @@
 
   Game.prototype._damageUnit = function (u, dmg, from) {
     if (!u || u.isFrag) return;
+    // 刀盾兵带盾：唯一减伤的前排（职责分工，不靠堆数值）
+    if (u.type === 'blade' && !u.hero && C.UNITS.blade.shield > 0) {
+      dmg = dmg * (1 - C.UNITS.blade.shield);
+    }
     u.hp -= dmg;
     u.hurt = 0.16;
+    // 刀盾反击：把一部分挨到的伤害弹回攻击者（越被围攻输出越高）
+    if (u.type === 'blade' && !u.hero && C.UNITS.blade.thorns > 0 && from && from.hp > 0 && !from.boss) {
+      this._hitEnemy(from, dmg * C.UNITS.blade.thorns, u, 'thorns');
+    }
     this._emit({ type: 'hurt', x: u._x, y: u._y, value: Math.round(dmg) });
     if (u.hp <= 0) {
       var idx = this.board.indexOf(u);
@@ -448,6 +456,11 @@
       u.cd = 1 / stats.rate;
 
       var dmg = stats.dmg;
+      // 兵种克制：长枪对游骑（快马）伤害加成——「枪克骑」，也是枪在高机动波次里的位置
+      if (u.type === 'spear' && !u.hero && C.UNITS.spear.vsKind) {
+        var bonus = C.UNITS.spear.vsKind[target.kind];
+        if (bonus) dmg *= bonus;
+      }
       if (u.type === 'rider') {
         u.chargeT = (u.chargeT || 0) + 1 / stats.rate;
         if (u.chargeT >= C.UNITS.rider.chargeCd) {
@@ -460,6 +473,10 @@
         }
       }
       this._hitEnemy(target, dmg, u);
+      // 刀盾兵横斩：顺带扫到相邻两路上贴脸的敌人（前排群体，像《保卫萝卜》的太阳塔）
+      if (u.type === 'blade' && !u.hero) this._bladeCleave(u, target, dmg);
+      // 长枪突刺穿透：同排、目标身后 reach 格内最多 count 名敌人吃 mult 伤害
+      if (u.type === 'spear' && !u.hero) this._spearPierce(u, target, dmg);
       u.flash = 0.22;
       this._emit({
         type: 'unitAttack', anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
@@ -467,6 +484,49 @@
         dmg: Math.round(dmg), hero: u.hero || null
       });
     }
+  };
+
+  // 刀盾兵横斩：目标左右各一路、与目标同高度（±1.1 格）的敌人吃 50%。
+  // 职责分工：刀 = 前排群体，枪 = 单列穿透，弓 = 全排，骑 = 冲锋贯穿。
+  Game.prototype._bladeCleave = function (u, target, dmg) {
+    var p = C.UNITS.blade.cleave;
+    if (!p) return [];
+    var hits = [];
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e === target || e.hp <= 0) continue;
+      if (Math.abs(e.lane - target.lane) > 1) continue;
+      if (Math.abs(e.x - target.x) > B.cell * 1.1) continue;
+      hits.push(e);
+    }
+    hits = hits.slice(0, p.count);
+    for (var k = 0; k < hits.length; k++) {
+      this._hitEnemy(hits[k], dmg * p.mult, u);
+      hits[k].stun = Math.max(hits[k].stun || 0, p.stun || 0);
+    }
+    if (hits.length) this._emit({ type: 'cleaveHit', count: hits.length + 1, lane: target.lane, x: target.x, y: cy(target.lane) });
+    return hits;
+  };
+
+  // 长枪突刺穿透：一枪打穿排在后面的那个敌人（配合敌人 1.05 格排队）。
+  // 和轻骑的贯穿同源，但更廉价、单体倍率更低——枪的职责是「清理一列」，不是爆发。
+  Game.prototype._spearPierce = function (u, target, dmg) {
+    var p = C.UNITS.spear.pierce;
+    if (!p) return [];
+    var reach = target.x + B.cell * p.reach;
+    var hits = [];
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e === target || e.hp <= 0) continue;
+      if (e.lane !== target.lane) continue;
+      if (e.x < target.x || e.x > reach) continue;
+      hits.push(e);
+    }
+    hits.sort(function (a, b) { return a.x - b.x; });
+    hits = hits.slice(0, p.count);
+    for (var k = 0; k < hits.length; k++) this._hitEnemy(hits[k], dmg * p.mult, u);
+    if (hits.length) this._emit({ type: 'pierceHit', count: hits.length + 1, lane: target.lane, x: target.x, y: cy(target.lane) });
+    return hits;
   };
 
   // 轻骑冲锋贯穿：目标身后 reach 格内、同排最多 count 名敌人吃 mult 伤害。
@@ -506,11 +566,14 @@
     return R.unitStats(u.type, u.level, this.passive);
   };
 
-  Game.prototype._hitEnemy = function (e, dmg, from) {
+  Game.prototype._hitEnemy = function (e, dmg, from, tag) {
     e.hp -= dmg;
     e.hurt = 0.14;
     this.totalDamage += dmg;
-    this._emit({ type: 'dmg', x: e.x, y: cy(e.lane) - 8, value: Math.round(dmg), kind: e.kind });
+    this._emit({
+      type: 'dmg', x: e.x, y: cy(e.lane) - 8, value: Math.round(dmg), kind: e.kind,
+      by: from && from.type ? from.type : null, tag: tag || 'unit'
+    });
     if (e.hp <= 0) {
       var idx = this.enemies.indexOf(e);
       if (idx >= 0) this._killEnemy(e, idx);

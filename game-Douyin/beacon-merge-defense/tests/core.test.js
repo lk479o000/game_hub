@@ -486,7 +486,8 @@ test('践踏：先 0.9s 定身预警再造成伤害（可躲）', function () {
   assert.ok(windupAt !== null && stompAt !== null, '应有预警与践踏事件');
   assert.ok(stompAt - windupAt >= 0.8, '预警至少提前 0.8s，实际 ' + (stompAt - windupAt).toFixed(2));
   assert.strictEqual(stompX, windupX, '蓄力期间首应定身，玩家才有时间拖走单位');
-  assert.ok(stompDmg >= C.ENEMIES.boss.stomp.dmg, '践踏落地应造成范围伤害，实际 ' + stompDmg);
+  assert.ok(stompDmg >= C.ENEMIES.boss.stomp.dmg * (1 - C.UNITS.blade.shield) - 0.01,
+    '践踏落地应造成范围伤害（刀盾按减伤折算），实际 ' + stompDmg);
 });
 
 test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
@@ -609,6 +610,89 @@ test('弓手射程已从 6.4 收到 5.0（弓不再能站在城墙边打满全�
   assert.ok(C.UNITS.bow.range <= 5.2 && C.UNITS.bow.range >= 4.9,
     '弓手射程应落在 4.9~5.2，实际 ' + C.UNITS.bow.range);
   assert.ok(C.UNITS.bow.range < B.cols, '弓手射程不应覆盖整块棋盘');
+});
+
+test('刀盾兵：减伤 + 受击反击（职责：抗线）', function () {
+  var g = new Game({ seed: 41 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = 300;
+  var blade = put(g, 3, 1, 'blade', 1);
+  var spear = put(g, 2, 1, 'spear', 1);
+  var bHp0 = blade.hp, sHp0 = spear.hp, eHp0 = e.hp;
+  g._damageUnit(blade, 20, e);
+  g._damageUnit(spear, 20, e);
+  assert.ok(Math.abs((bHp0 - blade.hp) - 20 * (1 - C.UNITS.blade.shield)) < 0.01,
+    '刀盾应减伤 ' + (C.UNITS.blade.shield * 100) + '%，实际掉 ' + (bHp0 - blade.hp));
+  assert.strictEqual(sHp0 - spear.hp, 20, '枪兵没有减伤');
+  assert.ok(e.hp < eHp0, '刀盾挨打时应把伤害反击回攻击者');
+});
+
+test('刀盾横斩：扫到相邻两路贴脸的敌人', function () {
+  var g = new Game({ seed: 42 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var main = g._spawnEnemy(3, 'foot');
+  main.x = 300;
+  var side = g._spawnEnemy(4, 'foot');
+  side.x = 300;
+  var far = g._spawnEnemy(1, 'foot');
+  far.x = 300; // 隔了两路，砍不到
+  put(g, 3, 1, 'blade', 1);
+  var sideHp0 = side.hp, farHp0 = far.hp;
+  for (var i = 0; i < 40; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(side.hp < sideHp0, '相邻一路的敌人应被横斩扫到');
+  assert.strictEqual(far.hp, farHp0, '隔两路的敌人不应被扫到');
+});
+
+test('长枪：一枪穿透后排，且对游骑额外伤害', function () {
+  var g = new Game({ seed: 43 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 2;
+  g.queue = [];
+  var front = g._spawnEnemy(3, 'foot');
+  front.x = 300;
+  var back = g._spawnEnemy(3, 'foot');
+  back.x = 300 + B.cell * 1.05;
+  put(g, 3, 1, 'spear', 1);
+  var backHp0 = back.hp;
+  for (var i = 0; i < 40; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(back.hp < backHp0, '排在前排之后的敌人应被一枪穿透');
+
+  assert.ok(C.UNITS.spear.vsKind && C.UNITS.spear.vsKind.raider > 1, '长枪克游骑');
+  var g2 = new Game({ seed: 44 });
+  g2.wavePhase = 'fight';
+  g2.waveT = 0;
+  g2.spawned = 1;
+  g2.queue = [];
+  var r = g2._spawnEnemy(3, 'raider');
+  r.x = 300;
+  put(g2, 3, 1, 'spear', 1);
+  var rHp0 = r.hp, t0 = g2.elapsed;
+  for (var j = 0; j < 60 * 2; j++) { g2.tick(1 / 60); g2.events.length = 0; }
+  var dmgToRaider = rHp0 - r.hp;
+  var spearStats = R.unitStats('spear', 1, {});
+  var expect = spearStats.dmg * C.UNITS.spear.vsKind.raider * spearStats.rate * (g2.elapsed - t0);
+  assert.ok(dmgToRaider > spearStats.dmg * spearStats.rate * (g2.elapsed - t0) * 1.1,
+    '对游骑的伤害应高于普通目标，实际 ' + dmgToRaider.toFixed(1) + ' / 期望 ' + expect.toFixed(1));
+});
+
+test('第 5 波改为纯近战小队压上（聚怪—爆发节奏）', function () {
+  var w = C.WAVES[4];
+  assert.strictEqual(w.plan.length, 2, '第 5 波只保留卒/游骑两种');
+  var hasArcher = w.plan.some(function (p) { return p.kind === 'archer'; });
+  assert.ok(!hasArcher, '第 5 波不再混编敌弓手');
+  assert.ok(w.pack >= 0.45, '第 5 波应有明显的小队同时压上，实际 ' + w.pack);
+  var q = R.buildWaveQueue(w, Rng.create(7));
+  var runs = 0;
+  for (var i = 1; i < q.length; i++) if (q[i].lane === q[i - 1].lane && q[i].t - q[i - 1].t <= 0.4) runs += 1;
+  assert.ok(runs >= 2, '第 5 波应刷出至少两支同列小队，实际 ' + runs);
 });
 
 test('征兵向已有兵种倾斜：持有越多权重越高', function () {

@@ -90,6 +90,17 @@
           case 'reject':
             tone({ name: 'reject', type: 'square', freq: 170, freq2: 110, dur: 0.13, gain: 0.08 });
             break;
+          case 'charge':
+            // 冲锋：一声风声 + 一记闷响（原本只有视觉，骑兵是唯一没声音的攻击动作）
+            noise({ name: 'charge', freq: 700, freq2: 2400, dur: 0.16, gain: 0.08, q: 1.1 });
+            tone({ name: 'chargeThud', type: 'sine', freq: 120, freq2: 60, dur: 0.16, gain: 0.17, delay: 0.05 });
+            break;
+          case 'cleave':
+            noise({ name: 'cleave', freq: 1200, freq2: 380, dur: 0.12, gain: 0.07, q: 1.2 });
+            break;
+          case 'pierce':
+            noise({ name: 'pierce', freq: 2600, freq2: 1200, dur: 0.07, gain: 0.06, q: 2.2 });
+            break;
           case 'shoot':
             noise({ name: 'shoot', freq: 2200, freq2: 900, dur: 0.08, gain: 0.05, q: 2 });
             break;
