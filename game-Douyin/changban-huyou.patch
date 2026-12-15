@@ -21,10 +21,10 @@ index 0000000..93caadd
 +.DS_Store
 diff --git a/game-Douyin/changban-huyou/README.md b/game-Douyin/changban-huyou/README.md
 new file mode 100644
-index 0000000..d46f84d
+index 0000000..fa27866
 --- /dev/null
 +++ b/game-Douyin/changban-huyou/README.md
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,438 @@
 +# 长坂护幼 · Changban Huyou
 +
 +原创三国题材 **竖屏棋盘护幼** 切片：操作赵云在长坂坡棋盘上走位，长枪自动横扫；用「兵符」合成友军、花兵符钱征兵，守住棋盘底部「营」里的阿斗，撑过六波并击败曹军都督。
@@ -79,6 +79,8 @@ index 0000000..d46f84d
 +| 进攻 | 75% (12/16) | 123.9s | 0 |
 +| 生存 | 100% (16/16) | 129.8s | 0 |
 +| 护幼 | 93.8% (15/16) | 131.0s | 0 |
++
++**easy（乡勇）· 调整后**：进攻 93.8% / 生存 100% / 护幼 100%，阿斗剩余 92.7% / 92.7% / 99%，通关时间 97.6 / 106.4 / 135.9s。
 +
 +读法：
 +
@@ -772,10 +774,10 @@ index 0000000..b908e59
 +}
 diff --git a/game-Douyin/changban-huyou/qa/bot-report.json b/game-Douyin/changban-huyou/qa/bot-report.json
 new file mode 100644
-index 0000000..f59b861
+index 0000000..fd165fe
 --- /dev/null
 +++ b/game-Douyin/changban-huyou/qa/bot-report.json
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,310 @@
 +{
 +  "seeds": [
 +    1000,
@@ -796,6 +798,102 @@ index 0000000..f59b861
 +    1555
 +  ],
 +  "difficulties": {
++    "easy": {
++      "chosen": {
++        "attack": {
++          "seeds": 16,
++          "wins": 15,
++          "winRate": 93.8,
++          "hearts": 5.56,
++          "heartsPct": 92.7,
++          "failWave": 6,
++          "avgWave": 6,
++          "intercepts": 0,
++          "deaths": 0,
++          "companions": 3.38,
++          "hp": 86,
++          "kills": 62.8,
++          "winTime": 97.6
++        },
++        "defense": {
++          "seeds": 16,
++          "wins": 16,
++          "winRate": 100,
++          "hearts": 5.56,
++          "heartsPct": 92.7,
++          "failWave": 0,
++          "avgWave": 6,
++          "intercepts": 0,
++          "deaths": 0,
++          "companions": 3.63,
++          "hp": 143,
++          "kills": 62.9,
++          "winTime": 106.4
++        },
++        "escort": {
++          "seeds": 16,
++          "wins": 16,
++          "winRate": 100,
++          "hearts": 6.56,
++          "heartsPct": 99,
++          "failWave": 0,
++          "avgWave": 6,
++          "intercepts": 3.06,
++          "deaths": 0,
++          "companions": 3.5,
++          "hp": 69,
++          "kills": 62.9,
++          "winTime": 135.9
++        }
++      },
++      "auto": {
++        "attack": {
++          "seeds": 16,
++          "wins": 15,
++          "winRate": 93.8,
++          "hearts": 4.88,
++          "heartsPct": 81.3,
++          "failWave": 3,
++          "avgWave": 5.81,
++          "intercepts": 0,
++          "deaths": 0,
++          "companions": 3.5,
++          "hp": 61,
++          "kills": 58.9,
++          "winTime": 122.6
++        },
++        "defense": {
++          "seeds": 16,
++          "wins": 16,
++          "winRate": 100,
++          "hearts": 4.69,
++          "heartsPct": 78.1,
++          "failWave": 0,
++          "avgWave": 6,
++          "intercepts": 0,
++          "deaths": 0,
++          "companions": 3.5,
++          "hp": 140,
++          "kills": 61.9,
++          "winTime": 130
++        },
++        "escort": {
++          "seeds": 16,
++          "wins": 16,
++          "winRate": 100,
++          "hearts": 6.56,
++          "heartsPct": 99,
++          "failWave": 0,
++          "avgWave": 6,
++          "intercepts": 3.06,
++          "deaths": 0,
++          "companions": 3.5,
++          "hp": 69,
++          "kills": 62.9,
++          "winTime": 135.9
++        }
++      }
++    },
 +    "normal": {
 +      "chosen": {
 +        "attack": {
@@ -161746,7 +161844,7 @@ HcmV?d00001
 
 diff --git a/game-Douyin/changban-huyou/scripts/bot-report.mjs b/game-Douyin/changban-huyou/scripts/bot-report.mjs
 new file mode 100644
-index 0000000..bbbb995
+index 0000000..6d590a3
 --- /dev/null
 +++ b/game-Douyin/changban-huyou/scripts/bot-report.mjs
 @@ -0,0 +1,71 @@
@@ -161767,7 +161865,7 @@ index 0000000..bbbb995
 +
 +const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 +const DIFF_NAME = { easy: '乡勇（简单）', normal: '校尉（标准）', hard: '都督（困难）' };
-+const difficulties = process.argv[2] ? [process.argv[2]] : ['normal', 'hard'];
++const difficulties = process.argv[2] ? [process.argv[2]] : ['easy', 'normal', 'hard'];
 +const ROUTES = ['attack', 'defense', 'escort'];
 +const ROUTE_NAME = { attack: '进攻', defense: '生存', escort: '护幼' };
 +
