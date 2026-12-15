@@ -51,15 +51,25 @@
     },
     bow: {
       key: 'bow', glyph: '弓', name: '弓手', family: 'bow',
-      dmg: 4.8, rate: 0.72, range: 6.4, hp: 34, blocks: false, anim: 'shoot',
+      // 射程 6.4 → 5.0（64 局矩阵：6.4 时弓占 56.6% 伤害、近战只有 43.4%；
+      // 5.0 时弓降到 45.7%、近战升到 54.3%，贪心胜率 46.9% → 40.6%；
+      // 4.5 时胜率跌到 26.6%，等于全局崩盘，不取。）
+      dmg: 4.8, rate: 0.72, range: 5.0, hp: 34, blocks: false, anim: 'shoot',
       color: '#2f2a24', accent: '#3f6f4a', desc: '全排抛射，不拦人但输出稳'
     },
     rider: {
       key: 'rider', glyph: '骑', name: '轻骑', family: 'rider',
-      dmg: 12.5, rate: 0.66, range: 2.3, hp: 76, blocks: true, anim: 'charge',
+      // 射程 2.3 → 2.8：正好压过敌方弓手的 2.7 站位。刀/枪都够不到的敌弓手，
+      // 只有轻骑能先手踩掉——这是「禁骑」真正掉胜率的地方（64 局：禁骑 −32.8pt，禁刀/禁枪 −18.7/−17.2pt）。
+      dmg: 12.5, rate: 0.66, range: 2.8, hp: 76, blocks: true, anim: 'charge',
       // 冲锋周期：每 3.5 秒（按攻击次数折算）一次冲锋，贯穿 + 击退整列敌人
       chargeCd: 3.5,
-      color: '#2f2a24', accent: '#7a4b1f', desc: '首击冲锋，高攻高血'
+      // 贯穿：冲锋主目标身后 reach 格内最多 count 名敌人吃 mult 伤害。
+      // 这是骑兵不可替代的职责——只有它能一次打穿「一列推进」的敌人。
+      pierce: { count: 4, reach: 3.0, mult: 0.75 },
+      // 撞击：把目标往后顶 knock 格（首领免疫），把贴脸的敌人重新推回弓/枪射程
+      knock: 1.0,
+      color: '#2f2a24', accent: '#7a4b1f', desc: '先手踩弓手，冲阵贯穿一列并把敌人顶回后排'
     }
   };
 
@@ -127,39 +137,46 @@
   };
 
   // ---- 8 波：难度刻意起伏（3/6 为喘息波，5/7 为压力波，8 为首领） ----
+  // 每波两个新参数（0~1）：
+  //   stack —— 同列推进的概率：敌人成串压上，而不是被均匀摊到每条路
+  //   pack  —— 一次刷 2~3 人小队的概率：他们同时到位，前后排队
+  // 重排依据（192 局）：只有把 2/5/7 从「散兵线」改成「小队成列」，
+  // 轻骑的贯穿（一次打穿队列）与整列击退才有用武之地；
+  // 2/5/7 同时加 0.45 以上会把胜率从 44.8% 打到 26.6%（前排被碾），所以只取 0.2。
+  // 3/6 保持摊开当喘息波，4 保持全摊开（弓手全排抛射的舞台）。
   var WAVES = [
     {
-      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.6, gap: [1.8, 2.4],
+      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.6, gap: [1.8, 2.4], stack: 0, pack: 0,
       lanes: [3], plan: [{ kind: 'foot', count: 6 }],
       reward: { gold: 20, merit: 1 }, tip: '拖动底部兵牌，拖到战场方格布阵'
     },
     {
-      id: 2, title: '轻骑来袭', scale: 1.05, firstDelay: 2.6, gap: [1.9, 2.5],
+      id: 2, title: '轻骑来袭', scale: 1.05, firstDelay: 2.6, gap: [1.9, 2.5], stack: 0, pack: 0.2,
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 7 }, { kind: 'raider', count: 3 }],
-      reward: { gold: 22, merit: 1 }, tip: '游骑脚程快，先用刀/骑拦在阵前'
+      reward: { gold: 22, merit: 1 }, tip: '游骑会成队冲同一路，轻骑的冲锋能把整队顶回去'
     },
     {
-      id: 3, title: '暂且休整', scale: 1.0, firstDelay: 4.0, gap: [3.0, 3.6],
+      id: 3, title: '暂且休整', scale: 1.0, firstDelay: 4.0, gap: [3.0, 3.6], stack: 0, pack: 0,
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 5 }],
       reward: { gold: 42, merit: 2, shovel: 1, fragLeft: true }, tip: '喘息之机：补给丰厚，可从容扩张'
     },
     {
-      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.2, 1.6],
+      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.2, 1.6], stack: 0, pack: 0,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 5 }, { kind: 'archer', count: 4 }],
-      reward: { gold: 24, merit: 1 }, tip: '敌弓手在远处放箭，用我方弓/枪抢先输出'
+      reward: { gold: 24, merit: 1 }, tip: '这一波敌人摊得最开：我方弓手吃满射程，敌弓手只有轻骑够得到'
     },
     {
-      id: 5, title: '三面合围', scale: 1.15, firstDelay: 2.0, gap: [1.5, 2.0],
+      id: 5, title: '三面合围', scale: 1.15, firstDelay: 2.0, gap: [1.5, 2.0], stack: 0, pack: 0.2,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 9 }, { kind: 'raider', count: 4 }, { kind: 'archer', count: 2 }],
-      reward: { gold: 28, merit: 2 }, tip: '压力波：优先把中路升到高阶'
+      reward: { gold: 28, merit: 2 }, tip: '压力波：小队成列压上，轻骑一次冲锋能贯穿整串'
     },
     {
-      id: 6, title: '喘息之机', scale: 1.1, firstDelay: 4.2, gap: [2.8, 3.4],
+      id: 6, title: '喘息之机', scale: 1.1, firstDelay: 4.2, gap: [2.8, 3.4], stack: 0, pack: 0,
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 6 }],
       reward: { gold: 44, merit: 2, fragRight: true }, tip: '喘息之机：升级三条方向，蓄力迎战'
     },
     {
-      id: 7, title: '倾巢而出', scale: 1.25, firstDelay: 1.8, gap: [1.3, 1.8],
+      id: 7, title: '倾巢而出', scale: 1.25, firstDelay: 1.8, gap: [1.3, 1.8], stack: 0, pack: 0.2,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 10 }, { kind: 'raider', count: 6 }, { kind: 'archer', count: 4 }],
       reward: { gold: 30, merit: 2 }, tip: '决战前夜：留一次烽火给下一波'
     },

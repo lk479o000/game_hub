@@ -356,7 +356,8 @@ function runOne(kind, seed, opts) {
     costPaid: [], leaks: 0, stomps: 0, firstWaveClearT: null, blockedT: 0,
     frags: 0, shovels: 0, bossSpawnT: null, bossDownT: null, summons: 0,
     maxCol: 1, maxLevel: 1, traySum: 0, traySamples: 0, skillUses: 0, upgrades: 0,
-    draws: {}, mergesByLevel: {}, chargeHits: 0, chargeEvents: 0
+    draws: {}, mergesByLevel: {}, chargeHits: 0, chargeEvents: 0,
+    dmgByAnim: { slash: 0, thrust: 0, shoot: 0, charge: 0 }
   };
   var waveLog = [];
   var curWave = null;
@@ -413,8 +414,15 @@ function runOne(kind, seed, opts) {
         note('firstKillT', game.elapsed);
         if (curWave) curWave.lastDeath = Math.round((game.elapsed - curWave.start) * 10) / 10;
       }
-      else if (e.type === 'unitAttack' && curWave && curWave.firstAtk === null) {
-        curWave.firstAtk = Math.round((game.elapsed - curWave.start) * 10) / 10;
+      else if (e.type === 'unitAttack') {
+        // 伤害构成：按攻击动作归类（slash=刀 / thrust=枪 / shoot=弓 / charge=骑）。
+        // 注意 e.dmg 是本次主目标的伤害；骑兵冲锋时已含 2.4 倍与击退，
+        // 但贯穿身后目标的 70% 额外伤害不在事件里（偏低估近战占比 <2%）。
+        var an = e.anim || 'slash';
+        trace.dmgByAnim[an] = (trace.dmgByAnim[an] || 0) + (e.dmg || 0);
+        if (curWave && curWave.firstAtk === null) {
+          curWave.firstAtk = Math.round((game.elapsed - curWave.start) * 10) / 10;
+        }
       }
       else if (e.type === 'merge') {
         note('firstMergeT', game.elapsed);
@@ -498,6 +506,7 @@ function runOne(kind, seed, opts) {
     frags: trace.frags, shovels: trace.shovels,
     draws: trace.draws, mergesByLevel: trace.mergesByLevel,
     chargeEvents: trace.chargeEvents, chargeHits: trace.chargeHits,
+    dmgByAnim: trace.dmgByAnim,
     drawEqTotal: (function () { var n = 0; for (var k in trace.draws) n += trace.draws[k].eq; return n; })(),
     drawEqMax: (function () { var m = 0; for (var k in trace.draws) m = Math.max(m, trace.draws[k].eq); return m; })(),
     bossSpawnT: trace.bossSpawnT, bossDownT: trace.bossDownT,

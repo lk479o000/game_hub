@@ -321,6 +321,24 @@
         e.x -= e.speed * adv * dt;
       }
 
+      // 同列排队：后面的敌人停在前面同伴身后 1.05 格，不再与同伴重叠。
+      // 这样「一列推进」是可读的一条线——前排单挑守军，后排排队等着，
+      // 轻骑的贯穿（一次打穿队列）才有意义；否则三名敌人会在同一格叠成一坨同时输出。
+      if (!e.boss) {
+        var ahead = null;
+        for (var k = 0; k < this.enemies.length; k++) {
+          var e2 = this.enemies[k];
+          if (e2 === e || e2.hp <= 0 || e2.boss || e2.lane !== e.lane) continue;
+          // 同 x 时用 uid 定先后（同一帧刷出的整队敌人 x 完全一样）
+          if (e2.x > e.x || (e2.x === e.x && e2.uid > e.uid)) continue;
+          if (!ahead || e2.x > ahead.x || (e2.x === ahead.x && e2.uid < ahead.uid)) ahead = e2;
+        }
+        if (ahead) {
+          var limit = ahead.x + B.cell * 1.05;
+          if (e.x < limit) e.x = limit;
+        }
+      }
+
       if (e.x <= C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6) {
         if (e.boss) {
           // 蛮王撞城：停在城墙前持续砸墙（每 2.5s 掉 1 命），逼玩家在掉光前集火
@@ -451,10 +469,11 @@
     }
   };
 
-  // 轻骑冲锋贯穿：目标身后 2 格内、同排最多 2 名敌人吃 60% 伤害。
-  // 这是骑兵不可替代的职责——只有它能一击打穿扎堆的一列敌人。
+  // 轻骑冲锋贯穿：目标身后 reach 格内、同排最多 count 名敌人吃 mult 伤害。
+  // 这是骑兵不可替代的职责——只有它能一击打穿扎堆成列的敌人。
   Game.prototype._chargePierce = function (u, target, dmg) {
-    var reach = target.x + B.cell * 2.5;
+    var p = C.UNITS.rider.pierce;
+    var reach = target.x + B.cell * p.reach;
     var hits = [];
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
@@ -464,18 +483,18 @@
       hits.push(e);
     }
     hits.sort(function (a, b) { return a.x - b.x; });
-    hits = hits.slice(0, 3);
-    for (var k = 0; k < hits.length; k++) this._hitEnemy(hits[k], dmg * 0.7, u);
+    hits = hits.slice(0, p.count);
+    for (var k = 0; k < hits.length; k++) this._hitEnemy(hits[k], dmg * p.mult, u);
     if (hits.length) this._emit({ type: 'chargeHit', count: hits.length + 1, x: target.x, y: cy(target.lane) });
     return hits;
   };
 
-  // 冲锋撞击：把目标往后顶 0.8 格（首领免疫）。这是骑兵独有的「控场」职责——
+  // 冲锋撞击：把目标往后顶 knock 格（首领免疫）。这是骑兵独有的「控场」职责——
   // 弓手负责输出，只有骑兵能把压到脸上的敌人重新顶回去，换来重新集火的时间。
   Game.prototype._chargeKnockback = function (target) {
     if (!target || target.boss) return;
     var maxX = B.x + B.cols * B.cell + 34;
-    var nx = Math.min(maxX, target.x + B.cell * 0.8);
+    var nx = Math.min(maxX, target.x + B.cell * C.UNITS.rider.knock);
     if (nx > target.x) {
       target.x = nx;
       target.knock = 0.18;
@@ -667,7 +686,9 @@
       anim: stats.anim,
       range: stats.range,
       skillCd: hero ? C.HEROES[hero].skill.cd * 0.5 : 0,
-      chargeTarget: 0,
+      // 轻骑「落地首击冲锋」：新上阵/刚合成的骑兵第一下就冲锋贯穿。
+      // 否则要打满 3.5 秒攻击时间才第一次冲锋，等它冲出来，成列的敌人已经把前排打穿。
+      chargeT: type === 'rider' && !hero ? C.UNITS.rider.chargeCd : 0,
       born: this.elapsed
     };
     return u;

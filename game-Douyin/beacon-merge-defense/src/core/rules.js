@@ -98,6 +98,7 @@
    * 波次排程：确定性生成 [{t, lane, kind}]。
    * 规则：按剩余数量加权抽取兵种；开局前 leadMelee 个只出近战；
    * 同一路不连续刷同一条线（多路时），避免单路堆叠过陡。
+   * wave.stack：同列推进的概率（敌人成串压上）；wave.pack：一次刷 2~3 人的小队概率。
    */
   function buildWaveQueue(wave, rng) {
     var out = [];
@@ -109,6 +110,8 @@
     var lastLane = -1;
     var spawned = 0;
     var leadMelee = wave.leadMelee === undefined ? 2 : wave.leadMelee;
+    var stack = wave.stack === undefined ? 0 : wave.stack;
+    var pack = wave.pack === undefined ? 0 : wave.pack;
     var guard = 0;
 
     while (guard++ < 500) {
@@ -127,12 +130,24 @@
 
       var candidates = lanes.length > 1 ? lanes.filter(function (l) { return l !== lastLane; }) : lanes;
       var wpairs = candidates.map(function (l) { return [l, 1 / (1 + recent[l] * 1.4)]; });
-      var lane = lanes.length > 1 ? rng.weighted(wpairs) : lanes[0];
+      // wave.stack：0 = 尽量摊开（弓的窗口），1 = 尽量同列推进（近战/骑兵的窗口）。
+      // 列推进让敌人成串压上，轻骑的贯穿（身后 4 名）与整列击退才有用武之地。
+      var lane;
+      if (stack > 0 && lastLane >= 0 && rng.next() < stack) lane = lastLane;
+      else lane = lanes.length > 1 ? rng.weighted(wpairs) : lanes[0];
 
-      out.push({ t: t, lane: lane, kind: chosen.kind });
-      recent[lane] += 1;
+      // wave.pack：偶尔来一小队（同路 2~3 人、间隔 0.32s）同时压上。
+      // 这才是真正意义上的「一列推进」：同时到位，轻骑一冲能贯穿整串。
+      var group = 1;
+      if (pack > 0 && chosen.left > 0 && rng.next() < pack) {
+        group = 2 + (chosen.left > 1 && rng.next() < 0.35 ? 1 : 0);
+        chosen.left -= group - 1;
+      }
+      for (var g = 0; g < group; g++) out.push({ t: t + g * 0.32, lane: lane, kind: chosen.kind });
+
+      recent[lane] += group;
       lastLane = lane;
-      spawned += 1;
+      spawned += group;
       t += rng.range(wave.gap[0], wave.gap[1]);
     }
     out.sort(function (a, b) { return a.t - b.t; });

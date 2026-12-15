@@ -144,6 +144,19 @@ function summarize(kind) {
       return out;
     })(),
     avgChargeHits: r1(mean(runs.map(function (r) { return r.chargeHits; }))),
+    dmgShare: (function () {
+      var tot = { slash: 0, thrust: 0, shoot: 0, charge: 0 }, sum = 0;
+      runs.forEach(function (r) {
+        Object.keys(tot).forEach(function (k) { tot[k] += r.dmgByAnim[k] || 0; });
+      });
+      Object.keys(tot).forEach(function (k) { sum += tot[k]; });
+      var out = { total: Math.round(sum) };
+      Object.keys(tot).forEach(function (k) {
+        out[k] = pct(tot[k], sum);
+      });
+      out.melee = pct(tot.slash + tot.thrust + tot.charge, sum);
+      return out;
+    })(),
     avgSkill: r1(mean(runs.map(function (r) { return r.trace.skillUses; }))),
     avgUpgrades: r1(mean(runs.map(function (r) { return r.trace.upgrades; }))),
     avgStomps: r1(mean(runs.map(function (r) { return r.stomps; }))),
@@ -233,6 +246,8 @@ var mb = dg.mergesByLevel;
 L.push('- 合成次数：2 阶 ' + (mb[2] || 0) + '，3 阶 ' + (mb[3] || 0) + '，4 阶 ' + (mb[4] || 0) +
   '，5 阶 ' + (mb[5] || 0) + '；出现 4 阶 ' + dg.lv4 + '/' + dg.n + ' 局，5 阶 ' + dg.lv5 + '/' + dg.n + ' 局');
 L.push('- 冲锋命中：' + dg.avgChargeHits + ' 次/局');
+L.push('- 伤害构成：刀 ' + dg.dmgShare.slash + '% / 枪 ' + dg.dmgShare.thrust + '% / 弓 ' +
+  dg.dmgShare.shoot + '% / 骑 ' + dg.dmgShare.charge + '%，近战合计 ' + dg.dmgShare.melee + '%');
 L.push('');
 L.push('## 失败波次分布');
 BOT_KINDS.forEach(function (k) {

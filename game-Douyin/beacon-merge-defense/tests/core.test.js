@@ -513,6 +513,104 @@ test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
   assert.strictEqual(e3.hp, hp3, '另外一排不受伤');
 });
 
+test('敌人在同列排队：不重叠、后排不抢着打同一个守军', function () {
+  var g = new Game({ seed: 34 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 3;
+  g.queue = [];
+  var u = put(g, 3, 1, 'blade', 1);
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  var e2 = g._spawnEnemy(3, 'foot');
+  e2.x = 300; // 同一时刻挤在同一位置：应被排队逻辑推开
+  for (var i = 0; i < 30; i++) { g.tick(1 / 60); g.events.length = 0; }
+  var gapCell = Math.abs(e1.x - e2.x) / B.cell;
+  assert.ok(gapCell >= 0.95, '同列敌人应保持约 1 格间距，实际 ' + gapCell.toFixed(2) + ' 格');
+  // 后排不在守军的接触距离内：只有前排能造成伤害
+  var front = Math.min(e1.x, e2.x), back = Math.max(e1.x, e2.x);
+  var hp0 = u.hp;
+  for (var j = 0; j < 60; j++) { g.tick(1 / 60); g.events.length = 0; }
+  var lost = hp0 - u.hp;
+  assert.ok(lost > 0, '前排应能打到守军');
+  assert.ok(front - u._x <= B.cell * 1.02, '前排应贴到守军');
+  assert.ok(back - u._x > B.cell * 1.02, '后排应仍在守军接触距离之外，实际 ' +
+    ((back - u._x) / B.cell).toFixed(2) + ' 格');
+});
+
+test('轻骑落地首击即冲锋（不必等 3.5 秒攒满）', function () {
+  var g = new Game({ seed: 35 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  put(g, 3, 1, 'rider', 1);
+  var charges = 0;
+  for (var i = 0; i < 60; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'charge') charges += 1;
+    g.events.length = 0;
+  }
+  assert.ok(charges >= 1, '轻骑上阵 1 秒内应打出第一次冲锋');
+});
+
+test('轻骑射程压过敌方弓手站位，刀/枪够不到', function () {
+  assert.ok(C.UNITS.rider.range > C.ENEMIES.archer.range,
+    '轻骑射程应大于敌弓手 2.7 的站位，实际 ' + C.UNITS.rider.range);
+  assert.ok(C.UNITS.blade.range < C.ENEMIES.archer.range, '刀兵应够不到敌弓手');
+  assert.ok(C.UNITS.spear.range < C.ENEMIES.archer.range, '枪兵应够不到敌弓手');
+
+  var g = new Game({ seed: 36 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(3, 'archer');
+  var rider = put(g, 3, 2, 'rider', 1);
+  put(g, 3, 1, 'blade', 1);
+  // 敌弓手停在自己的 2.7 格站位上：正好在轻骑 2.8 之内、枪 2.1 与刀 1.05 之外
+  e.x = rider._x + C.ENEMIES.archer.range * B.cell;
+  var archerHp0 = e.hp;
+  var anims = {};
+  for (var i = 0; i < 60 * 3; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) {
+      var ev = g.events[k];
+      if (ev.type === 'unitAttack') anims[ev.anim] = (anims[ev.anim] || 0) + 1;
+    }
+    g.events.length = 0;
+  }
+  assert.ok(e.hp < archerHp0, '轻骑应能先手打到敌弓手');
+  assert.ok((anims.charge || 0) >= 1, '轻骑应打出攻击');
+  assert.strictEqual(anims.slash || 0, 0, '刀兵够不到敌弓手，不应有横斩事件');
+});
+
+test('波次队列：pack 会把 2~3 人排成同列小队，总兵力不变', function () {
+  [1, 4, 6].forEach(function (wi) {
+    var w = C.WAVES[wi];
+    assert.ok(w.pack > 0, '第 ' + w.id + ' 波应有小队压上的概率');
+    var runs = 0, total = 0;
+    for (var s = 0; s < 12; s++) {
+      var q = R.buildWaveQueue(w, Rng.create(500 + s));
+      total = q.length;
+      for (var i = 1; i < q.length; i++) {
+        if (q[i].lane === q[i - 1].lane && q[i].t - q[i - 1].t <= 0.4) runs += 1;
+      }
+    }
+    var planTotal = w.plan.reduce(function (a, p) { return a + p.count; }, 0);
+    assert.strictEqual(total, planTotal, '第 ' + w.id + ' 波队列总数应等于计划数');
+    assert.ok(runs > 0, '第 ' + w.id + ' 波应出现同列同时到位的小队');
+  });
+});
+
+test('弓手射程已从 6.4 收到 5.0（弓不再能站在城墙边打满全场）', function () {
+  assert.ok(C.UNITS.bow.range <= 5.2 && C.UNITS.bow.range >= 4.9,
+    '弓手射程应落在 4.9~5.2，实际 ' + C.UNITS.bow.range);
+  assert.ok(C.UNITS.bow.range < B.cols, '弓手射程不应覆盖整块棋盘');
+});
+
 test('征兵向已有兵种倾斜：持有越多权重越高', function () {
   var g = new Game({ seed: 32 });
   var u = g._makeUnit('blade', 3);
