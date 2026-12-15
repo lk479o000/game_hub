@@ -803,11 +803,19 @@ test('normal 用出怪构成与节奏加压，而不是加敌人血量', () => {
   const normal = Config.getDifficulty('normal');
   const hard = Config.getDifficulty('hard');
   assert.equal(normal.enemyHp, 1, '标准难度不加血量');
-  const w5n = Config.expandWave(Config.WAVES[4], normal).length;
-  const w5e = Config.expandWave(Config.WAVES[4], easy).length;
-  const w5h = Config.expandWave(Config.WAVES[4], hard).length;
-  assert.ok(w5n > w5e, `标准第 5 波应比简单更密: ${w5n} vs ${w5e}`);
-  assert.ok(w5h > w5n, `困难第 5 波应比标准更密: ${w5h} vs ${w5n}`);
+  // 中段（W3–W5）正常必须比简单更密，且三波都有追加
+  for (const idx of [2, 3, 4]) {
+    const n = Config.expandWave(Config.WAVES[idx], normal).length;
+    const e = Config.expandWave(Config.WAVES[idx], easy).length;
+    assert.ok(n > e, `标准第 ${idx + 1} 波应比简单更密: ${n} vs ${e}`);
+  }
+  // 困难在 W6 的追加量更高，保证「W6 仍是最终考验」
+  const w6n = Config.expandWave(Config.WAVES[5], normal).length;
+  const w6h = Config.expandWave(Config.WAVES[5], hard).length;
+  assert.ok(w6h > w6n, `困难第 6 波应比标准更密: ${w6h} vs ${w6n}`);
+  // 正常中段必须加入「必定猎幼」的组，逼玩家守营
+  const midHunters = Config.expandWave(Config.WAVES[2], normal).filter((x) => x.hunter);
+  assert.ok(midHunters.length >= 3, `第 3 波应有猎幼小队: ${midHunters.length}`);
   assert.ok(normal.hunterChance > easy.hunterChance, '标准猎幼兵比例更高');
   assert.ok(hard.hunterChance > normal.hunterChance);
   const compN = Config.waveComposition(5, normal);
@@ -815,4 +823,7 @@ test('normal 用出怪构成与节奏加压，而不是加敌人血量', () => {
   const npc = compN.reduce((s, x) => s + x.count, 0);
   const epc = compE.reduce((s, x) => s + x.count, 0);
   assert.ok(npc > epc, '预告面板应按难度显示追加构成');
+  // 简单难度不应被误伤：没有追加组、节奏倍率仍是 1
+  assert.equal(easy.gapMul, 1);
+  assert.equal(Config.expandWave(Config.WAVES[2], easy).filter((x) => x.hunter).length, 0);
 });

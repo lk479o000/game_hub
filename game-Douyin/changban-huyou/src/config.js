@@ -243,6 +243,8 @@
       // 出怪节奏与构成（不是加血量）
       gapMul: 1,
       hunterChance: 0.2,
+      waveHeal: 12,
+      companionHeal: 55,
       scoreMul: 0.8,
       ratingBonus: -6
     },
@@ -257,6 +259,8 @@
       adouMax: 5,
       gapMul: 0.84,
       hunterChance: 0.38,
+      waveHeal: 6,
+      companionHeal: 35,
       scoreMul: 1,
       ratingBonus: 0
     },
@@ -271,14 +275,16 @@
       adouMax: 4,
       gapMul: 0.85,
       hunterChance: 0.42,
+      waveHeal: 4,
+      companionHeal: 25,
       scoreMul: 1.4,
       ratingBonus: 6
     }
   ];
 
   // 难度追加的出怪组：只改节奏/构成，不改敌人血量
-  // 正常：后四波补「成簇的猎幼兵 + 轻骑 + 远程」；困难：在正常基础上再多一组
-  var EXTRA_NORMAL = {
+  // 基础追加（normal/hard 共用）：第 3–6 波补成簇小兵、轻骑与远程
+  var EXTRA_BASE = {
     3: [{ t: 9.5, type: 'charge', count: 2, gap: 0.6 }],
     4: [{ t: 7.5, type: 'archer', count: 2, gap: 0.8 }],
     5: [
@@ -295,16 +301,40 @@
       { t: 23.0, type: 'charge', count: 2, gap: 0.6 }
     ]
   };
+  // 中段加压（仅 normal）：W3–W5 各补一组「猎幼兵小队 + 远程/轻骑」，逼玩家在营地与前线之间做取舍
+  var NORMAL_MID = {
+    3: [
+      { t: 8.5, type: 'archer', count: 3, gap: 0.5 },
+      { t: 11.5, type: 'spear', count: 5, gap: 0.3, hunter: true }
+    ],
+    4: [
+      { t: 8.0, type: 'archer', count: 4, gap: 0.45 },
+      { t: 10.0, type: 'spear', count: 4, gap: 0.35, hunter: true },
+      { t: 12.0, type: 'charge', count: 2, gap: 0.6 }
+    ],
+    5: [
+      { t: 15.5, type: 'spear', count: 6, gap: 0.25, hunter: true },
+      { t: 17.5, type: 'charge', count: 2, gap: 0.5 }
+    ]
+  };
   var HARD_ADD = {
     3: [{ t: 12.0, type: 'charge', count: 1 }],
     4: [{ t: 12.5, type: 'spear', count: 2, gap: 0.6 }],
     5: [{ t: 16.5, type: 'spear', count: 2, gap: 0.5 }],
     6: [{ t: 25.0, type: 'shield', count: 1 }, { t: 26.5, type: 'spear', count: 2, gap: 0.5 }]
   };
-  var WAVE_EXTRAS = { normal: EXTRA_NORMAL, easy: {}, hard: {} };
-  [3, 4, 5, 6].forEach(function (i) {
-    WAVE_EXTRAS.hard[i] = EXTRA_NORMAL[i].concat(HARD_ADD[i]);
-  });
+  function mergeWaves(a, b) {
+    var out = {};
+    [3, 4, 5, 6].forEach(function (i) {
+      out[i] = (a[i] || []).concat((b && b[i]) || []);
+    });
+    return out;
+  }
+  var WAVE_EXTRAS = {
+    easy: {},
+    normal: mergeWaves(EXTRA_BASE, NORMAL_MID),
+    hard: mergeWaves(EXTRA_BASE, HARD_ADD)
+  };
 
   // 六个波次：压力曲线刻意做“起伏”而非线性递增
   var WAVES = [
@@ -539,7 +569,7 @@
     wave.timeline.concat(extras).forEach(function (group) {
       var gap = (group.gap || 0.8) * gapMul;
       for (var i = 0; i < group.count; i++) {
-        list.push({ t: group.t + i * gap, type: group.type });
+        list.push({ t: group.t + i * gap, type: group.type, hunter: !!group.hunter });
       }
     });
     list.sort(function (a, b) { return a.t - b.t; });

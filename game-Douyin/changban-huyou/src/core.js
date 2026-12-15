@@ -667,13 +667,15 @@
     this.projectiles = [];
     this.drops = [];
     this.adou.invuln = Math.max(this.adou.invuln, 1.2);
-    // 波次间喘息：恢复少量状态，形成心流起伏
+    // 波次间喘息：恢复量按难度走，正常/困难回复更少，让中段的伤真的会累积
     if (index > 1) {
-      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 12);
+      var heal = this.difficulty.waveHeal != null ? this.difficulty.waveHeal : 12;
+      var compHeal = this.difficulty.companionHeal != null ? this.difficulty.companionHeal : 55;
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + heal);
       // 友军在新一波开始前整补一部分，上一波的血量会带进下一波
       for (var ci = 0; ci < this.companions.length; ci++) {
         var cc = this.companions[ci];
-        cc.hp = Math.min(cc.maxHp, cc.hp + 55);
+        cc.hp = Math.min(cc.maxHp, cc.hp + compHeal);
         cc.stagger = 0;
       }
       if (this.adou.hearts < this.adou.max) {
@@ -1099,7 +1101,7 @@
     var plan = this.spawnPlan;
     while (this.spawnIndex < plan.length && plan[this.spawnIndex].t <= this.waveTime) {
       var item = plan[this.spawnIndex];
-      this.spawnEnemy(item.type);
+      this.spawnEnemy(item.type, null, null, null, item.hunter);
       this.spawnIndex++;
     }
     if (this.bonusPending && this.waveTime > 1.8) {
@@ -1109,7 +1111,7 @@
     }
   };
 
-  GameCore.prototype.spawnEnemy = function (type, side, atX, atY) {
+  GameCore.prototype.spawnEnemy = function (type, side, atX, atY, hunter) {
     var def = Config.ENEMIES[type];
     if (!def) return null;
     var a = Config.ARENA;
@@ -1154,7 +1156,7 @@
       chargeDirX: 0, chargeDirY: 0,
       pushX: 0, pushY: 0,
       strafe: this.rng.next() < 0.5 ? 1 : -1,
-      preferAdou: this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25),
+      preferAdou: !!hunter || this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25),
       phase: 1,
       dead: false,
       banner: type === 'boss' ? 1 : 0

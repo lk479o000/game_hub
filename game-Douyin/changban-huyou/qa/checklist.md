@@ -31,7 +31,17 @@
 - [x] 胜利结算显示「护幼成功 · 阿斗 X/Y 命 · 守营挡刀 N 次」（截图 `screenshots/14-win.png`）
 - [x] 机器人 3 路线 × 16 种子：护幼流阿斗剩余最高（`qa/bot-report.json`）
 
-## 本轮：normal 加压 / 友军换位 / 友军血条
+## 本轮：压 W3–W5 中段（只改出怪构成/节奏/站位压力）
+
+- [x] normal 敌人血量仍为 1.0、`hunterChance`/`gapMul` 均未回调为「加数值」（单测 `normal 用出怪构成与节奏加压`）
+- [x] W3–W5 各补一组 normal 专属构成（`NORMAL_MID`），W3/W4/W5 出怪数均多于 easy
+- [x] `hunter: true` 强制猎幼：`expandWave` 输出标记、`spawnEnemy` 直接 `preferAdou`（W3 至少 3 个）
+- [x] easy 的 `WAVE_EXTRAS` 为空、`gapMul === 1`、无 `hunter`，`waveHeal/companionHeal` 仍为 12/55
+- [x] 第 5 波预告显示追加构成（E2E：`total >= 20`，截图 `22-wave5-composition.png`）
+- [x] 三线（进攻/生存/护幼）在 W3–W5 各至少 1 局失败，W6 仍是单波最高失败数（`qa/bot-report.json` 的 `failHist`）
+- [x] 换位、友军血条、VFX、5×5 棋盘与合成/征兵/商人主循环未改（E2E 54 项、`qa-vfx` 21 项仍全绿）
+
+## 上一轮：normal 加压 / 友军换位 / 友军血条
 
 - [x] normal 敌人血量仍为 1.0，加压只来自出怪构成与间隔（单测 `normal 用出怪构成与节奏加压`）
 - [x] 波次预告面板同步显示追加构成（`waveComposition(index, difficulty)`）

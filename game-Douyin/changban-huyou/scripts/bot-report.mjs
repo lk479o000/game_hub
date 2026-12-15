@@ -32,14 +32,15 @@ function table(data, title) {
   const lines = [
     `**${title}**`,
     '',
-    '| 路线 | 胜率 | 阿斗剩余（均值/满命） | 阿斗剩余% | 失败波次 | 挡刀/局 | 友军溃散/局 | 通关时间 | 赵云剩余 | 斩敌 |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+    '| 路线 | 胜率 | 阿斗剩余（均值/满命） | 阿斗剩余% | 失败波次 | 失败分布 | 挡刀/局 | 友军溃散/局 | 通关时间 | 赵云剩余 | 斩敌 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
   for (const route of ROUTES) {
     const s = data[route].summary;
     const maxAvg = +(data[route].rows.reduce((a, r) => a + r.maxHearts, 0) / data[route].rows.length).toFixed(1);
+    const hist = Object.keys(s.failHist).sort().map((k) => `${k}×${s.failHist[k]}`).join(' ') || '—';
     lines.push(`| ${ROUTE_NAME[route]} | ${s.winRate}% (${s.wins}/${s.seeds}) | ${s.hearts} / ${maxAvg} | ${s.heartsPct}% | ` +
-      `${s.failWave || '—'} | ${s.intercepts} | ${s.deaths} | ${s.winTime}s | ${s.hp} | ${s.kills} |`);
+      `${s.failWave || '—'} | ${hist} | ${s.intercepts} | ${s.deaths} | ${s.winTime}s | ${s.hp} | ${s.kills} |`);
   }
   return lines.join('\n');
 }

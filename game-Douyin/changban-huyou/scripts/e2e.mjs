@@ -499,6 +499,14 @@ try {
   check('选择强化后进入第 2 波', s.state === 'battle' && s.wave === 2, `wave=${s.wave}`);
 
   // 第 5 波：轻骑冲锋预警
+  // 波次预告：中段加压后的实际构成（含追加组）
+  await page.evaluate(() => window.__CBH_APP__.core.debugSkipToWave(5));
+  await page.waitForTimeout(320);
+  s = await state();
+  const w5Total = s.waveComposition.reduce((a, x) => a + x.count, 0);
+  check('第 5 波预告按难度显示追加构成', w5Total >= 20, `total=${w5Total}`);
+  await shot('22-wave5-composition.png');
+
   await page.evaluate(() => {
     const app = window.__CBH_APP__;
     app.core.debugSkipToWave(5);

@@ -181,6 +181,11 @@ function summarize(rows) {
     companions: +avg('companions').toFixed(2),
     hp: +avg('hp').toFixed(0),
     kills: +avg('kills').toFixed(1),
+    // 失败波次分布：看「中段是否也能翻车」，而不只看平均波数
+    failHist: lost.reduce((m, r) => {
+      m['W' + r.wave] = (m['W' + r.wave] || 0) + 1;
+      return m;
+    }, {}),
     // 通关时间：只统计胜局，便于对比「只是更难熬」还是「真的打不过」
     winTime: +(rows.filter((r) => r.win).reduce((s, r) => s + r.time, 0) / Math.max(1, wins)).toFixed(1)
   };

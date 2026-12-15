@@ -33,6 +33,9 @@
           "companions": 3.38,
           "hp": 86,
           "kills": 62.8,
+          "failHist": {
+            "W6": 1
+          },
           "winTime": 97.6
         },
         "defense": {
@@ -48,6 +51,7 @@
           "companions": 3.63,
           "hp": 143,
           "kills": 62.9,
+          "failHist": {},
           "winTime": 106.4
         },
         "escort": {
@@ -63,6 +67,7 @@
           "companions": 3.5,
           "hp": 69,
           "kills": 62.9,
+          "failHist": {},
           "winTime": 135.9
         }
       },
@@ -80,6 +85,9 @@
           "companions": 3.5,
           "hp": 61,
           "kills": 58.9,
+          "failHist": {
+            "W3": 1
+          },
           "winTime": 122.6
         },
         "defense": {
@@ -95,6 +103,7 @@
           "companions": 3.5,
           "hp": 140,
           "kills": 61.9,
+          "failHist": {},
           "winTime": 130
         },
         "escort": {
@@ -110,6 +119,7 @@
           "companions": 3.5,
           "hp": 69,
           "kills": 62.9,
+          "failHist": {},
           "winTime": 135.9
         }
       }
@@ -118,95 +128,122 @@
       "chosen": {
         "attack": {
           "seeds": 16,
-          "wins": 14,
-          "winRate": 87.5,
-          "hearts": 4.19,
-          "heartsPct": 83.8,
-          "failWave": 6,
-          "avgWave": 6,
+          "wins": 13,
+          "winRate": 81.3,
+          "hearts": 4.38,
+          "heartsPct": 87.5,
+          "failWave": 4.7,
+          "avgWave": 5.75,
           "intercepts": 0,
-          "deaths": 0.31,
-          "companions": 3.44,
-          "hp": 75,
-          "kills": 79.1,
-          "winTime": 105.4
+          "deaths": 0.69,
+          "companions": 3.38,
+          "hp": 62,
+          "kills": 99.1,
+          "failHist": {
+            "W6": 1,
+            "W5": 1,
+            "W3": 1
+          },
+          "winTime": 111.5
         },
         "defense": {
           "seeds": 16,
-          "wins": 13,
-          "winRate": 81.3,
-          "hearts": 2.88,
-          "heartsPct": 57.5,
-          "failWave": 6,
-          "avgWave": 6,
+          "wins": 14,
+          "winRate": 87.5,
+          "hearts": 3.13,
+          "heartsPct": 62.5,
+          "failWave": 4.5,
+          "avgWave": 5.81,
           "intercepts": 0,
-          "deaths": 0.31,
-          "companions": 3.25,
-          "hp": 100,
-          "kills": 82.1,
-          "winTime": 115
+          "deaths": 0.94,
+          "companions": 3.06,
+          "hp": 94,
+          "kills": 105.4,
+          "failHist": {
+            "W3": 1,
+            "W6": 1
+          },
+          "winTime": 123.6
         },
         "escort": {
           "seeds": 16,
-          "wins": 15,
-          "winRate": 93.8,
+          "wins": 12,
+          "winRate": 75,
           "hearts": 6.25,
           "heartsPct": 100,
-          "failWave": 6,
-          "avgWave": 6,
-          "intercepts": 2.56,
+          "failWave": 5.3,
+          "avgWave": 5.81,
+          "intercepts": 3.25,
           "deaths": 0,
           "companions": 3.94,
-          "hp": 42,
-          "kills": 78.1,
-          "winTime": 131
+          "hp": 34,
+          "kills": 98.6,
+          "failHist": {
+            "W5": 1,
+            "W4": 1,
+            "W6": 2
+          },
+          "winTime": 137.2
         }
       },
       "auto": {
         "attack": {
           "seeds": 16,
-          "wins": 12,
-          "winRate": 75,
-          "hearts": 4,
-          "heartsPct": 80,
-          "failWave": 6,
-          "avgWave": 6,
+          "wins": 6,
+          "winRate": 37.5,
+          "hearts": 4.56,
+          "heartsPct": 91.3,
+          "failWave": 5,
+          "avgWave": 5.38,
           "intercepts": 0,
           "deaths": 0,
           "companions": 3.94,
-          "hp": 39,
-          "kills": 76.9,
-          "winTime": 123.9
+          "hp": 9,
+          "kills": 86.1,
+          "failHist": {
+            "W5": 4,
+            "W6": 3,
+            "W4": 3
+          },
+          "winTime": 130.8
         },
         "defense": {
           "seeds": 16,
-          "wins": 16,
-          "winRate": 100,
-          "hearts": 3.31,
-          "heartsPct": 66.3,
-          "failWave": 0,
+          "wins": 15,
+          "winRate": 93.8,
+          "hearts": 3.38,
+          "heartsPct": 67.5,
+          "failWave": 6,
           "avgWave": 6,
           "intercepts": 0,
           "deaths": 0,
           "companions": 3.94,
           "hp": 75,
-          "kills": 78.1,
-          "winTime": 129.8
+          "kills": 103.8,
+          "failHist": {
+            "W6": 1
+          },
+          "winTime": 136.4
         },
         "escort": {
           "seeds": 16,
-          "wins": 15,
-          "winRate": 93.8,
+          "wins": 12,
+          "winRate": 75,
           "hearts": 6.25,
           "heartsPct": 100,
-          "failWave": 6,
-          "avgWave": 6,
-          "intercepts": 2.56,
+          "failWave": 5.3,
+          "avgWave": 5.81,
+          "intercepts": 3.25,
           "deaths": 0,
           "companions": 3.94,
-          "hp": 42,
-          "kills": 78.1,
-          "winTime": 131
+          "hp": 34,
+          "kills": 98.6,
+          "failHist": {
+            "W5": 1,
+            "W4": 1,
+            "W6": 2
+          },
+          "winTime": 137.2
         }
       }
     },
@@ -214,95 +251,120 @@
       "chosen": {
         "attack": {
           "seeds": 16,
-          "wins": 14,
-          "winRate": 87.5,
-          "hearts": 3.13,
-          "heartsPct": 78.1,
-          "failWave": 4.5,
-          "avgWave": 5.81,
+          "wins": 12,
+          "winRate": 75,
+          "hearts": 2.81,
+          "heartsPct": 70.3,
+          "failWave": 6,
+          "avgWave": 6,
           "intercepts": 0,
-          "deaths": 1,
-          "companions": 3.5,
-          "hp": 53,
-          "kills": 81.3,
-          "winTime": 108.7
+          "deaths": 1.19,
+          "companions": 3.38,
+          "hp": 44,
+          "kills": 85.3,
+          "failHist": {
+            "W6": 4
+          },
+          "winTime": 108.8
         },
         "defense": {
           "seeds": 16,
-          "wins": 12,
-          "winRate": 75,
-          "hearts": 2.06,
-          "heartsPct": 51.6,
+          "wins": 10,
+          "winRate": 62.5,
+          "hearts": 2,
+          "heartsPct": 50,
           "failWave": 5.8,
           "avgWave": 5.94,
           "intercepts": 0,
-          "deaths": 1.38,
-          "companions": 3.25,
-          "hp": 54,
-          "kills": 86.5,
-          "winTime": 118.9
+          "deaths": 1.63,
+          "companions": 3.19,
+          "hp": 55,
+          "kills": 87.1,
+          "failHist": {
+            "W6": 5,
+            "W5": 1
+          },
+          "winTime": 118.1
         },
         "escort": {
           "seeds": 16,
           "wins": 10,
           "winRate": 62.5,
-          "hearts": 5.44,
-          "heartsPct": 95.6,
-          "failWave": 6,
-          "avgWave": 6,
-          "intercepts": 3.06,
-          "deaths": 0.19,
-          "companions": 3.75,
-          "hp": 26,
-          "kills": 83.4,
-          "winTime": 140.8
+          "hearts": 5.56,
+          "heartsPct": 96,
+          "failWave": 5.8,
+          "avgWave": 5.94,
+          "intercepts": 2.81,
+          "deaths": 0.38,
+          "companions": 3.69,
+          "hp": 23,
+          "kills": 83.6,
+          "failHist": {
+            "W6": 5,
+            "W5": 1
+          },
+          "winTime": 135.6
         }
       },
       "auto": {
         "attack": {
           "seeds": 16,
-          "wins": 9,
-          "winRate": 56.3,
-          "hearts": 2.94,
-          "heartsPct": 73.4,
-          "failWave": 5.3,
-          "avgWave": 5.69,
+          "wins": 3,
+          "winRate": 18.8,
+          "hearts": 3.44,
+          "heartsPct": 85.9,
+          "failWave": 5.2,
+          "avgWave": 5.31,
           "intercepts": 0,
           "deaths": 0,
           "companions": 3.75,
-          "hp": 21,
-          "kills": 76.8,
-          "winTime": 128.8
+          "hp": 7,
+          "kills": 68.3,
+          "failHist": {
+            "W6": 3,
+            "W5": 9,
+            "W4": 1
+          },
+          "winTime": 127.8
         },
         "defense": {
           "seeds": 16,
-          "wins": 14,
-          "winRate": 87.5,
-          "hearts": 2.06,
-          "heartsPct": 51.6,
-          "failWave": 4.5,
-          "avgWave": 5.81,
+          "wins": 12,
+          "winRate": 75,
+          "hearts": 2.38,
+          "heartsPct": 59.4,
+          "failWave": 5,
+          "avgWave": 5.75,
           "intercepts": 0,
           "deaths": 0.19,
           "companions": 3.75,
-          "hp": 56,
-          "kills": 80.4,
-          "winTime": 132.3
+          "hp": 40,
+          "kills": 79.8,
+          "failHist": {
+            "W5": 2,
+            "W4": 1,
+            "W6": 1
+          },
+          "winTime": 133
         },
         "escort": {
           "seeds": 16,
           "wins": 10,
           "winRate": 62.5,
-          "hearts": 5.44,
-          "heartsPct": 95.6,
-          "failWave": 6,
-          "avgWave": 6,
-          "intercepts": 3.06,
-          "deaths": 0.19,
-          "companions": 3.75,
-          "hp": 26,
-          "kills": 83.4,
-          "winTime": 140.8
+          "hearts": 5.56,
+          "heartsPct": 96,
+          "failWave": 5.8,
+          "avgWave": 5.94,
+          "intercepts": 2.81,
+          "deaths": 0.38,
+          "companions": 3.69,
+          "hp": 23,
+          "kills": 83.6,
+          "failHist": {
+            "W6": 5,
+            "W5": 1
+          },
+          "winTime": 135.6
         }
       }
     }

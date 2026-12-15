@@ -27,6 +27,15 @@
 - 单测里「原地敌人」仍然要用 `speedMul=0.0001`（0 会被当默认值）。
 - 机器人策略 `tests/bot-lib.js` 与报告脚本共用，改平衡后先跑 `node scripts/bot-report.mjs` 看三线分布，别只看单线。
 
+## 本轮（压 W3–W5 中段）
+
+- 加压入口仍只有一个：`Config.WAVE_EXTRAS`。现在拆为 `EXTRA_BASE`（normal/hard 共用）+ `NORMAL_MID`（仅 normal）+ `HARD_ADD`（仅 hard），`mergeWaves` 合并；不要再往 `expandWave` 里塞难度分支。
+- `hunter: true` 是**强制**猎幼：`expandWave` 写出 `hunter` 字段，`core.spawnEnemy(type, side, atX, atY, hunter)` 里 `preferAdou = !!hunter || rng < diff.hunterChance`，`updateSpawns` 必须把 `item.hunter` 透传下去，否则标记会静默丢失。
+- 中段压力必须落在「猎幼」上而不是「更多普通兵」：单纯调密会被击杀经济反哺，实测更简单。
+- 波次恢复走难度字段 `waveHeal` / `companionHeal`（easy 12/55、normal 6/35、hard 4/25），`startWave` 读 `this.difficulty.*`，不要再写死 12/55。
+- `waveComposition(index, diff)` 与 `startWave` 必须共用同一份 `WAVE_EXTRAS`，否则预告与实际出怪会不一致（E2E 第 5 波断言依赖它）。
+- 对照组要跑 `auto` 落位：中段压力落在站位上的证据是「进攻 auto 37.5% vs chosen 81.3%」，只看 chosen 会误以为只是变难。
+
 ## 坑
 
 - `damage` 事件原本没有敌人 id，补 id 前所有受击特效只能落在玩家/阿斗身上。
