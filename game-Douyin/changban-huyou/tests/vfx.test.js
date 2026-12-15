@@ -5,11 +5,15 @@
  * 验收点直接来自手册第 8 节：0.08s scale≈1.15、0.18s 横向压缩≈0.70 且出箭、
  * 命中抖动 ±3px / 0.10s、6 个水墨粒子、同屏同类上限 20、对象池不增长。
  */
+// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
+// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
+// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
+const nodeRequire = typeof require === 'function' ? require : null;
 
-const test = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+const test = nodeRequire('node:test');
+const assert = nodeRequire('node:assert');
+const fs = nodeRequire('node:fs');
+const path = nodeRequire('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const jsonPath = path.join(ROOT, 'spec', 'vfx-contract.json');
