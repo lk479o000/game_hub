@@ -1,7 +1,9 @@
 /**
- * 第一关分步引导（纯规则）：买 → 放 → 合 → 开始波次 → 踩符充能。
+ * 第一关分步引导（纯规则）：买 → 放 → 开始波次 → 踩符充能。
  *
- * 关键步骤门控：合成完成前「开始波次」不可用；可以随时跳过。
+ * 关键步骤门控：只有「放下第一枚」之前卡住「开始波次」；第一枚放好后开波解锁，
+ * 之后可以自由放置，合不合成完全由玩家决定（引导不再强制合成）。
+ * 引导放置的那一枚会被锁定（开战前不能移动/出售/合成），避免「第一步放错就重来」的误操作。
  * 只出现一次：调用方把 serialize(state) 写进存档，之后 shouldShow() 返回 false。
  */
 (function (root, factory) {
@@ -21,23 +23,20 @@
     },
     {
       id: 'place', event: 'place',
-      title: '② 放', text: '点亮的空格，把符印放上去'
-    },
-    {
-      id: 'merge', event: 'merge',
-      title: '③ 合', text: '再买一枚守夜矛，拖到已有符印上合成 2 阶'
+      title: '② 放', text: '点亮的空格放下第一枚（引导放置会固定，开战前不能挪动或卖掉）'
     },
     {
       id: 'start', event: 'start',
-      title: '④ 开波', text: '点「开始波次」，夜袭才会来'
+      title: '③ 开波', text: '点「开始波次」。想更稳可以先买第二枚拖上去合成（可合可不合）'
     },
     {
       id: 'charge', event: 'charge',
-      title: '⑤ 充能', text: '守夜人踩过符印格就会充能，充满自动攻击'
+      title: '④ 充能', text: '守夜人踩过符印格就会充能，充满自动攻击'
     }
   ];
 
-  var START_STEP = 3;
+  /** 引导只强制「选商店 → 放第一枚」，之后合不合成由玩家决定 */
+  var START_STEP = 2;
 
   function stepIndexOf(id) {
     for (var i = 0; i < STEPS.length; i++) {
@@ -55,7 +54,7 @@
     return STEPS[state.index] || null;
   }
 
-  /** 是否允许开始波次：合成步骤完成后才解锁（跳过引导也算完成） */
+  /** 是否允许开始波次：第一枚放好后就解锁（跳过引导也算完成） */
   function canStartWave(state) {
     if (!state || state.done) return true;
     return state.index >= START_STEP;

@@ -73,7 +73,11 @@
     this.prepTimer = C.PREP_FIRST;
     this.prepPaused = false;       // 引导卡片/逐字引导没走完时暂停倒计时
     this.settleTimer = 0;          // 波间自动开波倒计时（真实秒）
-    this.shopClosed = false;       // 第 1 波开始后商店永久关闭
+    // 商店不再随第 1 波关闭：战斗中/波间都能继续买（只受金币、空格与合成机会限制）。
+    // 字段保留为 false，兼容存档与结算字段。
+    this.shopClosed = false;
+    this.liveBuys = 0;             // 战斗中（非准备阶段）买下的次数
+    this.mergeBuys = 0;            // 棋盘满时「买下即合成」的次数
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnInterval = C.SPAWN_INTERVAL;
@@ -111,6 +115,7 @@
     this.ward = 0;
     this.wardAbsorbed = 0;
     this.wardGained = 0;
+    this.resistBlocked = 0;        // 被怪物抗性削掉的伤害总量（统计/测试用）
     this.chargeSide = null;
     this.chargeCount = 0;
     this.sold = 0;
@@ -237,23 +242,73 @@
     return out;
   };
 
-  /** 本关的携带上限是否还允许再放一枚 type */
-  Battle.prototype.buyBlockReason = function (type) {
-    var items = this.board.items();
-    var cap = Math.min(this.level.countLimit, this.layout.placeable.length);
-    if (items.length >= cap) return 'limitCount';
-    var types = this.typesOnBoard();
-    if (types.indexOf(type) < 0 && types.length >= this.level.typeLimit) return 'limitType';
-    return null;
+  /** 第一个可放置的空格（没有则 -1） */
+  Battle.prototype.firstEmptyCell = function () {
+    var cells = this.layout.placeable;
+    for (var i = 0; i < cells.length; i++) {
+      if (this.board.isEmpty(cells[i])) return cells[i];
+    }
+    return -1;
   };
 
-  /** 买一枚并放到指定格：商店选中 type → 点空格 */
+  /**
+   * 本阶段允许的棋盘符印数量：
+   *   准备阶段 = min(本关 countLimit, 可放置格数) —— 保持原有「本关数量上限」；
+   *   战斗/波间 = 可放置格数本身 —— 取消购买限制后由物理空格来兜底，
+   *              否则「棋盘还有空格却不让买」会与「战斗中一直能买」冲突。
+   */
+  Battle.prototype.boardCap = function () {
+    var cells = this.layout.placeable.length;
+    if (this.state === 'prep') return Math.min(this.level.countLimit, cells);
+    return cells;
+  };
+
+  /**
+   * 新买到的符印永远是 1 阶：想「买下即合成」，棋盘上必须有一枚同种 1 阶可以叠上去。
+   * 返回那枚符印的格子（没有则 -1）。
+   */
+  Battle.prototype.mergeTargetFor = function (type) {
+    var items = this.board.items();
+    for (var i = 0; i < items.length; i++) {
+      var entry = items[i];
+      if (entry.item.type !== type) continue;
+      if (entry.item.level !== 1) continue;
+      if (entry.item.level >= C.MAX_LEVEL) continue;
+      return entry.index;
+    }
+    return -1;
+  };
+
+  /**
+   * 购买受阻原因（null = 可买）：
+   *   limitType  —— 本关种类上限已满（新种类放不下）
+   *   limitCount —— 准备阶段的数量上限已满
+   *   noRoom     —— 棋盘没有空格，且没有同种同阶可以叠上去
+   * 战斗中只要「有空格」或「存在可合成的同种同阶」就允许买。
+   */
+  Battle.prototype.buyBlockReason = function (type) {
+    var items = this.board.items();
+    var types = this.typesOnBoard();
+    if (types.indexOf(type) < 0 && types.length >= this.level.typeLimit) return 'limitType';
+    var cap = this.boardCap();
+    if (items.length < cap && this.firstEmptyCell() >= 0) return null;
+    if (this.mergeTargetFor(type) >= 0) return null;
+    if (this.state === 'prep' && items.length >= cap) return 'limitCount';
+    return 'noRoom';
+  };
+
+  /** 引导锁：第一关的第一次放置固定下来，开战前不允许移动/出售/合成 */
+  Battle.prototype.locksActive = function () {
+    return this.state === 'prep' && this.waveCleared === 0;
+  };
+
+  /**
+   * 买一枚并放置。
+   * 目标格是空格 → 直接放；目标格是同种 1 阶符印 → 买下即合成（2 阶），
+   * 这样棋盘铺满时也能继续花金币（对应「有可合成的同种同阶就允许购买」）。
+   */
   Battle.prototype.buy = function (type, index) {
     if (this.isTerminal()) return { ok: false, reason: 'ended' };
-    if (this.state !== 'prep') {
-      this.events.push({ t: 'reject', reason: 'phase' });
-      return { ok: false, reason: 'phase' };
-    }
     if (!Sigils.isSigil(type)) return { ok: false, reason: 'type' };
     if (!this.board.inBounds(index)) return { ok: false, reason: 'invalid' };
     if (this.board.isCampfire(index)) return { ok: false, reason: 'campfire' };
@@ -261,14 +316,25 @@
       this.events.push({ t: 'reject', reason: 'blocked' });
       return { ok: false, reason: 'blocked' };
     }
-    if (this.board.at(index)) return { ok: false, reason: 'occupied' };
     if (this.shopTypes.indexOf(type) < 0) {
       this.events.push({ t: 'reject', reason: 'pool' });
       return { ok: false, reason: 'pool' };
     }
+    var existing = this.board.at(index);
+    if (existing && existing.locked && this.locksActive()) {
+      this.events.push({ t: 'reject', reason: 'locked' });
+      return { ok: false, reason: 'locked' };
+    }
+    if (existing && existing.type !== type) return { ok: false, reason: 'type' };
+    if (existing && existing.level !== 1) {
+      return { ok: false, reason: existing.level >= C.MAX_LEVEL ? 'max' : 'level' };
+    }
     var limit = this.buyBlockReason(type);
     if (limit) {
-      this.events.push({ t: 'reject', reason: limit, limit: this.level.countLimit });
+      this.events.push({
+        t: 'reject', reason: limit,
+        limit: limit === 'limitType' ? this.level.typeLimit : this.level.countLimit
+      });
       return { ok: false, reason: limit };
     }
     var cost = C.priceOf(type);
@@ -277,15 +343,38 @@
       return { ok: false, reason: 'coins', cost: cost };
     }
 
-    var item = this.board.createItem(type, 1);
-    this.board.place(index, item);
+    var item;
+    var merged = false;
+    if (existing) {
+      // 买下即合成：新买的 1 阶直接叠到同种 1 阶上，不占新的格
+      var charge = Sigils.mergeCharge(type, existing.charge || 0, 0);
+      item = this.board.createItem(type, 2);
+      item.charge = charge;
+      this.board.remove(index);
+      this.board.place(index, item);
+      merged = true;
+      this.mergeBuys += 1;
+    } else {
+      item = this.board.createItem(type, 1);
+      this.board.place(index, item);
+    }
+    if (this.state !== 'prep') this.liveBuys += 1;
     this.noteSigilIntro(type, index);
     this.coins -= cost;
     this.buyCount += 1;
     this.spent += cost;
     this.bought[type] = (this.bought[type] || 0) + 1;
-    this.events.push({ t: 'buy', index: index, type: type, level: 1, cost: cost });
-    return { ok: true, item: item, cost: cost, type: type };
+    this.events.push({
+      t: 'buy', index: index, type: type, level: merged ? 2 : 1, cost: cost,
+      live: this.state !== 'prep', merged: merged
+    });
+    if (merged) {
+      this.events.push({
+        t: 'merge', from: index, to: index, type: type, level: 2,
+        charge: item.charge, chargeFrom: [existing.charge || 0, 0], viaShop: true
+      });
+    }
+    return { ok: true, item: item, cost: cost, type: type, merged: merged };
   };
 
   /** 出售：返还 60%（按等级），空出格子与种类名额 */
@@ -300,6 +389,10 @@
     if (this.board.isBlocked(index)) return { ok: false, reason: 'blocked' };
     var item = this.board.at(index);
     if (!item) return { ok: false, reason: 'empty' };
+    if (item.locked && this.locksActive()) {
+      this.events.push({ t: 'reject', reason: 'locked' });
+      return { ok: false, reason: 'locked' };
+    }
     var refund = C.sellValue(item.type, item.level);
     this.board.remove(index);
     this.coins += refund;
@@ -331,6 +424,13 @@
 
   Battle.prototype.move = function (from, to) {
     if (this.isTerminal()) return { ok: false, reason: 'ended' };
+    if (this.locksActive()) {
+      var lockedItem = this.board.at(from);
+      if (lockedItem && lockedItem.locked) {
+        this.events.push({ t: 'reject', reason: 'locked' });
+        return { ok: false, reason: 'locked' };
+      }
+    }
     var result = this.board.move(from, to);
     if (result.ok) {
       this.events.push({ t: 'move', from: from, to: to, swapped: !!result.swapped });
@@ -340,9 +440,12 @@
     return result;
   };
 
-  /** 商店只在第一波前的准备阶段开放；开波后永久关闭 */
+  /**
+   * 商店在准备、战斗、波间都开放（取消战斗中的购买限制）：
+   * 只要金币够，并且「有空位」或「有同种同阶可叠」，就能继续买。
+   */
   Battle.prototype.shopOpen = function () {
-    return this.state === 'prep' && !this.shopClosed;
+    return !this.isTerminal();
   };
 
   /** 准备倒计时剩余秒数（真实时间） */
@@ -360,10 +463,12 @@
   /** 真正开一波：准备阶段（手动/倒计时到点）与波间间隔都会走到这里 */
   Battle.prototype.beginWave = function (auto) {
     this.state = 'fighting';
-    this.shopClosed = true;
     this.prepTimer = 0;
     this.settleTimer = 0;
     this.lastSell = null;         // 开波后不能再撤销出售
+    // 引导锁只在「第一波前」有效：开战后棋盘的符印恢复自由（可拖动/合成）
+    var lockedItems = this.board.items();
+    for (var li = 0; li < lockedItems.length; li++) lockedItems[li].item.locked = false;
     this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
     this.waveTotal = this.spawnQueue.length;
     this.spawnTimer = 0;
@@ -666,6 +771,32 @@
     if (full) this.fireSigil(event.index, item, stats);
   };
 
+  /** 本关是否带某项优惠（数据来自 config.PERKS，最多两项） */
+  Battle.prototype.hasPerk = function (id) {
+    var list = (this.level.rule && this.level.rule.perks) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === id) return true;
+    }
+    return false;
+  };
+
+  /** 优惠「弓术精研」：月牙弓伤害 +20%（其它符印不吃） */
+  Battle.prototype.damagePerkScale = function (type) {
+    if (type === 'bow' && this.hasPerk('bowPower')) return 1 + C.PERKS.bowPower.damage;
+    return 1;
+  };
+
+  /** 优惠「破绽洞察」：单体符印暴击率 +15% */
+  Battle.prototype.critPerk = function () {
+    return this.hasPerk('critEdge') ? C.PERKS.critEdge.crit : 0;
+  };
+
+  /** 本关怪物对某种伤害的抗性（0 = 不抗；只作用于玩家符印的伤害类型） */
+  Battle.prototype.resistOf = function (kind) {
+    var table = (this.level.rule && this.level.rule.resist) || {};
+    return table[kind] || 0;
+  };
+
   /** 充满后开火；没有有效目标时保持满充待命，不浪费充能 */
   Battle.prototype.fireSigil = function (index, item, stats) {
     var origin = C.worldOf(index, this.layout);
@@ -674,6 +805,8 @@
     var rule = this.level.rule || {};
     var damageScale = rule.damageScale || 1;
     var healScaleLevel = rule.healScale || 1;
+    // 关卡优惠：本关对某种符印的伤害加成（目前只有「弓术精研」）
+    var perkScale = this.damagePerkScale(item.type);
     // 关卡机制「霜纹共鸣」：霜纹符范围/减速/伤害一起加强
     var frostBoost = rule.id === 'frost' ? (rule.frostScale || 1) : 1;
     var range = stats.range * reach;
@@ -706,9 +839,9 @@
         var target = targets[i];
         // 暴击：只有单体符印（矛/弓）会暴击，命中被钉住的目标概率翻倍
         var crit = false;
-        var chance = C.critChance(item.type, item.level, target.pin > 0);
+        var chance = C.critChance(item.type, item.level, target.pin > 0) + this.critPerk();
         if (chance > 0 && this.rng.next() < chance) crit = true;
-        var raw = stats.damage * damageScale * (crit ? C.CRIT.mult : 1);
+        var raw = stats.damage * damageScale * perkScale * (crit ? C.CRIT.mult : 1);
         this.projectiles.push({
           x: origin.x,
           y: origin.y,
@@ -730,7 +863,7 @@
       });
     } else if (stats.kind === 'aoe') {
       for (var k = 0; k < targets.length; k++) {
-        this.hitEnemy(targets[k], stats.damage * damageScale, 'flame');
+        this.hitEnemy(targets[k], stats.damage * damageScale * perkScale, 'flame');
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
@@ -807,7 +940,7 @@
         ft.frozen = slowTime;
         ft.frozenFactor = slowFactor;
         if (stats.damage > 0) {
-          this.hitEnemy(ft, stats.damage * damageScale * frostBoost, 'frost');
+          this.hitEnemy(ft, stats.damage * damageScale * frostBoost * perkScale, 'frost');
         }
       }
       // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
@@ -989,7 +1122,14 @@
       var resist = e.slowResist || 0;
       var frostBase = e.frozen > 0 ? (e.frozenFactor || 1) : 1;
       var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
-      var slowFactor = Math.min(hornSlow, frostSlow);
+      // 优惠「霜痕附魔」：单体命中后的短减速（与霜纹/号角取更强的一档）
+      var chillSlow = 1;
+      if ((e.hitSlowTimer || 0) > 0) {
+        chillSlow = 1 - (1 - (e.hitSlowFactor || 1)) * (1 - resist);
+        e.hitSlowTimer = Math.max(0, e.hitSlowTimer - dt);
+      }
+      if (e.hitSlowAnim > 0) e.hitSlowAnim = Math.max(0, e.hitSlowAnim - dt);
+      var slowFactor = Math.min(hornSlow, frostSlow, chillSlow);
       e.px = e.x;
       // L6「霜封碎甲」：冻结中累计进度，解冻后退进度；满 melt 秒冻裂一层
       if (e.armorLayers > 0 && e.armorMeltNeed > 0) {
@@ -1430,6 +1570,13 @@
     if (!e.alive) return;
     var crit = !!(opts && opts.crit);
     var combo = opts && opts.combo ? opts.combo : 1;
+    // 关卡抗性：本关怪物对某种符印伤害的减免（可单抗、也可组合抗）
+    var resist = this.resistOf(kind);
+    if (resist > 0) {
+      var cut = amount * resist;
+      this.resistBlocked += cut;
+      amount -= cut;
+    }
     // L6「霜封长夜」：冰甲不吃命中次数，只吃「冻结时长」（见 updateEnemies）。
     // 霜纹命中本身照常掉血，所以纯爆发也能磨血，只是磨甲无效——长夜会一直侵蚀。
     var real = Math.min(amount, e.hp);
@@ -1439,6 +1586,12 @@
       e.combo = (e.combo || 0) + 1;
       e.comboTimer = C.COMBO.window;
       this.comboHits = (this.comboHits || 0) + (e.combo > 1 ? 1 : 0);
+    }
+    // 优惠「霜痕附魔」：矛/弓命中附带减速，让单体流也能拖住怪（但不等于冻结）
+    if ((kind === 'spear' || kind === 'bow') && this.hasPerk('chillEdge')) {
+      e.hitSlowTimer = C.PERKS.chillEdge.slowTime;
+      e.hitSlowFactor = C.PERKS.chillEdge.slowFactor;
+      e.hitSlowAnim = 0.25;
     }
     if (crit) {
       this.crits += 1;
@@ -1458,7 +1611,8 @@
     this.events.push({
       t: 'hit', x: e.x, y: e.y, amount: Math.round(real), kind: kind, id: e.id,
       tier: e.tier, knock: push, angle: Math.atan2(e.y, e.x), crit: crit,
-      combo: combo > 1.001 ? combo : 1, chain: e.combo || 0
+      combo: combo > 1.001 ? combo : 1, chain: e.combo || 0,
+      resist: resist > 0 ? resist : 0
     });
 
     if (e.hp <= 0) {
@@ -1800,6 +1954,11 @@
       wardAbsorbed: this.wardAbsorbed,
       wardGained: this.wardGained,
       bought: this.bought,
+      liveBuys: this.liveBuys,
+      mergeBuys: this.mergeBuys,
+      resistBlocked: Math.round(this.resistBlocked),
+      perks: (this.level.rule && this.level.rule.perks) || [],
+      resist: (this.level.rule && this.level.rule.resist) || {},
       adUses: this.adUses,
       adCoins: this.adCoins,
       revives: this.revives,

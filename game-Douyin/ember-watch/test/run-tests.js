@@ -148,6 +148,9 @@ test('布局：至少 3 种数据驱动棋盘（全 3×3 / 十字 / 林障带障
   var hedge = Config.layoutOf('hedge');
   assertEqual(hedge.placeable.length, 6, '林障 3×3 有 6 个可放置格');
   assert(hedge.cols === 3 && hedge.rows === 3, '林障是 3×3（原来的 4×3 格子只有 38px）');
+  var gap = Config.layoutOf('gap');
+  assertEqual(gap.placeable.length, 6, '缺口 3×3 有 6 个可放置格');
+  assertEqual(Config.validatePatrol(gap).length, 0, '缺口棋盘巡逻合法');
 });
 
 test('布局：巡逻路线连续、不穿障碍、覆盖全部合法格、首尾闭合', function () {
@@ -204,6 +207,10 @@ test('交互：战场补给与撤销按钮的点击热区 ≥36px 且不压波�
   assert(undo.h >= 30 && undo.w >= 120, '撤销按钮热区足够大');
   assert(undo.y > Layout.shop.card.y + Layout.shop.card.h, '撤销按钮在卡片下方');
   assert(undo.y + undo.h <= Layout.shop.start.y, '撤销按钮不压「立即开战」');
+  var toggle = Layout.shop.toggle;
+  assert(toggle && toggle.h >= 36 && toggle.w >= 80, '战斗中的商店开关热区足够大');
+  assert(toggle.x + toggle.w <= Layout.supply.repair.x - 4, '商店开关不压修补按钮');
+  assert(toggle.y + toggle.h <= Layout.preview.y - 12, '商店开关不压波次预览');
 });
 
 test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () {
@@ -737,25 +744,39 @@ test('购买：显式类型 + 扣费 + 放到指定空格', function () {
   assertEqual(battle.bought.spear, 1, '统计购买次数');
 });
 
-test('购买：战斗阶段拒绝，准备阶段才允许', function () {
+test('购买：战斗中也能买（有金币 + 空格即可），不再锁商店', function () {
   var battle = new Battle({ seed: 12, levelIndex: 1, loadout: ['spear', 'bow'] });
+  battle.coins = 100;
   battle.startWave();
   assertEqual(battle.state, 'fighting', '进入战斗');
+  assertEqual(battle.shopOpen(), true, '战斗中商店仍开放');
   var cell = emptyCell(battle);
+  var before = battle.coins;
   var result = battle.buy('spear', cell);
-  assertEqual(result.ok, false, '战斗中不能买');
-  assertEqual(result.reason, 'phase', '原因是阶段');
+  assertEqual(result.ok, true, '战斗中能买');
+  assertEqual(battle.board.at(cell).type, 'spear', '买到的符印放到空格');
+  assertEqual(battle.coins, before - Config.priceOf('spear'), '照常扣费');
+  assertEqual(battle.liveBuys, 1, '记录战斗中购买次数');
 });
 
 test('购买：数量上限 / 种类上限 / 金币不足 / 池外类型', function () {
   var battle = new Battle({ seed: 13, levelIndex: 1, loadout: ['spear', 'bow'] });
   battle.coins = 500;
-  // 数量上限 3
+  // 准备阶段数量上限 3
   assert(battle.buy('spear', emptyCell(battle)).ok, '第 1 枚');
   assert(battle.buy('spear', emptyCell(battle)).ok, '第 2 枚');
   assert(battle.buy('bow', emptyCell(battle)).ok, '第 3 枚');
-  assertEqual(battle.buy('spear', emptyCell(battle)).reason, 'limitCount', '第 4 枚被数量上限拦截');
-  assertEqual(battle.board.items().length, 3, '上限真实生效');
+  assertEqual(battle.board.items().length, 3, '数量上限 3 已经占满');
+  // 满格但场上有同种 1 阶 → 允许「买下即合成」（不新增道具，不突破数量上限）
+  var bowCell = battle.board.items().filter(function (entry) {
+    return entry.item.type === 'bow';
+  })[0].index;
+  var mergedBuy = battle.buy('bow', bowCell);
+  assert(mergedBuy.ok && mergedBuy.merged, '满格时同种同阶可以买下即合成');
+  assertEqual(battle.board.at(bowCell).level, 2, '合成到 2 阶');
+  assertEqual(battle.board.items().length, 3, '数量没有突破上限');
+  // 没有同种 1 阶、也没有空格 → 数量上限拦截
+  assertEqual(battle.buy('bow', emptyCell(battle)).reason, 'limitCount', '第 4 枚被数量上限拦截');
 
   // 第二关 typeLimit=2 / countLimit=3：商店若提供第三种，仍会被种类上限拦住
   var battle2 = new Battle({ seed: 14, levelIndex: 1, loadout: ['spear', 'bow'] });
@@ -766,8 +787,7 @@ test('购买：数量上限 / 种类上限 / 金币不足 / 池外类型', funct
   assertEqual(battle2.buy('herb', emptyCell(battle2)).reason, 'limitType',
     '第 3 种被种类上限拦截');
   assertEqual(battle2.buy('spear', emptyCell(battle2)).ok, true, '同种仍可继续买');
-  assertEqual(battle2.buy('bow', emptyCell(battle2)).reason, 'limitCount',
-    '数量上限 3，第 4 枚被拦截');
+  assertEqual(battle2.board.items().length, 3, '同种购买没有新增道具（走买下即合成）');
 
   var battle3 = new Battle({ seed: 15, levelIndex: 0, loadout: ['spear'] });
   battle3.coins = 1;
@@ -776,7 +796,7 @@ test('购买：数量上限 / 种类上限 / 金币不足 / 池外类型', funct
   assertEqual(battle3.buy('bow', emptyCell(battle3)).reason, 'pool', '商店不提供的类型');
 });
 
-test('购买：放到障碍/篝火/已占用格会被拒绝', function () {
+test('购买：放到障碍/篝火会被拒绝，占用格只能同种同阶合成', function () {
   var battle = new Battle({ seed: 16, levelIndex: 4, loadout: ['frost'] });
   battle.coins = 100;
   var blocked = battle.layout.blocked[0];
@@ -784,7 +804,15 @@ test('购买：放到障碍/篝火/已占用格会被拒绝', function () {
   assertEqual(battle.buy('frost', battle.layout.campfire).reason, 'campfire', '篝火格');
   var cell = emptyCell(battle);
   assert(battle.buy('frost', cell).ok, '正常放置');
-  assertEqual(battle.buy('frost', cell).reason, 'occupied', '已占用');
+  var stacked = battle.buy('frost', cell);
+  assert(stacked.ok && stacked.merged, '同格再买会叠成 2 阶');
+  assertEqual(battle.buy('frost', cell).reason, 'level', '2 阶格不能再垫 1 阶');
+  var other = new Battle({ seed: 161, levelIndex: 4, loadout: ['frost'] });
+  other.coins = 100;
+  other.shopTypes = ['frost', 'spear'];
+  var cell2 = emptyCell(other);
+  assert(other.buy('frost', cell2).ok, '放霜纹');
+  assertEqual(other.buy('spear', cell2).reason, 'type', '不同种类的占用格不能买');
 });
 
 test('出售：返还金币并空出格子与种类名额', function () {
@@ -838,20 +866,20 @@ test('准备阶段：30 秒真实倒计时，期间不刷怪，可随时立即�
   assertEqual(battle.startWave().reason, 'phase', '战斗中不能重复开始');
 });
 
-test('准备阶段：倒计时结束自动开第 1 波，之后商店永久关闭', function () {
+test('准备阶段：倒计时结束自动开第 1 波，商店不再关闭', function () {
   var battle = new Battle({ seed: 23, levelIndex: 1, loadout: ['spear', 'bow'] });
   var before = battle.board.items().length;
   advanceReal(battle, Config.PREP_FIRST + 0.5);
   assertEqual(battle.state, 'fighting', '倒计时结束自动进入战斗');
   assertEqual(battle.wave, 1, '自动开的是第 1 波');
-  assertEqual(battle.shopClosed, true, '第 1 波开始后商店关闭');
-  assertEqual(battle.shopOpen(), false, 'shopOpen 为 false');
+  assertEqual(battle.shopClosed, false, '商店不再随第 1 波关闭');
+  assertEqual(battle.shopOpen(), true, 'shopOpen 为 true');
+  battle.coins = 100;
   var cell = battle.layout.placeable[0];
   var bought = battle.buy('spear', cell);
-  assertEqual(bought.ok, false, '战斗阶段不能购买');
-  assertEqual(bought.reason, 'phase', '购买被阶段拦下');
-  assertEqual(battle.board.items().length, before, '棋盘没有被改动');
-  assertEqual(battle.sell(cell).reason, 'phase', '战斗阶段不能出售');
+  assertEqual(bought.ok, true, '战斗阶段可以购买');
+  assertEqual(battle.board.items().length, before + 1, '棋盘多了一枚符印');
+  assertEqual(battle.sell(cell).reason, 'phase', '出售仍然只在准备阶段');
 });
 
 test('准备阶段：引导未完成时倒计时暂停，完成后继续', function () {
@@ -895,8 +923,9 @@ test('波间：清空一波后进入 2.5 秒间隔并自动开下一波', functi
   assertClose(battle.settleTimer, Config.INTERMISSION, 0.001, '间隔 2.5 秒');
   var events = battle.drainEvents();
   assert(events.some(function (e) { return e.t === 'intermission'; }), '产出 intermission 事件');
-  assertEqual(battle.shopOpen(), false, '波间也没有商店');
-  assertEqual(battle.buy('spear', battle.layout.placeable[0]).ok, false, '波间不能买');
+  assertEqual(battle.shopOpen(), true, '波间商店同样开放');
+  battle.coins = 100;
+  assertEqual(battle.buy('spear', battle.layout.placeable[0]).ok, true, '波间可以买');
   advanceReal(battle, Config.INTERMISSION - 0.4);
   assertEqual(battle.state, 'intermission', '间隔没到不开波');
   advanceReal(battle, 0.6);
@@ -904,22 +933,24 @@ test('波间：清空一波后进入 2.5 秒间隔并自动开下一波', functi
   assertEqual(battle.wave, 2, '开的是第 2 波');
 });
 
-test('战斗中：不能买/卖，但仍可以拖动合成', function () {
+test('战斗中：可以买，也仍可拖动合成，只是不能出售', function () {
   var battle = new Battle({ seed: 25, levelIndex: 1, loadout: ['spear'] });
   var cells = battle.layout.placeable;
   var a = battle.board.createItem('spear', 1);
   var b = battle.board.createItem('spear', 1);
   battle.board.place(cells[0], a);
   battle.board.place(cells[1], b);
+  battle.coins = 100;
   battle.startWave();
   advanceReal(battle, 0.2);
   assertEqual(battle.state, 'fighting', '已经开战');
-  assertEqual(battle.buy('spear', cells[2]).reason, 'phase', '战斗中不能买');
+  assertEqual(battle.buy('spear', cells[2]).ok, true, '战斗中能买');
   assertEqual(battle.sell(cells[0]).reason, 'phase', '战斗中不能卖');
   var merged = battle.merge(cells[0], cells[1]);
   assert(merged.ok, '战斗中仍可合成');
   assertEqual(battle.board.at(cells[1]).level, 2, '合成到 2 阶');
   var moved = battle.move(cells[1], cells[2]);
+  // cells[2] 上刚买了新符印：拖动会交换位置
   assert(moved.ok, '战斗中可拖动换位');
 });
 
@@ -1509,18 +1540,19 @@ test('巡逻：反应优先级 怪物 > 符印 > 篝火', function () {
 
 /* ------------------------------ 第一关引导 ------------------------------ */
 
-test('引导：分步推进 买 → 放 → 合 → 开波 → 充能', function () {
+test('引导：分步推进 买 → 放 → 开波 → 充能（合可不合）', function () {
   var state = Tutorial.create();
   assertEqual(Tutorial.current(state).id, 'buy', '从买开始');
-  assertEqual(Tutorial.canStartWave(state), false, '开始波次被门控');
+  assertEqual(Tutorial.canStartWave(state), false, '第一枚放好前不能开波');
   assertEqual(Tutorial.advance(state, 'place').changed, false, '乱序事件不跳步');
   assertEqual(Tutorial.advance(state, 'select').changed, true, '选中商店符印 → 第 2 步');
   assertEqual(Tutorial.current(state).id, 'place', '进入放置步骤');
+  assertEqual(Tutorial.canStartWave(state), false, '放置前仍不能开波');
   Tutorial.advance(state, 'place');
-  assertEqual(Tutorial.canStartWave(state), false, '合成前仍不能开波');
-  Tutorial.advance(state, 'merge');
-  assertEqual(Tutorial.current(state).id, 'start', '进入开波步骤');
-  assertEqual(Tutorial.canStartWave(state), true, '合成后解锁开始波次');
+  assertEqual(Tutorial.current(state).id, 'start', '放好第一枚直接进入开波步骤');
+  assertEqual(Tutorial.canStartWave(state), true, '放好第一枚即可开波（不强制合成）');
+  assertEqual(Tutorial.advance(state, 'merge').changed, false, '合成不再是必经步骤');
+  assertEqual(Tutorial.current(state).id, 'start', '合成事件不会跳步');
   Tutorial.advance(state, 'start');
   assertEqual(Tutorial.current(state).id, 'charge', '进入充能步骤');
   var done = Tutorial.advance(state, 'charge');
@@ -1528,6 +1560,23 @@ test('引导：分步推进 买 → 放 → 合 → 开波 → 充能', function
   assertEqual(Tutorial.serialize(state), '1', '完成状态可序列化');
   assertEqual(Tutorial.shouldShow('1'), false, '只出现一次');
   assertEqual(Tutorial.shouldShow('0'), true, '未看过时出现');
+});
+
+test('引导：第一枚放置会锁定，开战前不能挪动/出售，但可以合成，开战后解锁', function () {
+  var battle = new Battle({ seed: 240, levelIndex: 0, loadout: ['spear'] });
+  var cell = battle.layout.placeable[0];
+  var bought = battle.buy('spear', cell);
+  assert(bought.ok, '第一枚买下');
+  bought.item.locked = true;
+  var other = battle.layout.placeable[1];
+  assertEqual(battle.move(cell, other).reason, 'locked', '锁定后不能拖走');
+  assertEqual(battle.sell(cell).reason, 'locked', '锁定后不能出售');
+  var second = battle.buy('spear', other);
+  assert(second.ok, '第二枚照常可以放');
+  assert(battle.merge(other, cell).ok, '锁定只挡挪动/出售，合成（升级）仍然允许');
+  assertEqual(battle.board.at(cell).level, 2, '合成为 2 阶');
+  battle.startWave();
+  assertEqual(battle.board.at(cell).locked, false, '开战后解锁');
 });
 
 test('引导：可以跳过，跳过等同于完成并解锁开波', function () {
@@ -1964,7 +2013,158 @@ test('平衡：第 5 关纯单体（矛+弓）不再是 0%', function () {
   assert(wins >= 1, '纯单体在 L5 至少能赢一局，实际=' + wins + '/' + seeds);
 });
 
+test('战斗中购买：有空格就能买，棋盘满时靠同种同阶，实在没有才 noRoom', function () {
+  var battle = new Battle({ seed: 250, levelIndex: 1, loadout: ['spear', 'bow'] });
+  battle.coins = 400;
+  battle.startWave();
+  var cells = battle.layout.placeable;
+  for (var i = 0; i < cells.length; i++) {
+    assert(battle.buy('spear', cells[i]).ok, '铺满第 ' + (i + 1) + ' 格');
+  }
+  assertEqual(battle.board.items().length, cells.length, '棋盘铺满');
+  assertEqual(battle.firstEmptyCell(), -1, '没有空格');
+  assertEqual(battle.buyBlockReason('spear'), null, '同种 1 阶在场上 → 仍允许买');
+  var mergedBuy = battle.buy('spear', cells[0]);
+  assert(mergedBuy.ok && mergedBuy.merged, '买下即合成');
+  assertEqual(battle.mergeBuys >= 1, true, '记录买下即合成次数');
+  // 把场上所有 1 阶都叠成 2 阶后：既没空格，也没有同种同阶可垫
+  var guard = 0;
+  while (battle.mergeTargetFor('spear') >= 0 && guard < 12) {
+    guard++;
+    assert(battle.buy('spear', battle.mergeTargetFor('spear')).ok, '继续同种叠阶');
+  }
+  var hasL1 = battle.board.items().some(function (entry) {
+    return entry.item.type === 'spear' && entry.item.level === 1;
+  });
+  assertEqual(hasL1, false, '场上没有 1 阶矛');
+  assertEqual(battle.buyBlockReason('spear'), 'noRoom', '没空格也没有同种同阶 → noRoom');
+  assertEqual(battle.buy('spear', cells[0]).reason, 'level', '2 阶格不能再垫 1 阶');
+});
 
+test('战斗中购买：仍受本关符印种类上限约束', function () {
+  var battle = new Battle({ seed: 251, levelIndex: 1, loadout: ['spear', 'bow'] });
+  battle.shopTypes = ['spear', 'bow', 'herb'];
+  battle.coins = 500;
+  battle.startWave();
+  assert(battle.buy('spear', battle.firstEmptyCell()).ok, '第 1 种');
+  assert(battle.buy('bow', battle.firstEmptyCell()).ok, '第 2 种（2/2）');
+  assertEqual(battle.buy('herb', battle.firstEmptyCell()).reason, 'limitType',
+    '战斗中也不能超过种类上限');
+  assertEqual(battle.typesOnBoard().length, 2, '场上只有两种');
+});
+
+test('后期关卡：种类上限 4/5，棋盘与池配置有变化', function () {
+  assertEqual(Config.LEVELS[3].typeLimit, 4, 'L4 上限 4 种');
+  assertEqual(Config.LEVELS[4].typeLimit, 4, 'L5 上限 4 种');
+  assertEqual(Config.LEVELS[5].typeLimit, 5, 'L6 上限 5 种');
+  var layouts = {};
+  Config.LEVELS.slice(3).forEach(function (level) { layouts[level.layout] = true; });
+  assert(Object.keys(layouts).length >= 2, '后期关卡使用不同棋盘');
+  assertEqual(Config.LEVELS[5].layout, 'gap', 'L6 换成缺口棋盘');
+  var gap = Config.layoutOf('gap');
+  assertEqual(gap.placeable.length, 6, '缺口 3×3 有 6 个可放置格');
+  assertEqual(Config.validatePatrol(gap).length, 0, '缺口棋盘巡逻合法');
+  var combos = {};
+  Config.LEVELS.forEach(function (level) {
+    combos[level.pool.slice().sort().join(',') + '|' + level.typeLimit] = true;
+  });
+  assert(Object.keys(combos).length >= 4, '每关的池/种类组合不完全相同');
+});
+
+test('抗性：L5 组合抗（火 + 霜），L6 单抗火，其它伤害不受影响', function () {
+  var l5 = new Battle({ seed: 301, levelIndex: 4, loadout: ['spear', 'flame', 'frost'] });
+  var e = l5.spawnEnemy('mite');
+  e.hp = 5000;
+  e.maxHp = 5000;
+  var before = e.hp;
+  l5.hitEnemy(e, 100, 'flame');
+  assertClose(before - e.hp, 70, 0.001, 'L5 火伤 -30%');
+  var hp2 = e.hp;
+  l5.hitEnemy(e, 100, 'frost');
+  assertClose(hp2 - e.hp, 80, 0.001, 'L5 霜伤 -20%（组合抗性）');
+  var hp3 = e.hp;
+  l5.hitEnemy(e, 100, 'spear');
+  assertClose(hp3 - e.hp, 100, 0.001, '同一关的矛不受影响');
+  var hp4 = e.hp;
+  l5.hitEnemy(e, 2, 'ember');
+  assertClose(hp4 - e.hp, 2, 0.001, '篝火反灼不吃抗性');
+  assert(l5.resistBlocked >= 50, '抗性削掉的伤害有统计');
+
+  var l6 = new Battle({ seed: 302, levelIndex: 5, loadout: ['flame', 'spear'] });
+  var e6 = l6.spawnEnemy('mite');
+  e6.hp = 5000;
+  e6.maxHp = 5000;
+  var h0 = e6.hp;
+  l6.hitEnemy(e6, 100, 'flame');
+  assertClose(h0 - e6.hp, 60, 0.001, 'L6 火伤 -40%');
+  var h2 = e6.hp;
+  l6.hitEnemy(e6, 100, 'spear');
+  assertClose(h2 - e6.hp, 100, 0.001, '矛不在抗性表里，照常');
+});
+
+test('优惠：弓 +20% 伤害 / 暴击 +15% / 单体命中减速，每关最多两项', function () {
+  // 关掉暴击随机性，只看固定倍率
+  function bowShot(levelIndex) {
+    var battle = new Battle({ seed: 310 + levelIndex, levelIndex: levelIndex, loadout: ['bow'] });
+    battle.shopTypes = ['bow'];
+    battle.coins = 200;
+    var cell = battle.layout.placeable[0];
+    assert(battle.buy('bow', cell).ok, '买弓');
+    var target = battle.spawnEnemy('mite');
+    target.x = 1.2;
+    target.y = 0;
+    target.hp = 100000;
+    target.maxHp = 100000;
+    battle.rng.next = function () { return 1; };
+    battle.fireSigil(cell, battle.board.at(cell), Config.sigilStats('bow', 1));
+    assert(battle.projectiles.length > 0, '有弹道');
+    return battle.projectiles[0].damage;
+  }
+  assertClose(bowShot(0), 18, 0.001, '无优惠关卡：基础 18');
+  assertClose(bowShot(1), 18 * 1.2, 0.001, 'L2 弓 +20%');
+
+  function spearShot(levelIndex, roll) {
+    var battle = new Battle({ seed: 320 + levelIndex, levelIndex: levelIndex, loadout: ['spear'] });
+    battle.shopTypes = ['spear'];
+    battle.coins = 200;
+    var cell = battle.layout.placeable[0];
+    assert(battle.buy('spear', cell).ok, '买矛');
+    var target = battle.spawnEnemy('mite');
+    target.x = 1.2;
+    target.y = 0;
+    target.hp = 100000;
+    target.maxHp = 100000;
+    battle.rng.next = function () { return roll; };
+    battle.fireSigil(cell, battle.board.at(cell), Config.sigilStats('spear', 1));
+    return battle.projectiles[0];
+  }
+  assertEqual(spearShot(0, 0.2).crit, false, '没有暴击优惠：0.2 不暴击');
+  var crit = spearShot(2, 0.2); // L3 critEdge
+  assertEqual(crit.crit, true, 'L3 暴击 +15% 后 0.2 也暴击');
+  assertClose(crit.damage, 78 * Config.CRIT.mult, 0.001, '暴击 1.8 倍');
+
+  var slowBattle = new Battle({ seed: 330, levelIndex: 3, loadout: ['spear'] });
+  var slowEnemy = slowBattle.spawnEnemy('mite');
+  slowEnemy.hp = 1000;
+  slowBattle.hitEnemy(slowEnemy, 10, 'spear');
+  assertClose(slowEnemy.hitSlowTimer, Config.PERKS.chillEdge.slowTime, 1e-9, 'L4 单体命中挂减速');
+  assertClose(slowEnemy.hitSlowFactor, Config.PERKS.chillEdge.slowFactor, 1e-9, '减速 30%');
+  var plain = new Battle({ seed: 331, levelIndex: 0, loadout: ['spear'] });
+  var plainEnemy = plain.spawnEnemy('mite');
+  plainEnemy.hp = 1000;
+  plain.hitEnemy(plainEnemy, 10, 'spear');
+  assertEqual(plainEnemy.hitSlowTimer || 0, 0, '没有优惠的关卡不减速');
+
+  Config.LEVELS.forEach(function (level) {
+    var ids = (level.rule && level.rule.perks) || [];
+    assert(ids.length <= Config.MAX_PERKS, level.name + ' 最多两项优惠');
+    ids.forEach(function (id) { assert(Config.PERKS[id], '优惠 id 合法: ' + id); });
+    assertEqual(Config.perksOf(level).length, ids.length, 'perksOf 与配置一致');
+  });
+  assertEqual(Config.perksOf(Config.LEVELS[5]).length, 2, 'L6 带两项优惠');
+  assertEqual(Config.resistOf(Config.LEVELS[5]).length, 1, 'L6 是单抗性');
+  assertEqual(Config.resistOf(Config.LEVELS[4]).length, 2, 'L5 是组合抗性');
+});
 
 cases.forEach(function (item) {
   try {

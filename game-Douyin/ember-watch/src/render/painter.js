@@ -67,6 +67,34 @@
     ctx.fillText(str, x, y);
   }
 
+  /**
+   * 折行：中文按字符宽度折，最多 maxLines 行，最后一行超出补省略号。
+   * 只用于携带界面的关卡说明（v2.11 的 tip 变长，单行会被画布裁掉）。
+   */
+  function wrapText(ctx, str, maxWidth, size, weight, maxLines) {
+    ctx.font = font(size, weight || '600');
+    var lines = [];
+    var line = '';
+    var cut = false;
+    for (var i = 0; i < str.length; i++) {
+      var test = line + str[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        if (lines.length === maxLines - 1) { cut = true; break; }
+        lines.push(line);
+        line = str[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    if (cut) {
+      var last = lines[maxLines - 1] || '';
+      while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + '…';
+    }
+    return lines;
+  }
+
   function alphaColor(hex, alpha) {
     var h = hex.replace('#', '');
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -2206,6 +2234,19 @@
     txt(ctx, '守下 ' + battle.waveCleared + '/' + battle.totalWaves, 462, 30, 12, '#e6c479', 'right', '600');
     txt(ctx, '击杀 ' + battle.kills, 168, 30, 9.5, 'rgba(226,212,180,0.55)', 'left', '600');
 
+    // 关卡效果（抗性 / 优惠）：进场就能读到，方便按关卡配阵容
+    var effectBits = [];
+    C.resistOf(battle.level).forEach(function (item) {
+      effectBits.push('抗' + item.name + ' ' + Math.round(item.value * 100) + '%');
+    });
+    C.perksOf(battle.level).forEach(function (perk) {
+      effectBits.push(perk.short);
+    });
+    if (effectBits.length) {
+      txt(ctx, effectBits.join(' · '), 18, 41, 8.5, 'rgba(220,196,148,0.88)', 'left', '600',
+        'rgba(12,10,6,0.65)');
+    }
+
     // 波次节点
     var track = UI.hud.waveTrack;
     var totalWaves = battle.totalWaves;
@@ -2350,12 +2391,24 @@
   }
 
   /**
-   * 战场补给（第 1 波后商店关闭，金币的消耗口在这里）：
-   * 修补篝火 / 疾风加速，各有关卡内次数上限与冷却，禁用时写明原因。
+   * 战场补给（金币的另一个消耗口）：修补篝火 / 疾风加速，各有关卡内次数上限与冷却。
+   * 左侧「商店」按钮在战斗中随时展开守夜商店（取消购买限制后可以边打边买）。
    */
   function drawSupply(ctx, app) {
     var battle = app.battle;
     if (!battle || battle.state === 'prep' || battle.isTerminal()) return;
+    // 商店开关（展开时面板自带「收起商店」，这里不再画第二个）
+    var toggle = UI.shop.toggle;
+    if (toggle && !app.shopOpenUi) {
+      fillRoundRect(ctx, toggle.x, toggle.y, toggle.w, toggle.h, 15, 'rgba(34,40,28,0.94)');
+      strokeRoundRect(ctx, toggle.x, toggle.y, toggle.w, toggle.h, 15,
+        'rgba(150,190,120,0.6)', 1.2);
+      txt(ctx, '商店', toggle.x + toggle.w / 2, toggle.y + 15, 11.5,
+        '#dff0cd', 'center', '700');
+      txt(ctx, '战斗中可买', toggle.x + toggle.w / 2, toggle.y + 28, 8,
+        'rgba(206,222,190,0.75)', 'center', '500');
+    }
+    if (app.shopOpenUi) return;
     for (var i = 0; i < C.SUPPLY_ORDER.length; i++) {
       var id = C.SUPPLY_ORDER[i];
       var def = C.SUPPLIES[id];
@@ -2582,27 +2635,30 @@
     }
   }
 
-  /** 第一波前的准备商店：价格 / 上限 / 效果 / 出售 / 倒计时（之后永久关闭） */
+  /** 守夜商店：准备阶段常驻；战斗中展开后边打边买（不再随第 1 波关闭） */
   function drawShop(ctx, app) {
     var battle = app.battle;
-    if (!battle || battle.state !== 'prep') return;
+    if (!battle || !app.shopVisible()) return;
+    var live = battle.state !== 'prep';
     var shop = UI.shop;
     var panel = shop.panel;
     fillRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20, 'rgba(20,17,11,0.9)');
-    strokeRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20, 'rgba(200,160,86,0.6)', 1.6);
+    strokeRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 20,
+      live ? 'rgba(214,180,96,0.75)' : 'rgba(200,160,86,0.6)', 1.6);
 
-    var cap = Math.min(battle.level.countLimit, battle.layout.placeable.length);
+    var cap = battle.boardCap();
     var items = battle.board.items();
     var types = battle.typesOnBoard();
-    txt(ctx, '守夜商店', panel.x + 14, panel.y + 16, 12.5, '#f0d8a4', 'left', '700');
+    txt(ctx, live ? '商店 · 战斗中' : '守夜商店', panel.x + 14, panel.y + 16, 12.5,
+      '#f0d8a4', 'left', '700');
     txt(ctx, '符印 ' + items.length + '/' + cap + ' · 种类 ' + types.length + '/'
       + battle.level.typeLimit + ' · 余烬 ' + battle.coins,
-      panel.x + 78, panel.y + 16, 9.5, 'rgba(224,206,172,0.85)', 'left', '600');
+      panel.x + (live ? 104 : 78), panel.y + 16, 9.5, 'rgba(224,206,172,0.85)', 'left', '600');
 
-    // 倒计时（出售按钮出现时让位，倒计时在顶部状态条也能看到）
+    // 倒计时（出售按钮出现时让位，倒计时在顶部状态条也能看到）；战斗中换成购买说明
     var selected = app.selection !== null && app.selection !== undefined
       ? battle.board.at(app.selection) : null;
-    if (selected) {
+    if (selected && !live) {
       var sellRect = shop.sell;
       fillRoundRect(ctx, sellRect.x, sellRect.y, sellRect.w, sellRect.h, 13,
         'rgba(96,64,28,0.95)');
@@ -2610,6 +2666,14 @@
         'rgba(232,185,85,0.85)', 1.2);
       txt(ctx, '出售 +' + C.sellValue(selected.type, selected.level),
         sellRect.x + sellRect.w / 2, sellRect.y + 16, 10.5, '#ffe2a0', 'center', '700');
+    } else if (live) {
+      // 战斗中：没有倒计时，改成「现在为什么能买」的说明
+      fillRoundRect(ctx, shop.timer.x, shop.timer.y, shop.timer.w, shop.timer.h, 13,
+        'rgba(44,52,30,0.92)');
+      strokeRoundRect(ctx, shop.timer.x, shop.timer.y, shop.timer.w, shop.timer.h, 13,
+        'rgba(150,200,120,0.6)', 1.1);
+      txt(ctx, '有空格 / 同种同阶即可继续买', shop.timer.x + shop.timer.w / 2,
+        shop.timer.y + 17, 9.5, '#cfeaa8', 'center', '700');
     } else {
       var paused = !!battle.prepPaused;
       var timerText = paused
@@ -2682,13 +2746,18 @@
       ctx.restore();
 
       if (block) {
-        txt(ctx, block === 'limitCount' ? '数量已满' : '种类已满',
-          rect.x + rect.w - 8, rect.y + 15, 8.5, 'rgba(226,120,90,0.85)', 'right', '700');
+        txt(ctx, block === 'limitType' ? '种类已满'
+          : (block === 'limitCount' ? '数量已满' : '棋盘已满'),
+        rect.x + rect.w - 8, rect.y + 15, 8.5, 'rgba(226,120,90,0.85)', 'right', '700');
       }
     }
 
     // 出售撤销 / 操作提示带（卡片区与「立即开战」之间）
     var undo = shop.undo;
+    // 商店种类 ≥4 时卡片会排两行，提示带就没地方了：直接不画，免得压在卡片上
+    var cardRows = Math.ceil(battle.shopTypes.length / shop.card.cols);
+    var cardBottom = shop.card.y + cardRows * (shop.card.h + shop.card.gapY) - shop.card.gapY;
+    var hintRoom = cardBottom <= undo.y;
     if (battle.lastSell && battle.lastSell.timer > 0) {
       var last = battle.lastSell;
       var lastDef = C.SIGILS[last.type];
@@ -2699,8 +2768,9 @@
         '#ffe2a0', 'center', '700');
       txt(ctx, '−' + last.refund + ' 币 · ' + Math.ceil(last.timer) + 's',
         undo.x + undo.w / 2, undo.y + 26, 8.5, 'rgba(238,220,186,0.8)', 'center', '600');
-    } else {
-      txt(ctx, '点选符印可出售 · 拖动同种同阶可合成',
+    } else if (hintRoom) {
+      txt(ctx, live ? '战斗中：点卡片 → 点空格放下 / 点同种 1 阶直接合成'
+        : '点选符印可出售 · 拖动同种同阶可合成',
         240, undo.y + 13, 9.5,
         'rgba(198,182,150,0.6)', 'center', '500');
       // 波末利息说明：让「花掉 vs 留着」的取舍在准备阶段就能看到
@@ -2710,15 +2780,17 @@
         interest > 0 ? 'rgba(232,196,120,0.85)' : 'rgba(186,172,142,0.55)', 'center', '600');
     }
 
-    // 立即开始：引导没走完时禁点（倒计时也暂停，不会打断引导）
+    // 立即开始 / 收起商店：准备阶段引导没走完时禁点
     var canStart = app.canStartWave();
     var btn = shop.start;
-    if (canStart) {
+    if (live) {
+      drawButton(ctx, btn, '收起商店（战斗继续）', 'primary');
+    } else if (canStart) {
       drawButton(ctx, btn, '立即开战（' + battle.prepRemaining().toFixed(0) + 's 后自动）', 'primary');
     } else {
       fillRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(58,48,30,0.9)');
       strokeRoundRect(ctx, btn.x, btn.y, btn.w, btn.h, 20, 'rgba(140,120,80,0.6)', 1.4);
-      txt(ctx, '先完成引导：买 → 放 → 合', btn.x + btn.w / 2, btn.y + btn.h / 2 + 1,
+      txt(ctx, '先跟着引导：买 → 放第一枚', btn.x + btn.w / 2, btn.y + btn.h / 2 + 1,
         12.5, 'rgba(220,200,160,0.8)', 'center', '600');
     }
   }
@@ -3159,7 +3231,25 @@
 
     txt(ctx, '第 ' + (app.levelIndex + 1) + ' 关 · ' + level.name, 240, 140, 22,
       '#f2d79a', 'center', '700', 'rgba(30,20,8,0.8)');
-    txt(ctx, level.tip, 240, 168, 10.5, 'rgba(214,194,154,0.72)', 'center', '600');
+    var tipLines = wrapText(ctx, level.tip, 424, 10.5, '600', 2);
+    var tipTop = tipLines.length > 1 ? 160 : 168;
+    for (var tl = 0; tl < tipLines.length; tl++) {
+      txt(ctx, tipLines[tl], 240, tipTop + tl * 13, 10.5, 'rgba(214,194,154,0.72)', 'center', '600');
+    }
+
+    // 本关抗性与优惠：配阵容前先看清「怪抗什么 / 这一关奖励什么」
+    var levelEffects = [];
+    C.resistOf(level).forEach(function (item) {
+      levelEffects.push('抗' + item.name + ' ' + Math.round(item.value * 100) + '%');
+    });
+    C.perksOf(level).forEach(function (perk) {
+      levelEffects.push(perk.name + '（' + perk.short + '）');
+    });
+    if (levelEffects.length) {
+      var effectY = tipTop + (tipLines.length - 1) * 13 + 18;
+      txt(ctx, '关卡效果：' + levelEffects.join(' · '), 240, effectY, 9.5,
+        'rgba(232,196,130,0.92)', 'center', '600');
+    }
 
     var typeCount = {};
     for (var i = 0; i < app.loadout.length; i++) typeCount[app.loadout[i]] = true;
@@ -3452,13 +3542,24 @@
     var alpha = Math.min(1, toast.life / 0.3);
     ctx.save();
     ctx.globalAlpha = alpha;
+    // 关卡机制说明会比较长：折成最多 3 行，避免像 v2.10 那样被画布裁掉
+    var lines = wrapText(ctx, toast.text, 424, 12.5, '600', 4);
+    var lineH = 16;
+    var h = lines.length > 1 ? 18 + lines.length * lineH : 34;
+    var top = 249 - h / 2;
     ctx.font = font(12.5, '600');
-    var w = ctx.measureText(toast.text).width + 34;
-    fillRoundRect(ctx, W / 2 - w / 2, 232, w, 34, 17, 'rgba(18,14,9,0.92)');
-    strokeRoundRect(ctx, W / 2 - w / 2, 232, w, 34, 17,
+    var measured = 0;
+    for (var i = 0; i < lines.length; i++) {
+      measured = Math.max(measured, ctx.measureText(lines[i]).width);
+    }
+    var w = Math.min(462, measured + 34);
+    fillRoundRect(ctx, W / 2 - w / 2, top, w, h, 17, 'rgba(18,14,9,0.92)');
+    strokeRoundRect(ctx, W / 2 - w / 2, top, w, h, 17,
       toast.tone === 'warn' ? 'rgba(226,120,90,0.6)' : 'rgba(200,160,86,0.5)', 1);
-    txt(ctx, toast.text, W / 2, 249, 12.5,
-      toast.tone === 'warn' ? '#f0b49e' : '#f0dda8', 'center', '600');
+    for (var l = 0; l < lines.length; l++) {
+      txt(ctx, lines[l], W / 2, top + h / 2 + (l - (lines.length - 1) / 2) * lineH, 12.5,
+        toast.tone === 'warn' ? '#f0b49e' : '#f0dda8', 'center', '600');
+    }
     ctx.restore();
   }
 

@@ -54,7 +54,9 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     ended: '这一局已经结束了',
     limitCount: '已达到本关的符印数量上限',
     limitType: '已达到本关的符印种类上限',
-    phase: '商店只在第一波开战前开放',
+    noRoom: '棋盘没有空格，也没有同种同阶可以合成',
+    locked: '引导放置的符印已固定',
+    phase: '这一步只能在准备阶段操作',
     blocked: '这里是障碍，放不了符印',
     pool: '本关商店不提供这种符印',
     empty: '这里没有符印',
@@ -105,7 +107,9 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
 
     // 主动购买：商店选中的符印类型（点卡片 → 点空格放下）
     this.shopType = null;
-    // 第一关分步引导（买 → 放 → 合 → 开波 → 充能），只出现一次
+    // 战斗中的商店遮罩（准备阶段商店常驻，战斗中按需展开）
+    this.shopOpenUi = false;
+    // 第一关分步引导（买 → 放 → 开波 → 充能），只出现一次
     this.tutorialSeen = !Tutorial.shouldShow(this.adapter.storage.get(STORAGE_TUTORIAL));
     this.tutorial = Tutorial.create();
     // mock 广告遮罩（本地倒计时，不发真实请求）
@@ -510,15 +514,28 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     // 战场补给：第 1 波后金币的消耗口（战斗中/波间可用）
     if (this.battle.state !== 'prep' && !this.battle.isTerminal()
       && UI.supply) {
-      for (var sp = 0; sp < C.SUPPLY_ORDER.length; sp++) {
-        var supplyId = C.SUPPLY_ORDER[sp];
-        if (!UI.pointInRect(p.x, p.y, UI.supply[supplyId])) continue;
-        this.useSupply(supplyId);
+      // 商店开关：战斗中也能随时展开买符印（取消购买限制）
+      if (UI.shop.toggle && UI.pointInRect(p.x, p.y, UI.shop.toggle)) {
+        this.toggleShop();
         return;
+      }
+      if (this.shopOpenUi) {
+        // 商店展开时，面板上的「收起」按钮优先接管点击
+        if (UI.pointInRect(p.x, p.y, UI.shop.start)) {
+          this.toggleShop();
+          return;
+        }
+      } else {
+        for (var sp = 0; sp < C.SUPPLY_ORDER.length; sp++) {
+          var supplyId = C.SUPPLY_ORDER[sp];
+          if (!UI.pointInRect(p.x, p.y, UI.supply[supplyId])) continue;
+          this.useSupply(supplyId);
+          return;
+        }
       }
     }
 
-    // 准备阶段操作：开始波次 / 撤销出售 / 出售 / 商店选符印（第 1 波后商店永久关闭）
+    // 准备阶段操作：开始波次 / 撤销出售 / 出售 / 商店选符印（战斗中商店不再关闭）
     if (this.battle.state === 'prep' && this.battle.canUndoSell()
       && UI.pointInRect(p.x, p.y, UI.shop.undo)) {
       this.undoSell();
@@ -533,7 +550,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       this.sellSelected();
       return;
     }
-    var shopIndex = this.battle.shopOpen() ? this.shopCardAt(p.x, p.y) : -1;
+    var shopIndex = this.shopVisible() ? this.shopCardAt(p.x, p.y) : -1;
     if (shopIndex >= 0) {
       var type = this.battle.shopTypes[shopIndex];
       if (!type) return;
@@ -613,6 +630,12 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         var bought = battle.buy(this.shopType, index);
         if (bought.ok) {
           this.playSound('buy');
+          // 第一关引导的第一枚：放好后固定，开战前不允许再调整
+          if (this.tutorialActive() && this.tutorialCurrent()
+            && this.tutorialCurrent().id === 'place' && bought.item) {
+            bought.item.locked = true;
+            this.showToast('引导放置已固定 · 开战后可以自由调整');
+          }
           this.shopType = null;
           this.advanceTutorial('place');
         } else {
@@ -627,9 +650,25 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         this.selection = null;
       } else {
         this.showToast(battle.shopOpen()
-          ? '先在下方商店选一种守夜符'
-          : '商店已关闭 · 可以拖动符印合成', 'warn');
+          ? '先在下方商店选一种守夜符（战斗中也能买）'
+          : '战斗中：点左下「商店」可以继续买', 'warn');
       }
+      this.consumeEvents();
+      return;
+    }
+
+    // 商店选中类型 + 点同种 1 阶符印 → 买下即合成（棋盘铺满时的唯一继续购买方式）
+    if (this.shopType && item.type === this.shopType && item.level === 1) {
+      var quick = battle.buy(this.shopType, index);
+      if (quick.ok) {
+        this.playSound('buy');
+        this.showToast('买下即合成 · ' + C.SIGILS[quick.type].name + ' 2 阶');
+        this.shopType = null;
+      } else {
+        this.playSound('error');
+        this.showToast(REJECT_TEXT[quick.reason] || '现在不能合成', 'warn');
+      }
+      this.advanceTutorial('merge');
       this.consumeEvents();
       return;
     }
@@ -671,6 +710,20 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       if (UI.pointInRect(x, y, UI.cellRect(i))) return i;
     }
     return -1;
+  };
+
+  /** 商店当前是否可见：准备阶段常驻；战斗中需要点「商店」展开 */
+  App.prototype.shopVisible = function () {
+    var battle = this.battle;
+    if (!battle || !battle.shopOpen()) return false;
+    return battle.state === 'prep' || !!this.shopOpenUi;
+  };
+
+  /** 战斗中商店遮罩的开关（收起时清掉已选类型，避免误放） */
+  App.prototype.toggleShop = function () {
+    this.shopOpenUi = !this.shopOpenUi;
+    if (!this.shopOpenUi) this.shopType = null;
+    this.playSound('click');
   };
 
   /** 商店卡片命中：返回 shopTypes 的下标 */
@@ -747,7 +800,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.showToast('已跳过第一关引导');
   };
 
-  /** 开始波次：第一关引导要求先完成「买 → 放 → 合」 */
+  /** 开始波次：第一关引导只要求「选商店 → 放第一枚」 */
   App.prototype.canStartWave = function () {
     if (!this.battle || this.battle.state !== 'prep') return false;
     if (!this.tutorialActive()) return true;
@@ -758,7 +811,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     if (!this.battle || this.battle.state !== 'prep') return;
     if (!this.canStartWave()) {
       this.playSound('error');
-      this.showToast('先跟着引导：买 → 放 → 合', 'warn');
+      this.showToast('先跟着引导：买 → 放第一枚', 'warn');
       return;
     }
     var result = this.battle.startWave();
@@ -900,6 +953,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.battle = null;
     this.paused = false;
     this.shopType = null;
+    this.shopOpenUi = false;
     this.introCard = null;
     this.introQueue.length = 0;
     this.loadout = Sigils.defaultLoadout(C.LEVELS[this.levelIndex]);
@@ -958,6 +1012,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.speed = 1;
     this.selection = null;
     this.shopType = null;
+    // 战斗中的商店遮罩：点「商店」按钮展开（准备阶段默认展开）
+    this.shopOpenUi = false;
     this.press = null;
     this.drag = null;
     this.hoverCell = -1;
@@ -1013,6 +1069,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     this.introCard = null;
     this.selection = null;
     this.shopType = null;
+    this.shopOpenUi = false;
     this.drag = null;
     this.press = null;
     this.endTimer = 0;
