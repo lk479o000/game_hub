@@ -262,9 +262,25 @@
             fx.showBanner('烽火连天', '全屏灼烧', '#b8452c');
             break;
           case 'heroSkill':
-            audio.play('hero');
-            fx.ring(ev.x, ev.y, 'rgba(168,52,42,0.7)', 140, 6);
-            fx.embers(ev.x, ev.y, 12);
+            // 每个武将的技能有自己的形状（anim/heroes）与音色/震屏
+            world.playSkill(ev);
+            var hdef = C.HEROES[ev.hero];
+            fx.ring(ev.x, ev.y, hdef ? hdef.color : 'rgba(168,52,42,0.7)', 140, 6);
+            if (ev.hero === 'zhangfei') {
+              audio.play('stomp'); fx.shake(7);
+              fx.inkBurst(ev.x, ev.y, 14, 'rgba(74,64,56,0.7)', 150);
+            } else if (ev.hero === 'guanyu') {
+              audio.play('cleave'); fx.shake(5); fx.whiteFlash(0.08);
+            } else if (ev.hero === 'zhaoyun') {
+              audio.play('pierce'); fx.shake(3);
+            } else if (ev.hero === 'huangzhong') {
+              audio.play('shoot'); fx.goldBurst(ev.x, ev.y, 10);
+            } else if (ev.hero === 'liubei') {
+              audio.play('hero');
+              fx.ring(ev.x, ev.y, 'rgba(63,122,78,0.6)', 110, 4);
+            } else {
+              audio.play('hero'); fx.embers(ev.x, ev.y, 12);
+            }
             break;
           case 'charge':
             audio.play('charge');
@@ -655,6 +671,7 @@
       // 选中框与职责文字画在兵牌上面
       world.drawSelection(ctx, game, selectedUnit, time, false);
       world.drawMarks(ctx);
+      world.drawSkills(ctx);
       world.drawProjectiles(ctx);
       world.drawSwaps(ctx);
       world.drawRipples(ctx);

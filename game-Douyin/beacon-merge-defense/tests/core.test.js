@@ -9,6 +9,7 @@ var GM = require('../src/core/game.js');
 var Records = require('../src/core/records.js');
 var Bots = require('./audit/bots.js');
 var Anim = require('../src/render/anim.js');
+var Heroes = require('../src/render/heroes.js');
 
 var Game = GM.Game;
 var B = C.LAYOUT.board;
@@ -1195,6 +1196,43 @@ test('第 8 波：双督军 + 巫医护航，督军攻城更快', function () {
   assert.strictEqual(elites[0].count, 1, '第 8 波应有 1 名督军（绕最外一路）');
   assert.ok((w.plan || []).some(function (p) { return p.kind === 'healer'; }), '应有巫医护航');
   assert.strictEqual(C.ENEMIES.elite.wall.interval, 5.5, '督军攻城间隔应为 5.5s');
+});
+
+test('武将视觉身份：六名武将各有独立的棋牌外形 / 武器 / 命中 / 技能', function () {
+  var keys = Object.keys(C.HEROES).sort();
+  assert.deepStrictEqual(Object.keys(Heroes.STYLES).sort(), keys, '每个武将都必须有视觉条目');
+  var frames = {}, weapons = {}, hits = {}, skills = {};
+  keys.forEach(function (k) {
+    var st = Heroes.STYLES[k];
+    ['frame', 'weapon', 'hit', 'skill', 'tile', 'border', 'glyph', 'emblem'].forEach(function (f) {
+      assert.ok(st[f], k + ' 缺少 ' + f);
+    });
+    frames[st.frame] = 1;
+    weapons[st.weapon] = 1;
+    hits[st.hit] = 1;
+    skills[st.skill] = 1;
+  });
+  assert.strictEqual(Object.keys(frames).length, 6, '六种棋牌外形应互不相同');
+  assert.strictEqual(Object.keys(weapons).length, 6, '六种武器轨迹应互不相同');
+  assert.strictEqual(Object.keys(hits).length, 6, '六种命中特效应互不相同');
+  assert.strictEqual(Object.keys(skills).length, 6, '六种技能表现应互不相同');
+});
+
+test('武将打击：近战命中生成专属命中印，技能生成专属技能层', function () {
+  var an = Anim.create();
+  an.attack({ uid: 1, hero: 'guanyu', anim: 'slash', from: { x: 0, y: 0 }, to: { x: 60, y: 0 } });
+  assert.ok(an.info().marks >= 1, '关羽命中应留下月牙印');
+  an.update(0.3);
+  an.clear();
+  an.attack({ uid: 2, hero: 'huangzhong', anim: 'shoot', from: { x: 0, y: 0 }, to: { x: 150, y: 0 } });
+  assert.strictEqual(an.info().arrows, 1, '黄忠应射箭');
+  an.update(0.2);
+  assert.ok(an.info().marks >= 1, '黄忠箭矢落点应有金色命中');
+  an.clear();
+  an.skill({ hero: 'zhangfei', x: 100, y: 200, lane: 2 });
+  assert.strictEqual(an.info().skills, 1, '张飞怒吼应生成技能层');
+  an.update(0.7);
+  assert.strictEqual(an.info().skills, 0, '技能层应自动结束');
 });
 
 process.stdout.write('\n通过 ' + pass + ' / ' + (pass + fail) + '\n');
