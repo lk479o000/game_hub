@@ -61,11 +61,13 @@ function summarize(kind) {
   runs.forEach(function (r) {
     r.waves.forEach(function (w) {
       var k = 'w' + w.id;
-      if (!perWave[k]) perWave[k] = { dur: [], hp: [], n: 0, cleared: 0, atk: [], spawn: [] };
+      if (!perWave[k]) perWave[k] = { dur: [], hp: [], n: 0, cleared: 0, atk: [], spawn: [], lastSpawn: [], lastDeath: [] };
       perWave[k].n += 1;
       if (w.dur !== undefined) perWave[k].dur.push(w.dur);
       if (w.firstAtk !== null && w.firstAtk !== undefined) perWave[k].atk.push(w.firstAtk);
       if (w.firstSpawnT !== null && w.firstSpawnT !== undefined) perWave[k].spawn.push(w.firstSpawnT);
+      if (w.lastSpawnT !== null && w.lastSpawnT !== undefined) perWave[k].lastSpawn.push(w.lastSpawnT);
+      if (w.lastDeath !== null && w.lastDeath !== undefined) perWave[k].lastDeath.push(w.lastDeath);
       perWave[k].hp.push((w.hpBefore || 0) - (w.hpAfter || 0));
       if (w.cleared) perWave[k].cleared += 1;
     });
@@ -80,6 +82,8 @@ function summarize(kind) {
       avgHpLoss: r1(mean(p.hp)),
       firstSpawn: r1(mean(p.spawn)),
       firstAtk: r1(mean(p.atk)),
+      lastSpawn: r1(mean(p.lastSpawn)),
+      lastDeath: r1(mean(p.lastDeath)),
       reached: p.n,
       clearRate: pct(p.cleared, p.n),
       pressure: require(path.join(__dirname, '../../src/core/rules.js')).wavePressure(
@@ -117,6 +121,29 @@ function summarize(kind) {
     avgMaxLevel: r1(mean(runs.map(function (r) { return r.maxLevel; }))),
     lv4: runs.filter(function (r) { return r.maxLevel >= 4; }).length,
     lv5: runs.filter(function (r) { return r.maxLevel >= 5; }).length,
+    avgDrawEqMax: r1(mean(runs.map(function (r) { return r.drawEqMax; }))),
+    avgDrawEqTotal: r1(mean(runs.map(function (r) { return r.drawEqTotal; }))),
+    draws: (function () {
+      var out = {};
+      runs.forEach(function (r) {
+        Object.keys(r.draws).forEach(function (t) {
+          out[t] = out[t] || { pieces: 0, eq: 0 };
+          out[t].pieces += r.draws[t].pieces;
+          out[t].eq += r.draws[t].eq;
+        });
+      });
+      Object.keys(out).forEach(function (t) { out[t].pieces = r1(out[t].pieces / runs.length); out[t].eq = r1(out[t].eq / runs.length); });
+      return out;
+    })(),
+    mergesByLevel: (function () {
+      var out = {};
+      runs.forEach(function (r) {
+        Object.keys(r.mergesByLevel).forEach(function (k) { out[k] = (out[k] || 0) + r.mergesByLevel[k]; });
+      });
+      Object.keys(out).forEach(function (k) { out[k] = r1(out[k] / runs.length); });
+      return out;
+    })(),
+    avgChargeHits: r1(mean(runs.map(function (r) { return r.chargeHits; }))),
     avgSkill: r1(mean(runs.map(function (r) { return r.trace.skillUses; }))),
     avgUpgrades: r1(mean(runs.map(function (r) { return r.trace.upgrades; }))),
     avgStomps: r1(mean(runs.map(function (r) { return r.stomps; }))),
@@ -196,6 +223,17 @@ BOT_KINDS.forEach(function (k) {
     s.avgLeaks + ' | ' + s.bossReached + '/' + s.bossKilled + ' |');
 });
 L.push('');
+L.push('## 抽卡与合成路径（贪心，均值）');
+var dg = summaries.greedy;
+L.push('- 单局抽到兵牌折合 1 阶：合计 ' + dg.avgDrawEqTotal + '，其中最多的一路 ' + dg.avgDrawEqMax);
+Object.keys(dg.draws).sort().forEach(function (t) {
+  L.push('- ' + t + '：' + dg.draws[t].pieces + ' 张 / 折合 ' + dg.draws[t].eq + ' 张 1 阶');
+});
+var mb = dg.mergesByLevel;
+L.push('- 合成次数：2 阶 ' + (mb[2] || 0) + '，3 阶 ' + (mb[3] || 0) + '，4 阶 ' + (mb[4] || 0) +
+  '，5 阶 ' + (mb[5] || 0) + '；出现 4 阶 ' + dg.lv4 + '/' + dg.n + ' 局，5 阶 ' + dg.lv5 + '/' + dg.n + ' 局');
+L.push('- 冲锋命中：' + dg.avgChargeHits + ' 次/局');
+L.push('');
 L.push('## 失败波次分布');
 BOT_KINDS.forEach(function (k) {
   var f = summaries[k].failWaves;
@@ -220,11 +258,11 @@ BOT_KINDS.forEach(function (k) {
 L.push('');
 L.push('## 逐波：时长 / 掉命 / 到达率（全部机器人合并）');
 L.push('');
-L.push('| 波 | 压力(有效血) | 平均时长 | 平均掉命 | 首次出兵 | 首次交火 | 到达局数 | 清波率 |');
-L.push('|---|---|---|---|---|---|---|---|');
+L.push('| 波 | 压力(有效血) | 平均时长 | 平均掉命 | 首次出兵 | 末次出兵 | 最后击杀 | 首次交火 | 到达局数 | 清波率 |');
+L.push('|---|---|---|---|---|---|---|---|---|---|');
 summaries.greedy.waves.forEach(function (w) {
   L.push('| ' + w.wave + ' | ' + Math.round(w.pressure) + ' | ' + w.avgDur + 's | ' + w.avgHpLoss + ' | ' +
-    w.firstSpawn + 's | ' + w.firstAtk + 's | ' + w.reached + ' | ' + w.clearRate + '% |');
+    w.firstSpawn + 's | ' + w.lastSpawn + 's | ' + w.lastDeath + 's | ' + w.firstAtk + 's | ' + w.reached + ' | ' + w.clearRate + '% |');
 });
 L.push('');
 L.push('## 规则拒收计数（全部局合计）');

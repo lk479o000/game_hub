@@ -142,6 +142,40 @@ function boardUnitTypes(game) {
 
 function cx(col) { return B.x + col * B.cell + B.cell / 2; }
 
+// 玩家会把同兵同阶的两个兵拖到一起：机器人也必须会，否则永远合不出高阶。
+// 但只在「同一排」或「被拖走的那排暂时没敌人」时才合，避免为了合成把防线拉空。
+function consolidate(game, meta) {
+  var groups = {};
+  for (var i = 0; i < game.board.length; i++) {
+    var u = game.board[i];
+    if (!u || u.isFrag || u.hero) continue;
+    if (u.level >= C.LEVELS.max) continue;
+    var k = u.type + ':' + u.level;
+    if (!groups[k]) groups[k] = [];
+    groups[k].push(i);
+  }
+  var keys = Object.keys(groups);
+  for (var gi = 0; gi < keys.length; gi++) {
+    var arr = groups[keys[gi]];
+    if (arr.length < 2) continue;
+    var pairs = [];
+    for (var a = 0; a < arr.length; a++) {
+      for (var b = a + 1; b < arr.length; b++) {
+        var la = Math.floor(arr[a] / B.cols), lb = Math.floor(arr[b] / B.cols);
+        var sameLane = la === lb;
+        var safe = laneEnemies(game, la) === 0 || laneUnits(game, la) >= 2;
+        if (!sameLane && !safe) continue;
+        pairs.push({ dst: arr[a], src: arr[b], score: (sameLane ? 100 : 0) + laneEnemies(game, lb) * 10 - (arr[a] % B.cols) });
+      }
+    }
+    if (!pairs.length) continue;
+    pairs.sort(function (x, y) { return y.score - x.score; });
+    var pr = pairs[0];
+    var r = game.moveUnit(Math.floor(pr.src / B.cols), pr.src % B.cols, Math.floor(pr.dst / B.cols), pr.dst % B.cols);
+    if (r.ok && r.kind === 'merge') meta.merges += 1;
+  }
+}
+
 // 玩家看到红圈会把兵拖走：首领蓄力时把危险格里的兵向左挪
 function dodgeStomp(game, meta) {
   var boss = game.boss;
@@ -298,6 +332,7 @@ function makeBot(kind) {
     step: function (game, meta) {
       recruitPolicy(game);
       playTray(game, meta);
+      consolidate(game, meta);
       upgradePolicy(game, meta);
       skillPolicy(game, meta);
       dodgeStomp(game, meta);
@@ -320,7 +355,8 @@ function runOne(kind, seed, opts) {
     goldAt: {}, unitsAt: {}, rejects: {},
     costPaid: [], leaks: 0, stomps: 0, firstWaveClearT: null, blockedT: 0,
     frags: 0, shovels: 0, bossSpawnT: null, bossDownT: null, summons: 0,
-    maxCol: 1, maxLevel: 1, traySum: 0, traySamples: 0, skillUses: 0, upgrades: 0
+    maxCol: 1, maxLevel: 1, traySum: 0, traySamples: 0, skillUses: 0, upgrades: 0,
+    draws: {}, mergesByLevel: {}, chargeHits: 0, chargeEvents: 0
   };
   var waveLog = [];
   var curWave = null;
@@ -337,7 +373,9 @@ function runOne(kind, seed, opts) {
       lastWaveId = game.wave.id;
       curWave = {
         id: game.wave.id, title: game.wave.title, start: game.elapsed, hpBefore: game.baseHp,
-        cleared: false, firstSpawnT: game.queue.length ? game.queue[0].t : null, firstAtk: null
+        cleared: false, firstSpawnT: game.queue.length ? game.queue[0].t : null, firstAtk: null,
+        lastSpawnT: game.queue.length ? game.queue[game.queue.length - 1].t : null,
+        spawnCount: game.queue.length, lastDeath: null
       };
       waveLog.push(curWave);
     }
@@ -371,11 +409,19 @@ function runOne(kind, seed, opts) {
     var evs = game.events;
     for (var i = 0; i < evs.length; i++) {
       var e = evs[i];
-      if (e.type === 'enemyDead') note('firstKillT', game.elapsed);
+      if (e.type === 'enemyDead') {
+        note('firstKillT', game.elapsed);
+        if (curWave) curWave.lastDeath = Math.round((game.elapsed - curWave.start) * 10) / 10;
+      }
       else if (e.type === 'unitAttack' && curWave && curWave.firstAtk === null) {
         curWave.firstAtk = Math.round((game.elapsed - curWave.start) * 10) / 10;
       }
-      else if (e.type === 'merge') note('firstMergeT', game.elapsed);
+      else if (e.type === 'merge') {
+        note('firstMergeT', game.elapsed);
+        trace.mergesByLevel[e.level] = (trace.mergesByLevel[e.level] || 0) + 1;
+      }
+      else if (e.type === 'charge') trace.chargeEvents += 1;
+      else if (e.type === 'chargeHit') trace.chargeHits += (e.count || 1);
       else if (e.type === 'place') note('firstDeployT', game.elapsed);
       else if (e.type === 'dig') {
         note('firstDigT', game.elapsed);
@@ -392,6 +438,11 @@ function runOne(kind, seed, opts) {
         trace.costPaid.push(e.cost);
         if (e.piece && e.piece.kind === 'frag') trace.frags += 1;
         if (e.piece && e.piece.kind === 'shovel') trace.shovels += 1;
+        if (e.piece && e.piece.kind === 'unit') {
+          var d = trace.draws[e.piece.type] || (trace.draws[e.piece.type] = { pieces: 0, eq: 0 });
+          d.pieces += 1;
+          d.eq += Math.pow(2, e.piece.level - 1);
+        }
       }
       else if (e.type === 'heroForm') trace.heroFormed = (trace.heroFormed || 0) + 1;
       else if (e.type === 'waveClear') {
@@ -445,6 +496,10 @@ function runOne(kind, seed, opts) {
     trayAvg: Math.round(trace.traySum / Math.max(1, trace.traySamples) * 100) / 100,
     maxCol: trace.maxCol, maxLevel: trace.maxLevel || 1, dodges: meta.dodges || 0,
     frags: trace.frags, shovels: trace.shovels,
+    draws: trace.draws, mergesByLevel: trace.mergesByLevel,
+    chargeEvents: trace.chargeEvents, chargeHits: trace.chargeHits,
+    drawEqTotal: (function () { var n = 0; for (var k in trace.draws) n += trace.draws[k].eq; return n; })(),
+    drawEqMax: (function () { var m = 0; for (var k in trace.draws) m = Math.max(m, trace.draws[k].eq); return m; })(),
     bossSpawnT: trace.bossSpawnT, bossDownT: trace.bossDownT,
     bossMinHp: trace.bossMinHp === undefined ? null : trace.bossMinHp,
     bossMaxHp: trace.bossMaxHp || null,

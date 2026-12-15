@@ -489,6 +489,62 @@ test('践踏：先 0.9s 定身预警再造成伤害（可躲）', function () {
   assert.ok(stompDmg >= C.ENEMIES.boss.stomp.dmg, '践踏落地应造成范围伤害，实际 ' + stompDmg);
 });
 
+test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
+  var g = new Game({ seed: 31 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  var e2 = g._spawnEnemy(3, 'foot');
+  e2.x = 360;
+  var e3 = g._spawnEnemy(2, 'foot');
+  e3.x = 320;
+  put(g, 3, 0, 'rider', 1);
+  var hp2 = e2.hp, hp3 = e3.hp, knocks = 0;
+  for (var i = 0; i < 60 * 6; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'knockback') knocks += 1;
+    g.events.length = 0;
+  }
+  assert.ok(e2.hp < hp2, '身后敌人应被冲锋贯穿');
+  assert.ok(knocks >= 1, '被贯穿的敌人应被击退');
+  assert.strictEqual(e3.hp, hp3, '另外一排不受伤');
+});
+
+test('征兵向已有兵种倾斜：持有越多权重越高', function () {
+  var g = new Game({ seed: 32 });
+  var u = g._makeUnit('blade', 3);
+  g._place(u, 3, 0);
+  var map = {};
+  g._typeWeights().forEach(function (p) { map[p[0]] = p[1]; });
+  assert.ok(map.blade > map.bow, '已有刀兵权重应高于没有的弓兵');
+  assert.strictEqual(map.spear, 1);
+});
+
+test('弓手无目标时快步推进（避免波次被拖长）', function () {
+  var g = new Game({ seed: 33 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(0, 'archer');
+  var x0 = e.x;
+  for (var i = 0; i < 60; i++) { g.tick(1 / 60); g.events.length = 0; }
+  var moved = x0 - e.x;
+  assert.ok(moved > C.ENEMIES.archer.speed * 1.3,
+    '无目标推进应快于基础速度，实际 ' + moved.toFixed(1) + 'px/s');
+});
+
+test('第 4 波不再是全关最长的波（出怪窗口 + 弓手推进）', function () {
+  var w4 = C.WAVES[3], w5 = C.WAVES[4];
+  var window4 = w4.firstDelay + (w4.plan.reduce(function (a, p) { return a + p.count; }, 0) - 1) * w4.gap[1];
+  var window5 = w5.firstDelay + (w5.plan.reduce(function (a, p) { return a + p.count; }, 0) - 1) * w5.gap[1];
+  assert.ok(window4 < window5, '第 4 波出怪窗口应短于第 5 波，实际 ' + window4.toFixed(1) + ' vs ' + window5.toFixed(1));
+  assert.ok(C.ENEMIES.archer.advance > 1, '弓手需要无目标加速');
+});
+
 test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', function () {
   var g = new Game({ seed: 21 });
   function clearWave(idx) {

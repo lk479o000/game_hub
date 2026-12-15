@@ -56,7 +56,9 @@
     },
     rider: {
       key: 'rider', glyph: '骑', name: '轻骑', family: 'rider',
-      dmg: 12.5, rate: 0.66, range: 1.05, hp: 76, blocks: true, anim: 'charge',
+      dmg: 12.5, rate: 0.66, range: 2.3, hp: 76, blocks: true, anim: 'charge',
+      // 冲锋周期：每 3.5 秒（按攻击次数折算）一次冲锋，贯穿 + 击退整列敌人
+      chargeCd: 3.5,
       color: '#2f2a24', accent: '#7a4b1f', desc: '首击冲锋，高攻高血'
     }
   };
@@ -114,7 +116,7 @@
     },
     archer: {
       key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 30, dmg: 7, rate: 1.25,
-      range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true
+      range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
     },
     boss: {
       key: 'boss', glyph: '王', name: '蛮王', hp: 1100, speed: 20, dmg: 26, rate: 1.15,
@@ -142,7 +144,7 @@
       reward: { gold: 42, merit: 2, shovel: 1, fragLeft: true }, tip: '喘息之机：补给丰厚，可从容扩张'
     },
     {
-      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.5, 2.0],
+      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.2, 1.6],
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 5 }, { kind: 'archer', count: 4 }],
       reward: { gold: 24, merit: 1 }, tip: '敌弓手在远处放箭，用我方弓/枪抢先输出'
     },
@@ -209,6 +211,8 @@
     level2Chance: 0.16,
     level3Chance: 0.05,
     lateLevelUp: 0.25,
+    // 征兵向「你已经在用的兵种」轻微倾斜：不改变总抽数，只降低凑不齐同兵种的挫败感
+    typeBias: 0.25,
     fragmentFromWave: 2
   };
 

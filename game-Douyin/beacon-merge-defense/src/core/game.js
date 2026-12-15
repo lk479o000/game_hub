@@ -316,7 +316,9 @@
           });
         }
       } else if (!e.stompWarn) {
-        e.x -= e.speed * dt;
+        // 弓手没有目标时会快步推进：否则清掉本路守军后要花十几秒才走到城墙，波次被拖长
+        var adv = e.ranged ? (C.ENEMIES[e.kind].advance || 1) : 1;
+        e.x -= e.speed * adv * dt;
       }
 
       if (e.x <= C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6) {
@@ -428,10 +430,16 @@
       u.cd = 1 / stats.rate;
 
       var dmg = stats.dmg;
-      if (u.type === 'rider' && u.chargeTarget !== target.uid) {
-        u.chargeTarget = target.uid;
-        dmg *= 2.4;
-        this._emit({ type: 'charge', x: u._x, y: u._y });
+      if (u.type === 'rider') {
+        u.chargeT = (u.chargeT || 0) + 1 / stats.rate;
+        if (u.chargeT >= C.UNITS.rider.chargeCd) {
+          u.chargeT = 0;
+          dmg *= 2.4;
+          var pierced = this._chargePierce(u, target, dmg);
+          this._chargeKnockback(target);
+          for (var pi = 0; pi < pierced.length; pi++) this._chargeKnockback(pierced[pi]);
+          this._emit({ type: 'charge', x: u._x, y: u._y });
+        }
       }
       this._hitEnemy(target, dmg, u);
       u.flash = 0.22;
@@ -443,8 +451,39 @@
     }
   };
 
-  Game.prototype._liveStats = function (u) {
-    if (u.hero) return R.heroStats(u.hero, this.passive);
+  // 轻骑冲锋贯穿：目标身后 2 格内、同排最多 2 名敌人吃 60% 伤害。
+  // 这是骑兵不可替代的职责——只有它能一击打穿扎堆的一列敌人。
+  Game.prototype._chargePierce = function (u, target, dmg) {
+    var reach = target.x + B.cell * 2.5;
+    var hits = [];
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e === target || e.hp <= 0) continue;
+      if (e.lane !== target.lane) continue;
+      if (e.x < target.x || e.x > reach) continue;
+      hits.push(e);
+    }
+    hits.sort(function (a, b) { return a.x - b.x; });
+    hits = hits.slice(0, 3);
+    for (var k = 0; k < hits.length; k++) this._hitEnemy(hits[k], dmg * 0.7, u);
+    if (hits.length) this._emit({ type: 'chargeHit', count: hits.length + 1, x: target.x, y: cy(target.lane) });
+    return hits;
+  };
+
+  // 冲锋撞击：把目标往后顶 0.8 格（首领免疫）。这是骑兵独有的「控场」职责——
+  // 弓手负责输出，只有骑兵能把压到脸上的敌人重新顶回去，换来重新集火的时间。
+  Game.prototype._chargeKnockback = function (target) {
+    if (!target || target.boss) return;
+    var maxX = B.x + B.cols * B.cell + 34;
+    var nx = Math.min(maxX, target.x + B.cell * 0.8);
+    if (nx > target.x) {
+      target.x = nx;
+      target.knock = 0.18;
+      this._emit({ type: 'knockback', x: target.x, y: cy(target.lane), lane: target.lane });
+    }
+  };
+
+  Game.prototype._liveStats = function (u) {    if (u.hero) return R.heroStats(u.hero, this.passive);
     return R.unitStats(u.type, u.level, this.passive);
   };
 
@@ -549,6 +588,22 @@
     return { ok: true, piece: piece, cost: cost, slot: slot };
   };
 
+  Game.prototype._typeWeights = function () {
+    var bias = C.DRAW.typeBias || 0;
+    var counts = {};
+    C.UNIT_ORDER.forEach(function (t) { counts[t] = 0; });
+    var i, u, p;
+    for (i = 0; i < this.board.length; i++) {
+      u = this.board[i];
+      if (u && u.type && counts[u.type] !== undefined) counts[u.type] += Math.pow(2, u.level - 1);
+    }
+    for (i = 0; i < this.tray.length; i++) {
+      p = this.tray[i];
+      if (p && p.kind === 'unit' && counts[p.type] !== undefined) counts[p.type] += Math.pow(2, p.level - 1);
+    }
+    return C.UNIT_ORDER.map(function (t) { return [t, 1 + bias * counts[t]]; });
+  };
+
   Game.prototype._rollPiece = function () {
     var pick = this.rng.weighted([
       ['unit', C.DRAW.base],
@@ -564,7 +619,7 @@
       var pool = this.rng.chance(0.68) ? lefts : rights;
       return this._piece('frag', null, 1, this.rng.pick(pool));
     }
-    var type = this.rng.pick(C.UNIT_ORDER);
+    var type = C.DRAW.typeBias > 0 ? this.rng.weighted(this._typeWeights()) : this.rng.pick(C.UNIT_ORDER);
     var lvl = 1;
     if (this.rng.chance(C.DRAW.level3Chance)) lvl = 3;
     else if (this.rng.chance(C.DRAW.level2Chance)) lvl = 2;
