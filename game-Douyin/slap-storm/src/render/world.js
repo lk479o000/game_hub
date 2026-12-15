@@ -20,7 +20,8 @@
     normal: { body: '#66d4ff', dark: '#2b6f9c', skin: '#ffd8b6', glow: '#bff0ff' },
     runner: { body: '#ffb057', dark: '#a85a18', skin: '#ffd8b6', glow: '#ffe0a8' },
     rich: { body: '#ffd75e', dark: '#b07a0d', skin: '#ffe2bd', glow: '#fff2b0' },
-    tank: { body: '#c79bff', dark: '#6b3fa0', skin: '#f0c9a6', glow: '#e6d2ff' }
+    tank: { body: '#c79bff', dark: '#6b3fa0', skin: '#f0c9a6', glow: '#e6d2ff' },
+    boss: { body: '#ff5e78', dark: '#8c1f33', skin: '#ffd8b6', glow: '#ffb0c0' }
   };
 
   function hexToRgb(hex) {
@@ -72,6 +73,8 @@
     this.coins = [];
     this.floaters = [];
     this.flashes = [];
+    this.manuals = [];
+    this.aim = null;
     this.palmVisual = {};
     this.specks = [];
     var seed = 1337;
@@ -99,6 +102,8 @@
     if (!event) return;
     if (event.type === 'slap') {
       this.onSlap(event);
+    } else if (event.type === 'manual') {
+      this.onManual(event);
     } else if (event.type === 'kill') {
       this.onKill(event);
     } else if (event.type === 'escape') {
@@ -107,12 +112,81 @@
       this.confetti(this.layout.width / 2, this.layout.arena.y + this.layout.arena.h * 0.4, 10, '#ffd75e');
     } else if (event.type === 'achievement') {
       this.confetti(this.layout.width / 2, this.layout.arena.y + 60, 26, '#7fffe0');
+      this.addShake(3);
+    } else if (event.type === 'bossSpawn') {
+      this.addShake(6);
+    } else if (event.type === 'bossDown') {
+      this.addShake(11);
+      this.flashScreen('#ffe9a8', 0.22, 0.26);
+      this.confetti(this.layout.width / 2, this.layout.arena.y + this.layout.arena.h * 0.45, 30, '#ff9fb0');
+    } else if (event.type === 'levelClear') {
+      this.addShake(9);
+      this.confetti(this.layout.width / 2, this.layout.arena.y + 46, 34, '#8fffd8');
+    } else if (event.type === 'levelFail') {
+      this.addShake(5);
+      this.flashScreen('#ff6f8f', 0.2, 0.32);
+    }
+  };
+
+  World.prototype.addShake = function (amount) {
+    this.shake = Math.max(this.shake, amount);
+  };
+
+  World.prototype.flashScreen = function (color, alpha, life) {
+    this.flashes.push({ t: 0, life: life || 0.2, color: color, alpha: alpha || 0.2 });
+  };
+
+  // 手动补掌：轻掌 / 重掌两档，落点叠两层冲击环 + 残影手掌
+  World.prototype.onManual = function (event) {
+    var p = this.camera.project(event.x, 0, event.z);
+    var heavy = event.power === 2;
+    this.addShake(heavy ? 10 : 4.5);
+    this.manuals.push({
+      x: event.x,
+      z: event.z,
+      t: 0,
+      life: heavy ? 0.4 : 0.3,
+      power: heavy ? 2 : 1
+    });
+    this.shockwaves.push({
+      x: event.x, z: event.z, t: 0, life: heavy ? 0.5 : 0.38,
+      radius: 0.4, power: heavy ? 1.9 : 1.0, color: heavy ? '#ffd76a' : '#bff3ff'
+    });
+    if (heavy) {
+      this.shockwaves.push({
+        x: event.x, z: event.z, t: -0.06, life: 0.62,
+        radius: 0.5, power: 2.5, color: '#ff9fb0'
+      });
+    }
+    var count = heavy ? 20 : 9;
+    for (var i = 0; i < count; i++) {
+      var angle = Math.PI * 2 * (i / count) + (i % 3) * 0.15;
+      var speed = (heavy ? 46 : 26) + (i % 5) * 13;
+      this.particles.push({
+        x: p.x + Math.cos(angle) * 10,
+        y: p.y - 3,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed * 0.42 - (heavy ? 34 : 18),
+        g: 160,
+        r: 1.5 + (i % 3) * 1.2,
+        life: 0.32 + (i % 4) * 0.07,
+        max: 0.62,
+        color: heavy ? '#ffe9a8' : '#d8f4ff'
+      });
+    }
+    if (event.crits > 0) {
+      this.flashScreen('#fff2c0', 0.16, 0.16);
+      this.addShake(3);
     }
   };
 
   World.prototype.onSlap = function (event) {
     var p = this.camera.project(event.x, 0, event.z);
-    this.shake = Math.max(this.shake, event.empty ? 1.6 : Math.min(8, 3 + event.kills * 0.45));
+    this.addShake(event.empty ? 1.4 : Math.min(7, 2.4 + event.kills * 0.6));
+    if (event.crits > 0) {
+      this.addShake(2);
+      this.flashScreen('#fff2c0', 0.12, 0.12);
+    }
     this.shockwaves.push({
       x: event.x,
       z: event.z,
@@ -187,7 +261,8 @@
         life: 1.0,
         vy: 26
       });
-      this.shake = Math.max(this.shake, 6);
+      this.addShake(8);
+      this.flashScreen('#fff2c0', 0.2, 0.18);
     }
   };
 
@@ -272,6 +347,10 @@
     for (i = this.flashes.length - 1; i >= 0; i--) {
       this.flashes[i].t += dt;
       if (this.flashes[i].t >= this.flashes[i].life) this.flashes.splice(i, 1);
+    }
+    for (i = this.manuals.length - 1; i >= 0; i--) {
+      this.manuals[i].t += dt;
+      if (this.manuals[i].t >= this.manuals[i].life) this.manuals.splice(i, 1);
     }
     if (game) {
       for (var key in this.palmVisual) {
@@ -559,11 +638,25 @@
     var p = cam.project(v.x, 0, v.z);
     var popT = Math.min(1, v.popT / CONFIG.villager.spawnPopTime);
     var pop = popT < 1 ? easeOutBack(popT) : 1;
-    var s = p.s * pop;
+    var scale = v.scale || 1;
+    var s = p.s * pop * scale;
     if (s <= 0.01) return;
     var type = TYPE_COLORS[v.type] || TYPE_COLORS.normal;
     var bob = Math.abs(Math.sin(v.walkPhase)) * 0.018;
     var swing = Math.sin(v.walkPhase) * 0.06;
+
+    if (v.isBoss) {
+      var aura = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.s * 0.9);
+      aura.addColorStop(0, 'rgba(255,90,120,0.32)');
+      aura.addColorStop(0.6, 'rgba(255,80,110,0.12)');
+      aura.addColorStop(1, 'rgba(255,60,90,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 1, p.s * 0.85, p.s * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      this.drawBossBar(v, p, s);
+    }
+
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(s, s);
@@ -584,7 +677,7 @@
     bodyGrad.addColorStop(0, type.body);
     bodyGrad.addColorStop(1, type.dark);
     ctx.fillStyle = bodyGrad;
-    var bw = v.type === 'tank' ? 0.36 : 0.28;
+    var bw = v.isBoss ? 0.52 : (v.type === 'tank' ? 0.36 : 0.28);
     roundRect(ctx, -bw / 2, -0.44 - bob, bw, 0.31, 0.09);
     ctx.fill();
     ctx.strokeStyle = 'rgba(20,16,40,0.45)';
@@ -603,7 +696,7 @@
 
     // 头
     var headY = -0.54 - bob;
-    var headR = 0.105;
+    var headR = v.isBoss ? 0.135 : 0.105;
     var headGrad = ctx.createRadialGradient(-0.03, headY - 0.03, 0.01, 0, headY, headR);
     headGrad.addColorStop(0, '#fff1de');
     headGrad.addColorStop(0.55, type.skin);
@@ -667,9 +760,32 @@
       ctx.moveTo(-0.17, -0.2 - bob);
       ctx.lineTo(-0.24, -0.2 - bob);
       ctx.stroke();
+    } else if (v.isBoss) {
+      // 金色王冠
+      ctx.fillStyle = '#ffd45e';
+      ctx.beginPath();
+      ctx.moveTo(-0.115, headY - 0.085);
+      ctx.lineTo(-0.075, headY - 0.2);
+      ctx.lineTo(-0.035, headY - 0.11);
+      ctx.lineTo(0, headY - 0.22);
+      ctx.lineTo(0.035, headY - 0.11);
+      ctx.lineTo(0.075, headY - 0.2);
+      ctx.lineTo(0.115, headY - 0.085);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,70,0,0.55)';
+      ctx.lineWidth = 0.012;
+      ctx.stroke();
+      // 怒眉
+      ctx.strokeStyle = 'rgba(40,10,20,0.9)';
+      ctx.lineWidth = 0.018;
+      ctx.beginPath();
+      ctx.moveTo(-0.06, headY - 0.025);
+      ctx.lineTo(-0.02, headY + 0.005);
+      ctx.moveTo(0.06, headY - 0.025);
+      ctx.lineTo(0.02, headY + 0.005);
+      ctx.stroke();
     }
-
-    // 受击白闪
     if (v.hitT > 0) {
       ctx.globalAlpha = Math.min(0.8, v.hitT / CONFIG.villager.hitFlashTime);
       ctx.fillStyle = '#ffffff';
@@ -681,18 +797,46 @@
       ctx.globalAlpha = 1;
     }
 
-    // 壮汉血条
+    // 血条（壮汉 / Boss）
     if (v.maxHp > 1) {
-      var w = 0.24;
+      var w = v.isBoss ? 0.46 : 0.24;
+      var barH = v.isBoss ? 0.045 : 0.032;
       ctx.fillStyle = 'rgba(20,10,30,0.65)';
-      roundRect(ctx, -w / 2, headY - 0.2, w, 0.032, 0.016);
+      roundRect(ctx, -w / 2, headY - 0.22, w, barH, barH / 2);
       ctx.fill();
-      ctx.fillStyle = '#ff8fa8';
-      roundRect(ctx, -w / 2, headY - 0.2, w * Math.max(0, v.hp / v.maxHp), 0.032, 0.016);
+      ctx.fillStyle = v.isBoss ? '#ff6b8b' : '#ff8fa8';
+      roundRect(ctx, -w / 2, headY - 0.22, w * Math.max(0, v.hp / v.maxHp), barH, barH / 2);
       ctx.fill();
     }
 
     ctx.restore();
+  };
+
+  World.prototype.drawBossBar = function (v, p, s) {
+    var ctx = this.ctx;
+    var w = Math.max(112, Math.min(180, p.s * 1.4));
+    var h = 11;
+    var x = p.x - w / 2;
+    var y = p.y - Math.max(74, s * 1.35) - h;
+    ctx.fillStyle = 'rgba(14,10,24,0.82)';
+    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 6);
+    ctx.fill();
+    var g = ctx.createLinearGradient(x, y, x + w, y);
+    g.addColorStop(0, '#ff5e78');
+    g.addColorStop(0.6, '#ff9f6a');
+    g.addColorStop(1, '#ffd45e');
+    ctx.fillStyle = g;
+    roundRect(ctx, x, y, Math.max(2, w * Math.max(0, v.hp / v.maxHp)), h, 4);
+    ctx.fill();
+    ctx.font = '800 8px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe3ea';
+    ctx.fillText('BOSS', x, y - 8);
+    ctx.textAlign = 'right';
+    ctx.fillText(Math.ceil(v.hp) + ' / ' + v.maxHp, x + w, y - 8);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
   };
 
   /* ------------------------------------------------------------------ *
@@ -1014,13 +1158,119 @@
   };
 
   /* ------------------------------------------------------------------ *
+   * 手动补掌 / 落点指示
+   * ------------------------------------------------------------------ */
+
+  World.prototype.drawManualHands = function (game) {
+    var ctx = this.ctx;
+    var cam = this.camera;
+    var skin = game.skinDef();
+    for (var i = 0; i < this.manuals.length; i++) {
+      var m = this.manuals[i];
+      var u = Math.min(1, m.t / m.life);
+      var fallPhase = 0.42;
+      var y;
+      if (u < fallPhase) {
+        var k = u / fallPhase;
+        y = 2.5 * (1 - Math.pow(k, 2.2));
+      } else {
+        y = 0.1 + (u - fallPhase) * 0.5;
+      }
+      var pos = cam.project(m.x, Math.max(0.02, y), m.z);
+      var scale = (m.power === 2 ? 1.28 : 0.94) * (1 - u * 0.06);
+      var alpha = 0.62 * (1 - u * 0.72);
+
+      // 残影：两层逐渐变淡的手掌
+      for (var g = 2; g >= 1; g--) {
+        var gp = cam.project(m.x, Math.max(0.02, y + g * 0.3), m.z);
+        ctx.save();
+        ctx.globalAlpha = alpha * (0.3 - g * 0.08);
+        ctx.translate(gp.x, gp.y);
+        ctx.scale(gp.s * scale, gp.s * scale * 0.94);
+        this.drawHandShape(ctx, skin);
+        ctx.restore();
+      }
+
+      var squash = u < fallPhase ? 1 + 0.08 * (u / fallPhase) :
+        1 + 0.32 * Math.max(0, 1 - (u - fallPhase) * 5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pos.x, pos.y);
+      ctx.scale(pos.s * scale * squash, pos.s * scale * (2 - squash) * 0.9);
+      this.drawHandShape(ctx, skin);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  World.prototype.drawAim = function (state) {
+    var aim = this.aim;
+    if (!aim) return;
+    var ctx = this.ctx;
+    var cam = this.camera;
+    var p = cam.project(aim.x, 0, aim.z);
+    var s = p.s;
+    var charged = !!aim.charged;
+    var ratio = Math.max(0, Math.min(1, (aim.held || 0) / CONFIG.manual.holdTime));
+
+    ctx.save();
+    // 外圈：虚线落点
+    ctx.strokeStyle = charged ? 'rgba(255,214,110,0.92)' : 'rgba(160,235,255,0.78)';
+    ctx.lineWidth = charged ? 2.4 : 1.7;
+    if (ctx.setLineDash) ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 0.62 * s, 0.21 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+
+    // 内圈：范围填充
+    ctx.fillStyle = charged ? 'rgba(255,196,90,0.18)' : 'rgba(120,220,255,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 0.46 * s, 0.155 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 蓄力进度环
+    if (ratio > 0) {
+      ctx.strokeStyle = charged ? '#ffd45e' : 'rgba(140,230,255,0.9)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 0.62 * s, 0.21 * s, 0,
+        -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+
+    // 十字准星
+    ctx.strokeStyle = charged ? 'rgba(255,230,160,0.85)' : 'rgba(180,240,255,0.6)';
+    ctx.lineWidth = 1.2;
+    var tick = 0.1 * s;
+    ctx.beginPath();
+    ctx.moveTo(p.x - tick, p.y);
+    ctx.lineTo(p.x + tick, p.y);
+    ctx.moveTo(p.x, p.y - tick * 0.34);
+    ctx.lineTo(p.x, p.y + tick * 0.34);
+    ctx.stroke();
+
+    if (charged) {
+      ctx.font = '800 9px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText('重掌', p.x, p.y - 0.34 * s);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+  };
+
+  /* ------------------------------------------------------------------ *
    * 主绘制
    * ------------------------------------------------------------------ */
 
-  World.prototype.render = function (game, dt) {
+  World.prototype.render = function (game, dt, state) {
     var ctx = this.ctx;
     var layout = this.layout;
     var cam = this.camera;
+    this.aim = state && state.aim ? state.aim : null;
 
     ctx.fillStyle = '#080b18';
     ctx.fillRect(0, 0, layout.width, layout.height);
@@ -1044,6 +1294,7 @@
     this.drawGround(game);
     this.drawGates(game);
     this.drawGroundEffects();
+    this.drawAim(state);
 
     var i;
     var sorted = game.villagers.slice().sort(function (a, b) { return b.z - a.z; });
@@ -1054,7 +1305,16 @@
       return (b.active ? b.targetZ : (b.homeZ || 2.65)) - (a.active ? a.targetZ : (a.homeZ || 2.65));
     });
     for (i = 0; i < palms.length; i++) this.drawPalm(palms[i], game, dt);
+    this.drawManualHands(game);
     ctx.restore();
+
+    // 全屏闪白 / 闪红（暴击、Boss、失败）
+    for (i = 0; i < this.flashes.length; i++) {
+      var fl = this.flashes[i];
+      var fa = (1 - fl.t / fl.life) * (fl.alpha || 0.2);
+      ctx.fillStyle = rgba(fl.color, fa);
+      ctx.fillRect(0, layout.arena.y - 20, layout.width, layout.arena.h + 26);
+    }
 
     // 暗角
     var vig = ctx.createRadialGradient(layout.width / 2, layout.arena.y + layout.arena.h * 0.55, layout.width * 0.25, layout.width / 2, layout.arena.y + layout.arena.h * 0.55, layout.width * 0.82);

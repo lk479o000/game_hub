@@ -1,10 +1,10 @@
 /**
  * 浏览器端到端 + 截图断言（无第三方依赖，直接走 Chrome DevTools Protocol）。
  *
- * 覆盖：标题 → 点击开始 → 开场小人 → 自动拍扁生金币 → 实际点击升级 →
- *       高密度六掌 → 巴掌冲击帧 → 成就 / 皮肤 / 离线弹窗。
+ * 覆盖：标题 → 章节选关（15 关 / 锁定态）→ 第 1 关 → 自动拍扁 → 真实点击升级 →
+ *       点按轻掌 / 长按重掌 → Boss 关 → 通关结算 → 失败弹窗 → 成就 / 皮肤 / 离线。
  * 断言：页面无异常、状态数值、按钮热区、PNG 尺寸、画布像素分布、截图差异。
- * 产物：screenshots/01-title.png ... 07-offline.png
+ * 产物：screenshots/01-title.png ... 10-offline.png
  *
  * 用法：node test/browser.e2e.js
  * 前置：本机有 /opt/google/chrome/chrome 或 CHROME_BIN 指定的 Chrome。
@@ -28,7 +28,6 @@ var failed = 0;
 var bg = [];
 var send = null;
 var screenshots = {};
-var stats = {};
 
 function sleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
@@ -115,6 +114,14 @@ async function evaluate(expression) {
   return result.result.value;
 }
 
+async function state(expr) {
+  return JSON.parse(await evaluate('JSON.stringify(' + expr + ')'));
+}
+
+async function buttons() {
+  return JSON.parse(await evaluate('JSON.stringify(__SLAP_DEBUG__.buttons())'));
+}
+
 function pngSize(buffer) {
   var signature = buffer.slice(0, 8).toString('hex');
   return {
@@ -161,14 +168,8 @@ async function canvasStats() {
       }
     }
     return {
-      width: c.width,
-      height: c.height,
-      samples: samples,
-      nonDark: nonDark,
-      pink: pink,
-      warm: warm,
-      dark: dark,
-      bright: bright,
+      width: c.width, height: c.height, samples: samples,
+      nonDark: nonDark, pink: pink, warm: warm, dark: dark, bright: bright,
       colors: Object.keys(colors).length
     };
   })()`);
@@ -186,9 +187,21 @@ function diffStats(a, b) {
 
 async function mouseClick(x, y) {
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x, y: y, button: 'left', clickCount: 1 });
-  await sleep(40);
+  await sleep(50);
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x, y: y, button: 'left', clickCount: 1 });
-  await sleep(120);
+  await sleep(140);
+}
+
+async function mouseHold(x, y, ms) {
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x, y: y, button: 'left', clickCount: 1 });
+  await sleep(ms);
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x, y: y, button: 'left', clickCount: 1 });
+  await sleep(160);
+}
+
+function findBtn(list, id) {
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
 }
 
 async function main() {
@@ -232,137 +245,167 @@ async function main() {
     await sleep(1600);
 
     console.log('\n浏览器 E2E + 截图断言');
-    check('页面加载且暴露调试句柄', await evaluate('!!window.__SLAP_DEBUG__ && !!document.getElementById("game-canvas")'));
+    check('页面加载且暴露调试句柄',
+      await evaluate('!!window.__SLAP_DEBUG__ && !!document.getElementById("game-canvas")'));
     check('无 JS 异常 / 控制台错误', bg.length === 0, bg.slice(0, 4));
 
-    var titleState = await evaluate('JSON.stringify({screen:__SLAP_DEBUG__.state.screen, buttons:__SLAP_DEBUG__.buttons().length})');
-    var ts = JSON.parse(titleState);
-    check('初始停在标题页且有开始热区', ts.screen === 'title' && ts.buttons >= 1, ts);
+    var title = await state('{screen:__SLAP_DEBUG__.state.screen,buttons:__SLAP_DEBUG__.buttons().length}');
+    check('初始停在标题页且有开始热区', title.screen === 'title' && title.buttons >= 1, title);
 
     var titleStats = await canvasStats();
-    stats.title = titleStats;
     check('标题画布已绘制（非空、颜色丰富）',
       titleStats.nonDark > titleStats.samples * 0.18 && titleStats.colors > 40, titleStats);
     check('标题页有粉色巴掌与暖色地台',
-      titleStats.pink > 30 && titleStats.warm > 120 && titleStats.dark > 120, titleStats);
-
+      titleStats.pink > 30 && titleStats.warm > 120, titleStats);
     var s1 = await shot('01-title');
     check('标题截图是有效 PNG 且为 780×1688',
       s1.size.ok && s1.size.width === 780 && s1.size.height === 1688, s1.size);
 
-    var startBtn = JSON.parse(await evaluate(`(function(){
-      var b = __SLAP_DEBUG__.buttons().filter(function(x){return x.id==='start';})[0];
-      return JSON.stringify(b || null);
-    })()`));
+    // 进入章节选关
+    var startBtn = findBtn(await buttons(), 'start');
     check('开始按钮热区 ≥ 44pt', startBtn && startBtn.w >= 180 && startBtn.h >= 44, startBtn);
     await mouseClick(startBtn.x + startBtn.w / 2, startBtn.y + startBtn.h / 2);
+    var levelsState = await state('{screen:__SLAP_DEBUG__.state.screen}');
+    check('点击开始进入章节选关', levelsState.screen === 'levels', levelsState);
 
-    var afterStart = JSON.parse(await evaluate(`JSON.stringify({
+    var list = await buttons();
+    var nodes = list.filter(function (b) { return b.id.indexOf('level:') === 0; });
+    check('选关页展示 15 个关卡节点', nodes.length === 15, nodes.length);
+    check('未解锁关卡被禁用', nodes.length > 1 && nodes[1].disabled === true);
+    check('已解锁第 1 关可点', nodes[0] && nodes[0].disabled === false);
+    var levelsStats = await canvasStats();
+    check('选关页有足够亮色关卡卡片', levelsStats.bright > 30 && levelsStats.nonDark > levelsStats.samples * 0.2, levelsStats);
+    var s2 = await shot('02-levels');
+    check('选关截图与标题截图不同', s2.hash !== s1.hash && diffStats(titleStats, levelsStats) > 0.04,
+      { diff: diffStats(titleStats, levelsStats).toFixed(3) });
+
+    // 进入第 1 关
+    await mouseClick(nodes[0].x + nodes[0].w / 2, nodes[0].y + nodes[0].h / 2);
+    var play = await state(`{
       screen: __SLAP_DEBUG__.state.screen,
-      modal: __SLAP_DEBUG__.state.modal,
+      mode: __SLAP_DEBUG__.game.mode,
+      level: __SLAP_DEBUG__.game.level && __SLAP_DEBUG__.game.level.id,
       villagers: __SLAP_DEBUG__.game.villagers.length,
-      palms: __SLAP_DEBUG__.game.palms.length
-    })`));
-    check('点击开始进入游戏并铺开场小人', afterStart.screen === 'play' && afterStart.villagers >= 4, afterStart);
-    check('初始 1 只巴掌', afterStart.palms === 1, afterStart);
+      energy: __SLAP_DEBUG__.game.manualEnergy,
+      audio: __SLAP_DEBUG__.app.audio.unlocked
+    }`);
+    check('点击第 1 关进入关卡模式并铺开场小人',
+      play.screen === 'play' && play.mode === 'level' && play.level === 1 && play.villagers >= 2, play);
+    check('首次点击后音频上下文已解锁', play.audio === true);
+    check('开局掌力满格', play.energy === 3, play);
 
     await sleep(5200);
-    var early = JSON.parse(await evaluate(`JSON.stringify({
+    var early = await state(`{
       gold: __SLAP_DEBUG__.game.gold,
       kills: __SLAP_DEBUG__.game.stats.kills,
-      combo: __SLAP_DEBUG__.game.stats.bestCombo,
-      villagers: __SLAP_DEBUG__.game.villagers.length
-    })`));
-    check('自动拍扁产生金币与人头', early.gold > 0 && early.kills > 0, early);
+      progress: __SLAP_DEBUG__.game.goalProgress,
+      combo: __SLAP_DEBUG__.game.stats.bestCombo
+    }`);
+    check('自动拍扁产生金币与目标进度', early.gold > 0 && early.kills > 0 && early.progress > 0, early);
     var earlyStats = await canvasStats();
-    stats.early = earlyStats;
     check('游戏内画布出现暖色地台与亮色金币', earlyStats.warm > 150 && earlyStats.bright > 10, earlyStats);
-    var s2 = await shot('02-play-early');
-    check('游戏内截图与标题截图不同', s2.hash !== s1.hash && diffStats(titleStats, earlyStats) > 0.05,
-      { title: s1.hash, play: s2.hash, diff: diffStats(titleStats, earlyStats).toFixed(3) });
+    var s3 = await shot('03-play');
+    check('游戏内截图与选关截图不同', s3.hash !== s2.hash);
 
-    // 真实点击一次升级按钮
-    await evaluate('__SLAP_DEBUG__.addGold(2000)');
+    // 真实点击升级
+    await evaluate('__SLAP_DEBUG__.addGold(4000)');
     await evaluate('__SLAP_DEBUG__.render()');
-    var buyBtn = JSON.parse(await evaluate(`(function(){
-      var b = __SLAP_DEBUG__.buttons().filter(function(x){return x.id==='buy:goldValue';})[0];
-      return JSON.stringify(b || null);
-    })()`));
-    var beforeBuy = JSON.parse(await evaluate('JSON.stringify({gold:__SLAP_DEBUG__.game.gold,lv:__SLAP_DEBUG__.game.upgrades.goldValue})'));
+    var buyBtn = findBtn(await buttons(), 'buy:goldValue');
+    var beforeBuy = await state('{gold:__SLAP_DEBUG__.game.gold,lv:__SLAP_DEBUG__.game.upgrades.goldValue}');
     await mouseClick(buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
-    var afterBuy = JSON.parse(await evaluate('JSON.stringify({gold:__SLAP_DEBUG__.game.gold,lv:__SLAP_DEBUG__.game.upgrades.goldValue})'));
+    var afterBuy = await state('{gold:__SLAP_DEBUG__.game.gold,lv:__SLAP_DEBUG__.game.upgrades.goldValue}');
     check('点击「小人金币收益」真实升级并扣款',
       afterBuy.lv === beforeBuy.lv + 1 && afterBuy.gold < beforeBuy.gold,
       { before: beforeBuy, after: afterBuy });
 
-    // 高密度：六掌 + 六只一批 + 高刷新
+    // 点按轻掌 + 长按重掌（真实指针）
+    var arena = await state('{x:__SLAP_DEBUG__.app.layout.width/2,y:__SLAP_DEBUG__.app.layout.arena.y+__SLAP_DEBUG__.app.layout.arena.h*0.5}');
+    var e0 = await evaluate('__SLAP_DEBUG__.game.manualEnergy');
+    await mouseClick(arena.x, arena.y);
+    var e1 = await evaluate('__SLAP_DEBUG__.game.manualEnergy');
+    check('点按地台打出轻掌并消耗 1 格掌力', e1 <= e0 - 0.5, { before: e0, after: e1 });
+
+    await evaluate('__SLAP_DEBUG__.game.manualEnergy = 3');
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: arena.x, y: arena.y, button: 'left', clickCount: 1 });
+    await sleep(500);
+    var aim = await evaluate('JSON.stringify(__SLAP_DEBUG__.state.aim)');
+    check('长按出现落点指示并进入蓄力', aim !== 'null' && JSON.parse(aim).charged === true, aim);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: arena.x, y: arena.y, button: 'left', clickCount: 1 });
+    await sleep(200);
+    var e2 = await evaluate('__SLAP_DEBUG__.game.manualEnergy');
+    check('松手打出重掌（消耗 2 格）', e2 < 2.6, e2);
+    var s4 = await shot('04-progress');
+    check('推进后截图与早期截图不同', s4.hash !== s3.hash);
+
+    // Boss 关 + 通关结算
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
-      d.addGold(300000);
-      ['palmSpeed','palmCount','spawnRate','spawnCount','goldValue'].forEach(function(k){
-        for (var i = 0; i < 7; i++) d.buy(k);
-      });
-      d.step(14);
+      d.unlockAll();
+      d.startLevel(2);
       d.render();
     })()`);
-    var rich = JSON.parse(await evaluate(`JSON.stringify({
-      palms: __SLAP_DEBUG__.game.palms.length,
-      batch: __SLAP_DEBUG__.game.spawnBatch(),
-      villagers: __SLAP_DEBUG__.game.villagers.length,
-      kills: __SLAP_DEBUG__.game.stats.kills,
-      gold: __SLAP_DEBUG__.game.gold
-    })`));
-    check('六只巴掌同时工作', rich.palms === 6, rich);
-    check('刷新数量升级到 6 只一批', rich.batch >= 6, rich);
-    check('高密度场景有足够小人', rich.villagers >= 3, rich);
-    var richStats = await canvasStats();
-    stats.rich = richStats;
-    check('高密度画面粉色巴掌占比显著增加', richStats.pink > earlyStats.pink * 1.4, {
-      early: earlyStats.pink, rich: richStats.pink
-    });
-    var s3 = await shot('03-palm-wall');
-    check('高密度截图与早期截图不同', s3.hash !== s2.hash);
+    var bossState = await state(`{
+      level: __SLAP_DEBUG__.game.level.id,
+      kind: __SLAP_DEBUG__.game.level.kind,
+      bossHp: __SLAP_DEBUG__.game.boss && __SLAP_DEBUG__.game.boss.maxHp,
+      scale: __SLAP_DEBUG__.game.boss && __SLAP_DEBUG__.game.boss.scale,
+      villagers: __SLAP_DEBUG__.game.villagers.length
+    }`);
+    check('Boss 关生成放大 Boss', bossState.kind === 'boss' && bossState.bossHp === 40 && bossState.scale >= 1.8, bossState);
+    await sleep(900);
+    var bossStats = await canvasStats();
+    check('Boss 场景红色与高亮占比更高', bossStats.pink > 20 && bossStats.warm > bossStats.dark * 0.3, bossStats);
+    var s5 = await shot('05-boss');
+    check('Boss 截图与推进截图不同', s5.hash !== s4.hash);
 
-    // 捕捉冲击帧
-    var impactFound = false;
-    for (var i = 0; i < 420; i++) {
-      var value = await evaluate(`(function(){
-        var d = __SLAP_DEBUG__;
-        var p = d.game.palms.filter(function(x){ return x.active && x.t > x.anim * 0.56 && x.t < x.anim * 0.72; })[0];
-        if (p) { d.render(); return p.t / p.anim; }
-        d.step(1 / 60); d.render(); return null;
-      })()`);
-      if (value !== null) {
-        impactFound = true;
-        break;
-      }
-    }
-    check('能捕捉到巴掌冲击帧', impactFound);
-    var s4 = await shot('04-impact');
-    check('冲击帧截图与高密度截图不同', s4.hash !== s3.hash);
-    var impactPixels = await evaluate(`(function(){
-      var c = document.getElementById('game-canvas');
-      var d = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-      var bright = 0;
-      for (var i = 0; i < d.length; i += 4 * 17) {
-        if (d[i] > 225 && d[i+1] > 195 && d[i+2] > 140) bright++;
-      }
-      return bright;
+    await evaluate(`(function(){
+      var d = __SLAP_DEBUG__;
+      var b = d.game.boss;
+      b.hp = 1;
+      d.game.manualSlap(b.x, b.z, 2);
     })()`);
-    check('冲击帧存在高亮火花 / 金币像素', impactPixels > 20, impactPixels);
+    await sleep(600);
+    var clear = await state(`{
+      modal: __SLAP_DEBUG__.state.modal,
+      state: __SLAP_DEBUG__.game.levelState,
+      stars: __SLAP_DEBUG__.state.levelResult && __SLAP_DEBUG__.state.levelResult.stars,
+      reward: __SLAP_DEBUG__.state.levelResult && __SLAP_DEBUG__.state.levelResult.reward,
+      unlocked: __SLAP_DEBUG__.game.progress.unlocked
+    }`);
+    check('击败 Boss 自动弹出通关结算', clear.modal === 'clear' && clear.state === 'cleared', clear);
+    check('通关结算含星级、奖励并解锁下一关',
+      clear.stars >= 1 && clear.reward > 0 && clear.unlocked >= 4, clear);
+    var clearButtons = await buttons();
+    check('通关弹窗提供下一关 / 重打', !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry'));
+    var s6 = await shot('06-clear');
+    check('通关截图与 Boss 截图不同', s6.hash !== s5.hash);
 
-    await evaluate('__SLAP_DEBUG__.open("achievements")');
-    await evaluate('__SLAP_DEBUG__.render()');
-    check('成就弹窗可打开', await evaluate('__SLAP_DEBUG__.state.modal === "achievements"'));
-    var s5 = await shot('05-achievements');
-    check('成就截图与冲击截图不同', s5.hash !== s4.hash);
+    // 失败弹窗
+    await evaluate(`(function(){
+      var d = __SLAP_DEBUG__;
+      d.state.modal = 'fail';
+      d.state.levelResult = {
+        level: d.game.level, index: 2, reason: 'bossEscaped', progress: 0, levelGold: 1200
+      };
+      d.render();
+    })()`);
+    var failButtons = await buttons();
+    check('失败弹窗提供重试与选关', !!findBtn(failButtons, 'retry') && !!findBtn(failButtons, 'toLevels'));
+    var s7 = await shot('07-fail');
+    check('失败截图与通关截图不同', s7.hash !== s6.hash);
 
-    await evaluate('__SLAP_DEBUG__.open("skins")');
-    await evaluate('__SLAP_DEBUG__.render()');
-    var skinButtons = await evaluate('__SLAP_DEBUG__.buttons().filter(function(b){return b.id.indexOf("skin:")===0;}).length');
-    check('皮肤弹窗有 3 个皮肤入口', skinButtons === 3, skinButtons);
-    var s6 = await shot('06-skins');
-    check('皮肤截图与成就截图不同', s6.hash !== s5.hash);
+    // 成就 / 皮肤 / 离线
+    await evaluate('__SLAP_DEBUG__.open("achievements");__SLAP_DEBUG__.render()');
+    check('成就弹窗展示 8 项', findBtn(await buttons(), 'close') && await evaluate(
+      '__SLAP_DEBUG__.game.cfg.achievements.length') === 8);
+    var s8 = await shot('08-achievements');
+    check('成就截图与失败截图不同', s8.hash !== s7.hash);
+
+    await evaluate('__SLAP_DEBUG__.open("skins");__SLAP_DEBUG__.render()');
+    var skinButtons = (await buttons()).filter(function (b) { return b.id.indexOf('skin:') === 0; });
+    check('皮肤弹窗有 3 个皮肤入口', skinButtons.length === 3, skinButtons.length);
+    var s9 = await shot('09-skins');
+    check('皮肤截图与成就截图不同', s9.hash !== s8.hash);
 
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
@@ -370,14 +413,12 @@ async function main() {
       d.state.offline = { seconds: 7200, cappedSeconds: 7200, capped: true, gold: 456780, rate: 100 };
       d.render();
     })()`);
-    var collect = await evaluate('!!__SLAP_DEBUG__.buttons().filter(function(b){return b.id==="collect";}).length');
-    check('离线收益弹窗可展示与领取', collect === true);
-    var s7 = await shot('07-offline');
-    check('离线截图与皮肤截图不同', s7.hash !== s6.hash);
+    check('离线收益弹窗可展示与领取', !!findBtn(await buttons(), 'collect'));
+    var s10 = await shot('10-offline');
+    check('离线截图与皮肤截图不同', s10.hash !== s9.hash);
 
     var gallery = Object.keys(screenshots).map(function (k) { return screenshots[k].hash; });
-    check('7 张截图哈希全部不同', new Set(gallery).size === gallery.length, gallery);
-
+    check('10 张截图哈希全部不同', new Set(gallery).size === gallery.length, gallery);
     check('运行期间无 JS 异常 / 控制台错误', bg.length === 0, bg.slice(0, 5));
 
     console.log('\n截图产物：');

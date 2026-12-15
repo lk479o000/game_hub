@@ -28,7 +28,7 @@
       panelH = Math.max(244, H - safeTop - safeBottom - minArena);
     }
     var panelTop = H - safeBottom - panelH;
-    var arenaTop = safeTop + 58;
+    var arenaTop = safeTop + 102;
     var arenaBottom = panelTop - 4;
 
     var rowGap = 6;
@@ -44,9 +44,10 @@
       safeTop: safeTop,
       safeBottom: safeBottom,
       hud: {
-        gold: { x: 12, y: safeTop + 8, w: Math.min(196, W * 0.53), h: 42 },
-        actions: { size: 34, gap: 6, y: safeTop + 11, right: 12 },
-        combo: { x: 12, y: safeTop + 56, w: W - 24, h: 12 }
+        gold: { x: 12, y: safeTop + 8, w: Math.min(184, W * 0.49), h: 42 },
+        actions: { size: 36, gap: 5, y: safeTop + 11, right: 12 },
+        level: { x: 12, y: safeTop + 54, w: W - 24, h: 27 },
+        combo: { x: 12, y: safeTop + 85, w: W - 24, h: 10 }
       },
       arena: { x: 0, y: arenaTop, w: W, h: arenaBottom - arenaTop },
       panel: {
@@ -99,6 +100,16 @@
 
     cam.groundY = function (z) {
       return cam.horizon + cam.camH * cam.f / (cam.camD + z);
+    };
+
+    // 屏幕坐标反投影到地面 y=0，用于点按 / 长按选落点
+    cam.unprojectGround = function (sx, sy) {
+      var denom = Math.max(24, sy - cam.horizon);
+      var z = cam.camH * cam.f / denom - cam.camD;
+      z = clamp(z, 0.35, CONFIG.world.depth - 0.1);
+      var x = (sx - cam.cx) * (cam.camD + z) / cam.f;
+      x = clamp(x, -CONFIG.world.halfWidth + 0.2, CONFIG.world.halfWidth - 0.2);
+      return { x: x, z: z };
     };
 
     return cam;

@@ -84,7 +84,7 @@
       event.preventDefault();
       if (state.pointerHandlers.down) {
         var p = localPoint(event);
-        state.pointerHandlers.down(p.x, p.y);
+        state.pointerHandlers.down(p.x, p.y, event.pointerId || 1);
       }
       try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
     }, { passive: false });
@@ -92,14 +92,14 @@
     canvas.addEventListener('pointermove', function (event) {
       if (state.pointerHandlers.move) {
         var p = localPoint(event);
-        state.pointerHandlers.move(p.x, p.y);
+        state.pointerHandlers.move(p.x, p.y, event.pointerId || 1);
       }
     }, { passive: true });
 
     function up(event) {
       if (state.pointerHandlers.up) {
         var p = localPoint(event);
-        state.pointerHandlers.up(p.x, p.y);
+        state.pointerHandlers.up(p.x, p.y, event.pointerId || 1);
       }
     }
     canvas.addEventListener('pointerup', up, { passive: true });
@@ -167,9 +167,13 @@
     };
 
     function eachTouch(event, cb) {
-      var list = (event && (event.touches && event.touches.length ? event.touches : event.changedTouches)) || [];
-      if (!list.length) return;
-      cb(list[0].clientX || 0, list[0].clientY || 0);
+      var list = (event && (event.changedTouches && event.changedTouches.length
+        ? event.changedTouches
+        : event.touches)) || [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        cb(t.clientX || 0, t.clientY || 0, t.identifier === undefined ? i + 1 : t.identifier);
+      }
     }
 
     state.onPointerDown = function (cb) { state.pointerHandlers.down = cb; };

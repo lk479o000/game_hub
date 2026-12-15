@@ -18,7 +18,7 @@
       if (!raw) return null;
       var data = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (!data || typeof data !== 'object') return null;
-      if (data.v !== 1) return null;
+      if (data.v !== 1 && data.v !== 2) return null;
       return data;
     } catch (error) {
       return null;

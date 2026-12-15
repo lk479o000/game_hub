@@ -9,6 +9,7 @@
     "test:core": "node test/core.test.js",
     "test:tt": "node test/tt-smoke.js",
     "test:e2e": "node test/browser.e2e.js",
+    "sim": "node tools/sim-campaign.js",
     "capture": "node test/browser.e2e.js --capture-only"
   },
   "license": "MIT"

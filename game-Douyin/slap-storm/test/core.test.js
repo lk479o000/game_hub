@@ -10,6 +10,8 @@ var RNG = require('../src/core/rng.js');
 var Economy = require('../src/core/economy.js');
 var Game = require('../src/core/game.js');
 var Save = require('../src/core/save.js');
+var Levels = require('../src/core/levels.js');
+var Sim = require('../tools/sim-campaign.js');
 
 var passed = 0;
 var failed = 0;
@@ -346,7 +348,7 @@ test('存档序列化 / 读取保持进度，坏档安全降级', function () {
   g.achievements.kills25 = true;
   g.stats.bestCombo = 17;
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 1);
+  assert.strictEqual(data.v, 2);
   var h = fresh(99);
   h.loadObject(data);
   assert.strictEqual(h.gold, g.gold);
@@ -447,6 +449,318 @@ test('五条升级线覆盖用户 8 条需求', function () {
   assert.strictEqual(CONFIG.base.palmCooldown, 1);
   assert.strictEqual(CONFIG.base.spawnInterval, 2);
 });
+
+/* ------------------------------------------------------------------ *
+ * 关卡 / 章节 / Boss / 限时挑战
+ * ------------------------------------------------------------------ */
+
+test('15 关战役配置完整：5 章 × 3 关，目标 / 时限 / 奖励齐全', function () {
+  assert.strictEqual(Levels.count, 15);
+  assert.strictEqual(Levels.CHAPTERS.length, 5);
+  assert.strictEqual(Levels.get(-1), null);
+  assert.strictEqual(Levels.get(15), null);
+  for (var i = 0; i < Levels.count; i++) {
+    var lv = Levels.get(i);
+    assert.strictEqual(lv.id, i + 1);
+    assert.strictEqual(lv.chapter, Math.floor(i / 3) + 1);
+    assert.ok(['normal', 'challenge', 'boss'].indexOf(lv.kind) >= 0);
+    assert.strictEqual(lv.kind, ['normal', 'challenge', 'boss'][i % 3], '关卡类型节奏应为常规/限时/Boss');
+    assert.ok(lv.time >= 25 && lv.time <= 80, '关卡时长异常：' + lv.time);
+    assert.ok(lv.reward > 0 && lv.first > 0);
+    assert.ok(lv.spawn.interval > 0 && lv.spawn.floor > 0);
+    assert.ok(lv.spawn.batch >= 1 && lv.spawn.hp >= 1 && lv.spawn.speed > 0);
+    var weights = 0;
+    for (var key in lv.weights) weights += lv.weights[key];
+    assert.ok(weights > 0);
+    if (lv.kind === 'boss') {
+      assert.ok(lv.boss && lv.boss.hp > 0 && lv.boss.speed > 0 && lv.boss.scale >= 1.8);
+    } else {
+      assert.strictEqual(lv.boss, undefined);
+    }
+    if (lv.kind === 'challenge') {
+      assert.strictEqual(lv.goal.type, 'gold');
+      assert.ok(lv.goal.seconds > 0 && lv.goal.target > 0);
+    }
+    var phases = Levels.phasesFor(lv);
+    assert.strictEqual(phases.length, Levels.FLOWS[lv.flow].length);
+    var total = 0;
+    for (var p = 0; p < phases.length; p++) total += phases[p].duration;
+    assert.ok(Math.abs(total - lv.time) < 1e-6, '波次时长之和应等于关卡时长');
+    assert.ok(Levels.chapterOf(i) && Levels.chapterOf(i).id === lv.chapter);
+  }
+});
+
+test('难度曲线：血量 / 密度 / 速度 / 特殊比例整体逐章上升', function () {
+  var kinds = ['normal', 'challenge', 'boss'];
+  for (var k = 0; k < kinds.length; k++) {
+    var prevHp = 0;
+    var prevInterval = Infinity;
+    var prevSpeed = 0;
+    for (var c = 0; c < 5; c++) {
+      var lv = Levels.get(c * 3 + k);
+      assert.ok(lv.spawn.hp >= prevHp, lv.id + ' 血量不应回退');
+      assert.ok(lv.spawn.interval <= prevInterval, lv.id + ' 刷新间隔不应变长');
+      assert.ok(lv.spawn.speed >= prevSpeed, lv.id + ' 速度不应变慢');
+      prevHp = lv.spawn.hp;
+      prevInterval = lv.spawn.interval;
+      prevSpeed = lv.spawn.speed;
+    }
+  }
+  var chapterSpecial = [];
+  for (var ch = 0; ch < 5; ch++) {
+    var specialSum = 0;
+    for (var n = 0; n < 3; n++) {
+      var level = Levels.get(ch * 3 + n);
+      var total = 0;
+      var special = 0;
+      for (var key in level.weights) {
+        total += level.weights[key];
+        if (key !== 'normal') special += level.weights[key];
+      }
+      specialSum += special / total;
+    }
+    chapterSpecial.push(specialSum / 3);
+  }
+  for (var i = 1; i < chapterSpecial.length; i++) {
+    assert.ok(chapterSpecial[i] > chapterSpecial[i - 1],
+      '特殊小人比例应逐章上升：' + chapterSpecial.map(function (v) { return v.toFixed(3); }).join(' → '));
+  }
+  assert.ok(Levels.difficulty(14) > Levels.difficulty(0) * 5, '末关难度应显著高于首关');
+});
+
+test('未解锁关卡不能开始；解锁后可开始并进入 playing', function () {
+  var g = fresh();
+  assert.strictEqual(g.startLevel(0).ok, true);
+  assert.strictEqual(g.mode, 'level');
+  assert.strictEqual(g.levelState, 'playing');
+  assert.strictEqual(g.levelDuration, Levels.get(0).time);
+  assert.ok(g.palms.length >= 1);
+  var locked = fresh().startLevel(1);
+  assert.strictEqual(locked.ok, false);
+  assert.strictEqual(locked.reason, 'locked');
+});
+
+test('击杀目标达成后通关：星级 / 首通奖励 / 解锁下一关', function () {
+  var g = fresh(31);
+  g.startLevel(0);
+  g.levelBestCombo = 10;
+  g.levelTime = 2;
+  g.villagers = [];
+  g.spawnTimer = 9999;
+  g.goalProgress = Levels.get(0).goal.target - 1;
+  g.rng.chance = function () { return false; };
+  put(g, 'normal', 0, 1.8);
+  forceSlap(g, 0, 1.8);
+  assert.strictEqual(g.levelState, 'cleared');
+  var clear = g.lastClear;
+  assert.strictEqual(clear.stars, 3);
+  assert.strictEqual(clear.first, true);
+  assert.strictEqual(clear.reward, Math.round(80 * 1.3) + 120);
+  assert.strictEqual(g.progress.unlocked, 2);
+  assert.strictEqual(g.progress.cleared[1].stars, 3);
+  assert.strictEqual(g.starsTotal(), 3);
+  var events = g.drainEvents().filter(function (e) { return e.type === 'levelClear'; });
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].reward, clear.reward);
+});
+
+test('重复通关只给 25% 奖励，星级取历史最好', function () {
+  var g = fresh(32);
+  g.progress.unlocked = 15;
+  g.startLevel(0);
+  g.villagers = [];
+  g.spawnTimer = 9999;
+  g.levelBestCombo = 10;
+  g.levelTime = 2;
+  g.goalProgress = 15;
+  g.rng.chance = function () { return false; };
+  put(g, 'normal', 0, 1.8);
+  forceSlap(g, 0, 1.8);
+  var firstReward = g.lastClear.reward;
+  g.startLevel(0);
+  g.villagers = [];
+  g.spawnTimer = 9999;
+  g.levelBestCombo = 1;
+  g.levelTime = Levels.get(0).time * 0.5;
+  g.goalProgress = 15;
+  put(g, 'normal', 0, 1.8);
+  forceSlap(g, 0, 1.8);
+  assert.strictEqual(g.lastClear.first, false);
+  assert.strictEqual(g.lastClear.reward, Math.round(80 * 0.25));
+  assert.ok(g.lastClear.reward < firstReward);
+  assert.strictEqual(g.progress.cleared[1].stars, 3);
+});
+
+test('Boss 关：击败 Boss 即通关并记录 Boss 成就进度', function () {
+  var g = fresh(33);
+  g.progress.unlocked = 15;
+  g.startLevel(2);
+  var boss = g.boss;
+  assert.ok(boss && boss.isBoss && boss.maxHp === Levels.get(2).boss.hp);
+  boss.hp = 1;
+  g.damageAt(boss.x, boss.z, 2, 2, 5);
+  assert.strictEqual(g.levelState, 'cleared');
+  assert.strictEqual(g.boss, null);
+  assert.strictEqual(g.stats.bosses, 1);
+  assert.ok(g.lastClear.reward > 0);
+});
+
+test('Boss 走到台前判负，事件 reason=bossEscaped', function () {
+  var g = fresh(34);
+  g.progress.unlocked = 15;
+  g.startLevel(2);
+  g.boss.z = 0.05;
+  g.step(0.1);
+  assert.strictEqual(g.levelState, 'failed');
+  var events = g.drainEvents().filter(function (e) { return e.type === 'levelFail'; });
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].reason, 'bossEscaped');
+});
+
+test('限时关超时失败；动态目标有 1.5 倍上限', function () {
+  var g = fresh(35);
+  g.progress.unlocked = 15;
+  g.stats.lastRate = 100000;
+  g.startLevel(1);
+  assert.strictEqual(g.goalTarget(), Math.round(Levels.get(1).goal.target * 1.5));
+
+  var h = fresh(36);
+  h.progress.unlocked = 15;
+  h.stats.lastRate = 1;
+  h.startLevel(1);
+  assert.strictEqual(h.goalTarget(), Levels.get(1).goal.target);
+
+  h.villagers = [];
+  h.levelTime = h.levelDuration - 0.01;
+  h.step(0.02);
+  assert.strictEqual(h.levelState, 'failed');
+  var events = h.drainEvents().filter(function (e) { return e.type === 'levelFail'; });
+  assert.strictEqual(events[0].reason, 'timeout');
+});
+
+test('关卡按波次推进，阶段事件覆盖全部波次', function () {
+  var g = fresh(37);
+  g.progress.unlocked = 15;
+  g.startLevel(6);
+  var phases = Levels.phasesFor(Levels.get(6));
+  var seen = [];
+  for (var i = 0; i < 60 * 60 && g.levelState === 'playing'; i++) {
+    g.step(1 / 60);
+    var events = g.drainEvents();
+    for (var j = 0; j < events.length; j++) {
+      if (events[j].type === 'phase') seen.push(events[j].index);
+    }
+  }
+  assert.ok(seen.length >= phases.length - 1, '波次事件不足：' + seen.length);
+  assert.ok(seen.indexOf(phases.length - 1) >= 0, '未进入最后一波');
+});
+
+test('手动补掌：轻掌 1 格 / 重掌 2 格，重掌范围与伤害更高', function () {
+  function make() {
+    var g = fresh(38);
+    g.progress.unlocked = 15;
+    g.startLevel(0);
+    g.villagers = [];
+    g.spawnTimer = 9999;
+    g.rng.chance = function () { return false; };
+    put(g, 'normal', 0, 2);
+    put(g, 'normal', 1.2, 2);
+    return g;
+  }
+  var light = make();
+  assert.strictEqual(light.manualEnergy, CONFIG.manual.maxEnergy);
+  var lr = light.manualSlap(0, 2, 1);
+  assert.strictEqual(lr.ok, true);
+  assert.strictEqual(light.manualEnergy, CONFIG.manual.maxEnergy - CONFIG.manual.lightCost);
+  assert.strictEqual(lr.hits, 1, '轻掌只应打到近处 1 只');
+  assert.strictEqual(light.villagers.length, 1);
+
+  var heavy = make();
+  var hr = heavy.manualSlap(0, 2, 2);
+  assert.strictEqual(hr.ok, true);
+  assert.strictEqual(heavy.manualEnergy, CONFIG.manual.maxEnergy - CONFIG.manual.heavyCost);
+  assert.strictEqual(hr.hits, 2, '重掌应覆盖两只');
+  assert.strictEqual(heavy.villagers.length, 0);
+  assert.ok(hr.gold > 0);
+
+  assert.strictEqual(heavy.manualSlap(0, 2, 2).reason, 'energy');
+  var before = heavy.manualEnergy;
+  for (var i = 0; i < 60; i++) heavy.step(1 / 60);
+  assert.ok(heavy.manualEnergy > before, '掌力应随时间恢复');
+  assert.ok(heavy.manualEnergy <= CONFIG.manual.maxEnergy);
+});
+
+test('Boss 关手动重掌能有效削减 Boss 血量', function () {
+  var g = fresh(39);
+  g.progress.unlocked = 15;
+  g.startLevel(2);
+  var boss = g.boss;
+  var before = boss.hp;
+  var result = g.manualSlap(boss.x, boss.z, 2);
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(boss.hp, before - CONFIG.manual.heavyDamage);
+});
+
+test('存档 v2 保留关卡进度 / 星级 / 成就 / 皮肤；v1 老档安全迁移', function () {
+  var g = fresh(40);
+  g.progress.unlocked = 4;
+  g.progress.cleared[1] = { stars: 3, bestTime: 12 };
+  g.progress.cleared[2] = { stars: 3, bestTime: 20 };
+  g.progress.cleared[3] = { stars: 3, bestTime: 30 };
+  g.stats.stars = g.starsTotal();
+  g.stats.clears = 3;
+  g.stats.bosses = 1;
+  g.stats.challenges = 1;
+  g.achievements = { kills25: true, clear1: true };
+  g.skin = 'iron';
+  var data = g.serialize(1700000000000);
+  assert.strictEqual(data.v, 2);
+  assert.strictEqual(data.progress.unlocked, 4);
+  assert.strictEqual(data.currentLevel, 3);
+
+  var h = fresh(41);
+  h.loadObject(data);
+  assert.strictEqual(h.progress.unlocked, 4);
+  assert.strictEqual(h.progress.cleared[1].stars, 3);
+  assert.strictEqual(h.starsTotal(), 9);
+  assert.strictEqual(h.skin, 'iron');
+  assert.strictEqual(h.achievements.kills25, true);
+
+  var old = fresh(42);
+  old.loadObject({ v: 1, gold: 500, kills: 30, upgrades: { palmSpeed: 3 }, achievements: ['kills25'] });
+  assert.strictEqual(old.gold, 500);
+  assert.strictEqual(old.progress.unlocked, 1, 'v1 老档从第 1 关开始');
+  assert.strictEqual(old.skin, CONFIG.skins[0].id, '未达星星要求不能装备高级皮肤');
+  assert.strictEqual(old.palms.length, old.palmCount());
+});
+
+test('成就覆盖击杀 / 通关 / Boss / 限时 / 星级，全部加成叠加', function () {
+  var g = fresh(43);
+  g.stats.kills = 800;
+  g.stats.clears = 15;
+  g.stats.bosses = 5;
+  g.stats.challenges = 5;
+  for (var i = 1; i <= 15; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
+  g.checkAchievements();
+  assert.strictEqual(Object.keys(g.achievements).length, CONFIG.achievements.length);
+  var bonus = 0;
+  for (var a = 0; a < CONFIG.achievements.length; a++) bonus += CONFIG.achievements[a].bonus;
+  assert.ok(Math.abs(g.achievementBonus() - bonus) < 1e-9);
+  assert.strictEqual(g.starsTotal(), 45);
+  assert.deepStrictEqual(g.unlockedSkins(), ['peach', 'iron', 'lava']);
+});
+
+test('战役机器人：熟练玩家 15 关全通 45 星，纯放置第 2 关就卡住', function () {
+  var high = Sim.runCampaign(20261215, 'high');
+  assert.strictEqual(high.cleared, 15, '熟练机器人未全通：' + high.cleared);
+  assert.strictEqual(high.stars, 45, '熟练机器人星星不足：' + high.stars);
+  var idle = Sim.runCampaign(20261215, 'idle');
+  assert.ok(idle.cleared <= 1, '纯放置不应轻松通关：' + idle.cleared);
+  var total = 0;
+  for (var i = 0; i < high.rows.length; i++) total += high.rows[i].time;
+  assert.ok(total > 300 && total < 480, '15 关总时长应在 5–8 分钟：' + total.toFixed(1));
+});
+
 
 function countEvents(game, type) {
   var n = 0;

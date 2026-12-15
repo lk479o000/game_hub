@@ -4,17 +4,22 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./config.js'), require('./economy.js'), require('./rng.js'));
+    module.exports = factory(
+      require('./config.js'), require('./economy.js'), require('./rng.js'), require('./levels.js')
+    );
   } else {
     root.SlapStorm = root.SlapStorm || {};
-    root.SlapStorm.Game = factory(root.SlapStorm.Config, root.SlapStorm.Economy, root.SlapStorm.RNG);
+    root.SlapStorm.Game = factory(
+      root.SlapStorm.Config, root.SlapStorm.Economy, root.SlapStorm.RNG, root.SlapStorm.Levels
+    );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (CONFIG, Economy, RNG) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (CONFIG, Economy, RNG, Levels) {
   'use strict';
 
   var WORLD = CONFIG.world;
   var PALM = CONFIG.palm;
   var VIL = CONFIG.villager;
+  var MANUAL = CONFIG.manual;
 
   function clamp(v, min, max) {
     return v < min ? min : (v > max ? max : v);
@@ -56,15 +61,134 @@
       crits: 0,
       bestCombo: 0,
       bestRate: 0,
-      slaps: 0
+      slaps: 0,
+      clears: 0,
+      bosses: 0,
+      challenges: 0,
+      stars: 0
     };
     this.recentGold = 0;
     this.rate = 0;
     this.crowdWarnAt = -10;
     this.events = [];
+    this.mode = 'endless';
+    this.levelIndex = -1;
+    this.level = null;
+    this.levelState = 'idle';
+    this.levelTime = 0;
+    this.levelDuration = 0;
+    this.levelGold = 0;
+    this.goalProgress = 0;
+    this.phaseIndex = 0;
+    this.phaseTime = 0;
+    this.levelBestCombo = 0;
+    this.lastClear = null;
+    this.progress = { cleared: {}, unlocked: 1 };
+    this.manualEnergy = MANUAL.maxEnergy;
     this.startPalmSlot(0.35);
     this.checkAchievements();
     return this;
+  };
+
+  /* ------------------------------------------------------------------ *
+   * 关卡 / 章节
+   * ------------------------------------------------------------------ */
+
+  Game.prototype.startEndless = function () {
+    this.mode = 'endless';
+    this.level = null;
+    this.levelIndex = -1;
+    this.levelState = 'idle';
+    this.levelDuration = 0;
+    this.levelTime = 0;
+    this.levelGold = 0;
+    this.goalProgress = 0;
+    this.villagers = [];
+    this.palms = [];
+    this.boss = null;
+    this.spawnTimer = 0.9;
+    this.spawnMeta = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.manualEnergy = MANUAL.maxEnergy;
+    while (this.palms.length < this.palmCount()) this.startPalmSlot(0.35);
+    return this;
+  };
+
+  Game.prototype.startLevel = function (index) {
+    var level = Levels.get(index);
+    if (!level) return { ok: false, reason: 'unknown' };
+    if (index >= this.progress.unlocked) return { ok: false, reason: 'locked' };
+    this.mode = 'level';
+    this.levelIndex = index;
+    this.level = level;
+    this.levelState = 'playing';
+    this.levelTime = 0;
+    this.levelDuration = level.time;
+    this.levelGold = 0;
+    this.goalProgress = 0;
+    this.levelBestCombo = 0;
+    this.phaseIndex = 0;
+    this.phaseTime = 0;
+    this.lastClear = null;
+    this.villagers = [];
+    this.palms = [];
+    this.boss = null;
+    this.spawnTimer = 0.6;
+    this.spawnMeta = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.manualEnergy = MANUAL.maxEnergy;
+    this.crowdWarnAt = -10;
+    this.levelGoalTarget = level.goal.target || 0;
+    if (level.goal.type === 'gold') {
+      var seconds = level.goal.seconds || 20;
+      // 动态下限：上一关的实际金币/秒 × 目标秒数 × 1.35，最多抬到静态目标的 1.5 倍，
+      // 既照顾高练度玩家，也避免目标随复刷无限膨胀。
+      var dynamic = Math.round((this.stats.lastRate || 0) * seconds * 1.35);
+      this.levelGoalTarget = Math.max(
+        this.levelGoalTarget,
+        Math.min(Math.round(this.levelGoalTarget * 1.5), dynamic)
+      );
+    }
+    while (this.palms.length < this.palmCount()) this.startPalmSlot(0.3 + this.palms.length * 0.08);
+    if (level.boss) this.spawnBoss(level);
+    this.seedOpeningCrowd(level.kind === 'challenge' ? 2 : 3);
+    this.events.push({ type: 'levelStart', level: level, index: index });
+    return { ok: true, level: level, index: index };
+  };
+
+  Game.prototype.currentPhase = function () {
+    if (this.mode !== 'level' || !this.level) return null;
+    var phases = Levels.phasesFor(this.level);
+    return phases[Math.min(this.phaseIndex, phases.length - 1)] || null;
+  };
+
+  Game.prototype.spawnBoss = function (level) {
+    var type = CONFIG.types.boss;
+    var lane = 1;
+    var boss = {
+      id: this.uid++,
+      type: 'boss',
+      isBoss: true,
+      lane: lane,
+      x: WORLD.laneX[lane],
+      z: WORLD.spawnZ + 0.1,
+      hp: level.boss.hp,
+      maxHp: level.boss.hp,
+      baseSpeed: VIL.walkSpeed * type.speedMul * (level.boss.speed / 0.3),
+      speed: VIL.walkSpeed * type.speedMul * (level.boss.speed / 0.3),
+      popT: 0,
+      walkPhase: 0,
+      hitT: 0,
+      escaped: false,
+      scale: level.boss.scale || 1.9,
+      goldReward: level.boss.gold || 200
+    };
+    this.villagers.push(boss);
+    this.boss = boss;
+    this.events.push({ type: 'bossSpawn', boss: boss });
+    return boss;
   };
 
   /* ------------------------------------------------------------------ *
@@ -80,11 +204,49 @@
   };
 
   Game.prototype.spawnInterval = function () {
-    return Economy.value('spawnRate', this.upgrades.spawnRate);
+    var base = Economy.value('spawnRate', this.upgrades.spawnRate);
+    if (this.mode !== 'level' || !this.level) return base;
+    var factor = base / CONFIG.base.spawnInterval;
+    var interval = Math.max(this.level.spawn.floor, this.level.spawn.interval * factor);
+    var phase = this.currentPhase();
+    return Math.max(0.12, interval * (phase ? phase.density : 1));
   };
 
   Game.prototype.spawnBatch = function () {
-    return Economy.value('spawnCount', this.upgrades.spawnCount);
+    var base = Economy.value('spawnCount', this.upgrades.spawnCount);
+    if (this.mode !== 'level' || !this.level) return base;
+    return Math.min(9, this.level.spawn.batch + base - 1);
+  };
+
+  Game.prototype.levelHp = function (type) {
+    var base = this.mode === 'level' && this.level ? this.level.spawn.hp : 1;
+    return Math.max(1, Math.round(base * (type ? type.hp : 1)));
+  };
+
+  Game.prototype.levelSpeed = function () {
+    if (this.mode !== 'level' || !this.level) return 1;
+    var phase = this.currentPhase();
+    return this.level.spawn.speed * (phase ? phase.speed : 1);
+  };
+
+  Game.prototype.phaseGoldMul = function () {
+    var phase = this.currentPhase();
+    return phase ? phase.gold : 1;
+  };
+
+  Game.prototype.goalTarget = function () {
+    if (this.mode === 'level' && this.levelGoalTarget) return this.levelGoalTarget;
+    return this.level && this.level.goal ? this.level.goal.target || 0 : 0;
+  };
+
+  Game.prototype.starsTotal = function () {
+    var total = 0;
+    for (var id in this.progress.cleared) {
+      if (Object.prototype.hasOwnProperty.call(this.progress.cleared, id)) {
+        total += this.progress.cleared[id].stars || 0;
+      }
+    }
+    return total;
   };
 
   Game.prototype.villagerGold = function () {
@@ -169,10 +331,20 @@
   Game.prototype.typePool = function () {
     var pool = [];
     var keys = ['normal', 'runner', 'rich', 'tank'];
-    for (var i = 0; i < keys.length; i++) {
-      var t = CONFIG.types[keys[i]];
-      if (this.stats.kills >= t.unlockKills) {
-        pool.push({ id: keys[i], weight: t.weight });
+    if (this.mode === 'level' && this.level) {
+      var phase = this.currentPhase();
+      var specialMul = phase ? phase.special : 1;
+      for (var l = 0; l < keys.length; l++) {
+        var w = this.level.weights[keys[l]] || 0;
+        if (w <= 0) continue;
+        pool.push({ id: keys[l], weight: keys[l] === 'normal' ? w : w * specialMul });
+      }
+    } else {
+      for (var i = 0; i < keys.length; i++) {
+        var t = CONFIG.types[keys[i]];
+        if (this.stats.kills >= t.unlockKills) {
+          pool.push({ id: keys[i], weight: t.weight });
+        }
       }
     }
     if (!pool.length) pool.push({ id: 'normal', weight: 1 });
@@ -204,15 +376,16 @@
     var lane = (this.spawnMeta + this.villagers.length) % laneCount;
     this.spawnMeta += 1;
     var row = Math.floor(this.spawnMeta / laneCount) % 2;
+    var hp = this.levelHp(type);
     var v = {
       id: this.uid++,
       type: type.id,
       lane: lane,
       x: WORLD.laneX[lane] + this.rng.range(-0.22, 0.22),
       z: WORLD.spawnZ + row * 0.24 + this.rng.range(-0.12, 0.12),
-      hp: type.hp,
-      maxHp: type.hp,
-      speed: VIL.walkSpeed * type.speedMul * this.rng.range(0.92, 1.08),
+      hp: hp,
+      maxHp: hp,
+      speed: VIL.walkSpeed * type.speedMul * this.levelSpeed() * this.rng.range(0.92, 1.08),
       popT: 0,
       walkPhase: this.rng.range(0, Math.PI * 2),
       hitT: 0,
@@ -223,15 +396,17 @@
     return v;
   };
 
-  Game.prototype.killVillager = function (v, index) {
+  Game.prototype.killVillager = function (v, index, bonus) {
+    bonus = bonus || {};
     var type = CONFIG.types[v.type] || CONFIG.types.normal;
-    var critChance = CONFIG.crit.chance +
+    var critChance = CONFIG.crit.chance + (bonus.critBonus || 0) +
       (this.combo >= CONFIG.crit.comboThreshold ? CONFIG.crit.comboChance : 0);
     var crit = this.rng.chance(critChance);
     var base = this.villagerGold();
     var comboMul = this.comboMultiplier();
     var achMul = 1 + this.achievementBonus();
-    var gold = base * type.goldMul * comboMul * achMul;
+    var gold = base * type.goldMul * comboMul * achMul * this.phaseGoldMul() * (bonus.goldMul || 1);
+    if (v.isBoss) gold = (v.goldReward || 200) * (1 + this.achievementBonus()) * (bonus.goldMul || 1);
     if (crit) gold *= CONFIG.crit.multiplier;
     gold = Math.max(1, Math.round(gold));
 
@@ -240,9 +415,14 @@
     this.stats.totalGold += gold;
     if (crit) this.stats.crits += 1;
     this.recentGold += gold;
+    if (this.mode === 'level') {
+      this.levelGold += gold;
+      if (this.level && this.level.goal.type === 'kills') this.goalProgress += 1;
+    }
 
     this.combo = Math.min(CONFIG.combo.max, this.combo + 1);
     if (this.combo > this.stats.bestCombo) this.stats.bestCombo = this.combo;
+    if (this.combo > this.levelBestCombo) this.levelBestCombo = this.combo;
     this.comboTimer = CONFIG.combo.window;
 
     this.events.push({
@@ -252,11 +432,120 @@
       typeId: v.type,
       gold: gold,
       crit: crit,
-      combo: this.combo
+      combo: this.combo,
+      boss: !!v.isBoss
     });
 
     if (index >= 0) this.villagers.splice(index, 1);
+    if (v.isBoss) {
+      this.boss = null;
+      // 关卡内由 completeLevel 统一记一次 Boss 通关；无限模式直接记击杀
+      if (this.mode !== 'level') this.stats.bosses += 1;
+      this.events.push({ type: 'bossDown', x: v.x, z: v.z, gold: gold });
+      if (this.mode === 'level' && this.level && this.level.goal.type === 'boss') {
+        this.completeLevel('boss');
+      }
+    } else if (this.mode === 'level') {
+      this.checkLevelGoal();
+    }
     return gold;
+  };
+
+  Game.prototype.checkLevelGoal = function () {
+    if (this.mode !== 'level' || this.levelState !== 'playing' || !this.level) return false;
+    var goal = this.level.goal;
+    if (goal.type === 'kills' && this.goalProgress >= goal.target) {
+      this.completeLevel('kills');
+      return true;
+    }
+    if (goal.type === 'gold' && this.levelGold >= this.goalTarget()) {
+      this.completeLevel('gold');
+      return true;
+    }
+    return false;
+  };
+
+  Game.prototype.completeLevel = function (reason) {
+    if (this.mode !== 'level' || this.levelState !== 'playing' || !this.level) return null;
+    var level = this.level;
+    var timeLeft = Math.max(0, this.levelDuration - this.levelTime);
+    var ratio = this.levelDuration > 0 ? timeLeft / this.levelDuration : 0;
+    var stars = 1;
+    if (ratio >= 0.12) stars += 1;
+    if (ratio >= 0.24 && this.levelBestCombo >= 5) stars += 1;
+    stars = Math.min(3, stars);
+    var first = !this.progress.cleared[level.id];
+    var reward = first
+      ? Math.round(level.reward * (1 + 0.15 * (stars - 1))) + level.first
+      : Math.round(level.reward * 0.25);
+    this.levelState = 'cleared';
+    this.gold += reward;
+    this.stats.totalGold += reward;
+    if (first) {
+      this.stats.clears += 1;
+      if (level.kind === 'boss') this.stats.bosses += 1;
+      if (level.kind === 'challenge') this.stats.challenges += 1;
+    }
+    this.stats.lastRate = this.levelTime > 0 ? this.levelGold / this.levelTime : 0;
+    var old = this.progress.cleared[level.id];
+    this.progress.cleared[level.id] = {
+      stars: old ? Math.max(old.stars, stars) : stars,
+      bestTime: old ? Math.min(old.bestTime, this.levelTime) : this.levelTime
+    };
+    this.progress.unlocked = Math.max(
+      this.progress.unlocked,
+      Math.min(Levels.count, level.id + 1)
+    );
+    this.stats.stars = this.starsTotal();
+    this.lastClear = {
+      level: level,
+      index: this.levelIndex,
+      reason: reason,
+      stars: stars,
+      time: this.levelTime,
+      timeLeft: timeLeft,
+      killGold: this.levelGold,
+      reward: reward,
+      first: first,
+      bestCombo: this.levelBestCombo
+    };
+    this.events.push({
+      type: 'levelClear',
+      level: level,
+      index: this.levelIndex,
+      stars: stars,
+      time: this.levelTime,
+      timeLeft: timeLeft,
+      killGold: this.levelGold,
+      reward: reward,
+      first: first,
+      bestCombo: this.levelBestCombo
+    });
+    this.checkAchievements();
+    return this.lastClear;
+  };
+
+  Game.prototype.failLevel = function (reason) {
+    if (this.mode !== 'level' || this.levelState !== 'playing' || !this.level) return null;
+    this.levelState = 'failed';
+    this.stats.lastRate = this.levelTime > 0 ? this.levelGold / this.levelTime : 0;
+    var data = {
+      level: this.level,
+      index: this.levelIndex,
+      reason: reason || 'timeout',
+      time: this.levelTime,
+      progress: this.goalProgress,
+      levelGold: this.levelGold
+    };
+    this.events.push({
+      type: 'levelFail',
+      level: this.level,
+      index: this.levelIndex,
+      reason: data.reason,
+      progress: this.goalProgress,
+      levelGold: this.levelGold
+    });
+    return data;
   };
 
   /* ------------------------------------------------------------------ *
@@ -320,15 +609,16 @@
   };
 
   // 开局送一小队小人，让第一巴掌有东西可拍；不影响正常刷新节奏。
-  Game.prototype.seedOpeningCrowd = function () {
+  Game.prototype.seedOpeningCrowd = function (count) {
     var zs = [1.15, 1.95, 2.75, 3.5];
-    for (var i = 0; i < zs.length; i++) {
+    var n = Math.max(0, Math.min(zs.length, count === undefined ? 4 : count));
+    for (var i = 0; i < n; i++) {
       var v = this.spawnVillager('normal');
       v.x = WORLD.laneX[i % WORLD.laneX.length] + this.rng.range(-0.16, 0.16);
       v.z = zs[i] + this.rng.range(-0.08, 0.08);
       v.popT = CONFIG.villager.spawnPopTime;
     }
-    return zs.length;
+    return n;
   };
 
   Game.prototype.startPalmSwing = function (palm) {
@@ -343,41 +633,101 @@
     palm.empty = target.empty;
   };
 
-  Game.prototype.resolvePalm = function (palm) {
+  Game.prototype.damageAt = function (x, z, rx, rz, damage, bonus) {
+    bonus = bonus || {};
     var hits = 0;
     var kills = 0;
     var gold = 0;
     var crits = 0;
-    var i;
-    for (i = this.villagers.length - 1; i >= 0; i--) {
+    var bossKilled = false;
+    for (var i = this.villagers.length - 1; i >= 0; i--) {
       var v = this.villagers[i];
-      var dx = (v.x - palm.targetX) / PALM.hitRadiusX;
-      var dz = (v.z - palm.targetZ) / PALM.hitRadiusZ;
+      var dx = (v.x - x) / rx;
+      var dz = (v.z - z) / rz;
       if (dx * dx + dz * dz > 1) continue;
       hits += 1;
-      v.hp -= 1;
+      v.hp -= damage;
       v.hitT = VIL.hitFlashTime;
       if (v.hp <= 0) {
         var before = this.stats.crits;
-        gold += this.killVillager(v, i);
+        var wasBoss = !!v.isBoss;
+        gold += this.killVillager(v, i, bonus);
         kills += 1;
+        if (wasBoss) bossKilled = true;
         if (this.stats.crits > before) crits += 1;
       }
     }
+    return { hits: hits, kills: kills, gold: gold, crits: crits, bossKilled: bossKilled };
+  };
+
+  Game.prototype.resolvePalm = function (palm) {
+    var result = this.damageAt(
+      palm.targetX, palm.targetZ, PALM.hitRadiusX, PALM.hitRadiusZ, 1, {}
+    );
     this.stats.slaps += 1;
     this.events.push({
       type: 'slap',
       x: palm.targetX,
       z: palm.targetZ,
       lane: palm.lane,
-      hits: hits,
-      kills: kills,
-      gold: gold,
-      crits: crits,
-      empty: hits === 0
+      hits: result.hits,
+      kills: result.kills,
+      gold: result.gold,
+      crits: result.crits,
+      boss: result.bossKilled,
+      empty: result.hits === 0
     });
     this.checkAchievements();
-    return gold;
+    return result.gold;
+  };
+
+  Game.prototype.manualReady = function (power) {
+    var cost = power === 2 ? MANUAL.heavyCost : MANUAL.lightCost;
+    return this.manualEnergy >= cost;
+  };
+
+  Game.prototype.manualSlap = function (x, z, power) {
+    power = power === 2 ? 2 : 1;
+    if (this.mode === 'level' && this.levelState !== 'playing') {
+      return { ok: false, reason: 'state' };
+    }
+    var cost = power === 2 ? MANUAL.heavyCost : MANUAL.lightCost;
+    if (this.manualEnergy < cost) return { ok: false, reason: 'energy' };
+    this.manualEnergy -= cost;
+    var heavy = power === 2;
+    var result = this.damageAt(
+      clamp(x, -WORLD.halfWidth + 0.2, WORLD.halfWidth - 0.2),
+      clamp(z, 0.35, WORLD.depth - 0.2),
+      heavy ? MANUAL.heavyRadiusX : MANUAL.lightRadiusX,
+      heavy ? MANUAL.heavyRadiusZ : MANUAL.lightRadiusZ,
+      heavy ? MANUAL.heavyDamage : MANUAL.lightDamage,
+      {
+        goldMul: heavy ? MANUAL.heavyGoldMul : 1,
+        critBonus: heavy ? MANUAL.heavyCritBonus : 0
+      }
+    );
+    this.events.push({
+      type: 'manual',
+      x: x,
+      z: z,
+      power: power,
+      hits: result.hits,
+      kills: result.kills,
+      gold: result.gold,
+      crits: result.crits,
+      boss: result.bossKilled
+    });
+    this.checkLevelGoal();
+    this.checkAchievements();
+    return {
+      ok: true,
+      power: power,
+      energy: this.manualEnergy,
+      hits: result.hits,
+      kills: result.kills,
+      gold: result.gold,
+      crits: result.crits
+    };
   };
 
   Game.prototype.updatePalms = function (dt) {
@@ -419,6 +769,36 @@
     dt = Math.min(dt, 0.1);
     this.time += dt;
     this.playTime += dt;
+    this.manualEnergy = Math.min(MANUAL.maxEnergy, this.manualEnergy + MANUAL.regen * dt);
+
+    if (this.mode === 'level') {
+      if (this.levelState !== 'playing') return this;
+      this.levelTime += dt;
+      var phases = Levels.phasesFor(this.level);
+      var phase = phases[this.phaseIndex];
+      if (phase) {
+        this.phaseTime += dt;
+        while (phase && this.phaseTime > phase.duration && this.phaseIndex < phases.length - 1) {
+          this.phaseTime -= phase.duration;
+          this.phaseIndex += 1;
+          phase = phases[this.phaseIndex];
+          this.events.push({
+            type: 'phase',
+            index: this.phaseIndex,
+            tag: phase.tag,
+            rest: phase.rest
+          });
+        }
+      }
+      if (this.boss && this.boss.baseSpeed) {
+        this.boss.speed = this.boss.baseSpeed * (phase ? phase.speed : 1);
+      }
+      if (this.levelTime >= this.levelDuration) {
+        this.levelTime = this.levelDuration;
+        this.failLevel('timeout');
+        return this;
+      }
+    }
 
     var interval = this.spawnInterval();
     this.spawnTimer -= dt;
@@ -438,8 +818,13 @@
       if (v.z <= WORLD.exitZ) {
         v.escaped = true;
         this.stats.escaped += 1;
-        this.events.push({ type: 'escape', x: v.x, z: v.z, typeId: v.type });
+        this.events.push({ type: 'escape', x: v.x, z: v.z, typeId: v.type, boss: !!v.isBoss });
         this.villagers.splice(i, 1);
+        if (v.isBoss && this.mode === 'level') {
+          this.boss = null;
+          this.failLevel('bossEscaped');
+          return this;
+        }
       }
     }
 
@@ -453,6 +838,7 @@
     }
 
     this.updatePalms(dt);
+    this.checkLevelGoal();
 
     this.recentGold *= Math.exp(-dt / 8);
     this.rate = this.recentGold / 8;
@@ -460,10 +846,19 @@
     return this;
   };
 
+  Game.prototype.achievementValue = function (type) {
+    if (type === 'clears') return this.stats.clears;
+    if (type === 'bosses') return this.stats.bosses;
+    if (type === 'challenges') return this.stats.challenges;
+    if (type === 'stars') return this.starsTotal();
+    return this.stats.kills;
+  };
+
   Game.prototype.checkAchievements = function () {
     for (var i = 0; i < CONFIG.achievements.length; i++) {
       var a = CONFIG.achievements[i];
-      if (!this.achievements[a.id] && this.stats.kills >= a.kills) {
+      var value = this.achievementValue(a.type);
+      if (!this.achievements[a.id] && value >= a.target) {
         this.achievements[a.id] = true;
         this.events.push({
           type: 'achievement',
@@ -478,8 +873,9 @@
 
   Game.prototype.unlockedSkins = function () {
     var out = [];
+    var stars = this.starsTotal();
     for (var i = 0; i < CONFIG.skins.length; i++) {
-      if (this.stats.kills >= CONFIG.skins[i].unlockKills) out.push(CONFIG.skins[i].id);
+      if (stars >= CONFIG.skins[i].unlockStars) out.push(CONFIG.skins[i].id);
     }
     return out;
   };
@@ -489,7 +885,7 @@
     for (var i = 0; i < CONFIG.skins.length; i++) {
       if (CONFIG.skins[i].id === id) skin = CONFIG.skins[i];
     }
-    if (!skin || this.stats.kills < skin.unlockKills) return false;
+    if (!skin || this.starsTotal() < skin.unlockStars) return false;
     this.skin = id;
     this.events.push({ type: 'skin', id: id, name: skin.name });
     return true;
@@ -556,7 +952,7 @@
       }
     }
     return {
-      v: 1,
+      v: 2,
       gold: Math.floor(this.gold),
       upgrades: {
         palmSpeed: this.upgrades.palmSpeed,
@@ -571,6 +967,15 @@
       escaped: this.stats.escaped,
       crits: this.stats.crits,
       bestCombo: this.stats.bestCombo,
+      clears: this.stats.clears,
+      bosses: this.stats.bosses,
+      challenges: this.stats.challenges,
+      lastRate: Math.round(this.stats.lastRate || 0),
+      progress: {
+        cleared: this.progress.cleared,
+        unlocked: this.progress.unlocked
+      },
+      currentLevel: Math.max(0, Math.min(Levels.count - 1, this.progress.unlocked - 1)),
       skin: this.skin,
       achievements: unlocked,
       lastSeen: isFinite(Number(nowMs)) ? Number(nowMs) : Date.now()
@@ -597,17 +1002,53 @@
     this.stats.crits = Math.max(0, Math.floor(Number(data.crits) || 0));
     this.stats.bestCombo = Math.max(0, Math.floor(Number(data.bestCombo) || 0));
     this.playTime = Math.max(0, Number(data.playTime) || 0);
+    this.stats.clears = Math.max(0, Math.floor(Number(data.clears) || 0));
+    this.stats.bosses = Math.max(0, Math.floor(Number(data.bosses) || 0));
+    this.stats.challenges = Math.max(0, Math.floor(Number(data.challenges) || 0));
+    this.stats.lastRate = Math.max(0, Number(data.lastRate) || 0);
+
+    this.progress = { cleared: {}, unlocked: 1 };
+    var progress = data.progress || {};
+    var cleared = progress.cleared || {};
+    for (var lid in cleared) {
+      if (!Object.prototype.hasOwnProperty.call(cleared, lid)) continue;
+      var entry = cleared[lid];
+      var id = Math.floor(Number(lid));
+      if (!(id >= 1 && id <= Levels.count) || !entry) continue;
+      this.progress.cleared[id] = {
+        stars: clamp(Math.floor(Number(entry.stars) || 1), 1, 3),
+        bestTime: Math.max(0, Number(entry.bestTime) || 0)
+      };
+    }
+    this.progress.unlocked = clamp(
+      Math.floor(Number(progress.unlocked) || 1),
+      1,
+      Levels.count
+    );
+    for (var cid in this.progress.cleared) {
+      if (!Object.prototype.hasOwnProperty.call(this.progress.cleared, cid)) continue;
+      this.progress.unlocked = Math.max(
+        this.progress.unlocked,
+        Math.min(Levels.count, Number(cid) + 1)
+      );
+    }
+    // v1 老档没有 progress：按击杀/成就推断已解锁关卡，至少保留第 1 关
+    if (!data.progress) {
+      this.progress.unlocked = 1;
+    }
+    this.stats.stars = this.starsTotal();
 
     this.achievements = {};
     var list = Array.isArray(data.achievements) ? data.achievements : [];
     for (var i = 0; i < list.length; i++) this.achievements[list[i]] = true;
-    // 老存档可能漏记已有里程碑，按击杀数补齐
+    // 老存档可能漏记已有里程碑，按当前统计补齐
     this.checkAchievements();
     this.events = [];
 
     var skinOk = false;
+    var stars = this.starsTotal();
     for (var s = 0; s < CONFIG.skins.length; s++) {
-      if (CONFIG.skins[s].id === data.skin) skinOk = this.stats.kills >= CONFIG.skins[s].unlockKills;
+      if (CONFIG.skins[s].id === data.skin) skinOk = stars >= CONFIG.skins[s].unlockStars;
     }
     this.skin = skinOk ? data.skin : CONFIG.skins[0].id;
     this.palms = [];
@@ -631,6 +1072,17 @@
       escaped: this.stats.escaped,
       villagers: this.villagers.length,
       palms: this.palms.length,
+      mode: this.mode,
+      levelIndex: this.levelIndex,
+      levelState: this.levelState,
+      levelTime: this.levelTime,
+      levelDuration: this.levelDuration,
+      goalProgress: this.goalProgress,
+      levelGold: this.levelGold,
+      manualEnergy: this.manualEnergy,
+      stars: this.stats.stars,
+      cleared: Object.keys(this.progress.cleared).length,
+      unlocked: this.progress.unlocked,
       upgrades: {
         palmSpeed: this.upgrades.palmSpeed,
         palmCount: this.upgrades.palmCount,

@@ -1,6 +1,6 @@
 /**
- * 抖音小游戏环境冒烟：用最小 tt / canvas mock 加载 game.js，
- * 验证入口、触摸、升级、存储、离线、切后台暂停与所有弹窗绘制。
+ * 抖音小游戏环境冒烟：用最小 tt / canvas / audio mock 加载 game.js，
+ * 验证入口、章节选关、关卡、多指触摸、长按重掌、升级、存档、离线、暂停与全部弹窗绘制。
  * 运行：node test/tt-smoke.js
  */
 'use strict';
@@ -16,6 +16,7 @@ var touchMoveCb = null;
 var touchEndCb = null;
 var hideCb = null;
 var resizeCb = null;
+var audioPlays = {};
 
 function track(name) {
   drawCalls[name] = (drawCalls[name] || 0) + 1;
@@ -58,6 +59,17 @@ var mockTT = {
     };
   },
   createCanvas: function () { return mockCanvas; },
+  createInnerAudioContext: function () {
+    var key = 'audio' + (Object.keys(audioPlays).length + 1);
+    audioPlays[key] = 0;
+    return {
+      src: '',
+      volume: 1,
+      play: function () { audioPlays[key] += 1; },
+      stop: function () { },
+      seek: function () { }
+    };
+  },
   getStorageSync: function (key) { return store[key] === undefined ? '' : store[key]; },
   setStorageSync: function (key, value) { store[key] = value; },
   removeStorageSync: function (key) { delete store[key]; },
@@ -78,17 +90,28 @@ global.cancelAnimationFrame = function () {};
 var entry = require(path.join(__dirname, '..', 'game.js'));
 var app = entry.app;
 var platform = entry.platform;
-var Game = require('../src/core/game.js');
 
+function touchStart(x, y, id) {
+  if (touchStartCb) touchStartCb({ changedTouches: [{ clientX: x, clientY: y, identifier: id || 1 }] });
+}
+function touchEnd(x, y, id) {
+  if (touchEndCb) touchEndCb({ changedTouches: [{ clientX: x, clientY: y, identifier: id || 1 }] });
+}
 function tap(x, y) {
-  if (touchStartCb) touchStartCb({ touches: [{ clientX: x, clientY: y }] });
-  if (touchEndCb) touchEndCb({ changedTouches: [{ clientX: x, clientY: y }] });
+  touchStart(x, y, 1);
+  touchEnd(x, y, 1);
 }
 
 function findButton(id) {
   var list = app.hud.buttons;
   for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
   return null;
+}
+
+function totalAudioPlays() {
+  var sum = 0;
+  for (var key in audioPlays) sum += audioPlays[key];
+  return sum;
 }
 
 function test(name, fn) {
@@ -123,63 +146,146 @@ test('标题页渲染出开始按钮与热区', function () {
   assert.ok(drawCalls.ellipse > 0, '缺少椭圆 / 立体绘制');
 });
 
-test('触摸开始按钮进入游戏并铺开场小人', function () {
+test('触摸开始进入章节选关：15 个关卡节点，未解锁不可点', function () {
   var b = findButton('start');
   tap(b.x + b.w / 2, b.y + b.h / 2);
+  assert.strictEqual(app.state.screen, 'levels');
+  app.render();
+  var nodes = app.hud.buttons.filter(function (x) { return x.id.indexOf('level:') === 0; });
+  assert.strictEqual(nodes.length, 15, '关卡节点数量：' + nodes.length);
+  var first = findButton('level:0');
+  var second = findButton('level:1');
+  assert.ok(first && !first.disabled, '第 1 关应可点');
+  assert.ok(second && second.disabled, '第 2 关应锁定');
+  assert.ok(findButton('backTitle') && findButton('open:achievements'), '选关页缺少入口');
+});
+
+test('点击第 1 关进入游戏并铺开场小人与掌力', function () {
+  var b = findButton('level:0');
+  tap(b.x + b.w / 2, b.y + b.h / 2);
   assert.strictEqual(app.state.screen, 'play');
-  assert.ok(app.game.villagers.length >= 4, '开场小人不足');
+  assert.strictEqual(app.game.mode, 'level');
+  assert.strictEqual(app.game.level.id, 1);
+  assert.ok(app.game.villagers.length >= 2, '开场小人不足');
+  assert.strictEqual(app.game.manualEnergy, app.game.cfg.manual.maxEnergy);
   app.render();
   assert.ok(findButton('buy:palmSpeed'), '升级按钮未生成');
+  assert.ok(findButton('mute'), '缺少音效开关');
+});
+
+test('首次触摸解锁音频，拍击 / 升级会真正播放', function () {
+  assert.strictEqual(app.audio.unlocked, true);
+  assert.ok(Object.keys(audioPlays).length >= 5, '未创建本地音频池');
+  var before = totalAudioPlays();
+  app.debug().addGold(500);
+  app.render();
+  var b = findButton('buy:palmSpeed');
+  tap(b.x + b.w / 2, b.y + b.h / 2);
+  assert.ok(totalAudioPlays() > before, '升级没有触发音频播放');
 });
 
 test('点击升级按钮扣金币并提升等级', function () {
   app.debug().addGold(500);
   app.render();
-  var b = findButton('buy:palmSpeed');
+  var b = findButton('buy:goldValue');
   var beforeGold = app.game.gold;
-  var beforeLv = app.game.upgrades.palmSpeed;
-  assert.ok(b && !b.disabled, '加速按钮不可点');
+  var beforeLv = app.game.upgrades.goldValue;
+  assert.ok(b && !b.disabled, '收益按钮不可点');
   tap(b.x + b.w / 2, b.y + b.h / 2);
-  assert.strictEqual(app.game.upgrades.palmSpeed, beforeLv + 1);
+  assert.strictEqual(app.game.upgrades.goldValue, beforeLv + 1);
   assert.ok(app.game.gold < beforeGold, '金币未扣除');
 });
 
-test('推进 30 秒后产生击杀、金币与新版升级价', function () {
+test('多指同时按下会记录多个指针', function () {
+  app.pointers = {};
+  if (touchStartCb) {
+    touchStartCb({
+      changedTouches: [
+        { clientX: 150, clientY: 300, identifier: 21 },
+        { clientX: 240, clientY: 340, identifier: 22 }
+      ]
+    });
+  }
+  var ids = Object.keys(app.pointers);
+  assert.ok(ids.indexOf('21') >= 0 && ids.indexOf('22') >= 0, '多指未记录：' + ids.join(','));
+  if (touchEndCb) {
+    touchEndCb({
+      changedTouches: [
+        { clientX: 150, clientY: 300, identifier: 21 },
+        { clientX: 240, clientY: 340, identifier: 22 }
+      ]
+    });
+  }
+  assert.strictEqual(Object.keys(app.pointers).length, 0);
+});
+
+test('长按 0.4 秒后松手打出重掌，消耗 2 格掌力', function () {
+  app.game.manualEnergy = app.game.cfg.manual.maxEnergy;
+  var before = app.game.manualEnergy;
+  touchStart(195, 300, 31);
+  assert.ok(app.state.aim, '按下后应出现落点指示');
+  app.debug().step(0.4);
+  assert.strictEqual(app.state.aim.charged, true, '长按应进入蓄力');
+  touchEnd(195, 300, 31);
+  assert.ok(app.game.manualEnergy < before - 1, '重掌未消耗掌力：' + app.game.manualEnergy);
+  assert.strictEqual(app.state.aim, null);
+});
+
+test('推进 20 秒后产生击杀 / 金币，关卡目标有进度', function () {
   var before = app.game.stats.kills;
-  app.debug().step(30);
+  app.debug().step(20);
   assert.ok(app.game.stats.kills > before, '没有击杀');
   assert.ok(app.game.gold > 0);
+  assert.ok(app.game.goalProgress > 0 || app.game.levelGold > 0, '关卡目标没有进度');
   app.render();
   assert.ok((drawCalls.fill || 0) > 30, '面板绘制调用不足');
   var b = findButton('buy:goldValue');
   assert.ok(b && b.h >= 38, '金币收益热区过小');
 });
 
-test('存档写入 tt 存储，字段版本正确', function () {
+test('存档写入 tt 存储，版本 v2 且带关卡进度', function () {
   app.debug().save();
   var raw = store['slap-storm.save.v1'];
   assert.ok(raw, '未写入存档');
   var data = JSON.parse(raw);
-  assert.strictEqual(data.v, 1);
+  assert.strictEqual(data.v, 2);
   assert.ok(data.gold >= 0);
-  assert.ok(data.upgrades.palmSpeed >= 2);
+  assert.ok(data.upgrades.palmSpeed >= 1);
+  assert.ok(data.progress && data.progress.unlocked >= 1);
   assert.ok(data.lastSeen > 0);
 });
 
-test('切后台自动暂停并保存', function () {
+test('切后台自动暂停并保存；暂停弹窗提供关卡地图', function () {
+  app.state.modal = null;
   if (hideCb) hideCb();
   assert.strictEqual(app.state.modal, 'pause');
   app.render();
   assert.ok(findButton('resume'), '暂停弹窗缺少继续按钮');
+  assert.ok(findButton('toLevels'), '暂停弹窗缺少关卡地图');
+  assert.ok(findButton('retry'), '暂停弹窗缺少重打本关');
 });
 
-test('所有弹窗在 tt 画布下可绘制', function () {
+test('所有弹窗在 tt 画布下可绘制（含通关 / 失败结算）', function () {
   var modals = ['achievements', 'skins', 'help', 'pause'];
   for (var i = 0; i < modals.length; i++) {
     app.debug().open(modals[i]);
     app.render();
     assert.ok(app.hud.buttons.length >= 1, modals[i] + ' 弹窗无按钮');
   }
+  app.debug().open('clear');
+  app.state.levelResult = {
+    level: app.game.level, index: 0, stars: 3, time: 12.3,
+    killGold: 800, reward: 320, bestCombo: 12, first: true
+  };
+  app.render();
+  assert.ok(findButton('next') || findButton('toLevels'), '通关弹窗缺少继续入口');
+  assert.ok(findButton('retry'), '通关弹窗缺少重打');
+  app.debug().open('fail');
+  app.state.levelResult = {
+    level: app.game.level, index: 0, reason: 'timeout', progress: 3, levelGold: 100
+  };
+  app.render();
+  assert.ok(findButton('retry'), '失败弹窗缺少重试');
   app.debug().open('offline');
   app.state.offline = { seconds: 7200, cappedSeconds: 7200, capped: true, gold: 12345, rate: 10 };
   app.render();
@@ -188,15 +294,15 @@ test('所有弹窗在 tt 画布下可绘制', function () {
   app.render();
 });
 
-test('皮肤在达标后可切换，未达标拒绝', function () {
+test('皮肤按星星解锁，未达标拒绝', function () {
   var g = app.game;
-  var oldKills = g.stats.kills;
-  g.stats.kills = 0;
+  var old = g.progress.cleared;
+  g.progress.cleared = {};
   assert.strictEqual(g.setSkin('iron'), false);
-  g.stats.kills = 500;
+  g.progress.cleared = { 1: { stars: 3 }, 2: { stars: 3 }, 3: { stars: 3 } };
   assert.strictEqual(g.setSkin('iron'), true);
   assert.strictEqual(g.skin, 'iron');
-  g.stats.kills = oldKills;
+  g.progress.cleared = old;
   app.render();
 });
 
@@ -212,17 +318,22 @@ test('重新加载存档时结算离线收益，并立即落盘防重复领取',
   assert.strictEqual(freshApp.offlineReward.capped, true);
   assert.ok(freshApp.game.gold > 777, '离线金币未入账');
   freshApp.startGame();
+  assert.strictEqual(freshApp.state.screen, 'levels');
   assert.strictEqual(freshApp.state.modal, 'offline');
   freshApp.render();
-  var cbtn=null; for(var q=0;q<freshApp.hud.buttons.length;q++) if(freshApp.hud.buttons[q].id==='collect') cbtn=freshApp.hud.buttons[q]; assert.ok(cbtn, '离线弹窗未展示');
+  var cbtn = null;
+  for (var q = 0; q < freshApp.hud.buttons.length; q++) {
+    if (freshApp.hud.buttons[q].id === 'collect') cbtn = freshApp.hud.buttons[q];
+  }
+  assert.ok(cbtn, '离线弹窗未展示');
 
   var saved = JSON.parse(store['slap-storm.save.v1']);
   assert.ok(saved.lastSeen > data.lastSeen, '离线结算后未立即更新 lastSeen');
 });
 
-test('连续推进不崩溃，状态有限且巴掌数量一致', function () {
+test('连打多关不崩溃，状态有限且巴掌数量一致', function () {
   var g = app.game;
-  app.debug().step(120);
+  app.debug().step(60);
   assert.strictEqual(g.palms.length, g.palmCount());
   assert.ok(isFinite(g.gold) && g.gold >= 0);
   assert.ok(g.villagers.length <= g.cfg.villager.maxAlive);

@@ -49,7 +49,8 @@
       normal: { id: 'normal', name: '小人', hp: 1, goldMul: 1, speedMul: 1, weight: 100, unlockKills: 0 },
       runner: { id: 'runner', name: '飞毛腿', hp: 1, goldMul: 1.5, speedMul: 1.55, weight: 20, unlockKills: 15 },
       rich: { id: 'rich', name: '金主', hp: 1, goldMul: 6, speedMul: 0.92, weight: 12, unlockKills: 45 },
-      tank: { id: 'tank', name: '壮汉', hp: 3, goldMul: 3, speedMul: 0.68, weight: 14, unlockKills: 100 }
+      tank: { id: 'tank', name: '壮汉', hp: 3, goldMul: 3, speedMul: 0.68, weight: 14, unlockKills: 100 },
+      boss: { id: 'boss', name: 'Boss', hp: 1, goldMul: 12, speedMul: 0.42, weight: 0, unlockKills: 99999 }
     },
 
     palm: {
@@ -61,6 +62,23 @@
       strikeZ: 3.8,
       hitRadiusX: 0.98,
       hitRadiusZ: 1.2
+    },
+
+    // 手动补掌：点按轻掌，长按蓄力重掌；掌力 3 格，随时间恢复
+    manual: {
+      maxEnergy: 3,
+      regen: 0.8,
+      holdTime: 0.28,
+      lightCost: 1,
+      heavyCost: 2,
+      lightDamage: 1,
+      heavyDamage: 2,
+      lightRadiusX: 0.82,
+      lightRadiusZ: 0.95,
+      heavyRadiusX: 1.35,
+      heavyRadiusZ: 1.55,
+      heavyGoldMul: 1.6,
+      heavyCritBonus: 0.12
     },
 
     combo: {
@@ -85,28 +103,31 @@
       clearAssumption: 0.6
     },
 
-    // 累计拍扁里程碑：全局金币加成，永久生效
+    // 成就与关卡/挑战/Boss/星级真正串起来，全部加成永久生效
     achievements: [
-      { id: 'kills25', kills: 25, bonus: 0.05, name: '初尝甜头', desc: '累计拍扁 25 个小人' },
-      { id: 'kills150', kills: 150, bonus: 0.1, name: '掌风渐起', desc: '累计拍扁 150 个小人' },
-      { id: 'kills800', kills: 800, bonus: 0.15, name: '人仰马翻', desc: '累计拍扁 800 个小人' },
-      { id: 'kills4000', kills: 4000, bonus: 0.2, name: '巴掌艺术家', desc: '累计拍扁 4000 个小人' },
-      { id: 'kills20000', kills: 20000, bonus: 0.3, name: '风暴之掌', desc: '累计拍扁 20000 个小人' }
+      { id: 'kills25', type: 'kills', target: 25, bonus: 0.05, name: '初尝甜头', desc: '累计拍扁 25 个小人' },
+      { id: 'kills150', type: 'kills', target: 150, bonus: 0.08, name: '掌风渐起', desc: '累计拍扁 150 个小人' },
+      { id: 'clear1', type: 'clears', target: 1, bonus: 0.04, name: '第一桶金', desc: '通关任意 1 个关卡' },
+      { id: 'boss1', type: 'bosses', target: 1, bonus: 0.06, name: '屠龙第一掌', desc: '击败任意 1 个 Boss' },
+      { id: 'challenge1', type: 'challenges', target: 1, bonus: 0.06, name: '限时专家', desc: '通关任意 1 个限时挑战' },
+      { id: 'kills800', type: 'kills', target: 800, bonus: 0.12, name: '人仰马翻', desc: '累计拍扁 800 个小人' },
+      { id: 'stars12', type: 'stars', target: 12, bonus: 0.10, name: '掌场明星', desc: '累计获得 12 颗星' },
+      { id: 'clearAll', type: 'clears', target: 15, bonus: 0.20, name: '风暴之掌', desc: '通关全部 15 个关卡' }
     ],
 
     skins: [
       {
-        id: 'peach', name: '蜜桃掌', unlockKills: 0,
+        id: 'peach', name: '蜜桃掌', unlockStars: 0,
         palm: '#ff9fbe', palmDark: '#d65f87', palmLight: '#ffe0ea',
         sleeve: '#7b4bd8', sleeveDark: '#4a2a91', glow: '#ffd6e6'
       },
       {
-        id: 'iron', name: '玄铁掌', unlockKills: 300,
+        id: 'iron', name: '玄铁掌', unlockStars: 8,
         palm: '#9fb7d4', palmDark: '#5d769a', palmLight: '#e6f1ff',
         sleeve: '#33445f', sleeveDark: '#1b2638', glow: '#bfe3ff'
       },
       {
-        id: 'lava', name: '熔金掌', unlockKills: 2000,
+        id: 'lava', name: '熔金掌', unlockStars: 20,
         palm: '#ffc25e', palmDark: '#c97a18', palmLight: '#fff3c4',
         sleeve: '#8c2f1e', sleeveDark: '#4e160c', glow: '#ffe9a8'
       }
