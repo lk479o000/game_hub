@@ -22,21 +22,30 @@
     var safeTop = platform.safeTop || 0;
     var safeBottom = platform.safeBottom || 0;
 
+    var compact = H < 700;
     var panelH = clamp(H * 0.4, 292, 356);
-    var minArena = Math.max(180, H * 0.28);
-    if (H - safeTop - safeBottom - panelH < minArena) {
-      panelH = Math.max(244, H - safeTop - safeBottom - minArena);
+    var minArena = Math.max(160, H * 0.26);
+    var arenaTop = safeTop + 105;
+    if (H - safeBottom - panelH - arenaTop < minArena) {
+      panelH = Math.max(244, H - safeBottom - arenaTop - minArena);
     }
     var panelTop = H - safeBottom - panelH;
-    var arenaTop = safeTop + 102;
     var arenaBottom = panelTop - 4;
 
-    var rowGap = 6;
-    var headerH = 28;
-    var pad = 9;
-    var rowH = Math.max(38, (panelH - headerH - pad * 2 - rowGap * 4) / 5);
+    var rowGap = compact ? 5 : 6;
+    var headerH = compact ? 26 : 28;
+    var pad = compact ? 8 : 9;
+    // 升级行至少 44px 高，保证小屏点击热区达标
+    var rowH = Math.max(44, (panelH - headerH - pad * 2 - rowGap * 4) / 5);
 
     var camera = makeCamera(W, arenaTop, arenaBottom);
+
+    var actionSize = 44;
+    var actionGap = 6;
+    var actionRight = 10;
+    var actionCount = 3;
+    var actionBlock = actionCount * actionSize + (actionCount - 1) * actionGap;
+    var goldW = Math.max(120, Math.min(238, W - 10 - actionRight - actionBlock - 8));
 
     return {
       width: W,
@@ -44,10 +53,10 @@
       safeTop: safeTop,
       safeBottom: safeBottom,
       hud: {
-        gold: { x: 12, y: safeTop + 8, w: Math.min(184, W * 0.49), h: 42 },
-        actions: { size: 36, gap: 5, y: safeTop + 11, right: 12 },
-        level: { x: 12, y: safeTop + 54, w: W - 24, h: 27 },
-        combo: { x: 12, y: safeTop + 85, w: W - 24, h: 10 }
+        gold: { x: 10, y: safeTop + 8, w: goldW, h: 42 },
+        actions: { size: actionSize, gap: actionGap, y: safeTop + 8, right: actionRight, count: actionCount },
+        level: { x: 10, y: safeTop + 58, w: W - 20, h: 27 },
+        combo: { x: 10, y: safeTop + 89, w: W - 20, h: 10 }
       },
       arena: { x: 0, y: arenaTop, w: W, h: arenaBottom - arenaTop },
       panel: {

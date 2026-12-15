@@ -15,6 +15,20 @@
     return Math.max(1, Math.min(2, Number(v) || 1));
   }
 
+  function readSafeInsets() {
+    var out = { top: 0, bottom: 0 };
+    if (typeof document === 'undefined' || !document.body) return out;
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;' +
+      'pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);';
+    document.body.appendChild(probe);
+    var style = window.getComputedStyle(probe);
+    out.top = parseFloat(style.paddingTop) || 0;
+    out.bottom = parseFloat(style.paddingBottom) || 0;
+    document.body.removeChild(probe);
+    return out;
+  }
+
   function createWeb() {
     var canvas = document.getElementById('game-canvas');
     if (!canvas) throw new Error('缺少 #game-canvas');
@@ -28,6 +42,7 @@
       dpr: clampDpr(window.devicePixelRatio || 1),
       safeTop: 0,
       safeBottom: 0,
+      desktop: false,
       storage: {
         get: function (key) {
           try { return window.localStorage.getItem(key); } catch (error) { return null; }
@@ -53,17 +68,34 @@
     };
 
     state.resize = function () {
-      var width = window.innerWidth || 375;
-      var height = window.innerHeight || 667;
-      state.width = width;
-      state.height = height;
+      var viewW = Math.max(1, window.innerWidth || 375);
+      var viewH = Math.max(1, window.innerHeight || 667);
+      var width = viewW;
+      var height = viewH;
+      // 桌面浏览器不把游戏拉伸到整个窗口：限制为居中的 9:16 画布。
+      if (viewW >= 600) {
+        width = Math.min(430, viewH * 9 / 16);
+        height = width * 16 / 9;
+        if (height > viewH) {
+          height = viewH;
+          width = height * 9 / 16;
+        }
+        width = Math.max(280, Math.round(width));
+        height = Math.round(height);
+      }
+      var insets = readSafeInsets();
+      state.desktop = viewW >= 600;
+      state.width = Math.round(width);
+      state.height = Math.round(height);
+      state.safeTop = Math.max(0, Math.round(insets.top));
+      state.safeBottom = Math.max(0, Math.round(insets.bottom));
       state.dpr = clampDpr(window.devicePixelRatio || 1);
-      canvas.width = Math.round(width * state.dpr);
-      canvas.height = Math.round(height * state.dpr);
-      canvas.style.width = width + 'px';
-      canvas.style.height = height + 'px';
+      canvas.width = Math.round(state.width * state.dpr);
+      canvas.height = Math.round(state.height * state.dpr);
+      canvas.style.width = state.width + 'px';
+      canvas.style.height = state.height + 'px';
       for (var i = 0; i < state.resizeHandlers.length; i++) {
-        state.resizeHandlers[i](width, height);
+        state.resizeHandlers[i](state.width, state.height);
       }
     };
 
@@ -113,22 +145,32 @@
 
   function createTT() {
     var info = tt.getSystemInfoSync();
-    var width = info.windowWidth || 375;
-    var height = info.windowHeight || 667;
+    // 小游戏以窗口尺寸为画布逻辑尺寸；screenWidth/Height 只用于推算底部安全区。
+    var width = info.windowWidth || info.screenWidth || 375;
+    var height = info.windowHeight || info.screenHeight || 667;
+    var screenW = info.screenWidth || width;
+    var screenH = info.screenHeight || height;
     var dpr = clampDpr(info.pixelRatio || 1);
     var canvas = tt.createCanvas();
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
-    var safe = info.safeArea || { top: 0, bottom: height };
+    var safe = info.safeArea || null;
+    var safeTop = safe && isFinite(safe.top) ? safe.top : (info.statusBarHeight || 0);
+    var safeBottom = safe && isFinite(safe.bottom) ? screenH - safe.bottom : 0;
+    safeTop = Math.max(0, Math.min(Math.round(safeTop), Math.round(height * 0.2)));
+    safeBottom = Math.max(0, Math.min(Math.round(safeBottom), Math.round(height * 0.2)));
     var state = {
       isTT: true,
       canvas: canvas,
       ctx: canvas.getContext('2d'),
       width: width,
       height: height,
+      screenWidth: screenW,
+      screenHeight: screenH,
       dpr: dpr,
-      safeTop: Math.max(0, safe.top || 0),
-      safeBottom: Math.max(0, height - (safe.bottom || height)),
+      safeTop: safeTop,
+      safeBottom: safeBottom,
+      desktop: false,
       storage: {
         get: function (key) {
           try {

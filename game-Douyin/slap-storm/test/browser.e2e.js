@@ -417,8 +417,118 @@ async function main() {
     var s10 = await shot('10-offline');
     check('离线截图与皮肤截图不同', s10.hash !== s9.hash);
 
+    // 四种手机尺寸 + 桌面容器：画布不超框、热区 ≥44、面板不裁切
+    var SIZES = [
+      { w: 320, h: 568, name: '320x568' },
+      { w: 375, h: 667, name: '375x667' },
+      { w: 390, h: 844, name: '390x844' },
+      { w: 430, h: 932, name: '430x932' }
+    ];
+    for (var si = 0; si < SIZES.length; si++) {
+      var size = SIZES[si];
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: size.w, height: size.h, deviceScaleFactor: 2, mobile: true
+      });
+      await send('Page.navigate', { url: URL + '?play=1' });
+      await sleep(1000);
+      await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
+
+      var rect = await state(`(function(){
+        var c = document.getElementById('game-canvas');
+        var r = c.getBoundingClientRect();
+        return {
+          left: r.left, top: r.top, width: r.width, height: r.height,
+          right: r.right, bottom: r.bottom,
+          vw: window.innerWidth, vh: window.innerHeight,
+          bw: c.width, bh: c.height, dpr: window.devicePixelRatio
+        };
+      })()`);
+      check(size.name + ' 画布不超框且铺满视口',
+        rect.left >= -0.5 && rect.top >= -0.5 &&
+        rect.right <= rect.vw + 0.5 && rect.bottom <= rect.vh + 0.5 &&
+        Math.abs(rect.width - rect.vw) < 1.5 && Math.abs(rect.height - rect.vh) < 1.5, rect);
+      check(size.name + ' 画布后备分辨率按 DPR 放大',
+        Math.abs(rect.bw - rect.width * Math.min(2, rect.dpr)) < 2 &&
+        Math.abs(rect.bh - rect.height * Math.min(2, rect.dpr)) < 2, rect);
+
+      var levelButtons = await buttons();
+      var nodes2 = levelButtons.filter(function (b) { return b.id.indexOf('level:') === 0; });
+      var levelLayout = await state('{w:__SLAP_DEBUG__.app.layout.width,h:__SLAP_DEBUG__.app.layout.height}');
+      var nodesFit = nodes2.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= levelLayout.w + 0.5 &&
+          b.y + b.h <= levelLayout.h + 0.5 && b.h >= 44;
+      });
+      check(size.name + ' 15 个关卡节点完整且在画布内（热区 ≥44）',
+        nodes2.length === 15 && nodesFit, {
+          count: nodes2.length,
+          minH: Math.min.apply(null, nodes2.map(function (b) { return b.h; })),
+          layout: levelLayout
+        });
+      var bottomFit = levelButtons.filter(function (b) {
+        return b.id === 'open:achievements' || b.id === 'open:skins';
+      }).every(function (b) { return b.y + b.h <= levelLayout.h + 0.5 && b.h >= 44; });
+      check(size.name + ' 选关底部按钮不裁切', bottomFit);
+      var sLevel = await shot('11-levels-' + size.name);
+      check(size.name + ' 选关截图有效', sLevel.size.ok && sLevel.size.width === size.w * 2);
+
+      await evaluate('__SLAP_DEBUG__.startLevel(0); __SLAP_DEBUG__.render();');
+      await sleep(220);
+      var playLayout = await state(`(function(){
+        var d = __SLAP_DEBUG__;
+        return {
+          w: d.app.layout.width, h: d.app.layout.height,
+          panelBottom: d.app.layout.panel.y + d.app.layout.panel.h,
+          arenaH: d.app.layout.arena.h,
+          rowH: d.app.layout.panel.rowH,
+          actions: d.app.layout.hud.actions.size,
+          goldRight: d.app.layout.hud.gold.x + d.app.layout.hud.gold.w,
+          actionsLeft: d.app.layout.width - d.app.layout.hud.actions.right -
+            (d.app.layout.hud.actions.count * d.app.layout.hud.actions.size +
+             (d.app.layout.hud.actions.count - 1) * d.app.layout.hud.actions.gap)
+        };
+      })()`);
+      check(size.name + ' 升级行 / 顶部按钮热区 ≥44',
+        playLayout.rowH >= 44 && playLayout.actions >= 44, playLayout);
+      check(size.name + ' 金币栏与右上按钮不重叠 / 面板不越界',
+        playLayout.goldRight <= playLayout.actionsLeft + 0.5 &&
+        playLayout.panelBottom <= playLayout.h + 0.5 && playLayout.arenaH >= 120, playLayout);
+      var playButtons = await buttons();
+      var fits = playButtons.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      check(size.name + ' 关卡内所有按钮都在画布内', fits);
+      var sPlay = await shot('12-play-' + size.name);
+      check(size.name + ' 关卡截图有效', sPlay.size.ok && sPlay.size.height === size.h * 2);
+      check(size.name + ' 选关与关卡截图不同', sLevel.hash !== sPlay.hash);
+    }
+
+    // 桌面预览：不铺满窗口，居中 9:16 画布
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1214, height: 860, deviceScaleFactor: 1, mobile: false
+    });
+    await send('Page.navigate', { url: URL });
+    await sleep(1100);
+    var desktopRect = await state(`(function(){
+      var c = document.getElementById('game-canvas');
+      var r = c.getBoundingClientRect();
+      return {
+        left: r.left, top: r.top, width: r.width, height: r.height,
+        right: r.right, bottom: r.bottom,
+        vw: window.innerWidth, vh: window.innerHeight,
+        desktop: __SLAP_DEBUG__.platform.desktop
+      };
+    })()`);
+    check('桌面预览限制为居中的 9:16 画布',
+      desktopRect.desktop === true && desktopRect.width <= 430.5 &&
+      Math.abs(desktopRect.width / desktopRect.height - 9 / 16) < 0.01 &&
+      Math.abs(desktopRect.left - (desktopRect.vw - desktopRect.width) / 2) < 2 &&
+      Math.abs(desktopRect.top - (desktopRect.vh - desktopRect.height) / 2) < 2, desktopRect);
+    var sDesk = await shot('13-desktop-1214x860');
+    check('桌面截图有效且不铺满窗口', sDesk.size.ok && sDesk.size.width === 1214 * 1, sDesk.size);
+
     var gallery = Object.keys(screenshots).map(function (k) { return screenshots[k].hash; });
-    check('10 张截图哈希全部不同', new Set(gallery).size === gallery.length, gallery);
+    check('全部截图哈希互不相同', new Set(gallery).size === gallery.length, gallery);
     check('运行期间无 JS 异常 / 控制台错误', bg.length === 0, bg.slice(0, 5));
 
     console.log('\n截图产物：');

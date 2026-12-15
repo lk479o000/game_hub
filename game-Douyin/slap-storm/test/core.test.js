@@ -11,6 +11,7 @@ var Economy = require('../src/core/economy.js');
 var Game = require('../src/core/game.js');
 var Save = require('../src/core/save.js');
 var Levels = require('../src/core/levels.js');
+var Geom = require('../src/render/geom.js');
 var Sim = require('../tools/sim-campaign.js');
 
 var passed = 0;
@@ -759,6 +760,34 @@ test('战役机器人：熟练玩家 15 关全通 45 星，纯放置第 2 关就
   var total = 0;
   for (var i = 0; i < high.rows.length; i++) total += high.rows[i].time;
   assert.ok(total > 300 && total < 480, '15 关总时长应在 5–8 分钟：' + total.toFixed(1));
+});
+
+test('四种手机尺寸 + 桌面 9:16：面板 / 热区 / 安全区都不越界', function () {
+  var cases = [
+    { w: 320, h: 568, top: 0, bottom: 0, name: '320×568' },
+    { w: 375, h: 667, top: 20, bottom: 0, name: '375×667' },
+    { w: 390, h: 844, top: 47, bottom: 34, name: '390×844' },
+    { w: 430, h: 932, top: 59, bottom: 34, name: '430×932' },
+    { w: 430, h: 764, top: 0, bottom: 0, name: '桌面 9:16' }
+  ];
+  for (var i = 0; i < cases.length; i++) {
+    var c = cases[i];
+    var layout = Geom.makeLayout({ width: c.w, height: c.h, safeTop: c.top, safeBottom: c.bottom });
+    var p = layout.panel;
+    var a = layout.hud.actions;
+    var actionsLeft = c.w - a.right - (a.count * a.size + (a.count - 1) * a.gap);
+    var lastRowBottom = p.firstRowY + 4 * (p.rowH + p.gap) + p.rowH;
+    assert.ok(p.y >= c.top, c.name + ' 面板进入顶部安全区');
+    assert.ok(p.y + p.h <= c.h - c.bottom + 0.01, c.name + ' 面板越过底部安全区');
+    assert.ok(lastRowBottom <= p.y + p.h + 0.01, c.name + ' 升级行溢出面板');
+    assert.ok(layout.arena.y >= c.top + 100, c.name + ' 竞技场进入顶部 HUD');
+    assert.ok(layout.arena.h >= 150, c.name + ' 竞技场过矮：' + layout.arena.h);
+    assert.ok(a.size >= 44 && p.rowH >= 44, c.name + ' 热区不足 44px');
+    assert.ok(layout.hud.gold.x + layout.hud.gold.w <= actionsLeft + 0.5,
+      c.name + ' 金币栏与右上按钮重叠');
+    assert.ok(layout.hud.level.w > 0 && layout.hud.combo.y > layout.hud.level.y);
+    assert.ok(layout.camera.project(0, 0, 0).y > layout.arena.y);
+  }
 });
 
 

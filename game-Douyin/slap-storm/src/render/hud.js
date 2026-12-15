@@ -63,6 +63,8 @@
 
   HUD.prototype.text = function (text, x, y, size, color, align, weight) {
     var ctx = this.ctx;
+    // 小屏上不要把标注压到不可读；画布按 CSS 像素绘制，最小字号 8.5px。
+    if (size < 8.5) size = 8.5;
     ctx.font = (weight || 400) + ' ' + size + 'px ' + FONT;
     ctx.textAlign = align || 'left';
     ctx.textBaseline = 'middle';
@@ -117,6 +119,14 @@
     var box = L.hud.gold;
     this.toastRects = [];
 
+    // 顶部遮罩：避免游戏世界里的巴掌 / 粒子穿透到 HUD 文字上
+    var mask = ctx.createLinearGradient(0, 0, 0, L.arena.y);
+    mask.addColorStop(0, 'rgba(6,8,18,0.94)');
+    mask.addColorStop(0.68, 'rgba(6,8,18,0.78)');
+    mask.addColorStop(1, 'rgba(6,8,18,0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, L.width, L.arena.y);
+
     var g = ctx.createLinearGradient(box.x, box.y, box.x + box.w, box.y + box.h);
     g.addColorStop(0, 'rgba(48,42,36,0.94)');
     g.addColorStop(1, 'rgba(24,22,30,0.94)');
@@ -148,7 +158,6 @@
     var a = L.hud.actions;
     var specs = [
       { id: 'open:achievements', label: '勋', action: 'open', data: 'open:achievements' },
-      { id: 'open:skins', label: '肤', action: 'open', data: 'open:skins' },
       { id: 'mute', label: state.mute ? '静' : '音', action: 'mute', data: null },
       { id: 'open:pause', label: '停', action: 'open', data: 'open:pause' }
     ];
@@ -547,7 +556,7 @@
     ctx.fillRect(0, 0, W, H);
 
     // 返回标题
-    this.drawIconButton(10, top + 2, 32, '‹', 'backTitle', 'backTitle', null);
+    this.drawIconButton(10, top + 2, 40, '‹', 'backTitle', 'backTitle', null);
     this.text('巴 掌 战 役', W / 2, top + 13, 18, '#fff2dc', 'center', 900);
     this.text('5 章 · 15 关 · 星星 ' + game.starsTotal() + ' / 45', W / 2, top + 34, 9,
       'rgba(205,218,245,0.62)', 'center', 500);
@@ -569,7 +578,7 @@
 
     var listTop = top + 50;
     var gap = 7;
-    var listBottom = bottom - 50;
+    var listBottom = bottom - 56;
     var blockH = (listBottom - listTop - gap * (Levels.CHAPTERS.length - 1)) / Levels.CHAPTERS.length;
     var unlocked = game.progress.unlocked;
 
@@ -590,8 +599,8 @@
       this.text(chapter.subtitle, 20, by + 26, 8, 'rgba(178,192,224,0.6)', 'left', 500);
 
       var nodeGap = 6;
-      var nodeTop = by + 34;
-      var nodeH = blockH - 42;
+      var nodeTop = by + 36;
+      var nodeH = Math.max(44, blockH - 42);
       var nodeW = (W - 20 - 20 - nodeGap * 2) / 3;
       for (var n = 0; n < 3; n++) {
         var index = c * 3 + n;
@@ -631,9 +640,9 @@
 
     // 成就 / 皮肤入口
     var bw = (W - 32) / 2;
-    this.bigButton(12, bottom - 42, bw, 38, '成就 ' + Object.keys(game.achievements).length + '/' + CONFIG.achievements.length,
+    this.bigButton(12, bottom - 44, bw, 44, '成就 ' + Object.keys(game.achievements).length + '/' + CONFIG.achievements.length,
       'open', false, false, 'open:achievements');
-    this.bigButton(20 + bw, bottom - 42, bw, 38, '皮肤 ' + game.starsTotal() + '★', 'open', false, false, 'open:skins');
+    this.bigButton(20 + bw, bottom - 44, bw, 44, '皮肤 ' + game.starsTotal() + '★', 'open', false, false, 'open:skins');
   };
 
   /* ------------------------------------------------------------------ *
@@ -670,14 +679,15 @@
 
   HUD.prototype.closeButton = function (card) {
     var ctx = this.ctx;
-    var size = 34;
-    var x = card.x + card.w - size - 12;
-    var y = card.y + 12;
+    var size = 36;
+    var x = card.x + card.w - size - 10;
+    var y = card.y + 10;
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     roundRect(ctx, x, y, size, size, 10);
     ctx.fill();
     this.text('×', x + size / 2, y + size / 2 + 0.5, 18, '#dce4ff', 'center', 500);
-    this.hit('close', x, y, size, size, false, 'close', null);
+    // 视觉 36px，热区补到 44px
+    this.hit('close', x - 4, y - 4, 44, 44, false, 'close', null);
   };
 
   HUD.prototype.renderAchievements = function (game, state) {
@@ -798,10 +808,10 @@
       game.progress.unlocked > r.index + 1;
     var bw = card.w - 48;
     var by = card.y + card.h - 104;
-    this.bigButton(card.x + 24, by, bw, 42, hasNext ? '下一关 →' : '回到选关', hasNext ? 'next' : 'toLevels', false);
+    this.bigButton(card.x + 24, by, bw, 44, hasNext ? '下一关 →' : '回到选关', hasNext ? 'next' : 'toLevels', false);
     var half = (card.w - 58) / 2;
-    this.bigButton(card.x + 24, by + 50, half, 36, '重打本关', 'retry', false, true);
-    this.bigButton(card.x + 34 + half, by + 50, half, 36, '选关', 'toLevels', false, true);
+    this.bigButton(card.x + 24, by + 52, half, 44, '重打本关', 'retry', false, true);
+    this.bigButton(card.x + 34 + half, by + 52, half, 44, '选关', 'toLevels', false, true);
   };
 
   HUD.prototype.renderFail = function (game, state) {
@@ -838,27 +848,28 @@
       'rgba(180,195,225,0.62)', 'left', 500);
 
     var bw = card.w - 48;
-    this.bigButton(card.x + 24, card.y + card.h - 102, bw, 42, '再来一次', 'retry', false);
-    this.bigButton(card.x + 24, card.y + card.h - 52, bw, 38, '回到选关', 'toLevels', false, true);
+    this.bigButton(card.x + 24, card.y + card.h - 104, bw, 44, '再来一次', 'retry', false);
+    this.bigButton(card.x + 24, card.y + card.h - 52, bw, 44, '回到选关', 'toLevels', false, true);
   };
 
   HUD.prototype.renderPause = function (game, state) {
     this.buttons = [];
     var inLevel = game.mode === 'level' && game.level;
-    var card = this.modalCard('暂停', inLevel ? 324 : 262, inLevel ? '这一关的倒计时也停住了' : '巴巴掌也会喘口气');
+    var card = this.modalCard('暂停', inLevel ? 324 : 270, inLevel ? '这一关的倒计时也停住了' : '巴巴掌也会喘口气');
     var bw = card.w - 48;
     var bx = card.x + 24;
     var y = card.y + 74;
     if (inLevel) {
-      this.bigButton(bx, y, bw, 42, '继续拍打', 'resume');
-      this.bigButton(bx, y + 50, bw, 36, '重打本关', 'retry', false, true);
-      this.bigButton(bx, y + 92, bw, 36, '关卡地图', 'toLevels', false, true);
-      this.bigButton(bx, y + 134, bw, 36, '玩法说明', 'help', false, true);
-      this.bigButton(bx, y + 180, bw, 36, '重新开始（清档）', 'reset', true, false);
+      this.bigButton(bx, y, bw, 44, '继续拍打', 'resume');
+      this.bigButton(bx, y + 50, bw, 44, '重打本关', 'retry', false, true);
+      this.bigButton(bx, y + 96, bw, 44, '关卡地图', 'toLevels', false, true);
+      this.bigButton(bx, y + 142, bw, 44, '玩法说明', 'help', false, true);
+      this.bigButton(bx, y + 188, bw, 44, '重新开始（清档）', 'reset', true, false);
     } else {
       this.bigButton(bx, y, bw, 44, '继续拍打', 'resume');
-      this.bigButton(bx, y + 56, bw, 40, '玩法说明', 'help');
-      this.bigButton(bx, y + 108, bw, 40, '重新开始', 'reset');
+      this.bigButton(bx, y + 50, bw, 44, '关卡地图', 'toLevels', false, true);
+      this.bigButton(bx, y + 96, bw, 44, '玩法说明', 'help', false, true);
+      this.bigButton(bx, y + 142, bw, 44, '重新开始（清档）', 'reset', true, false);
     }
     this.closeButton(card);
   };
@@ -880,7 +891,7 @@
       this.text(lines[i], card.x + 24, card.y + 80 + i * 27, 9.5, 'rgba(215,225,245,0.82)', 'left', 500);
     }
     var bw = card.w - 48;
-    this.bigButton(card.x + 24, card.y + card.h - 54, bw, 38, '知道了', 'close', false, true);
+    this.bigButton(card.x + 24, card.y + card.h - 54, bw, 44, '知道了', 'close', false, true);
     this.closeButton(card);
   };
 
@@ -914,8 +925,8 @@
     this.text('累计拍扁、星级与成就也会一起重置，确定吗？', card.x + card.w / 2, card.y + 92, 10,
       'rgba(210,220,240,0.75)', 'center', 500);
     var bw = (card.w - 58) / 2;
-    this.bigButton(card.x + 24, card.y + 142, bw, 42, '取消', 'cancelReset', false, true);
-    this.bigButton(card.x + 34 + bw, card.y + 142, bw, 42, '确定清空', 'confirmReset', true);
+    this.bigButton(card.x + 24, card.y + 142, bw, 44, '取消', 'cancelReset', false, true);
+    this.bigButton(card.x + 34 + bw, card.y + 142, bw, 44, '确定清空', 'confirmReset', true);
   };
 
   HUD.prototype.bigButton = function (x, y, w, h, label, action, danger, dim, data) {
