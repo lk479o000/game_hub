@@ -1,6 +1,6 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..14d8aec
+index 0000000..209fe7c
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
 @@ -0,0 +1,589 @@
@@ -60,9 +60,9 @@ index 0000000..14d8aec
 +1. 新怪种 **蚀根虫**（`grub`，hp 420 / 速度 0.55 / 伤害 7）：慢、皮厚，**根须穿盾**
 +   （命中时不吃霜盾吸收），并且**活着 8 秒会结茧羽化**成精英石背獾——而石背獾倒下会裂成三只苔团。
 +2. **冻住可以打断结茧**：结茧进度环在怪头顶，冻住时变蓝并暂停；这是「优先目标 + 控制解法」。
-+3. 新过关条件 **黎明限时 82 秒**：到点没清完直接判负（`defeatReason = 'dawn'`），
-+   HUD 常驻「黎明 xx s」，最后 15 秒变红；结算页文案改成「黎明已至」，且不提供复活
-+   （时间已过，复活会立刻再次判负）。
++3. 新过关条件 **黎明限时 82 秒**（从**第一波开战**起算，准备阶段的 30 秒不算）：
++   到点没清完直接判负（`defeatReason = 'dawn'`），HUD 常驻「黎明 xx s」，最后 15 秒变红；
++   结算页文案改成「黎明已至」，且不提供复活（时间已过，复活会立刻再次判负）。
 +4. 波次重排：减少杂兵、加入 2–3 只蚀根虫，让「点杀源头」比「铺群伤」更值钱。
 +
 +**验证**：headless **90/90**、抖音入口冒烟、浏览器 E2E **109/109**
@@ -1256,151 +1256,151 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..a288d9b
+index 0000000..f5e5995
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..433951a
+index 0000000..c02cc9c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..94b1d5f
+index 0000000..d671de1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..4e2c47f
+index 0000000..96d2417
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..f24243f
+index 0000000..9ad6f67
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..b70cb08
+index 0000000..d82273e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..2ccc200
+index 0000000..f293a33
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..143142a
+index 0000000..720aee1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..1b97367
+index 0000000..3af82f3
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..e4dbe24
+index 0000000..1184caa
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..3fe0bb7
+index 0000000..9c1adca
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..9fed526
+index 0000000..da44856
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..29c1e75
+index 0000000..5e375cb
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..8cc2365
+index 0000000..9acd46e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..23dd5f1
+index 0000000..52d1f13
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..e851964
+index 0000000..0bbad30
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..d880455
+index 0000000..00e94af
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..628259b
+index 0000000..0a7a654
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..541dc8c
+index 0000000..69ab8ba
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..aa2e560
+index 0000000..77d0d67
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..67cb607
+index 0000000..0ff8c6b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..fa37982
+index 0000000..ceea407
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..cc1f669
+index 0000000..c49efc5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..321b4a1
+index 0000000..3651b3a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..9e0c820
+index 0000000..32b7624
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..ba00b1e
+index 0000000..faaf68f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..c9446a5
+index 0000000..a9ff047
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..5a2d54b
+index 0000000..af0679c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..af7d32e
+index 0000000..cb8b42a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..1971c73
+index 0000000..aa37ae8
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..92c4be8
+index 0000000..f2a6712
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..4f5efbd
+index 0000000..86d4777
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png
 new file mode 100644
-index 0000000..10ff0ae
+index 0000000..079997b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png
 new file mode 100644
-index 0000000..45a772f
+index 0000000..a009e64
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..f6a776a
+index 0000000..833bf31
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..e8e8ebc
+index 0000000..0625592
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..851e333
+index 0000000..0bbd3cc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
@@ -2982,10 +2982,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..46bcec6
+index 0000000..6ab8289
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1445 @@
+@@ -0,0 +1,1462 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -3093,6 +3093,8 @@ index 0000000..46bcec6
 +    this.bought = {};
 +    this.elapsed = 0;
 +    this.realElapsed = 0;
++    this.dawnBase = 0;             // L5 黎明计时的起点（第一波开始时设置）
++    this.dawnStarted = false;
 +    this.acc = 0;
 +    this.alpha = 0;
 +    this.slowTimer = 0;
@@ -3338,6 +3340,10 @@ index 0000000..46bcec6
 +    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
 +    this.waveTotal = this.spawnQueue.length;
 +    this.spawnTimer = 0;
++    if (!this.dawnStarted) {
++      this.dawnStarted = true;
++      this.dawnBase = this.elapsed;
++    }
 +    // 关卡机制可以压缩刷怪间隔（L5 兽潮：怪像潮水一样连着来，而不是一滴一滴）
 +    var waveRule = this.level.rule || {};
 +    this.spawnInterval = waveRule.spawnInterval
@@ -3454,18 +3460,29 @@ index 0000000..46bcec6
 +    return { wave: w, total: total, parts: parts };
 +  };
 +
++  /**
++   * L5 黎明限时：从**第一波开始**计时（准备阶段的 30 秒倒计时不算），
++   * 返回剩余秒数；没有黎明规则的关卡返回 null。
++   */
++  Battle.prototype.dawnLeft = function () {
++    var limit = (this.level.rule && this.level.rule.timeLimit) || 0;
++    if (!limit) return null;
++    if (!this.dawnStarted) return limit;
++    return Math.max(0, limit - (this.elapsed - this.dawnBase));
++  };
++
 +  Battle.prototype.update = function (dt) {
 +    if (this.isTerminal()) return;
 +    if (!(dt > 0)) return;
 +    this.realElapsed += dt;
 +
 +    // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
-+    var limit = (this.level.rule && this.level.rule.timeLimit) || 0;
-+    if (limit > 0 && this.elapsed >= limit && this.state !== 'victory') {
++    var dawnLimit = (this.level.rule && this.level.rule.timeLimit) || 0;
++    if (dawnLimit > 0 && this.dawnStarted && this.dawnLeft() <= 0 && this.state !== 'victory') {
 +      this.state = 'defeat';
 +      this.defeatReason = 'dawn';
 +      this.events.push({
-+        t: 'dawn', limit: limit, wave: this.wave,
++        t: 'dawn', limit: dawnLimit, wave: this.wave,
 +        left: this.waveRemaining(), score: this.getScore()
 +      });
 +      this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'dawn' });
@@ -7014,10 +7031,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..114e32b
+index 0000000..9ebcc49
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3270 @@
+@@ -0,0 +1,3269 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -9387,14 +9404,13 @@ index 0000000..114e32b
 +      progress = battle.waveProgress();
 +    }
 +    var text = '第 ' + battle.wave + '/' + battle.totalWaves + ' 波 · ' + status;
-+    // L5 黎明限时：一直显示离天亮还剩多久，最后 15 秒变红（失败条件不是耐久归零）
-+    var limit = battle.level.rule && battle.level.rule.timeLimit;
-+    var dawnLeft = limit ? Math.max(0, limit - battle.elapsed) : 0;
-+    if (limit && !battle.isTerminal()) {
-+      text += ' · 黎明 ' + dawnLeft.toFixed(0) + 's';
-+    }
 +    var textColor = battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f';
-+    if (limit && dawnLeft <= 15 && !battle.isTerminal()) textColor = '#ff9a7a';
++    // L5 黎明限时：一直显示离天亮还剩多久，最后 15 秒变红（失败条件不是耐久归零）
++    var dawnLeft = battle.dawnLeft ? battle.dawnLeft() : null;
++    if (dawnLeft !== null && dawnLeft !== undefined && !battle.isTerminal()) {
++      text += ' · 黎明 ' + dawnLeft.toFixed(0) + 's';
++      if (dawnLeft <= 15) textColor = '#ff9a7a';
++    }
 +    txt(ctx, text, w.x, w.y, 10.5, textColor,
 +      'center', '600', 'rgba(10,8,5,0.7)');
 +
@@ -10686,10 +10702,10 @@ index 0000000..3313d89
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..f4317b6
+index 0000000..29201cb
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1731 @@
+@@ -0,0 +1,1733 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -11276,6 +11292,8 @@ index 0000000..f4317b6
 +  var late = new Battle({ seed: 39, levelIndex: 4 });
 +  late.state = 'fighting';
 +  late.spawnEnemy('mite');
++  late.dawnStarted = true;
++  late.dawnBase = 0;
 +  late.elapsed = limit - 0.05;
 +  late.update(0.2);
 +  late.update(0.2);
@@ -12782,10 +12800,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..836d820
+index 0000000..382eb39
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,822 @@
+@@ -0,0 +1,823 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -13348,7 +13366,8 @@ index 0000000..836d820
 +    evolve.wardPierce === true && evolve.afterPierce === false, evolve);
 +  await screenshot('34-rule-grub-evolve.png');
 +  var dawn = await evaluate('(function(){var b=window.__QA__.app.battle;var limit=b.level.rule.timeLimit;' +
-+    'b.state="fighting";b.spawnEnemy("mite");b.elapsed=limit-0.05;b.update(0.3);b.update(0.3);' +
++    'b.state="fighting";b.spawnEnemy("mite");b.dawnStarted=true;b.dawnBase=0;' +
++    'b.elapsed=limit-0.05;b.update(0.3);b.update(0.3);' +
 +    'return {limit:limit,state:b.state,reason:b.defeatReason};})()');
 +  check('黎明限时：天亮未清完直接判负', dawn.state === 'defeat' && dawn.reason === 'dawn', dawn);
 +
