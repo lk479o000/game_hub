@@ -277,6 +277,8 @@
         escortArrived: battle ? battle.escortArrived : 0,
         escortLost: battle ? battle.escortLost : 0,
         lanternLit: battle && battle.lanternLit ? battle.lanternLit() : false,
+        lampShield: battle ? battle.lampShield : 0,
+        finishHp: (battle && battle.level.rule && battle.level.rule.finishHp) || 0,
         crits: battle ? battle.crits : 0,
         pins: battle ? battle.pins : 0,
         tutorial: {

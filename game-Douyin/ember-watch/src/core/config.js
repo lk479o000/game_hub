@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.9.0';
+  var VERSION = '2.10.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -506,6 +506,7 @@
         id: 'swarm', name: '兽潮·黎明',
         maxHp: 70,
         timeLimit: 82,
+        herbEcho: true,
         splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
         evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
         /**
@@ -517,13 +518,14 @@
         escort: {
           every: 1, startWave: 1,
           hp: 110, speed: 0.5, hold: 8, repair: 12,
-          maxGain: 8, maxHpCap: 24,
+          shieldPer: 8, shieldCap: 24,
           blockRadius: 0.9, hitDamageScale: 0.55, minHit: 1, lanternRange: 1.15,
           burn: 9, burnRadius: 1.6, burnTick: 0.5
         },
         tip: '篝火只有 70 耐久，82 秒天亮前必须清完兽潮；'
           + '每波一位提灯人从树线走向篝火——怪会停下来围攻他，他活着抵达会补耐久'
-          + '（补满后把上限养高）；他本身就是补给，别再占位置带月光草。'
+          + '（补满后溢出的补给凝成护罩，连穿盾根须都挡得住）。'
+          + '月光草在 L5 会「月光回响」：每次开火顺手让最高阶的矛/弓白打一枪。'
           + '蚀根虫的根须穿盾，活 8 秒会结茧羽化——优先点杀或冻住打断'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
@@ -545,9 +547,16 @@
         bossDamageScale: 1.12,
         armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
         nightDrain: { every: 2.5, amount: 6, perLayer: 4, wardBlock: 0 },
+        /**
+         * 「长夜尾声」（非 DPS 过关条件）：清完最后一波不算赢，
+         * 黎明时篝火必须还剩 40% 耐久。只堆伤害、让怪一路贴脸打完的构筑，
+         * 天亮时火已经剩不下什么——所以这条线压的是「有没有守住」，不是「打了多少伤害」。
+         */
+        finishHp: 0.4,
         tip: '首领披着三层长夜冰甲：每层要累计冻结 3 秒才冻裂，解冻后进度保留；'
           + '冰甲隔绝寒意（单次冻结最多 1.6 秒），单发霜纹冻得太慢。'
-          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），而且月光草/修补都回不了血——先冻甲'
+          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），月光草/修补都回不了血——先冻甲。'
+          + '这一夜还要求「黎明时篝火剩 ≥40% 耐久」：清完不算赢，让怪一路贴脸打完就会天亮火灭'
       },
       pool: ['frost', 'spear', 'bow', 'flame', 'herb', 'haste'],
       typeLimit: 5, countLimit: 6, layout: 'hedge',

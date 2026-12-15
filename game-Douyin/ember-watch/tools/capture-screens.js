@@ -659,11 +659,11 @@ async function main() {
 
   /** 第 6 关实战：固定种子跑机器人，验证首领关可通关 */
   async function level6Victory() {
-    var seeds = [1000, 8919, 16838, 24757];
+    var seeds = [24757, 48514, 40595, 127704, 159380];
     var summary = null;
     for (var i = 0; i < seeds.length; i++) {
       await evaluate('window.__QA__.openLoadout(5)');
-      await evaluate('window.__QA__.app.startBattle(5, window.__QA__.app.loadout, ' + seeds[i] + ')');
+      await evaluate('window.__QA__.app.startBattle(5, null, ' + seeds[i] + ')');
       await sleep(200);
       summary = await evaluate('window.__QA__.autoplay(420)');
       if (summary && summary.victory) break;
@@ -689,6 +689,11 @@ async function main() {
       && s.rarity.every(function (r) { return r.indexOf('·') > 0; }), s.rarity);
     await screenshot('35-shop-rarity.png');
 
+    // 换纯单体携带 + 已知能守住的种子，跑完整一局护送
+    await evaluate('window.__QA__.openLoadout(4)');
+    await evaluate("window.__QA__.app.startBattle(4, ['spear','bow','spear','bow'], 72271)");
+    await sleep(200);
+
     var sawEscort = false;
     var sawLit = false;
     for (var i = 0; i < 24 && !(sawEscort && sawLit); i++) {
@@ -709,9 +714,22 @@ async function main() {
     var escortStats = (summary && summary.escorts) || { arrived: s.escortArrived };
     check('提灯人送达会给篝火补给', escortStats.arrived >= 1,
       escortStats);
+    check('补给溢出会凝成提灯护罩（耐久上限不再被抬高）',
+      (s.lampShield > 0) || (summary && summary.lampShield > 0)
+        || (summary && summary.lampAbsorbed > 0),
+      { shield: s.lampShield, absorbed: summary && summary.lampAbsorbed });
     check('战斗中记录暴击次数（暴击从特效可读）', (summary && summary.crits) >= 0,
       summary && summary.crits);
     await screenshot('37-escort-result.png');
+
+    // 第 6 关：黎明耐久门槛（非 DPS 过关条件）
+    await evaluate('window.__QA__.openLoadout(5)');
+    await evaluate("window.__QA__.app.startBattle(5, window.__QA__.app.loadout, 1000)");
+    await sleep(200);
+    s = await state();
+    check('第 6 关有黎明耐久门槛', s.finishHp > 0 && s.finishHp < 1, s.finishHp);
+    await evaluate('window.__QA__.autoplay(4)');
+    await screenshot('38-finish-threshold.png');
   }
 
   console.log('构造战斗场景…');

@@ -101,7 +101,9 @@
     this.escortArrived = 0;
     this.escortLost = 0;
     this.escortRepair = 0;
-    this.escortMaxGain = 0;
+    // 提灯护罩（L5）：护送溢出的补给凝成的护罩，任何伤害都先扣它
+    this.lampShield = 0;
+    this.lampAbsorbed = 0;
     // 战斗交互：暴击 / 钉住（定身）统计，供结算与测试读取
     this.crits = 0;
     this.critDamage = 0;
@@ -119,6 +121,7 @@
     this.realElapsed = 0;
     this.dawnBase = 0;             // L5 黎明计时的起点（第一波开始时设置）
     this.dawnStarted = false;
+    this.dawnSurvived = false;     // 「撑到天亮」过关（只剩零星杂兵）
     this.acc = 0;
     this.alpha = 0;
     this.slowTimer = 0;
@@ -510,11 +513,25 @@
     // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
     var dawnLimit = (this.level.rule && this.level.rule.timeLimit) || 0;
     if (dawnLimit > 0 && this.dawnStarted && this.dawnLeft() <= 0 && this.state !== 'victory') {
+      // 「撑到天亮」：天亮时如果只剩零星几只、火还没灭，就算守住了
+      // （给清场慢的流派一条非 DPS 的过关口径，而不是只有「全清」一条线）
+      var grace = (this.level.rule && this.level.rule.dawnGrace) || 0;
+      var left = this.waveRemaining();
+      if (grace > 0 && left <= grace && this.baseHp > 0) {
+        this.state = 'victory';
+        this.dawnSurvived = true;
+        this.events.push({
+          t: 'dawnSurvive', limit: dawnLimit, wave: this.wave, left: left,
+          grace: grace, hp: this.baseHp, score: this.getScore()
+        });
+        this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave, dawn: true });
+        return;
+      }
       this.state = 'defeat';
       this.defeatReason = 'dawn';
       this.events.push({
         t: 'dawn', limit: dawnLimit, wave: this.wave,
-        left: this.waveRemaining(), score: this.getScore()
+        left: left, score: this.getScore()
       });
       this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'dawn' });
       return;
@@ -677,7 +694,8 @@
       targets = this.enemiesInRadius(radius, index);
       if (!targets.length) return false;
     } else if (stats.kind === 'heal') {
-      if (this.baseHp >= this.hpCap()) return false;
+      // L5「月光灌溉」：篝火满耐久时，月光不再浪费，而是灌满另一枚符印的充能
+      if (this.baseHp >= this.hpCap() && !(rule.herbEcho)) return false;
     }
 
     item.charge = 0;
@@ -726,10 +744,38 @@
       if (sealed) amount = 0;
       this.baseHp += amount;
       this.healed += amount;
+      var overcharged = null;
+      if (rule.herbEcho && !sealed) {
+        // 「月光回响」：月光浇在矛/弓上，让最高阶的单体符印立刻跟着开一枪（不消耗它的充能）。
+        // 这是把「治疗位」变成输出位的唯一办法：月光草在 L5 不再是白占一个格子。
+        var best = null;
+        var bestLevel = -1;
+        var items = this.board.items();
+        for (var oi = 0; oi < items.length; oi++) {
+          if (items[oi].index === index) continue;
+          var oType = items[oi].item.type;
+          if (C.SIGILS[oType].kind !== 'pierce' && C.SIGILS[oType].kind !== 'volley') continue;
+          if (items[oi].item.level > bestLevel) {
+            bestLevel = items[oi].item.level;
+            best = items[oi];
+          }
+        }
+        if (best) {
+          var echoStats = C.sigilStats(best.item.type, best.item.level);
+          var echoCharge = best.item.charge;
+          if (this.fireSigil(best.index, best.item, echoStats)) {
+            this.herbEchoes = (this.herbEchoes || 0) + 1;
+            overcharged = best;
+            best.item.charge = echoCharge;
+          }
+        }
+      }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'heal',
         x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1,
-        sealed: sealed
+        sealed: sealed,
+        overcharge: overcharged ? overcharged.index : -1,
+        overchargeType: overcharged ? overcharged.item.type : null
       });
     } else if (stats.kind === 'haste') {
       this.heroBuffTimer = stats.buffTime;
@@ -1168,26 +1214,23 @@
         s.x = 0;
         s.y = 0;
         s.alive = false;
-        // 补给分两段：先补当前缺口，补满后剩下的「灯油」把火养旺（提高本关耐久上限）
+        // 补给分两段：先补当前缺口；补满后剩下的「灯油」凝成护罩
+        // （护罩不挑怪：连蚀根虫的穿盾根须也挡得住，所以它救的是「带月光草、清场慢」的流派）
         var heal = Math.max(0, Math.min(cfg.repair || 0, this.hpCap() - this.baseHp));
         this.baseHp += heal;
         this.healed += heal;
         var spare = Math.max(0, (cfg.repair || 0) - heal);
         var gain = 0;
-        if (spare > 0 && cfg.maxGain) {
-          gain = Math.min(spare, cfg.maxGain, Math.max(0, (cfg.maxHpCap || 0) - this.escortMaxGain));
-          if (gain > 0) {
-            this.maxHp += gain;
-            this.baseHp += gain;
-            this.escortMaxGain += gain;
-          }
+        if (spare > 0 && cfg.shieldPer) {
+          gain = Math.min(spare, cfg.shieldPer, Math.max(0, (cfg.shieldCap || 0) - this.lampShield));
+          if (gain > 0) this.lampShield += gain;
         }
-        this.escortRepair += heal + gain;
+        this.escortRepair += heal;
         this.escortArrived += 1;
         this.escorts.splice(i, 1);
         this.events.push({
           t: 'escortArrive', x: 0, y: 0, id: s.id, amount: heal, gain: gain,
-          hp: this.baseHp, cap: this.hpCap(), maxHp: this.maxHp, side: s.side, wave: this.wave
+          shield: this.lampShield, hp: this.baseHp, cap: this.hpCap(), side: s.side, wave: this.wave
         });
         continue;
       }
@@ -1304,6 +1347,16 @@
       });
     }
     var hpDamage = damage - absorbed;
+    // 提灯护罩：不挑伤害来源（穿盾的根须也挡），但只有护送线才给
+    if (hpDamage > 0 && this.lampShield > 0) {
+      var lampAbsorb = Math.min(this.lampShield, hpDamage);
+      this.lampShield -= lampAbsorb;
+      this.lampAbsorbed += lampAbsorb;
+      hpDamage -= lampAbsorb;
+      this.events.push({
+        t: 'lampAbsorb', x: e.x, y: e.y, absorbed: lampAbsorb, left: this.lampShield
+      });
+    }
     this.baseHp = Math.max(0, this.baseHp - hpDamage);
     this.leaks++;
     this.campfireHits++;
@@ -1512,6 +1565,19 @@
       t: 'waveClear', wave: this.wave, bonus: bonus, interest: interest
     });
     if (this.wave >= this.totalWaves) {
+      // 「长夜尾声」：清完不算赢，黎明时火必须还旺（耐久比例达标）——
+      // 非 DPS 过关条件：只顾堆伤害、让怪贴脸打完的构筑，天亮时火已经剩不下什么
+      var finishHp = (this.level.rule && this.level.rule.finishHp) || 0;
+      var ratio = this.hpCap() > 0 ? this.baseHp / this.hpCap() : 0;
+      if (finishHp > 0 && ratio < finishHp) {
+        this.state = 'defeat';
+        this.defeatReason = 'ember';
+        this.events.push({
+          t: 'emberFail', ratio: ratio, need: finishHp, hp: this.baseHp, wave: this.wave
+        });
+        this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'ember' });
+        return;
+      }
       this.state = 'victory';
       this.events.push({ t: 'victory', score: this.getScore(), wave: this.wave });
       return;
@@ -1727,6 +1793,10 @@
       crits: this.crits,
       critDamage: this.critDamage,
       pins: this.pins,
+      dawnSurvived: this.dawnSurvived,
+      herbEchoes: this.herbEchoes || 0,
+      lampShield: this.lampShield,
+      lampAbsorbed: this.lampAbsorbed,
       wardAbsorbed: this.wardAbsorbed,
       wardGained: this.wardGained,
       bought: this.bought,

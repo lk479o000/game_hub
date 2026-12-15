@@ -1820,7 +1820,7 @@ test('钉住：霜纹对已冻结的精英定身，普通怪与首领不吃', fu
   assertEqual(boss.pin || 0, 0, '首领不吃定身');
 });
 
-test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并抬高上限', function () {
+test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久，溢出凝成护罩', function () {
   var battle = new Battle({ seed: 5, levelIndex: 4 });
   var rule = battle.level.rule.escort;
   assert(rule, 'L5 配置了护送');
@@ -1829,7 +1829,7 @@ test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并�
   assertEqual(battle.escortSpawned, 1, '统计放行数');
 
   var escort = battle.escorts[0];
-  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成「火更旺」
+  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成护罩
   var maxBefore = battle.maxHp;
   // 直接推进到「守灯火」阶段
   var guard = 0;
@@ -1841,9 +1841,67 @@ test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并�
   guard = 0;
   while (battle.escorts.length && guard++ < 3000) battle.updateEscorts(1 / 60);
   assertEqual(battle.escortArrived, 1, '提灯人抵达');
-  assert(battle.maxHp > maxBefore, '满血送达会把耐久上限养高: ' + maxBefore + ' → ' + battle.maxHp);
-  assert(battle.escortRepair > 0, '记录补给量');
+  assertEqual(battle.maxHp, maxBefore, '不再抬高耐久上限');
+  assert(battle.lampShield > 0, '满血送达会把补给凝成护罩: ' + battle.lampShield);
   assert(!battle.lanternLit(), '离场后灯火熄灭');
+});
+
+test('提灯护罩：连穿盾的根须也一起吸收', function () {
+  var battle = new Battle({ seed: 21, levelIndex: 4 });
+  battle.startWave();
+  battle.lampShield = 12;
+  var hpBefore = battle.baseHp;
+  // 蚀根虫带 wardPierce：霜盾挡不住，护罩要挡
+  var grub = battle.spawnEnemy('grub');
+  grub.x = 0.2; grub.y = -1.8;
+  battle.attackCampfire(grub);
+  assert(battle.lampShield < 12, '护罩被消耗: ' + battle.lampShield);
+  assertEqual(battle.baseHp, hpBefore, '护罩挡住时篝火不掉耐久');
+  assert(battle.lampAbsorbed > 0, '统计吸收量');
+});
+
+test('月光回响（L5）：月光草开火时，最高阶的矛/弓跟着白打一枪', function () {
+  var battle = new Battle({ seed: 31, levelIndex: 4 });
+  var layout = battle.layout;
+  // 摆一枚月光草 + 一枚 2 阶守夜矛
+  var cells = layout.placeable;
+  var herbCell = cells[0];
+  var spearCell = cells[1];
+  battle.board.place(herbCell, battle.board.createItem('herb', 1));
+  battle.board.place(spearCell, battle.board.createItem('spear', 2));
+  var e = battle.spawnEnemy('mite');
+  e.x = 0.2; e.y = -1.4; e.hp = 9999; e.maxHp = 9999;
+  var firesBefore = battle.fires;
+  var fired = battle.fireSigil(herbCell, battle.board.at(herbCell), Config.sigilStats('herb', 1));
+  assert(fired, '满血时月光草现在也会开火');
+  assert(battle.fires > firesBefore, '回响让矛也开了一枪');
+  assertEqual(battle.herbEchoes, 1, '统计到一次月光回响');
+  var lastFire = null;
+  for (var i = battle.events.length - 1; i >= 0; i--) {
+    if (battle.events[i].t === 'sigilFire' && battle.events[i].type === 'herb') lastFire = battle.events[i];
+  }
+  assert(lastFire && lastFire.overcharge === spearCell, '事件里带上被回响的格子');
+});
+
+test('长夜尾声（L6）：清完但耐久不足 40% 判负', function () {
+  var battle = new Battle({ seed: 41, levelIndex: 5 });
+  var need = battle.level.rule.finishHp;
+  assert(need > 0 && need < 1, 'L6 配了黎明耐久门槛: ' + need);
+  battle.wave = battle.totalWaves;
+  battle.baseHp = Math.floor(battle.maxHp * (need - 0.1));
+  battle.enemies.length = 0;
+  battle.spawnQueue.length = 0;
+  battle.clearWave();
+  assertEqual(battle.state, 'defeat', '耐久不够就天亮火灭');
+  assertEqual(battle.defeatReason, 'ember', '失败原因是 ember');
+
+  var ok = new Battle({ seed: 41, levelIndex: 5 });
+  ok.wave = ok.totalWaves;
+  ok.baseHp = Math.ceil(ok.maxHp * (need + 0.1));
+  ok.enemies.length = 0;
+  ok.spawnQueue.length = 0;
+  ok.clearWave();
+  assertEqual(ok.state, 'victory', '耐久达标才算守住');
 });
 
 test('护送：提灯人被围攻会掉血，倒下后这一波没有补给', function () {

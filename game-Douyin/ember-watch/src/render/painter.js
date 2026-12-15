@@ -2484,6 +2484,20 @@
 
     drawFire(ctx, o.x, o.y + 11, 0.44, app.time, 0.62);
 
+    // 提灯护罩（L5 护送溢出）：金色外环，和青色霜盾区分开
+    if (battle.lampShield > 0) {
+      var lampRatio = C.clamp(battle.lampShield / Math.max(1, battle.hpCap()), 0, 1);
+      ctx.strokeStyle = 'rgba(255,214,138,0.95)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r + 7,
+        -Math.PI / 2 + Math.PI * 2 * 0.5,
+        -Math.PI / 2 + Math.PI * 2 * (0.5 + lampRatio * 0.9));
+      ctx.stroke();
+      txt(ctx, '罩' + Math.ceil(battle.lampShield), o.x - o.r - 4, o.y + 20, 8.5,
+        '#ffe3a8', 'center', '700', 'rgba(30,18,8,0.6)');
+    }
+
     txt(ctx, String(Math.ceil(battle.baseHp)), o.x, o.y + 17, 10.5, color, 'center', '700');
     txt(ctx, '篝火', o.x, o.y + o.r + 11, 9.5, 'rgba(226,212,180,0.85)', 'center', '600');
   }
@@ -2527,9 +2541,19 @@
       var alive = (battle.escorts || []).length;
       var chip = '护送 ' + battle.escortArrived + ' 送达'
         + (alive ? ' · 提灯人在场' : '')
-        + (lit ? ' · 灯火照亮' : '');
+        + (lit ? ' · 灯火照亮' : '')
+        + (battle.lampShield > 0 ? ' · 护罩 ' + Math.ceil(battle.lampShield) : '');
       txt(ctx, chip, w.x, w.y + 13, 9.5,
         lit ? '#ffe0a0' : 'rgba(214,196,158,0.78)', 'center', '600', 'rgba(10,8,5,0.62)');
+    }
+    // 长夜尾声：黎明时篝火必须还剩多少耐久（L6 非 DPS 过关条件）
+    var finishHp = battle.level.rule && battle.level.rule.finishHp;
+    if (finishHp && !battle.isTerminal()) {
+      var hpRatio = battle.hpCap() > 0 ? battle.baseHp / battle.hpCap() : 0;
+      var ok = hpRatio >= finishHp;
+      txt(ctx, '黎明需 ≥ ' + Math.round(finishHp * 100) + '% 耐久 · 当前 '
+        + Math.round(hpRatio * 100) + '%', w.x, w.y + 13, 9.5,
+      ok ? 'rgba(214,196,158,0.78)' : '#ffb07a', 'center', '600', 'rgba(10,8,5,0.62)');
     }
   }
 
@@ -3276,15 +3300,20 @@
         'rgba(214,226,186,0.75)', 'center', '600');
     } else {
       var dawn = summary.defeatReason === 'dawn';
+      var ember = summary.defeatReason === 'ember';
+      var needPct = ember ? Math.round(((C.LEVELS[app.levelIndex].rule || {}).finishHp || 0) * 100) : 0;
       ctx.save();
       ctx.shadowColor = dawn ? 'rgba(230,170,90,0.4)' : 'rgba(220,90,60,0.4)';
       ctx.shadowBlur = 22;
-      txt(ctx, dawn ? '黎明已至' : '篝火熄灭', 240, 218, 32,
+      txt(ctx, dawn ? '黎明已至' : (ember ? '天亮火灭' : '篝火熄灭'), 240, 218, 32,
         dawn ? '#f0c884' : titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
       ctx.restore();
       txt(ctx, dawn
         ? '天亮时兽潮还在：下次把清场速度再压一压'
-        : '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
+        : (ember
+          ? '长夜扫平了，但黎明时篝火只剩 ' + Math.round((summary.baseHp / (summary.maxHp || 1)) * 100)
+            + '%：这条夜路要求黎明时火还旺（≥ ' + needPct + '%）'
+          : '夜袭还没结束，下一次守得更久一点'), 240, 250, 11.5,
       dawn ? 'rgba(232,206,160,0.8)' : 'rgba(220,196,178,0.72)', 'center', '600');
     }
 
@@ -3336,7 +3365,7 @@
 
     // mock 广告复活：失败时提供一次「篝火复燃」，敌人退回森林
     // 天亮失败不提供复活：时间已经过了，复活会立刻再次判负
-    if (summary.defeat && summary.defeatReason !== 'dawn') {
+    if (summary.defeat && summary.defeatReason !== 'dawn' && summary.defeatReason !== 'ember') {
       var reviveLeft = C.AD_PLACEMENTS.revive.limit
         - ((app.battle && app.battle.adUses.revive) || 0);
       if (reviveLeft > 0) {

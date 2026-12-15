@@ -411,6 +411,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       if (this.ad) return;
       if (this.lastSummary && this.lastSummary.defeat
         && this.lastSummary.defeatReason !== 'dawn'
+        && this.lastSummary.defeatReason !== 'ember'
         && UI.pointInRect(p.x, p.y, UI.result.revive)) {
         this.startAd('revive');
         return;
@@ -1351,6 +1352,12 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
               this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
               this.playSound('herb');
             }
+            // 「月光回响」：月光顺手给矛/弓补了一枪，要在牌面上读得出来
+            if (e.overcharge >= 0) {
+              var op = UI.cellCenter(e.overcharge);
+              this.effects.ring(op.x, op.y, 30, '#b6f0c0', 0.4, 2);
+              this.effects.text(op.x, op.y - 18, '月光回响', '#c8f4cc', 9.5, -26);
+            }
           } else if (e.kind === 'aoe') {
             var ac = UI.worldToScreen(0, 0);
             this.effects.ring(ac.x, ac.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
@@ -1449,6 +1456,17 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           var pp = UI.worldToScreen(e.x, e.y);
           this.effects.ring(pp.x, pp.y, 26, '#a8c8ff', 0.4, 2);
           this.effects.text(pp.x, pp.y - 26, '定身', '#cfe4ff', 10, -28);
+          break;
+        }
+        case 'lampAbsorb': {
+          var lp = UI.worldToScreen(0, 0);
+          this.effects.ring(lp.x, lp.y, 46, '#ffe3a8', 0.35, 2);
+          this.effects.text(lp.x - 26, lp.y - 44, '护罩 -' + e.absorbed, '#ffe9b0', 9.5, -26);
+          break;
+        }
+        case 'emberFail': {
+          this.showToast('天亮时篝火只剩 ' + Math.round(e.ratio * 100) + '%，没守住', 'warn');
+          this.playSound('error');
           break;
         }
         case 'waveStart': {
