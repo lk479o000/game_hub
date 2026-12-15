@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>巴掌风暴 · Palm Storm</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#080b18" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23161b30'/%3E%3Cpath d='M18 40c0-3 2-5 5-5h18c3 0 5 2 5 5v7c0 4-3 6-7 6H25c-4 0-7-2-7-6z' fill='%23ff9fbe'/%3E%3Cpath d='M22 35V22c0-2 1-3 3-3s3 1 3 3v10M28 32V17c0-2 1-3 3-3s3 1 3 3v15M34 32V19c0-2 1-3 3-3s3 1 3 3v13M40 34V24c0-2 1-3 3-3s3 1 3 3v12' stroke='%23ffd6e6' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #080b18;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    user-select: none;
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  #game-root { position: fixed; inset: 0; }
+  #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #loading {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #ffd9a8; letter-spacing: 0.3em; font-size: 13px; background: #080b18;
+    transition: opacity 0.2s ease;
+  }
+  #loading.gone { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="game-root"><canvas id="game-canvas"></canvas></div>
+<div id="loading">巴巴掌就位中…</div>
+
+<script src="src/core/config.js?v=1"></script>
+<script src="src/core/rng.js?v=1"></script>
+<script src="src/core/economy.js?v=1"></script>
+<script src="src/core/game.js?v=1"></script>
+<script src="src/core/save.js?v=1"></script>
+<script src="src/render/geom.js?v=1"></script>
+<script src="src/render/world.js?v=1"></script>
+<script src="src/render/hud.js?v=1"></script>
+<script src="src/platform.js?v=1"></script>
+<script src="src/app.js?v=1"></script>
+<script>
+(function () {
+  var loading = document.getElementById('loading');
+  try {
+    var platform = window.SlapStorm.Platform.create();
+    var app = new window.SlapStorm.App(platform);
+    window.__SLAP_APP__ = app;
+    window.__SLAP_DEBUG__ = app.debug();
+    app.start();
+    if (/[?&]play=1/.test(window.location.search)) app.startGame();
+    if (loading) {
+      loading.classList.add('gone');
+      setTimeout(function () { if (loading.parentNode) loading.parentNode.removeChild(loading); }, 240);
+    }
+  } catch (error) {
+    if (loading) loading.textContent = '启动失败：' + error.message;
+    throw error;
+  }
+})();
+</script>
+</body>
+</html>

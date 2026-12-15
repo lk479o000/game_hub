@@ -18,7 +18,8 @@ game_hub/
 ├── game-Douyin/          # 抖音小游戏
 │   ├── beacon-merge-defense/  # 烽火·赤壁（汉字合成塔防）
 │   ├── changban-huyou/        # 长坂护幼（动作护送）
-│   └── ember-watch/           # 篝火守夜人（巡逻符印守城）
+│   ├── ember-watch/           # 篝火守夜人（巡逻符印守城）
+│   └── slap-storm/            # 巴掌风暴（放置拍打）
 └── .gitignore
 ```
 
@@ -50,6 +51,7 @@ game_hub/
 - 烽火·赤壁 (Beacon Merge Defense)：三国汉字合成塔防，位于 `game-Douyin/beacon-merge-defense`
 - 长坂护幼 (Changban Huyou)：竖屏动作护送，位于 `game-Douyin/changban-huyou`
 - 篝火守夜人 (Ember Watch)：竖屏 3×3 合成守夜塔防，六波夜袭，程序化绘制美术，位于 `game-Douyin/ember-watch`
+- 巴掌风暴 (Palm Storm)：竖屏放置拍打，小人刷新、巴巴掌落下拍成金币，五条升级线、连击/暴击/离线收益，透视地台 + Canvas 程序化美术，位于 `game-Douyin/slap-storm`
 
 ## 开发
 
@@ -82,6 +84,11 @@ python3 -m http.server 8090
 cd game-Douyin/ember-watch
 python3 -m http.server 8123
 # http://127.0.0.1:8123/preview/index.html
+
+# 巴掌风暴
+cd game-Douyin/slap-storm
+python3 -m http.server 8136
+# http://127.0.0.1:8136/index.html
 ```
 
 ## 技术栈

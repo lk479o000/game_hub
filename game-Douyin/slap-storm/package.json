@@ -1,0 +1,15 @@
+{
+  "name": "slap-storm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "巴掌风暴 —— 抖音竖屏放置拍打小游戏（原生 JS + Canvas，无构建步骤）",
+  "scripts": {
+    "start": "python3 -m http.server 8136",
+    "test": "node test/core.test.js && node test/tt-smoke.js",
+    "test:core": "node test/core.test.js",
+    "test:tt": "node test/tt-smoke.js",
+    "test:e2e": "node test/browser.e2e.js",
+    "capture": "node test/browser.e2e.js --capture-only"
+  },
+  "license": "MIT"
+}
