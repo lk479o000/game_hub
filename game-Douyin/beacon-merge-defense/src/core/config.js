@@ -100,7 +100,13 @@
    *      只按同行算又回到「一行打一行」。折中是「自己的路 + 左右各一路」。
    *   —— 隔路支援只打 crossLaneMult（0.75）：斜射不是主输出，是补位。
    */
-  var COMBAT = { maxLaneSpread: 1, crossLaneMult: 0.70 };
+  var COMBAT = {
+    maxLaneSpread: 1,
+    crossLaneMult: 0.70,
+    // 弓手对「远程 / 治疗」目标 +50%：这是弓的职责，不是通用倍率。
+    // 敌方弓手会停在 2.4 格放箭、巫医会持续奶人，只有弓（3.0 格）能稳定先手点掉它们。
+    rangedHunterMult: 1.5
+  };
 
   /*
    * 职责：汉字棋子读不出「走/跑」动作，但读得出「这个字负责什么」。
@@ -218,6 +224,14 @@
       key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 36, dmg: 7, rate: 1.25,
       range: 2.4, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
     },
+    // 巫医：第八轮新增的「必须优先点掉」的目标。
+    // 站在队列后排，每秒给半径 2 格内的敌人回 14 血；自己很脆（60 血）。
+    // 用途：让「只堆前排」的阵容吃亏，也给弓手一个只有远程够得到的目标。
+    healer: {
+      key: 'healer', glyph: '巫', name: '巫医', hp: 60, speed: 38, dmg: 6, rate: 1.0,
+      range: 1.0, bounty: 5, color: '#2f4f3a', tone: '#4f8a5a',
+      healer: { radius: 2.0, heal: 14, interval: 1.0 }
+    },
     // 精英督军：第 8 波（精英波）末尾登场的单个低速单位。
     // 第 6 轮把它从「100% 清波的白送波」改成真正的取舍点：
     //   重甲 —— 弓 ×0.5、刀/骑 ×0.8、长枪 ×1.8（只有枪的尖头能破甲）；
@@ -230,7 +244,7 @@
       armor: { bow: 0.5, blade: 0.8, rider: 0.8, spear: 1.8 },
       // 撞墙后不消失：像蛮王一样停在城下每 6 秒砸掉 1 命，直到被清掉。
       // 这条是「取舍」的关键——放它过去不是掉 1 命就完事，而是必须回防。
-      wall: { interval: 6 },
+      wall: { interval: 5.5 },
       color: '#3d1a14', tone: '#b07a2a'
     },
     boss: {
@@ -283,8 +297,8 @@
       reward: { gold: 44, merit: 2, fragRight: true }, tip: '喘息之机：升级三条方向，蓄力迎战'
     },
     {
-      id: 7, title: '倾巢而出', scale: 3.6, firstDelay: 1.8, gap: [1.0, 1.4], stack: 0, pack: 0.2,
-      lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 10 }, { kind: 'raider', count: 6 }, { kind: 'archer', count: 4 }],
+      id: 7, title: '倾巢而出', scale: 3.2, firstDelay: 1.8, gap: [1.0, 1.4], stack: 0, pack: 0.2,
+      lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 10 }, { kind: 'raider', count: 6 }, { kind: 'archer', count: 4 }, { kind: 'healer', count: 1 }],
       reward: { gold: 30, merit: 2 }, tip: '决战前夜：留一次烽火给下一波'
     },
     {
@@ -293,11 +307,11 @@
       // 督军单独走最外侧两路（玩家通常不布防）：要么抽一个近战去堵，要么放它破城掉 2 命。
       // 它排在所有杂兵之后出场，所以「先清杂兵、再并火」仍然成立。
       plan: [
-        { kind: 'foot', count: 5 }, { kind: 'raider', count: 2 },
-        { kind: 'elite', count: 1, last: true }
+        { kind: 'foot', count: 5 }, { kind: 'raider', count: 2 }, { kind: 'healer', count: 1 },
+        { kind: 'elite', count: 1, last: true, lanes: [0, 6] }
       ],
       reward: { gold: 40, merit: 2 },
-      tip: '督军重甲：弓 ×0.5、刀/骑 ×0.8、长枪 ×1.8；放它过墙会一直砸城'
+      tip: '两名督军绕最外两路：把近战换位过去堵，长枪破甲；放过去每 4.5 秒砸 1 命'
     },
     {
       id: 9, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],

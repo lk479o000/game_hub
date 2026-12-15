@@ -145,6 +145,7 @@
       // 精英/首领免疫击退：否则轻骑一次冲锋把督军顶一格，慢速单位永远走不到城墙
       knockImmune: !!(base.boss || base.elite),
       ranged: !!base.ranged,
+      healer: base.healer || null,
       hurt: 0,
       step: this.rng.range(0, 6.28),
       target: 0,
@@ -283,6 +284,28 @@
         if (e.hp <= 0) { this._killEnemy(e, i); continue; }
       }
       if (e.stun > 0) { e.stun -= dt; continue; }
+
+      // 巫医：每秒治疗半径内其他敌人（不含自己）。它是「优先点掉」的目标，
+      // 也让弓的 3.0 格有了不可替代的用途（其他兵够不到站在后排的它）。
+      if (e.healer) {
+        e.healT = (e.healT === undefined ? 0.6 : e.healT) - dt;
+        if (e.healT <= 0) {
+          e.healT = e.healer.interval || 1;
+          var hr = e.healer.radius * B.cell;
+          var healed = 0;
+          for (var hi = 0; hi < this.enemies.length; hi++) {
+            var ht = this.enemies[hi];
+            if (ht === e || ht.hp <= 0 || ht.hp >= ht.maxHp) continue;
+            var hdx = ht.x - e.x, hdy = cy(ht.lane) - cy(e.lane);
+            if (hdx * hdx + hdy * hdy > hr * hr) continue;
+            ht.hp = Math.min(ht.maxHp, ht.hp + e.healer.heal);
+            healed += 1;
+          }
+          if (healed) {
+            this._emit({ type: 'heal', x: e.x, y: cy(e.lane), count: healed, amount: e.healer.heal });
+          }
+        }
+      }
 
       // 首领：践踏（0.9s 定身预警）+ 召唤
       if (e.boss) {
@@ -444,8 +467,18 @@
   // ---------- 我方 ----------
   // 选目标：欧氏距离（格），只打「身前」的目标，最多跨一路。
   // 不再要求同一行——邻路贴脸的敌人也能打（《保卫萝卜》式的空间覆盖），
-  // 但射程是圆 + 跨路上限，弓 3.0 / 骑 2.8 / 枪 2.1 / 刀 1.3 都覆盖不到半块棋盘。
+  // 但射程是圆 + 跨路上限，弓 3.0 / 骑 2.6 / 枪 2.1 / 刀 1.3 都覆盖不到半块棋盘。
   Game.prototype._unitAttackTarget = function (u, idx) {
+    // 远程职责：优先点「远程 / 治疗」目标（敌弓手、巫医），没有才回到最近目标。
+    // 这条优先级让弓的 3.0 格真正值钱：它是唯一能在敌弓手 2.4 格站位外先手的兵。
+    if (u.role === 'ranged') {
+      var support = this._pickTarget(u, idx, true);
+      if (support) return support;
+    }
+    return this._pickTarget(u, idx, false);
+  };
+
+  Game.prototype._pickTarget = function (u, idx, supportOnly, exclude) {
     var ux = u._x, uy = u._y;
     var uLane = u.lane === undefined ? Math.floor(idx / B.cols) : u.lane;
     var spread = C.COMBAT.maxLaneSpread;
@@ -453,7 +486,8 @@
     var best = null, bestD = Infinity, bestX = Infinity;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0 || e === exclude) continue;
+      if (supportOnly && !(e.ranged || e.healer)) continue;
       if (Math.abs(e.lane - uLane) > spread) continue;
       var dx = e.x - ux;
       if (dx < -B.cell * 0.5) continue;          // 不向后打
@@ -514,7 +548,24 @@
       }
       // 隔路支援打折：斜射只补位，不能替代「把兵摆到那一路」
       if (target.lane !== u.lane) dmg *= C.COMBAT.crossLaneMult;
+      // 弓的职责伤害：对敌弓手/巫医 +50%
+      if (u.role === 'ranged' && (target.ranged || target.healer)) {
+        dmg *= C.COMBAT.rangedHunterMult;
+      }
+      // 弓的第三箭会带一支「副箭」：对第二个目标造成 60% 伤害。
+      // 这不是通用倍率，而是把「远程覆盖」做成看得见的第二支箭（anim 会画两支）。
+      var second = null;
+      if (u.type === 'bow' && !u.hero) {
+        u.volleyT = (u.volleyT || 0) + 1;
+        if (u.volleyT % 3 === 0) second = this._pickTarget(u, i, false, target);
+      }
       this._hitEnemy(target, dmg, u);
+      if (second) {
+        var d2 = dmg * 0.6;
+        if (second.lane !== u.lane) d2 *= C.COMBAT.crossLaneMult;
+        if (second.ranged || second.healer) d2 *= C.COMBAT.rangedHunterMult;
+        this._hitEnemy(second, d2, u);
+      }
       // 张飞：命中即击退（和轻骑同源，但不贯穿、不加速）
       if (def && def.knock) this._chargeKnockback(target);
       // 刀盾兵横斩：顺带扫到相邻两路上贴脸的敌人（前排群体，像《保卫萝卜》的太阳塔）
@@ -531,6 +582,7 @@
       this._emit({
         type: 'unitAttack', uid: u.uid, anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
         from: { x: u._x, y: u._y }, to: { x: target.x, y: cy(target.lane) },
+        to2: second ? { x: second.x, y: cy(second.lane) } : null,
         dmg: Math.round(dmg), hero: u.hero || null, kind: target.kind
       });
     }
