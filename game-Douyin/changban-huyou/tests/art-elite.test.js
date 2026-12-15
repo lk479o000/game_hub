@@ -74,3 +74,32 @@ test('精英词缀：铁壁有抗性，疾行更快更脆', () => {
   core.damageEnemy(plain, 40);
   assert.ok(hpBefore - iron.hp < plainBefore - plain.hp, '铁壁挨同样的打掉血更少');
 });
+
+test('列阵：不同兵种上下左右相邻才成阵，同兵种不算', () => {
+  const core = new GameCore({ seed: 3 });
+  core.companions = [
+    { kind: 'qiang', col: 1, row: 1, x: 0, y: 0 },
+    { kind: 'dao', col: 2, row: 1, x: 0, y: 0 },
+    { kind: 'dao', col: 3, row: 1, x: 0, y: 0 }
+  ];
+  core.updateFormations();
+  assert.equal(core.companions[0].formation, 1, '枪-刀相邻成阵');
+  assert.equal(core.companions[1].formation, 1, '刀同兵种不算阵（只与枪成阵）');
+  assert.equal(core.companions[2].formation, 0, '同兵种相邻不计');
+  core.companions[2].kind = 'gong';
+  core.updateFormations();
+  assert.equal(core.companions[1].formation, 2, '一枪一弓夹一队刀，中间的刀成两阵');
+});
+
+test('号角兵：半径内敌军被催快，半径外不受影响', () => {
+  const core = new GameCore({ seed: 5 });
+  core.enemies = [
+    { type: 'horn', x: 300, y: 300, def: Config.ENEMIES.horn, dead: false, spawning: 0 },
+    { type: 'spear', x: 320, y: 300, def: Config.ENEMIES.spear, dead: false, spawning: 0 },
+    { type: 'spear', x: 600, y: 800, def: Config.ENEMIES.spear, dead: false, spawning: 0 }
+  ];
+  const mul = core.hornAuraMul(core.enemies[1]);
+  assert.ok(mul > 1, '近处敌军应被催快');
+  assert.equal(core.hornAuraMul(core.enemies[2]), 1, '远处敌军不受影响');
+  assert.equal(core.hornAuraMul(core.enemies[0]), 1, '号角自己不吃自己的光环');
+});

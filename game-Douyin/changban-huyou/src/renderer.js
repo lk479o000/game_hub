@@ -1090,6 +1090,19 @@
         ctx.restore();
       }
 
+      if (e.type === 'horn') {
+        // 号角光环：范围内敌军被催快，先点掉号角最省事
+        var ar = (Config.ENEMIES.horn.aura || {}).radius || 160;
+        var pulse = 0.5 + 0.5 * Math.sin(this.time * 3);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(198,151,63,' + (0.18 + pulse * 0.16) + ')';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, ar, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
       this.drawUnitTile(e.x, e.y, size, def.glyph, {
         fill: e.type === 'boss' ? '#e6c9a4' : e.stun > 0 ? '#f6e6c0' : '#f1ddc4',
         border: e.stun > 0 ? '#c8a13a'
@@ -1950,6 +1963,25 @@
   };
 
   Renderer.prototype.drawCompanions = function (core) {
+    // 列阵：先画连线，再画单位，线在字下面
+    var cs = core.companions || [];
+    for (var li = 0; li < cs.length; li++) {
+      for (var lj = li + 1; lj < cs.length; lj++) {
+        var A = cs[li], B = cs[lj];
+        if (A.kind === B.kind) continue;
+        if (Math.abs(A.col - B.col) + Math.abs(A.row - B.row) !== 1) continue;
+        var ctx0 = this.ctx;
+        ctx0.save();
+        ctx0.strokeStyle = 'rgba(198,151,63,0.55)';
+        ctx0.lineWidth = 3;
+        ctx0.setLineDash([5, 5]);
+        ctx0.beginPath();
+        ctx0.moveTo(A.x, A.y);
+        ctx0.lineTo(B.x, B.y);
+        ctx0.stroke();
+        ctx0.restore();
+      }
+    }
     var ctx = this.ctx;
     var M = Config.MOTION;
     for (var i = 0; i < core.companions.length; i++) {
