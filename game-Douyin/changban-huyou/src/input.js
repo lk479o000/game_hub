@@ -59,6 +59,8 @@
         if (this.drag.active) app.updatePlaceHover(pt.x, pt.y);
       } else if (app.placeMode) {
         app.updatePlaceHover(pt.x, pt.y);
+      } else if (app.moveMode) {
+        app.updateMoveHover(pt.x, pt.y);
       } else if (app.core.state === 'upgrade' && !app.platform.isTT) {
         app.hoverUpgrade = Layout.hitUpgrade(pt.x, pt.y);
       }
@@ -81,6 +83,21 @@
       }
       delete this.pointers[p.id];
     }
+  };
+
+  InputSystem.prototype.companionAt = function (x, y) {
+    var list = this.app.core.companions || [];
+    var best = null;
+    var bd = 36;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.down) continue;
+      var dx = c.x - x;
+      var dy = c.y - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
   };
 
   InputSystem.prototype.handleDown = function (id, x, y) {
@@ -173,6 +190,17 @@
       if (!isSkill) app.cancelPlace();
     }
 
+    // 换位模式：点空格移动，点同一名友军取消，点空白/技能取消后可继续操作
+    if (app.moveMode) {
+      var tapped = this.companionAt(x, y);
+      if (tapped && tapped.id === app.moveMode.cid) { app.cancelMove(); return; }
+      var mcell = Layout.cellAt(x, y);
+      if (mcell) { app.moveAtCell(mcell.col, mcell.row); return; }
+      if (tapped) { app.beginMove(tapped.id); return; }
+      var mSkill = Layout.inCircle(x, y, L.dash) || Layout.inCircle(x, y, L.shield) || Layout.inCircle(x, y, L.taunt);
+      if (!mSkill) app.cancelMove();
+    }
+
     if (Layout.inCircle(x, y, L.pause)) {
       app.action('pause');
       return;
@@ -204,6 +232,9 @@
       app.action('openShop');
       return;
     }
+    // 点已出阵友军 → 进入换位（不抢摇杆）
+    var friend = this.companionAt(x, y);
+    if (friend) { app.beginMove(friend.id); return; }
     // 摇杆只认第一根手指：第二根手指点战场不会把摇杆抢走
     if (this.joyId == null && y > 160 && y < 905) {
       this.joyId = id;
@@ -242,6 +273,8 @@
     else if (key === 'e') this.pendingTaunt = true;
     else if (key === 'escape' && this.app.placeMode) {
       this.app.cancelPlace();
+    } else if (key === 'escape' && this.app.moveMode) {
+      this.app.cancelMove();
     } else if (key === 'escape' || key === 'p') {
       var st = this.app.core.state;
       if (st === 'battle') this.app.action('pause');

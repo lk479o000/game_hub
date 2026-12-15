@@ -156,6 +156,7 @@ function run(seed, route, opts) {
     score: core.score,
     kills: core.killCount,
     intercepts: core.interceptCount,
+    deaths: core.companionDeaths || 0,
     companions: core.companions.length,
     time: +core.time.toFixed(1)
   };
@@ -176,9 +177,12 @@ function summarize(rows) {
     failWave: lost.length ? +(lost.reduce((s, r) => s + r.wave, 0) / lost.length).toFixed(1) : 0,
     avgWave: +avg('wave').toFixed(2),
     intercepts: +avg('intercepts').toFixed(2),
+    deaths: +avg('deaths').toFixed(2),
     companions: +avg('companions').toFixed(2),
     hp: +avg('hp').toFixed(0),
-    kills: +avg('kills').toFixed(1)
+    kills: +avg('kills').toFixed(1),
+    // 通关时间：只统计胜局，便于对比「只是更难熬」还是「真的打不过」
+    winTime: +(rows.filter((r) => r.win).reduce((s, r) => s + r.time, 0) / Math.max(1, wins)).toFixed(1)
   };
 }
 

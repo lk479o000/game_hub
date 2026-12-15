@@ -353,6 +353,58 @@ try {
   check('再点兵符可取消出阵', hadPlace && !s.placeMode && s.companions.length === 3,
     JSON.stringify({ hadPlace, placeMode: !!s.placeMode, companions: s.companions.length }));
 
+  // 换位：点已出阵友军 → 点空格；扣兵符钱 + 进入冷却
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    // 清场并挂远期出怪，避免击杀收入干扰“扣 4 兵符钱”的精确断言
+    app.core.spawnPlan = [{ t: 999, type: 'spear' }];
+    app.core.spawnIndex = 0;
+    app.core.enemies = [];
+    app.core.projectiles = [];
+  });
+  s = await state();
+  const mover = s.companions[1];
+  const moverPos = await page.evaluate((cid) => {
+    const c = window.__CBH_APP__.core.findCompanion(cid);
+    return { x: c.x, y: c.y };
+  }, mover.id);
+  const coinsBeforeMove = s.coins;
+  await clickLogical(moverPos.x, moverPos.y);
+  s = await state();
+  check('点已出阵友军进入换位模式', !!s.moveMode && s.moveMode.cid === mover.id,
+    JSON.stringify(s.moveMode));
+  await shot('20-move-mode.png');
+  const moveTarget = await page.evaluate(() => window.__CBH_DEBUG__.cellCenter(4, 2));
+  await clickLogical(moveTarget.x, moveTarget.y);
+  s = await state();
+  const moved = s.companions.find((c) => c.id === mover.id);
+  check('换位成功：位置更新、扣兵符钱、进入冷却',
+    !!moved && moved.col === 4 && moved.row === 2 &&
+    s.coins === coinsBeforeMove - s.companionMoveCost && s.companionMoveCd > 0,
+    JSON.stringify({ moved, coins: s.coins, before: coinsBeforeMove, cd: s.companionMoveCd, cost: s.companionMoveCost }));
+  check('换位后的职责按新行号重算', !!moved && moved.role === 'mid', JSON.stringify(moved));
+
+  // 冷却中不能再换（防无限 reposition）
+  await clickLogical(moveTarget.x, moveTarget.y);
+  s = await state();
+  check('换位冷却中不能连续 reposition', !s.moveMode && s.toast.indexOf('换位冷却') >= 0,
+    JSON.stringify({ moveMode: s.moveMode, toast: s.toast }));
+
+  // 友军独立血量：挡刀/受击会掉血，快死时血条变红
+  const hurt = await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const c = app.core.findCompanion(app.core.companions[0].id);
+    const before = c.hp;
+    window.__CBH_DEBUG__.hurtCompanion(c.id, 55);
+    return { cid: c.id, before: before, hp: c.hp, maxHp: c.maxHp };
+  });
+  s = await state();
+  const hurtSnap = s.companions.find((c) => c.id === hurt.cid);
+  check('友军有独立血量且受击掉血',
+    hurt.hp === hurt.before - 55 && !!hurtSnap && hurtSnap.hp === hurt.hp && hurtSnap.hpPct < 0.8,
+    JSON.stringify({ hurt, snap: hurtSnap }));
+  await shot('21-companion-hp.png');
+
   // 护幼联动：护幼牌解锁守营挡刀，阿斗不掉命
   const guardBlock = await page.evaluate(() => {
     const app = window.__CBH_APP__;
@@ -381,6 +433,7 @@ try {
     const e = app.core.debugSpawnAt('spear', c.x + 110, c.y - 20);
     if (e) e.spawning = 0;
     c.cd = 0;
+    c.stagger = 0; // 上一段挡刀会留下踉跄，这里只测开火链路
     let sawAttack = null;
     let arrows = 0;
     let hit = false;
@@ -408,9 +461,13 @@ try {
   // 征兵（先清场，避免友军击杀产生的兵符钱干扰精确断言）
   await page.evaluate(() => {
     const app = window.__CBH_APP__;
+    // 挂一个远期出怪，避免清场后被判定为“本波结束”而跳到升级面板
+    app.core.spawnPlan = [{ t: 999, type: 'spear' }];
+    app.core.spawnIndex = 0;
     app.core.enemies = [];
     app.core.drops = [];
     app.core.projectiles = [];
+    app.core.tray[3] = null; // 留一个空槽，确保征兵的断言只看金币
     window.__CBH_DEBUG__.setCoins(60);
   });
   const coinsBefore = (await state()).coins;

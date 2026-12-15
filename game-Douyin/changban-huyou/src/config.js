@@ -61,9 +61,17 @@
       { col: 1, row: 4 }, { col: 3, row: 4 }, { col: 1, row: 3 }, { col: 3, row: 3 }
     ],
     // 挡刀：守营友军在阿斗身边时代受一次掉命，随后踉跄
-    guard: { radius: 225, interceptCd: 6.5, stagger: 2.2 },
+    guard: { radius: 225, interceptCd: 6.5, stagger: 2.2, hpCost: 30 },
     // 不同职责的前压距离：陷阵敢前出，守营只离开营地一小步
-    lunge: { van: 150, mid: 26, guard: 40 }
+    lunge: { van: 150, mid: 26, guard: 40 },
+    // 友军有独立血量：被近战敌人贴身会掉血，挡刀也要拿血换
+    hp: 90,
+    hpPerLevel: 35,
+    contactMul: 1.6,
+    regen: 1.6,          // 脱战 4s 后每秒回血
+    regenDelay: 4,
+    // 换位：有代价，防止无限 reposition
+    move: { cost: 4, cooldown: 9 }
   };
 
 
@@ -227,11 +235,14 @@
       id: 'easy',
       name: '乡勇',
       sub: '轻松突围',
-      desc: '敌军生命 -20%、伤害 -25%，阿斗 6 命',
+      desc: '敌军生命 -20%、伤害 -25%，出怪更宽，阿斗 6 命',
       enemyHp: 0.8,
       enemyDamage: 0.75,
       enemySpeed: 0.94,
       adouMax: 6,
+      // 出怪节奏与构成（不是加血量）
+      gapMul: 1,
+      hunterChance: 0.2,
       scoreMul: 0.8,
       ratingBonus: -6
     },
@@ -239,11 +250,13 @@
       id: 'normal',
       name: '校尉',
       sub: '标准突围',
-      desc: '标准强度，阿斗 5 命',
+      desc: '标准强度，出怪更密、猎幼兵更多，阿斗 5 命',
       enemyHp: 1,
       enemyDamage: 1,
       enemySpeed: 1,
       adouMax: 5,
+      gapMul: 0.84,
+      hunterChance: 0.38,
       scoreMul: 1,
       ratingBonus: 0
     },
@@ -251,15 +264,47 @@
       id: 'hard',
       name: '都督',
       sub: '硬核突围',
-      desc: '敌军生命 +20%、伤害 +25%，阿斗 4 命，军功 x1.4',
+      desc: '敌军生命 +20%、伤害 +25%，出怪最密，阿斗 4 命，军功 x1.4',
       enemyHp: 1.2,
       enemyDamage: 1.25,
       enemySpeed: 1.06,
       adouMax: 4,
+      gapMul: 0.85,
+      hunterChance: 0.42,
       scoreMul: 1.4,
       ratingBonus: 6
     }
   ];
+
+  // 难度追加的出怪组：只改节奏/构成，不改敌人血量
+  // 正常：后四波补「成簇的猎幼兵 + 轻骑 + 远程」；困难：在正常基础上再多一组
+  var EXTRA_NORMAL = {
+    3: [{ t: 9.5, type: 'charge', count: 2, gap: 0.6 }],
+    4: [{ t: 7.5, type: 'archer', count: 2, gap: 0.8 }],
+    5: [
+      { t: 8.0, type: 'spear', count: 6, gap: 0.28 },
+      { t: 10.5, type: 'shield', count: 1 },
+      { t: 12.5, type: 'charge', count: 2, gap: 0.6 },
+      { t: 14.5, type: 'archer', count: 2, gap: 0.8 }
+    ],
+    6: [
+      { t: 13.0, type: 'shield', count: 2, gap: 1.2 },
+      { t: 15.0, type: 'archer', count: 4, gap: 0.45 },
+      { t: 18.0, type: 'charge', count: 3, gap: 0.5 },
+      { t: 20.0, type: 'spear', count: 5, gap: 0.35 },
+      { t: 23.0, type: 'charge', count: 2, gap: 0.6 }
+    ]
+  };
+  var HARD_ADD = {
+    3: [{ t: 12.0, type: 'charge', count: 1 }],
+    4: [{ t: 12.5, type: 'spear', count: 2, gap: 0.6 }],
+    5: [{ t: 16.5, type: 'spear', count: 2, gap: 0.5 }],
+    6: [{ t: 25.0, type: 'shield', count: 1 }, { t: 26.5, type: 'spear', count: 2, gap: 0.5 }]
+  };
+  var WAVE_EXTRAS = { normal: EXTRA_NORMAL, easy: {}, hard: {} };
+  [3, 4, 5, 6].forEach(function (i) {
+    WAVE_EXTRAS.hard[i] = EXTRA_NORMAL[i].concat(HARD_ADD[i]);
+  });
 
   // 六个波次：压力曲线刻意做“起伏”而非线性递增
   var WAVES = [
@@ -487,10 +532,12 @@
     };
   }
 
-  function expandWave(wave) {
+  function expandWave(wave, diff) {
     var list = [];
-    wave.timeline.forEach(function (group) {
-      var gap = group.gap || 0.8;
+    var gapMul = (diff && diff.gapMul) || 1;
+    var extras = (diff && WAVE_EXTRAS[diff.id] && WAVE_EXTRAS[diff.id][wave.index]) || [];
+    wave.timeline.concat(extras).forEach(function (group) {
+      var gap = (group.gap || 0.8) * gapMul;
       for (var i = 0; i < group.count; i++) {
         list.push({ t: group.t + i * gap, type: group.type });
       }
@@ -511,13 +558,14 @@
     return total;
   }
 
-  /** 波次构成：开局预告面板用（按敌人类型聚合） */
-  function waveComposition(index) {
+  /** 波次构成：开局预告面板用（按敌人类型聚合，含难度追加组） */
+  function waveComposition(index, diff) {
     var wave = WAVES[index - 1];
     if (!wave) return [];
+    var groups = wave.timeline.concat((diff && WAVE_EXTRAS[diff.id] && WAVE_EXTRAS[diff.id][index]) || []);
     var order = ['spear', 'archer', 'shield', 'charge', 'boss'];
     var counts = {};
-    wave.timeline.forEach(function (g) { counts[g.type] = (counts[g.type] || 0) + g.count; });
+    groups.forEach(function (g) { counts[g.type] = (counts[g.type] || 0) + g.count; });
     var out = [];
     order.forEach(function (type) {
       if (!counts[type]) return;

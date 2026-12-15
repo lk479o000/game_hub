@@ -193,6 +193,7 @@
     this.drawBackdrop(core);
     this.drawArenaFloor(core);
     if (app.placeMode) this.drawPlacement(app);
+    if (app.moveMode) this.drawMoveMode(app);
     this.drawWarnings(core);
     this.drawDrops(core);
     // 先友军后敌人：敌人（尤其首领）是威胁信息，不能被友军字块盖住
@@ -559,6 +560,109 @@
     ctx.strokeStyle = 'rgba(230,190,120,0.7)';
     ctx.lineWidth = 1.5;
     roundRect(ctx, hx, 158, tw, 30, 15);
+    ctx.stroke();
+    ctx.fillStyle = '#f6e7c4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(hint, 360, 173);
+    ctx.restore();
+  };
+
+  /* ------------------------------ 友军换位 ------------------------------ */
+
+  Renderer.prototype.drawMoveMode = function (app) {
+    var ctx = this.ctx;
+    var core = app.core;
+    var mode = app.moveMode;
+    var b = Config.BOARD;
+    var meta = Config.COMPANION.roleMeta;
+    var roleColor = { van: '#a3342a', mid: '#8a6a20', guard: '#3d6484' };
+    var c = core.findCompanion(mode.cid);
+    var mv = Config.COMPANION.move;
+
+    // 选中的友军：金色虚线圈
+    if (c) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(232,200,120,0.95)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 33, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(120,86,32,0.9)';
+      ctx.font = 'bold 11px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('换位中', c.x, c.y - 46);
+      ctx.restore();
+    }
+
+    for (var row = 0; row < b.rows; row++) {
+      for (var col = 0; col < b.cols; col++) {
+        var r = Layout.boardCellRect(col, row);
+        var check = core.moveCheck(mode.cid, col, row);
+        var hovered = !!(mode.hover && mode.hover.col === col && mode.hover.row === row);
+        if (!check.ok && (check.reason === 'occupied' || check.reason === 'camp')) {
+          ctx.save();
+          ctx.globalAlpha = 0.1;
+          fillRound(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7, '#8d2b21');
+          ctx.restore();
+          continue;
+        }
+        if (!check.ok && check.reason === 'same') {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(198,151,63,0.85)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          roundRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(138,106,32,0.85)';
+          ctx.font = 'bold 12px ' + FONT;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('当前格', r.x + r.w / 2, r.y + r.h - 16);
+          ctx.restore();
+          continue;
+        }
+        if (!check.ok) continue;
+        var tint = roleColor[check.role] || '#8a6a20';
+        ctx.save();
+        ctx.globalAlpha = hovered ? 0.26 : 0.1;
+        fillRound(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7, tint);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = tint;
+        ctx.lineWidth = hovered ? 3 : 1.8;
+        if (!hovered) ctx.setLineDash([7, 6]);
+        roundRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 7);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = tint;
+        ctx.font = 'bold 12px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(meta[check.role].name, r.x + r.w / 2, r.y + r.h - 14);
+        if (hovered) {
+          var kind = c ? c.kind : 'qiang';
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = Config.COLORS.ink;
+          ctx.font = 'bold 44px ' + FONT;
+          ctx.fillText(Config.TILE_KINDS[kind].glyph, r.x + r.w / 2, r.y + r.h / 2 - 4);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+    }
+
+    // 顶部提示：明示代价与冷却
+    ctx.save();
+    var hint = '换位：点空格移动 · ' + mv.cost + ' 兵符钱 · 冷却 ' + mv.cooldown + 's · 再点友军取消';
+    ctx.font = 'bold 13px ' + FONT;
+    var tw = ctx.measureText(hint).width + 34;
+    fillRound(ctx, 360 - tw / 2, 158, tw, 30, 15, 'rgba(36,25,18,0.86)');
+    ctx.strokeStyle = 'rgba(230,190,120,0.7)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, 360 - tw / 2, 158, tw, 30, 15);
     ctx.stroke();
     ctx.fillStyle = '#f6e7c4';
     ctx.textAlign = 'center';
@@ -1410,7 +1514,7 @@
     ctx.font = '12px ' + FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('拖动走位 · 点两张同兵符合成 · Lv.2 再点一次出阵', 360, 1162);
+    ctx.fillText('拖动走位 · 点两张同兵符合成 · Lv.2 再点一次出阵 · 点友军换位', 360, 1162);
     ctx.restore();
 
     // 威喝生效时的咆哮环
@@ -1522,8 +1626,18 @@
     for (var i = 0; i < core.companions.length; i++) {
       var c = core.companions[i];
       var def = Config.TILE_KINDS[c.kind];
+      // 受击时短促抖动，配合血条告诉玩家「谁在挨打」
+      var shakeX = 0;
+      var shakeY = 0;
+      if (c.hitFlash > 0) {
+        shakeX = Math.sin(this.time * 60) * 2.2;
+        shakeY = Math.cos(this.time * 52) * 2.2;
+      }
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+      if (c.down) ctx.globalAlpha = Math.max(0.15, c.down / 0.6) * 0.7;
       this.drawUnitTile(c.x, c.y, 44, def.glyph, {
-        fill: '#f6ead0',
+        fill: c.hitFlash > 0 ? '#e8bfa8' : '#f6ead0',
         border: c.level >= 3 ? '#a3342a' : c.level >= 2 ? '#8a6a20' : '#4a3327',
         glyphColor: def.color,
         level: c.level,
@@ -1532,6 +1646,9 @@
         key: c.id != null ? 'c' + c.id : null,
         unit: c.kind
       });
+      // 独立血条：谁快死了要一眼看出来
+      if (!c.down) this.drawCompanionHp(c);
+      ctx.restore();
       // 面朝小箭头
       ctx.save();
       ctx.translate(c.x + Math.cos(c.face) * 30, c.y + Math.sin(c.face) * 30);
@@ -1577,7 +1694,26 @@
         ctx.fillText('挡', c.x, c.y - 40);
         ctx.restore();
       }
+      ctx.restore();
     }
+  };
+
+  /** 友军血条：贴在字块上方，低于 30% 变红并轻微闪烁 */
+  Renderer.prototype.drawCompanionHp = function (c) {
+    var ctx = this.ctx;
+    var w = 46;
+    var h = 6;
+    var x = c.x - w / 2;
+    var y = c.y - 36;
+    var pct = Math.max(0, Math.min(1, c.hp / c.maxHp));
+    ctx.save();
+    fillRound(ctx, x - 1, y - 1, w + 2, h + 2, 3, 'rgba(42,30,22,0.85)');
+    var color = pct > 0.6 ? '#5f8068' : pct > 0.3 ? '#c6973f' : '#b6402f';
+    if (pct > 0 && pct <= 0.3) {
+      ctx.globalAlpha = 0.6 + Math.abs(Math.sin(this.time * 8)) * 0.4;
+    }
+    fillRound(ctx, x, y, Math.max(2, w * pct), h, 2, color);
+    ctx.restore();
   };
 
   /* ------------------------------ 神秘商人 ------------------------------ */
@@ -1714,7 +1850,7 @@
     var t = core.waveBanner;
     var alpha = t > 2 ? (2.4 - t) / 0.4 : Math.min(1, t / 0.6);
     alpha = clamp(alpha, 0, 1);
-    var comp = Config.waveComposition(core.wave);
+    var comp = Config.waveComposition(core.wave, core.difficulty);
     ctx.save();
     ctx.globalAlpha = alpha * 0.97;
     ctx.translate(360, 228);

@@ -99,6 +99,8 @@
     this.traySel = -1;
     // 出阵放置模式：选了兵符之后，等玩家点/拖一个格子
     this.placeMode = null;
+    // 换位模式：点了已出阵友军之后，等玩家点一个空格
+    this.moveMode = null;
     this.adCoinsUsed = false;
     this.toast = { text: '', t: 0 };
     this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
@@ -142,6 +144,9 @@
         snap.traySel = self.traySel;
         snap.placeMode = self.placeMode
           ? { slot: self.placeMode.slot, kind: self.placeMode.kind, level: self.placeMode.level, hover: self.placeMode.hover }
+          : null;
+        snap.moveMode = self.moveMode
+          ? { cid: self.moveMode.cid, col: self.moveMode.col, row: self.moveMode.row, hover: self.moveMode.hover }
           : null;
         snap.coins = self.core.coins;
         snap.tray = self.core.getSnapshot().tray;
@@ -194,6 +199,20 @@
         return ok;
       },
       placeCheck: function (slot, col, row) { return self.core.placeCheck(slot, col, row); },
+      // ---- 换位 / 友军血量 ----
+      beginMove: function (cid) { return self.beginMove(cid); },
+      cancelMove: function () { return self.cancelMove(); },
+      moveTray: function (cid, col, row) {
+        self.beginMove(cid);
+        return self.moveAtCell(col, row);
+      },
+      moveCheck: function (cid, col, row) { return self.core.moveCheck(cid, col, row); },
+      hurtCompanion: function (cid, dmg) {
+        var c = self.core.findCompanion(cid);
+        if (!c) return false;
+        c.hitFlash = 0;
+        return self.core.damageCompanion(c, dmg || 10, null);
+      },
       cellRect: function (col, row) { return Layout.boardCellRect(col, row); },
       cellAt: function (x, y) { return self.core.cellAt(x, y); },
       cellCenter: function (col, row) { return self.core.cellCenter(col, row); },
@@ -371,6 +390,7 @@
     this.shopOpen = false;
     this.traySel = -1;
     this.placeMode = null;
+    this.moveMode = null;
     this.adCoinsUsed = false;
     this.best = this.currentRecords().best;
     this.prevBest = this.best;
@@ -403,6 +423,7 @@
     this.screen = 'menu';
     this.mockAd.active = false;
     this.placeMode = null;
+    this.moveMode = null;
     this.traySel = -1;
     this.fx.reset();
     this.vfx.stopAll();
@@ -660,6 +681,65 @@
     return true;
   };
 
+  /* ------------------------------ 友军换位 ------------------------------ */
+
+  App.prototype.beginMove = function (cid) {
+    var core = this.core;
+    if (core.state !== 'battle' || this.placeMode) return false;
+    var c = core.findCompanion(cid);
+    if (!c || c.down) return false;
+    var mv = Config.COMPANION.move;
+    if ((core.companionMoveCd || 0) > 0) {
+      this.toastMsg('换位冷却中 ' + core.companionMoveCd.toFixed(1) + 's', 1.4);
+      this.play('click', 0);
+      return false;
+    }
+    if (core.coins < mv.cost) {
+      this.toastMsg('换位要 ' + mv.cost + ' 兵符钱', 1.4);
+      this.play('click', 0);
+      return false;
+    }
+    this.moveMode = { cid: cid, col: c.col, row: c.row, col0: c.col, row0: c.row, hover: null };
+    this.traySel = -1;
+    this.toastMsg('换位：点空格移动 · ' + mv.cost + ' 兵 · 再点友军取消', 2.2);
+    this.play('pickup', 0);
+    return true;
+  };
+
+  App.prototype.updateMoveHover = function (x, y) {
+    if (this.moveMode) this.moveMode.hover = this.core.cellAt(x, y);
+  };
+
+  App.prototype.cancelMove = function (silent) {
+    if (!this.moveMode) return false;
+    this.moveMode = null;
+    if (!silent) {
+      this.toastMsg('已取消换位', 1.2);
+      this.play('click', 0);
+    }
+    return true;
+  };
+
+  App.prototype.moveAtCell = function (col, row) {
+    if (!this.moveMode) return false;
+    var res = this.core.moveCompanion(this.moveMode.cid, col, row);
+    if (!res.ok) {
+      var reason = {
+        none: '这名友军已经不在了', down: '友军已溃散', cooldown: '换位冷却中',
+        coins: '兵符钱不足', bounds: '棋盘外不能放', same: '已经在这一格',
+        camp: '营地格要留给阿斗', occupied: '这一格已有友军'
+      };
+      var text = reason[res.reason] || '这一格不能换';
+      if (res.reason === 'cooldown' && res.cd != null) text += ' ' + res.cd.toFixed(1) + 's';
+      this.toastMsg(text, 1.6);
+      this.play('click', 0);
+      return false;
+    }
+    this.handleEvents(this.core.drainEvents());
+    this.moveMode = null;
+    return true;
+  };
+
   App.prototype.shopItemName = function (id) {
     for (var i = 0; i < Config.SHOP.length; i++) {
       if (Config.SHOP[i].id === id) return Config.SHOP[i].name;
@@ -744,6 +824,18 @@
           this.play('shield', 0);
           this.platform.vibrate('light');
           this.toastMsg('守营友军代阿斗挡下一击（第 ' + ev.total + ' 次）', 1.8);
+          break;
+        case 'companionHurt':
+          this.play('hurt', 120);
+          break;
+        case 'companionDown':
+          this.play('hurt', 0);
+          this.platform.vibrate('medium');
+          this.toastMsg('友军溃散，格子已空出', 1.8);
+          break;
+        case 'companionMove':
+          this.play('click', 0);
+          this.toastMsg('换位到' + (ev.roleName || '') + ' · 剩 ' + ev.coins + ' 兵符钱', 1.8);
           break;
         case 'telegraph':
           if (ev.kind === 'charge') this.play('warn', 320);
@@ -835,6 +927,7 @@
       } else {
         this.input.poll();
         if (this.placeMode) this.cancelPlace(true);
+        if (this.moveMode) this.cancelMove(true);
       }
       this.fx.update(dt);
       this.vfx.update(dt);

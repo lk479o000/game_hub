@@ -31,6 +31,17 @@
 - [x] 胜利结算显示「护幼成功 · 阿斗 X/Y 命 · 守营挡刀 N 次」（截图 `screenshots/14-win.png`）
 - [x] 机器人 3 路线 × 16 种子：护幼流阿斗剩余最高（`qa/bot-report.json`）
 
+## 本轮：normal 加压 / 友军换位 / 友军血条
+
+- [x] normal 敌人血量仍为 1.0，加压只来自出怪构成与间隔（单测 `normal 用出怪构成与节奏加压`）
+- [x] 波次预告面板同步显示追加构成（`waveComposition(index, difficulty)`）
+- [x] 点已出阵友军进入换位模式，可选空格按职责高亮、当前格有标记（截图 `20-move-mode.png`）
+- [x] 换位扣 4 兵符钱、进入 9s 冷却；冷却中再点提示「换位冷却中 8.8s」
+- [x] 换位后职责按新行号重算（E2E：前排→中军变游骑）
+- [x] 友军有独立血量，受击掉血、血条随血量变色（截图 `21-companion-hp.png`）
+- [x] 友军 0 血溃散并空出格子（单测）
+- [x] 机器人 3 路线 × 16 种子：normal 胜率 87.5/81.3/93.8，hard 87.5/75/62.5（`qa/bot-report.json`）
+
 ## 复现
 ```bash
 cd game-Douyin/changban-huyou

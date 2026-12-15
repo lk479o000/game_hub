@@ -727,3 +727,92 @@ test('出阵格命中：逻辑坐标与格子可互相换算', () => {
   }
   assert.equal(Layout.cellAt(10, 10), null, '棋盘外应返回 null');
 });
+
+/* --------------------------- 换位 / 友军血量 --------------------------- */
+
+test('换位：扣兵符钱、进入冷却，冷却中不能再换', () => {
+  const c = idleCore(41);
+  c.tray = [{ kind: 'dao', level: 2 }, null, null, null];
+  assert.ok(c.placeCompanion(0, 1, 4).ok);
+  const cid = c.companions[0].id;
+  c.coins = 10;
+  const res = c.moveCompanion(cid, 3, 2);
+  assert.ok(res.ok);
+  assert.equal(c.coins, 10 - Config.COMPANION.move.cost);
+  assert.equal(c.companions[0].col, 3);
+  assert.equal(c.companions[0].row, 2);
+  assert.equal(c.companions[0].role, 'mid', '换到中军行应变成游骑');
+  assert.ok(c.companionMoveCd > 0, '换位后进入冷却');
+  assert.equal(c.moveCheck(cid, 0, 2).reason, 'cooldown');
+
+  c.companionMoveCd = 0;
+  const camp = c.campCell();
+  assert.equal(c.moveCheck(cid, camp.col, camp.row).reason, 'camp');
+  assert.equal(c.moveCheck(cid, 3, 2).reason, 'same');
+  c.coins = 1;
+  assert.equal(c.moveCheck(cid, 0, 2).reason, 'coins');
+  // 钱不够时不会真的移动
+  assert.equal(c.moveCompanion(cid, 0, 2).ok, false);
+  assert.equal(c.companions[0].col, 3);
+});
+
+test('友军血量：受击掉血、0 血溃散并空出格子', () => {
+  const c = idleCore(43);
+  c.tray = [{ kind: 'dao', level: 2 }, null, null, null];
+  assert.ok(c.placeCompanion(0, 1, 4).ok);
+  const comp = c.companions[0];
+  assert.equal(comp.maxHp, Config.COMPANION.hp + Config.COMPANION.hpPerLevel);
+  assert.equal(comp.hp, comp.maxHp);
+
+  const evs = [];
+  c.damageCompanion(comp, 40, null);
+  evs.push(...c.drainEvents());
+  assert.equal(comp.hp, comp.maxHp - 40);
+  assert.ok(evs.some((e) => e.type === 'companionHurt' && e.hp === comp.maxHp - 40));
+
+  comp.hitFlash = 0;
+  c.damageCompanion(comp, 999, null);
+  evs.length = 0;
+  evs.push(...c.drainEvents());
+  assert.ok(comp.down > 0, '0 血进入溃散');
+  assert.ok(evs.some((e) => e.type === 'companionDown'));
+  assert.equal(c.companionDeaths, 1);
+  // 溃散倒计时结束后离场，格子可以再用
+  sim(c, 1, {});
+  assert.equal(c.companions.length, 0);
+  c.tray[1] = { kind: 'dao', level: 2 };
+  assert.ok(c.placeCompanion(1, 1, 4).ok, '空出的格子可以再出阵');
+});
+
+test('近战敌人贴身会咬友军，血条不是摆设', () => {
+  const c = idleCore(45);
+  c.tray = [{ kind: 'dao', level: 2 }, null, null, null];
+  assert.ok(c.placeCompanion(0, 2, 2).ok);
+  const comp = c.companions[0];
+  const e = c.debugSpawnAt('spear', comp.x + 8, comp.y);
+  e.spawning = 0;
+  e.contactCd = 0;
+  const hp0 = comp.hp;
+  c.update(1 / 60, {});
+  assert.ok(comp.hp < hp0, `贴身应掉血: ${comp.hp} vs ${hp0}`);
+  assert.ok(comp.hitFlash > 0, '受击应有短促闪烁');
+});
+
+test('normal 用出怪构成与节奏加压，而不是加敌人血量', () => {
+  const easy = Config.getDifficulty('easy');
+  const normal = Config.getDifficulty('normal');
+  const hard = Config.getDifficulty('hard');
+  assert.equal(normal.enemyHp, 1, '标准难度不加血量');
+  const w5n = Config.expandWave(Config.WAVES[4], normal).length;
+  const w5e = Config.expandWave(Config.WAVES[4], easy).length;
+  const w5h = Config.expandWave(Config.WAVES[4], hard).length;
+  assert.ok(w5n > w5e, `标准第 5 波应比简单更密: ${w5n} vs ${w5e}`);
+  assert.ok(w5h > w5n, `困难第 5 波应比标准更密: ${w5h} vs ${w5n}`);
+  assert.ok(normal.hunterChance > easy.hunterChance, '标准猎幼兵比例更高');
+  assert.ok(hard.hunterChance > normal.hunterChance);
+  const compN = Config.waveComposition(5, normal);
+  const compE = Config.waveComposition(5, easy);
+  const npc = compN.reduce((s, x) => s + x.count, 0);
+  const epc = compE.reduce((s, x) => s + x.count, 0);
+  assert.ok(npc > epc, '预告面板应按难度显示追加构成');
+});

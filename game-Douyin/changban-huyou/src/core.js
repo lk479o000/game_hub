@@ -111,6 +111,8 @@
     this.enemySeq = 0;
     this.companionSeq = 0;
     this.interceptCount = 0;
+    this.companionDeaths = 0;
+    this.companionMoveCd = 0;
     this.campCd = 0.8;
     this.lastMoveX = 0;
     this.lastMoveY = 1;
@@ -286,7 +288,12 @@
       face: -Math.PI / 2,
       flash: 0,
       stagger: 0,
-      interceptCd: 0
+      interceptCd: 0,
+      maxHp: Config.COMPANION.hp + (t.level - 1) * Config.COMPANION.hpPerLevel,
+      hp: Config.COMPANION.hp + (t.level - 1) * Config.COMPANION.hpPerLevel,
+      hitFlash: 0,
+      lastHurt: 99,
+      down: 0
     };
     this.companions.push(companion);
     this.tray[slotIndex] = null;
@@ -310,6 +317,61 @@
       }
     }
     return false;
+  };
+
+  GameCore.prototype.findCompanion = function (cid) {
+    for (var i = 0; i < this.companions.length; i++) {
+      if (this.companions[i].id === cid) return this.companions[i];
+    }
+    return null;
+  };
+
+  /** 换位是否可行：带冷却与兵符钱的代价，防止无限 reposition */
+  GameCore.prototype.moveCheck = function (cid, col, row) {
+    var c = this.findCompanion(cid);
+    if (!c) return { ok: false, reason: 'none' };
+    if (c.down) return { ok: false, reason: 'down' };
+    if ((this.companionMoveCd || 0) > 0) {
+      return { ok: false, reason: 'cooldown', cd: this.companionMoveCd };
+    }
+    if (this.coins < Config.COMPANION.move.cost) return { ok: false, reason: 'coins' };
+    var b = Config.BOARD;
+    if (col == null || row == null || col < 0 || col >= b.cols || row < 0 || row >= b.rows) {
+      return { ok: false, reason: 'bounds' };
+    }
+    if (c.col === col && c.row === row) return { ok: false, reason: 'same' };
+    var camp = this.campCell();
+    if (camp.col === col && camp.row === row) return { ok: false, reason: 'camp' };
+    for (var i = 0; i < this.companions.length; i++) {
+      var o = this.companions[i];
+      if (o.id !== cid && o.col === col && o.row === row) return { ok: false, reason: 'occupied' };
+    }
+    return { ok: true, reason: 'ok', role: this.roleOfRow(row), cost: Config.COMPANION.move.cost };
+  };
+
+  /** 换位：扣兵符钱 + 进入全局冷却；职责按新行号重算 */
+  GameCore.prototype.moveCompanion = function (cid, col, row) {
+    var check = this.moveCheck(cid, col, row);
+    if (!check.ok) return check;
+    var c = this.findCompanion(cid);
+    var pos = this.cellCenter(col, row);
+    var from = { col: c.col, row: c.row };
+    c.col = col;
+    c.row = row;
+    c.role = check.role;
+    c.homeX = pos.x;
+    c.homeY = pos.y;
+    c.x = pos.x;
+    c.y = pos.y;
+    c.stagger = 0;
+    this.coins -= Config.COMPANION.move.cost;
+    this.companionMoveCd = Config.COMPANION.move.cooldown;
+    this.emit('companionMove', {
+      cid: c.id, from: from, col: col, row: row,
+      role: check.role, roleName: Config.COMPANION.roleMeta[check.role].name,
+      coins: this.coins, cd: this.companionMoveCd, cost: Config.COMPANION.move.cost
+    });
+    return { ok: true, role: check.role, companion: c };
   };
 
   /** 征兵：花金币补一张兵符 */
@@ -379,10 +441,31 @@
   GameCore.prototype.updateCompanions = function (dt) {
     if (!this.companions.length) return;
     var a = this.adou;
-    for (var i = 0; i < this.companions.length; i++) {
+    for (var i = this.companions.length - 1; i >= 0; i--) {
       var c = this.companions[i];
+      // 溃散：短暂停留后离场，格子空出来
+      if (c.down) {
+        c.down -= dt;
+        if (c.down <= 0) {
+          this.companions.splice(i, 1);
+          this.emit('companionGone', { cid: c.id, col: c.col, row: c.row });
+        }
+        continue;
+      }
       c.flash = Math.max(0, (c.flash || 0) - dt);
+      c.hitFlash = Math.max(0, (c.hitFlash || 0) - dt);
       c.interceptCd = Math.max(0, (c.interceptCd || 0) - dt);
+      c.lastHurt = (c.lastHurt == null ? 99 : c.lastHurt) + dt;
+      // 脱战回血：没有敌人在旁边时慢慢恢复
+      if (c.lastHurt > Config.COMPANION.regenDelay && c.hp < c.maxHp) {
+        var near = false;
+        for (var n = 0; n < this.enemies.length; n++) {
+          var en = this.enemies[n];
+          if (en.dead || en.spawning > 0) continue;
+          if (dist(en.x, en.y, c.x, c.y) < 200) { near = true; break; }
+        }
+        if (!near) c.hp = Math.min(c.maxHp, c.hp + Config.COMPANION.regen * dt);
+      }
       // 挡刀之后会踉跄一小段，这段时间不能射击，也不能再挡
       if (c.stagger > 0) {
         c.stagger = Math.max(0, c.stagger - dt);
@@ -446,6 +529,46 @@
     }
   };
 
+  /** 友军受伤：有 0.25s 受击硬直，掉到 0 血进入溃散 */
+  GameCore.prototype.damageCompanion = function (c, dmg, enemy) {
+    if (!c || c.down) return false;
+    if (c.hitFlash > 0) return false;
+    c.hp = Math.max(0, c.hp - dmg);
+    c.hitFlash = 0.25;
+    c.lastHurt = 0;
+    this.emit('companionHurt', {
+      cid: c.id, x: c.x, y: c.y, damage: Math.round(dmg),
+      hp: Math.round(c.hp), maxHp: c.maxHp, by: enemy ? enemy.type : ''
+    });
+    if (c.hp <= 0) {
+      c.down = 0.6;
+      this.companionDeaths = (this.companionDeaths || 0) + 1;
+      this.companionsDown = (this.companionsDown || 0) + 1;
+      this.emit('companionDown', { cid: c.id, x: c.x, y: c.y, col: c.col, row: c.row });
+    }
+    return true;
+  };
+
+  /** 近战敌人贴身会咬友军：这是血条真正会掉的主要来源 */
+  GameCore.prototype.hitCompanions = function (e) {
+    if (!this.companions.length) return;
+    if (e.def.arrow) return;
+    if (e.contactCd > 0) return;
+    for (var i = 0; i < this.companions.length; i++) {
+      var c = this.companions[i];
+      if (c.down) continue;
+      if (dist(e.x, e.y, c.x, c.y) > e.radius + c.radius + 2) continue;
+      var dmg = Math.round((e.def.contactPlayer || 6) * (e.dmgMul || 1) * Config.COMPANION.contactMul);
+      if (this.damageCompanion(c, dmg, e)) {
+        e.contactCd = e.def.contactCd;
+        // 稍微被挡住一下，给友军一点「顶住」的手感
+        e.pushX -= (e.x - c.x) * 2;
+        e.pushY -= (e.y - c.y) * 2;
+      }
+      return;
+    }
+  };
+
   /**
    * 守营挡刀：阿斗即将掉命时，身边最近的守营友军代受一次，自己踉跄。
    * 这是「护幼牌 + 威喝 + 守营站位」联动里最关键的一环，不加阿斗数值也能量化成少掉命。
@@ -469,6 +592,9 @@
     best.interceptCd = cfg.interceptCd;
     best.stagger = cfg.stagger * (this.stats.guardStaggerMul || 1);
     best.flash = 0.3;
+    // 拿血换命：挡刀会消耗守营友军的血量
+    best.hitFlash = 0;
+    this.damageCompanion(best, cfg.hpCost || 0, null);
     // 挡住的一瞬间给阿斗一点缓冲，避免同一波敌人连续触发把守军全部耗光
     a.invuln = Math.max(a.invuln, 0.5);
     this.interceptCount = (this.interceptCount || 0) + 1;
@@ -532,7 +658,7 @@
     this.wave = index;
     this.waveName = wave.name;
     this.waveTime = 0;
-    this.spawnPlan = Config.expandWave(wave);
+    this.spawnPlan = Config.expandWave(wave, this.difficulty);
     this.spawnIndex = 0;
     this.waveBanner = 2.4;
     this.waveTip = wave.tip || '';
@@ -544,6 +670,12 @@
     // 波次间喘息：恢复少量状态，形成心流起伏
     if (index > 1) {
       this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 12);
+      // 友军在新一波开始前整补一部分，上一波的血量会带进下一波
+      for (var ci = 0; ci < this.companions.length; ci++) {
+        var cc = this.companions[ci];
+        cc.hp = Math.min(cc.maxHp, cc.hp + 55);
+        cc.stagger = 0;
+      }
       if (this.adou.hearts < this.adou.max) {
         this.adou.hearts += 1;
         this.emit('adouHeal', { x: this.adou.x, y: this.adou.y, hearts: this.adou.hearts, waveBless: true });
@@ -728,6 +860,7 @@
     p.shieldCd = Math.max(0, p.shieldCd - dt);
     p.tauntCd = Math.max(0, p.tauntCd - dt);
     p.invuln = Math.max(0, p.invuln - dt);
+    this.companionMoveCd = Math.max(0, (this.companionMoveCd || 0) - dt);
     if (this.tauntTimer > 0) this.tauntTimer = Math.max(0, this.tauntTimer - dt);
     if (p.shieldTimer > 0) {
       p.shieldTimer -= dt;
@@ -1021,7 +1154,7 @@
       chargeDirX: 0, chargeDirY: 0,
       pushX: 0, pushY: 0,
       strafe: this.rng.next() < 0.5 ? 1 : -1,
-      preferAdou: this.rng.next() < 0.25,
+      preferAdou: this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25),
       phase: 1,
       dead: false,
       banner: type === 'boss' ? 1 : 0
@@ -1076,6 +1209,8 @@
       else if (e.type === 'charge') this.updateCharge(e, dt, speed);
       else if (e.type === 'boss') this.updateBoss(e, dt, speed);
       this.clampEntity(e);
+      // 贴到友军身上就咬，让血条真的会掉
+      this.hitCompanions(e);
     }
     this.enemies = this.enemies.filter(function (x) { return !x.dead; });
   };
@@ -1666,7 +1801,7 @@
       wave: this.wave,
       waveName: this.waveName,
       waveTip: this.waveTip,
-      waveComposition: Config.waveComposition(this.wave),
+      waveComposition: Config.waveComposition(this.wave, this.difficulty),
       time: this.time,
       score: this.score,
       playerHp: this.player ? this.player.hp : 0,
@@ -1692,12 +1827,19 @@
           id: c.id, kind: c.kind, level: c.level,
           col: c.col, row: c.row, role: c.role,
           roleName: (Config.COMPANION.roleMeta[c.role] || {}).name || '',
-          stagger: +(c.stagger || 0).toFixed(2)
+          stagger: +(c.stagger || 0).toFixed(2),
+          hp: Math.round(c.hp), maxHp: c.maxHp,
+          hpPct: +(c.hp / c.maxHp).toFixed(3),
+          down: +(c.down || 0).toFixed(2)
         };
       }),
       companionCells: this.companions.map(function (c) { return { col: c.col, row: c.row }; }),
       campCell: this.campCell(),
       interceptCount: this.interceptCount || 0,
+      companionDeaths: this.companionDeaths || 0,
+      companionMoveCd: +(this.companionMoveCd || 0).toFixed(2),
+      companionMoveCost: Config.COMPANION.move.cost,
+      companionMoveCooldown: Config.COMPANION.move.cooldown,
       shopUsed: this.shopUsed,
       buildTags: { attack: this.buildTags.attack, defense: this.buildTags.defense, escort: this.buildTags.escort },
       buildRoute: this.buildRoute(),

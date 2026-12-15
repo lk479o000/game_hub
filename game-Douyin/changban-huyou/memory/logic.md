@@ -17,6 +17,16 @@
 - 威喝在 `useSkill('taunt')` 内联动 `campVolley`，并给守营友军 `cd=0`；不要把这部分塞进渲染层。
 - 营地守军优先 `targetIsAdou` 的敌人（射程 240），威震光环（`adouAuraBreak`）会让 170px 内的敌人改追赵云。
 
+## 本轮（normal 加压 / 换位 / 友军血量）
+
+- 难度加压只走 `WAVE_EXTRAS`（`EXTRA_NORMAL` + `HARD_ADD`）+ `gapMul` + `hunterChance`，`enemyHp` 保持 1.0；`expandWave(wave, diff)` 与 `waveComposition(index, diff)` 必须同时带难度，否则预告和实际出怪会不一致。
+- `startWave` 现在按难度展开 `spawnPlan`；`waveComposition` 会合并追加组，E2E 依赖它。
+- 换位：`moveCheck` 的判定顺序是 冷却 → 钱 → 格子；`moveCompanion` 成功后 `companionMoveCd = 9`，换行要重算 `role`。冷却在 `updatePlayer` 里递减。
+- 友军血量：`damageCompanion` 有 0.25s 受击硬直，0 血进 `down=0.6`，`updateCompanions` 倒计时结束后 splice 并 emit `companionGone`；挡刀前把 `hitFlash` 清零才能保证代受必定扣血。
+- `hitCompanions` 在 `updateEnemies` 末尾调用，共享敌人的 `contactCd`（贴身咬友军会顺带延后打玩家/阿斗的时间）。
+- 单测里「原地敌人」仍然要用 `speedMul=0.0001`（0 会被当默认值）。
+- 机器人策略 `tests/bot-lib.js` 与报告脚本共用，改平衡后先跑 `node scripts/bot-report.mjs` 看三线分布，别只看单线。
+
 ## 坑
 
 - `damage` 事件原本没有敌人 id，补 id 前所有受击特效只能落在玩家/阿斗身上。
