@@ -68,6 +68,7 @@
     this.baseHp = this.maxHp;
     this.wave = 1;
     this.state = 'prep';           // prep | fighting | intermission | victory | defeat
+    this.defeatReason = null;      // hp | dawn（L5 天亮限时）
     // 第一波前只有一次准备阶段：30 秒真实倒计时，商店可用，可随时「立即开始」
     this.prepTimer = C.PREP_FIRST;
     this.prepPaused = false;       // 引导卡片/逐字引导没走完时暂停倒计时
@@ -92,6 +93,7 @@
     this.blockedCount = 0;
     this.armorBroken = 0;
     this.nightDrain = 0;
+    this.evolves = 0;
     this.ward = 0;
     this.wardAbsorbed = 0;
     this.wardGained = 0;
@@ -103,6 +105,8 @@
     this.bought = {};
     this.elapsed = 0;
     this.realElapsed = 0;
+    this.dawnBase = 0;             // L5 黎明计时的起点（第一波开始时设置）
+    this.dawnStarted = false;
     this.acc = 0;
     this.alpha = 0;
     this.slowTimer = 0;
@@ -177,6 +181,20 @@
 
   Battle.prototype.inPrep = function () {
     return this.state === 'prep';
+  };
+
+  /**
+   * 长夜冰甲封住月光：护甲没碎完时，篝火治疗（月光草/紧急修补）全部失效。
+   * 纯堆输出拖长战斗并不会换来续航，只有把甲冻碎才能恢复补给。
+   */
+  Battle.prototype.healSealed = function () {
+    var armor = this.level.rule && this.level.rule.armor;
+    if (!armor || !armor.sealHeal) return false;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.alive && e.armorLayers > 0) return true;
+    }
+    return false;
   };
 
   Battle.prototype.priceOf = function (type) {
@@ -334,7 +352,14 @@
     this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
     this.waveTotal = this.spawnQueue.length;
     this.spawnTimer = 0;
-    this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
+    if (!this.dawnStarted) {
+      this.dawnStarted = true;
+      this.dawnBase = this.elapsed;
+    }
+    // 关卡机制可以压缩刷怪间隔（L5 兽潮：怪像潮水一样连着来，而不是一滴一滴）
+    var waveRule = this.level.rule || {};
+    this.spawnInterval = waveRule.spawnInterval
+      || Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
     this.events.push({
       t: 'waveStart', wave: this.wave, total: this.waveTotal, auto: !!auto
     });
@@ -447,10 +472,34 @@
     return { wave: w, total: total, parts: parts };
   };
 
+  /**
+   * L5 黎明限时：从**第一波开始**计时（准备阶段的 30 秒倒计时不算），
+   * 返回剩余秒数；没有黎明规则的关卡返回 null。
+   */
+  Battle.prototype.dawnLeft = function () {
+    var limit = (this.level.rule && this.level.rule.timeLimit) || 0;
+    if (!limit) return null;
+    if (!this.dawnStarted) return limit;
+    return Math.max(0, limit - (this.elapsed - this.dawnBase));
+  };
+
   Battle.prototype.update = function (dt) {
     if (this.isTerminal()) return;
     if (!(dt > 0)) return;
     this.realElapsed += dt;
+
+    // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
+    var dawnLimit = (this.level.rule && this.level.rule.timeLimit) || 0;
+    if (dawnLimit > 0 && this.dawnStarted && this.dawnLeft() <= 0 && this.state !== 'victory') {
+      this.state = 'defeat';
+      this.defeatReason = 'dawn';
+      this.events.push({
+        t: 'dawn', limit: dawnLimit, wave: this.wave,
+        left: this.waveRemaining(), score: this.getScore()
+      });
+      this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'dawn' });
+      return;
+    }
 
     // 出售撤销窗口与补给冷却都用真实秒（读秒与倒计时一致，不被 TIME_SCALE 放慢）
     if (this.lastSell) {
@@ -636,14 +685,17 @@
         x: 0, y: 0, radius: radius, hits: targets.length
       });
     } else if (stats.kind === 'heal') {
-      var healScale = (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
+      var sealed = this.healSealed();
+      var healScale = sealed ? 0 : (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
       var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
         this.hpCap() - this.baseHp);
+      if (sealed) amount = 0;
       this.baseHp += amount;
       this.healed += amount;
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'heal',
-        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1
+        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1,
+        sealed: sealed
       });
     } else if (stats.kind === 'haste') {
       this.heroBuffTimer = stats.buffTime;
@@ -769,6 +821,8 @@
       knockResist: stats.knockResist,
       slowResist: stats.slowResist || 0,
       enrageAfter: stats.enrageAfter || 0,
+      // 蚀根虫用根须从土里钻火，霜盾拦不住（只对本怪生效，不是全局穿透）
+      wardPierce: !!stats.wardPierce,
       aliveTime: 0,
       enraged: false,
       radius: stats.radius,
@@ -794,13 +848,25 @@
       enemy.shadow = !!chargeRule.shadowLane;
       enemy.color = '#ff8a5a';
     }
-    // L6「长夜护甲」：首领带护甲层，先吃伤害再掉血；护甲在时长夜持续侵蚀篝火
+    // L6「霜封长夜」：首领带三层冰甲，甲没碎时长夜持续侵蚀篝火。
+    // 碎甲不看命中次数，只看「累计冻结时长」——单发霜纹冻不住，得让首领一直冻着。
     var armorRule = chargeRule.armor;
     if (armorRule && stats.tier === 'boss') {
       enemy.armorTotal = armorRule.layers || 0;
       enemy.armorLayers = enemy.armorTotal;
-      enemy.armorChip = 0;
+      enemy.armorMelt = 0;
+      enemy.armorMeltNeed = armorRule.melt || 0;
+      enemy.armorChillCap = armorRule.chillCap || 0;
       enemy.nightTick = 0;
+    }
+    // L5「兽潮·结茧」：蚀根虫活够久会羽化成石背獾（冻住时结茧暂停）
+    var evolveRule = chargeRule.evolve;
+    if (evolveRule && evolveRule.from === type) {
+      enemy.evolveInto = evolveRule.into;
+      enemy.evolveAfter = evolveRule.after || 0;
+      enemy.evolveHpScale = evolveRule.hpScale || 1;
+      enemy.evolvePause = evolveRule.freezePause !== false;
+      enemy.evolveTimer = 0;
     }
     this.enemies.push(enemy);
     this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
@@ -820,28 +886,58 @@
         this.enemies.splice(i, 1);
         continue;
       }
+      // L6 冰甲隔绝寒意：单次冻结时长被压到 armorChillCap，霜纹再厚也冻不了太久
+      if (e.armorLayers > 0 && e.armorChillCap > 0 && e.frozen > e.armorChillCap) {
+        e.frozen = e.armorChillCap;
+      }
       // 霜纹符只减速「被霜环命中过」的敌人：新刷出来的怪不在覆盖内，会按原速冲
       var resist = e.slowResist || 0;
       var frostBase = e.frozen > 0 ? (e.frozenFactor || 1) : 1;
       var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
       var slowFactor = Math.min(hornSlow, frostSlow);
       e.px = e.x;
-      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾挡不住）
+      // L6「霜封碎甲」：冻结中累计进度，解冻后退进度；满 melt 秒冻裂一层
+      if (e.armorLayers > 0 && e.armorMeltNeed > 0) {
+        var armorCfg = (this.level.rule && this.level.rule.armor) || {};
+        if (e.frozen > 0) {
+          e.armorMelt = (e.armorMelt || 0) + dt;
+        } else {
+          e.armorMelt = Math.max(0, (e.armorMelt || 0) - (armorCfg.decay || 0) * dt);
+        }
+        if (e.armorMelt >= e.armorMeltNeed) {
+          e.armorMelt = Math.max(0, e.armorMelt - e.armorMeltNeed);
+          e.armorLayers -= 1;
+          this.armorBroken += 1;
+          this.events.push({
+            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
+            left: e.armorLayers, total: e.armorTotal
+          });
+        }
+      }
+      // L5「结茧」：蚀根虫活够 evolveAfter 秒羽化成石背獾；被冻住时进度暂停
+      if (e.evolveInto && e.evolveAfter > 0) {
+        if (!(e.evolvePause && e.frozen > 0)) e.evolveTimer += dt;
+        if (e.evolveTimer >= e.evolveAfter) this.evolveEnemy(e);
+      }
+      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾只挡一半）
       var drainRule = this.level.rule && this.level.rule.nightDrain;
       if (e.armorLayers > 0 && drainRule) {
         e.nightTick = (e.nightTick || 0) + dt;
         var every = drainRule.every || 8;
         if (e.nightTick >= every) {
           e.nightTick -= every;
-          var loss = drainRule.amount || 4;
-          // 长夜寒意先耗霜盾，再啃耐久：控制器（霜纹/霜盾）能拖住长夜，纯爆发拖不住
-          var absorbed = Math.min(this.ward, loss);
-          if (absorbed > 0) {
-            this.ward -= absorbed;
-            this.wardAbsorbed += absorbed;
-            loss -= absorbed;
+          // 甲越厚，长夜啃得越狠：碎一层就明显轻一点，玩家能感到「冻结有回报」
+          var loss = (drainRule.amount || 4)
+            + (drainRule.perLayer || 0) * Math.max(0, (e.armorLayers || 0) - 1);
+          // 长夜寒意只被霜盾挡一部分（wardBlock），剩下直接啃耐久——
+          // 靠霜纹续航能拖，但拖不住：真正的解法是把甲冻碎。
+          var blocked = Math.min(this.ward, Math.ceil(loss * (drainRule.wardBlock === undefined ? 1 : drainRule.wardBlock)));
+          if (blocked > 0) {
+            this.ward -= blocked;
+            this.wardAbsorbed += blocked;
+            loss -= blocked;
             this.events.push({
-              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
+              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: blocked, left: this.ward
             });
           }
           this.nightDrain += loss;
@@ -929,8 +1025,13 @@
         t: 'chillBurst', x: e.x, y: e.y, amount: burst, type: e.type
       });
     }
-    // 霜盾优先吸收冲撞伤害（support 的独立生存线）
-    var absorbed = Math.min(this.ward, damage);
+    // 霜盾优先吸收冲撞伤害（support 的独立生存线）；蚀根虫的根须穿盾
+    var absorbed = e.wardPierce ? 0 : Math.min(this.ward, damage);
+    if (e.wardPierce && this.ward > 0) {
+      this.events.push({
+        t: 'wardPierce', x: e.x, y: e.y, type: e.type, ward: this.ward
+      });
+    }
     if (absorbed > 0) {
       this.ward -= absorbed;
       this.wardAbsorbed += absorbed;
@@ -1003,23 +1104,8 @@
 
   Battle.prototype.hitEnemy = function (e, amount, kind) {
     if (!e.alive) return;
-    // L6「长夜护甲」：首领披着三层护甲，只有霜纹命中能把它冻裂；
-    // 护甲没碎完时长夜会持续侵蚀篝火——纯堆爆发会被拖到火灭，霜/控才是正解。
-    if (e.armorLayers > 0) {
-      var armorRule = this.level.rule.armor || {};
-      if (kind === 'frost') {
-        e.armorChip = (e.armorChip || 0) + 1;
-        if (e.armorChip >= (armorRule.chip || 6)) {
-          e.armorChip = 0;
-          e.armorLayers -= 1;
-          this.armorBroken += 1;
-          this.events.push({
-            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
-            left: e.armorLayers, total: e.armorTotal
-          });
-        }
-      }
-    }
+    // L6「霜封长夜」：冰甲不吃命中次数，只吃「冻结时长」（见 updateEnemies）。
+    // 霜纹命中本身照常掉血，所以纯爆发也能磨血，只是磨甲无效——长夜会一直侵蚀。
     var real = Math.min(amount, e.hp);
     e.hp -= amount;
     this.damageDealt += real;
@@ -1050,11 +1136,18 @@
       });
       var split = this.level.rule && this.level.rule.splitOnDeath;
       if (split && split.type === e.type) this.splitEnemy(e, split);
+      // 关卡机制「蚀根虫爆孢」：被范围伤害（火环/霜环）打死会炸开小怪，
+      // 所以群伤清场在 L5 反而会越清越多，点杀或冻结才是解法。
+      var burst = this.level.rule && this.level.rule.burstOnArea;
+      if (burst && burst.type === e.type
+        && (!burst.kinds || burst.kinds.indexOf(kind) >= 0)) {
+        this.splitEnemy(e, burst, 'burst');
+      }
     }
   };
 
   /** 关卡机制「兽潮分裂」：精英倒下裂成若干小怪（纯单体打法的溢出伤害会被浪费） */
-  Battle.prototype.splitEnemy = function (parent, split) {
+  Battle.prototype.splitEnemy = function (parent, split, reason) {
     var count = split.count || 2;
     for (var i = 0; i < count; i++) {
       var stats = C.enemyStats(split.into, this.wave, this.level.hpScale);
@@ -1076,9 +1169,47 @@
       };
       this.enemies.push(child);
       this.events.push({
-        t: 'split', x: x, y: y, type: split.into, from: parent.type, id: child.id
+        t: reason === 'burst' ? 'burst' : 'split',
+        x: x, y: y, type: split.into, from: parent.type, id: child.id
       });
     }
+  };
+
+  /**
+   * 关卡机制「结茧羽化」：蚀根虫活够时间就地变成石背獾。
+   * 羽化后的獾沿用同一份敌人对象（id 不变），因此已经吃到的减速/击退会保留；
+   * 血量按 hpScale 补齐，避免「先打残再等它进化」变成白嫖。
+   */
+  Battle.prototype.evolveEnemy = function (e) {
+    if (!e || !e.alive || !e.evolveInto) return null;
+    var stats = C.enemyStats(e.evolveInto, this.wave, this.level.hpScale);
+    var from = e.type;
+    e.type = stats.type;
+    e.name = stats.name;
+    e.tier = stats.tier;
+    e.maxHp = Math.max(1, Math.round(stats.hp * (e.evolveHpScale || 1)));
+    e.hp = e.maxHp;
+    e.speed = stats.speed;
+    e.damage = stats.damage;
+    e.attackInterval = stats.attackInterval;
+    e.standoff = stats.standoff;
+    e.knockResist = stats.knockResist;
+    e.slowResist = stats.slowResist || 0;
+    e.enrageAfter = stats.enrageAfter || 0;
+    e.radius = stats.radius;
+    e.reward = stats.reward;
+    e.color = stats.color;
+    e.wardPierce = !!stats.wardPierce;
+    e.evolveInto = null;
+    e.evolveAfter = 0;
+    e.evolveTimer = 0;
+    e.armorLayers = 0;
+    this.evolves += 1;
+    this.events.push({
+      t: 'evolve', x: e.x, y: e.y, id: e.id, from: from, type: e.type, tier: e.tier,
+      hp: e.maxHp
+    });
+    return e;
   };
 
   Battle.prototype.clearWave = function () {
@@ -1115,6 +1246,7 @@
   Battle.prototype.revive = function (hp) {
     if (this.state !== 'defeat') return { ok: false, reason: 'state' };
     this.state = 'fighting';
+    this.defeatReason = null;
     this.baseHp = Math.min(this.maxHp, Math.max(1, hp || C.AD_PLACEMENTS.revive.hp));
     this.revives += 1;
     for (var i = 0; i < this.enemies.length; i++) {
@@ -1168,6 +1300,9 @@
     if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
     if (id === 'repair' && this.baseHp >= this.hpCap()) {
       state.ok = false; state.reason = 'full'; return state;
+    }
+    if (id === 'repair' && this.healSealed()) {
+      state.ok = false; state.reason = 'sealed'; return state;
     }
     return state;
   };
@@ -1264,6 +1399,7 @@
       score: this.getScore(),
       victory: this.state === 'victory',
       defeat: this.state === 'defeat',
+      defeatReason: this.defeatReason,
       levelIndex: this.levelIndex,
       levelId: this.level.id,
       levelName: this.level.name,
@@ -1299,6 +1435,7 @@
       crateSqueeze: this.crateSqueeze,
       armorBroken: this.armorBroken,
       nightDrain: this.nightDrain,
+      evolves: this.evolves,
       wardAbsorbed: this.wardAbsorbed,
       wardGained: this.wardGained,
       bought: this.bought,

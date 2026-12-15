@@ -694,11 +694,32 @@
     ctx.fill();
 
     if (enemy.type === 'runner') drawRunner(ctx, r, enemy, t);
+    else if (enemy.type === 'grub') drawGrub(ctx, r, enemy, t);
     else if (enemy.type === 'brute') drawBrute(ctx, r, enemy, t);
     else if (enemy.type === 'spore') drawSpore(ctx, r, enemy, t);
     else if (enemy.type === 'shaman') drawShaman(ctx, r, enemy, t);
     else if (enemy.type === 'treant') drawTreant(ctx, r, enemy, t);
     else drawMite(ctx, r, enemy, t);
+
+    // L5 结茧进度：蚀根虫头顶画一圈「茧」，冻住时变蓝并停止推进
+    if (enemy.evolveAfter > 0) {
+      var ratio = C.clamp((enemy.evolveTimer || 0) / enemy.evolveAfter, 0, 1);
+      var ringR = r * 1.75;
+      ctx.save();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(28,20,12,0.7)';
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, -Math.PI / 2, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.strokeStyle = enemy.frozen > 0 ? 'rgba(150,215,255,0.95)' : 'rgba(226,208,140,0.95)';
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      if (enemy.frozen > 0) {
+        txt(ctx, '冻', 0, -ringR - 8, 8, '#bfe6ff', 'center', '700', 'rgba(12,22,30,0.75)');
+      }
+      ctx.restore();
+    }
 
     // 贴脸燃烧
     if (enemy.state === 'attack') {
@@ -867,6 +888,53 @@
     ctx.moveTo(r * 0.42, r * 0.6);
     ctx.lineTo(r * 0.5, r * 1.05);
     ctx.stroke();
+  }
+
+  /** 蚀根虫（L5 新怪种）：多节土色虫身 + 根须，结茧时体表泛出茧光 */
+  function drawGrub(ctx, r, enemy, t) {
+    var wobble = Math.sin(t * 5 + enemy.id) * 0.12;
+    var cocoon = enemy.evolveAfter > 0
+      ? C.clamp((enemy.evolveTimer || 0) / enemy.evolveAfter, 0, 1) : 0;
+    // 根须（从地下伸出的土色触须）
+    ctx.strokeStyle = 'rgba(96,66,38,0.85)';
+    ctx.lineWidth = 2;
+    for (var i = -1; i <= 1; i++) {
+      var sway = Math.sin(t * 6 + i + enemy.id) * r * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(i * r * 0.45, r * 0.5);
+      ctx.quadraticCurveTo(i * r * 0.7 + sway, r * 0.95, i * r * 0.55 + sway, r * 1.35);
+      ctx.stroke();
+    }
+    // 虫身（三节）
+    var g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, '#d9a878');
+    g.addColorStop(1, '#8a5c36');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#3d2716';
+    ctx.lineWidth = 2;
+    for (var s = 0; s < 3; s++) {
+      var seg = r * (1 - s * 0.13);
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.35 + s * r * 0.42, Math.sin(t * 5 + s + enemy.id) * r * 0.1,
+        seg * 0.62, seg * 0.78, wobble, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // 茧光：结茧进度越高，体表越白
+    if (cocoon > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = 0.15 + 0.45 * cocoon;
+      ctx.fillStyle = enemy.frozen > 0 ? '#bfe6ff' : '#f2e3b0';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.25, r * 1.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 眼睛
+    ctx.fillStyle = '#241a10';
+    ctx.beginPath();
+    ctx.arc(r * 0.42, -r * 0.28, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawBrute(ctx, r, enemy, t) {
@@ -2097,7 +2165,7 @@
       fillRoundRect(ctx, bossX, bossY, bossW * bossRatio, 8, 4, bossGrad);
       txt(ctx, '首领 · ' + boss.name, W / 2, bossY - 11, 10, '#ffc3a4',
         'center', '700', 'rgba(20,10,6,0.85)');
-      // 长夜护甲：三层冰甲，被霜纹冻裂一层就少一颗；全碎后长夜停止侵蚀
+      // 长夜冰甲：三层冰甲，靠「累计冻结时长」冻裂；右边三颗冰晶 + 当前层进度条
       if (boss.armorTotal) {
         for (var ai = 0; ai < boss.armorTotal; ai++) {
           var ax = bossX + bossW - 8 - ai * 15;
@@ -2111,6 +2179,19 @@
             ctx.fillStyle = 'rgba(120,200,245,0.35)';
             ctx.fill();
           }
+        }
+        if (boss.armorLayers > 0 && boss.armorMeltNeed > 0) {
+          var meltRatio = C.clamp((boss.armorMelt || 0) / boss.armorMeltNeed, 0, 1);
+          var mbY = bossY + 14;
+          fillRoundRect(ctx, bossX, mbY, bossW, 4, 2, 'rgba(24,18,12,0.8)');
+          fillRoundRect(ctx, bossX, mbY, Math.max(0.001, bossW * meltRatio), 4, 2,
+            boss.frozen > 0 ? '#9fe8ff' : '#6f93b8');
+          txt(ctx, boss.frozen > 0
+            ? '霜封 ' + Math.round(meltRatio * 100) + '%'
+            : '冰甲隔绝寒意 · 需要持续霜冻',
+          bossX, mbY + 12, 8.5,
+          boss.frozen > 0 ? 'rgba(190,235,255,0.9)' : 'rgba(150,180,210,0.8)',
+          'left', '600', 'rgba(14,10,7,0.7)');
         }
       }
     }
@@ -2157,6 +2238,7 @@
       if (spent) sub = '本关已用完';
       else if (cooling) sub = '冷却 ' + state.cd.toFixed(1) + 's';
       else if (state.reason === 'coins') sub = '余烬不足 · 需 ' + def.cost;
+      else if (state.reason === 'sealed') sub = '冰甲封住 · 先碎甲';
       else sub = '余烬 ' + def.cost + ' · 剩 ' + state.left + ' 次';
       txt(ctx, sub, rect.x + 11, rect.y + 30, 9,
         enabled ? 'rgba(212,232,192,0.85)' : 'rgba(172,164,142,0.7)', 'left', '600');
@@ -2285,8 +2367,14 @@
       progress = battle.waveProgress();
     }
     var text = '第 ' + battle.wave + '/' + battle.totalWaves + ' 波 · ' + status;
-    txt(ctx, text, w.x, w.y, 10.5,
-      battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f',
+    var textColor = battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f';
+    // L5 黎明限时：一直显示离天亮还剩多久，最后 15 秒变红（失败条件不是耐久归零）
+    var dawnLeft = battle.dawnLeft ? battle.dawnLeft() : null;
+    if (dawnLeft !== null && dawnLeft !== undefined && !battle.isTerminal()) {
+      text += ' · 黎明 ' + dawnLeft.toFixed(0) + 's';
+      if (dawnLeft <= 15) textColor = '#ff9a7a';
+    }
+    txt(ctx, text, w.x, w.y, 10.5, textColor,
       'center', '600', 'rgba(10,8,5,0.7)');
 
     fillRoundRect(ctx, w.x - w.barW / 2, w.barY, w.barW, 3.5, 2, 'rgba(60,50,32,0.75)');
@@ -3014,13 +3102,17 @@
       txt(ctx, '这一夜被你和篝火一起熬过去了', 240, 250, 11.5,
         'rgba(214,226,186,0.75)', 'center', '600');
     } else {
+      var dawn = summary.defeatReason === 'dawn';
       ctx.save();
-      ctx.shadowColor = 'rgba(220,90,60,0.4)';
+      ctx.shadowColor = dawn ? 'rgba(230,170,90,0.4)' : 'rgba(220,90,60,0.4)';
       ctx.shadowBlur = 22;
-      txt(ctx, '篝火熄灭', 240, 218, 32, titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
+      txt(ctx, dawn ? '黎明已至' : '篝火熄灭', 240, 218, 32,
+        dawn ? '#f0c884' : titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
       ctx.restore();
-      txt(ctx, '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
-        'rgba(220,196,178,0.72)', 'center', '600');
+      txt(ctx, dawn
+        ? '天亮时兽潮还在：下次把清场速度再压一压'
+        : '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
+      dawn ? 'rgba(232,206,160,0.8)' : 'rgba(220,196,178,0.72)', 'center', '600');
     }
 
     if (app.isNewBest) {
@@ -3070,7 +3162,8 @@
     }
 
     // mock 广告复活：失败时提供一次「篝火复燃」，敌人退回森林
-    if (summary.defeat) {
+    // 天亮失败不提供复活：时间已经过了，复活会立刻再次判负
+    if (summary.defeat && summary.defeatReason !== 'dawn') {
       var reviveLeft = C.AD_PLACEMENTS.revive.limit
         - ((app.battle && app.battle.adUses.revive) || 0);
       if (reviveLeft > 0) {

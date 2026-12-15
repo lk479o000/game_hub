@@ -1,18 +1,19 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..cdfab13
+index 0000000..14d8aec
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,589 @@
 +# 篝火守夜人 · Ember Watch
 +
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.7）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.8）
 +>
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> v2.7 给 L6 首领加了**非 DPS 目标：三层长夜护甲**——只有霜纹能冻裂护甲，
-+> 护甲没碎完时「长夜侵蚀」会持续啃篝火（不是冲撞、不是减伤、不是免疫）。
-+> 同一轮也尝试了 5 种 L5 方案，全部被数据否决，结果与原因写在下面。
++> v2.8 先对标 3 款可核验的塔防（《向僵尸开炮》《Kingdom Rush》《保卫萝卜》），
++> 提炼 5 条可迁移优点，落地其中 2 条：L6 的冰甲改成**累计冻结时长**才冻裂（不是命中次数），
++> L5 新增怪种**蚀根虫**（结茧羽化 + 根须穿盾）与**黎明限时**过关条件。
++> 仍然没有用首领免疫、全体减伤、额外冲撞伤害。
 +> 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
 +
 +| 30 秒准备 · 商店 + 倒计时 | 战场补给（第 1 波后金币去向） | 四面出怪 · 长进场路径 |
@@ -21,6 +22,77 @@ index 0000000..cdfab13
 +
 +10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
 +> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
++
++## v2.8：先列问题（玩家视角）
++
++| # | 问题 | 证据（v2.7 · 24 种子） |
++| --- | --- | --- |
++| 1 | **L6 single 仍是 100%**：冰甲按「霜纹命中次数」碎，本质还是 DPS 换皮 | 单种子追踪：霜纹每 3.9s 一轮，3 层甲在 **8–12 秒**内全碎，长夜侵蚀只跳 2 次，结束耐久 97 |
++| 2 | **L5 四路 100%**：aoe/support/balanced/casual 全程 0–2 次受击 | 单种子追踪：霜盾吸 32 + 月光草 20/轮，漏怪伤害全被吃掉；结束 70/70 |
++| 3 | v2.7 的调参是对着数字试出来的，没有对标依据 | README v2.7 记录 20+ 组护甲参数，全部把 support 打到 50–58 |
++
++## v2.8：对标 3 款塔防 → 5 条可迁移优点
++
++| # | 可迁移优点 | 可核验来源 | 本轮 |
++| --- | --- | --- | --- |
++| 1 | 关卡页先写明怪物强弱点，玩家进关前就能配好解法 | 《向僵尸开炮》全解析：「每一关怪物的强弱点都会在关卡页面注明」<https://www.gameres.com/911707.html> | 落进文案与推荐携带（L6 霜纹排第一、L5 直接写「冻住打断结茧」） |
++| 2 | 敌人分阶段成长，逼出「优先目标」：不先处理源头就滚雪球 | Kingdom Rush 官方 Draks 指南：小怪会进化，策略提示是「优先击杀源头」<https://www.ironhidegames.com/News/Details/452> | **落地 1**：L5 蚀根虫 8 秒结茧羽化成精英 |
++| 3 | 护甲是分级减伤而不是免疫，但必须有明确的上位解法 | Kingdom Rush 护甲分级（低/中/高/极高）与「法术无视护甲」<https://www.levelwinner.com/kingdom-rush-beginners-guide-tips-tricks-strategies-to-vanquish-the-evil-forces/>；另有评测说明护甲怪吃箭矢、需要法师 <https://www.ghacks.net/2011/08/29/kingdom-rush-game-saturday/> | **落地 2**：L6 冰甲只能靠「累计冻结时长」冻裂 |
++| 4 | 波次构成与出怪位置可预读，重玩能优化布防 | 同上 gHacks 评测：「observant players will notice that enemy waves always start from the same locations」 | 已在 v2.x 有波次预览；本轮把 L5 黎明倒计时常驻 HUD |
++| 5 | 关卡固定塔池 + 明确升级路线，让解法可预期 | 《保卫萝卜》百科：三档怪（小怪/飞行/巨型）、炮塔可连续升级、清道具扩地形 <https://m.baike.com/wiki/%E4%BF%9D%E5%8D%AB%E8%90%9D%E5%8D%9C/7074718>；炮塔定位（冰冻星减速/鱼刺单体/太阳群攻）<https://game.xiaomi.com/viewpoint/1543958016_1758530819362_149> | 本作已有 pool/typeLimit + 合成；本轮只调整 L6 池顺序 |
++
++## v2.8：改了什么
++
++**L6「霜封长夜」——冰甲从「命中次数」改成「累计冻结时长」**
++
++1. `armor: { layers: 3, melt: 3, chillCap: 1.6, sealHeal: true }`
++   - 每层要**累计冻结 3 秒**才冻裂；解冻后进度保留（不再靠「打多少下」）；
++   - **冰甲隔绝寒意**：单次冻结被压到 1.6 秒，所以一发霜纹最多推 1.6 秒进度，
++     单霜纹构筑（single/aoe）要 2 轮才碎一层，双霜纹构筑（support）一轮一对、快一倍。
++2. **长夜侵蚀**改成「甲越厚越疼」：每 2.5 秒 6 + 4×(剩余甲层-1) 点，**不吃霜盾**（那不是冲撞）。
++3. **甲在时治疗被封**（`sealHeal`）：月光草与紧急修补都无效——纯堆输出拖时间换不来续航，
++   只有把甲冻碎才能恢复补给。HUD/补给按钮/事件都会写明「冰甲封住」。
++4. 首领血条下新增**霜封进度条**：冻住时显示 `霜封 xx%`，解冻时提示「冰甲隔绝寒意 · 需要持续霜冻」。
++5. L6 池顺序改成 `frost` 优先：推荐携带直接给出解法（对标优点 1）。
++
++**L5「兽潮·黎明」——新怪种 + 新过关条件**
++
++1. 新怪种 **蚀根虫**（`grub`，hp 420 / 速度 0.55 / 伤害 7）：慢、皮厚，**根须穿盾**
++   （命中时不吃霜盾吸收），并且**活着 8 秒会结茧羽化**成精英石背獾——而石背獾倒下会裂成三只苔团。
++2. **冻住可以打断结茧**：结茧进度环在怪头顶，冻住时变蓝并暂停；这是「优先目标 + 控制解法」。
++3. 新过关条件 **黎明限时 82 秒**：到点没清完直接判负（`defeatReason = 'dawn'`），
++   HUD 常驻「黎明 xx s」，最后 15 秒变红；结算页文案改成「黎明已至」，且不提供复活
++   （时间已过，复活会立刻再次判负）。
++4. 波次重排：减少杂兵、加入 2–3 只蚀根虫，让「点杀源头」比「铺群伤」更值钱。
++
++**验证**：headless **90/90**、抖音入口冒烟、浏览器 E2E **109/109**
++（新增「纯物理打不出碎甲进度 / 累计冻结冻裂一层 / 冰甲压冻结时长 / 蚀根虫羽化 / 根须穿盾 / 黎明判负」6 项），
++新增截图 `33-rule-night-armor.png`、`34-rule-grub-evolve.png`。
++
++## v2.8：24 种子前后对比（同种子、同机器人）
++
++| 关/打法 | v2.7 | v2.8 | 说明 |
++| --- | --- | --- | --- |
++| L6 aoe | 83% | **38%**（W6×15） | 单霜纹冻甲太慢，长夜侵蚀 + 治疗被封一起压 |
++| L6 single | 100% | **42%**（W6×14） | 目标达成：纯 DPS 不再无脑过 |
++| L6 support | 79% | **71%**（W6×7） | 双霜纹碎甲快，侵蚀早早停下；仍 ≥60 |
++| L6 balanced | 54% | **71%**（W6×7） | 推荐携带改霜纹优先后，balanced 也带上了霜纹 |
++| L6 casual | 13% | **0%**（W6×24） | 不合成 → 甲冻不裂且回不了血 |
++| L5 aoe | 100% | **67%**（W5×8） | 黎明限时 + 蚀根虫漏怪 |
++| L5 single | 75% | **0%**（W4×20 / W5×4） | 无群伤，在兽潮里结构性吃亏（见已知限制） |
++| L5 support | 100% | **71%**（W5×7） | 同上，黎明前清不完就判负 |
++| L5 balanced | 100% | **25%**（W4×1 / W5×17） | 清场慢 + 结茧滚雪球 |
++| L5 casual | 100% | **0%**（W4×5 / W5×19） | 手生打法不再能白拿 100% |
++| L1–L4 | 96/88/88/88/83 等 | **完全一致** | 未改动，未回退 |
++
++## v2.8：已知限制
++
++- **L5 single 0%**：兽潮关没有群伤就清不动「结茧 → 精英 → 分裂」的雪球。
++  这是设计取舍（L5 从「缓冲区」变成「点杀 + 速度」关），如果要把 single 拉回 30%+，
++  下一步应该给 L5 的单体符印一条额外收益（例如穿刺对蚀根虫额外伤害），而不是压整体数值。
++- **L6 casual 0%**：不带霜纹就冻不裂冰甲，属于「解法明确但不带就过不了」。
++- 音效复用现有资源（羽化用 `merge`、黎明用 `lose`），没有新增音频文件。
++- 性能：结茧环、冰甲进度条都是每帧 canvas 绘制、不分配对象；E2E 单帧模拟 0.1ms、绘制 1.29ms（峰值 5.9ms）。
 +
 +## v2.7：先列问题（玩家视角）
 +
@@ -647,13 +719,13 @@ index 0000000..ec0c083
 +}
 diff --git a/game-Douyin/ember-watch/package.json b/game-Douyin/ember-watch/package.json
 new file mode 100644
-index 0000000..f6f5805
+index 0000000..fea1522
 --- /dev/null
 +++ b/game-Douyin/ember-watch/package.json
 @@ -0,0 +1,14 @@
 +{
 +  "name": "ember-watch",
-+  "version": "2.2.0",
++  "version": "2.8.0",
 +  "private": true,
 +  "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
 +  "scripts": {
@@ -1184,154 +1256,158 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..56732c5
+index 0000000..a288d9b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..735a02f
+index 0000000..433951a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..3f7c357
+index 0000000..94b1d5f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..5c61a06
+index 0000000..4e2c47f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..32abd77
+index 0000000..f24243f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..f696227
+index 0000000..b70cb08
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..85c03e4
+index 0000000..2ccc200
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..07317c3
+index 0000000..143142a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..6024b12
+index 0000000..1b97367
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..f5dba1d
+index 0000000..e4dbe24
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..fe6d944
+index 0000000..3fe0bb7
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..73c449a
+index 0000000..9fed526
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..3613a31
+index 0000000..29c1e75
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..dd50084
+index 0000000..8cc2365
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..da699b1
+index 0000000..23dd5f1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..7788b4d
+index 0000000..e851964
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..c5b2ba3
+index 0000000..d880455
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..605e4d2
+index 0000000..628259b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..79d7baf
+index 0000000..541dc8c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..bad0c1c
+index 0000000..aa2e560
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..c907f6f
+index 0000000..67cb607
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..9df4f27
+index 0000000..fa37982
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..fac9e23
+index 0000000..cc1f669
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..454738c
+index 0000000..321b4a1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..762aff4
+index 0000000..9e0c820
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..4a96b11
+index 0000000..ba00b1e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..c4db660
+index 0000000..c9446a5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..23f71df
+index 0000000..5a2d54b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..af7aafc
+index 0000000..af7d32e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..08d7d70
+index 0000000..1971c73
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..8486b5e
+index 0000000..92c4be8
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..b132943
+index 0000000..4f5efbd
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png
 new file mode 100644
-index 0000000..8b8583a
+index 0000000..10ff0ae
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png
+new file mode 100644
+index 0000000..45a772f
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..85a3917
+index 0000000..f6a776a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..ef41e65
+index 0000000..e8e8ebc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..c9002e8
+index 0000000..851e333
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
-index 0000000..c1c00d6
+index 0000000..de8e520
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/app.js
-@@ -0,0 +1,1401 @@
+@@ -0,0 +1,1432 @@
 +/**
 + * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
 + * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
@@ -1393,6 +1469,7 @@ index 0000000..c1c00d6
 +    pool: '本关商店不提供这种符印',
 +    empty: '这里没有符印',
 +    full: '篝火耐久已经满了',
++    sealed: '长夜冰甲封住了月光 · 先冻碎冰甲才能修补',
 +    expired: '撤销窗口已过（5 秒内可撤销）',
 +    limit: '本关补给次数已用完',
 +    cooldown: '补给还在冷却',
@@ -1743,6 +1820,7 @@ index 0000000..c1c00d6
 +    if (this.screen === 'result') {
 +      if (this.ad) return;
 +      if (this.lastSummary && this.lastSummary.defeat
++        && this.lastSummary.defeatReason !== 'dawn'
 +        && UI.pointInRect(p.x, p.y, UI.result.revive)) {
 +        this.startAd('revive');
 +        return;
@@ -2511,6 +2589,28 @@ index 0000000..c1c00d6
 +          this.playSound('hit');
 +          break;
 +        }
++        case 'evolve': {
++          this.effects.ring(pos.x, pos.y, 40, '#f2e3b0', 0.6, 3);
++          this.effects.sparks(pos.x, pos.y, '#f2e3b0', 10, 110);
++          this.effects.text(pos.x, pos.y - 28, '结茧羽化', '#f2d79a', 11, -34);
++          this.playSound('merge');
++          this.adapter.vibrate('medium');
++          this.showToast('蚀根虫结茧羽化 · 石背獾加入兽潮（冻住可以打断结茧）', 'warn');
++          break;
++        }
++        case 'wardPierce': {
++          var wpAt = UI.worldToScreen(0, 0);
++          this.effects.text(wpAt.x + 30, wpAt.y - 34, '穿盾', '#ffb066', 10.5, -26);
++          break;
++        }
++        case 'dawn': {
++          this.effects.flash(0.36, '240,200,130');
++          this.effects.shakeBy(8);
++          this.playSound('lose');
++          this.adapter.vibrate('heavy');
++          this.showToast('黎明已至 · 兽潮还剩 ' + e.left + ' 只没清完', 'warn');
++          break;
++        }
 +        case 'wardAbsorb': {
 +          var wc = UI.worldToScreen(0, 0);
 +          this.effects.ring(wc.x, wc.y, 58, '#9fe8ff', 0.4, 3);
@@ -2535,8 +2635,8 @@ index 0000000..c1c00d6
 +          this.effects.ring(pos.x, pos.y, 34, '#9fe8ff', 0.5, 3);
 +          this.playSound('merge');
 +          this.showToast(e.left > 0
-+            ? '霜裂护甲 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火）'
-+            : '护甲全碎 · 长夜侵蚀停止');
++            ? '冰甲冻裂 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火、治疗仍被封）'
++            : '冰甲全碎 · 长夜侵蚀停止，月光草恢复生效');
 +          break;
 +        }
 +        case 'nightDrain': {
@@ -2643,9 +2743,16 @@ index 0000000..c1c00d6
 +          };
 +          if (e.kind === 'heal') {
 +            var hc = UI.worldToScreen(0, 0);
-+            this.effects.heal(hc.x + 8, hc.y - 8);
-+            this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
-+            this.playSound('herb');
++            if (e.sealed) {
++              // 长夜冰甲封住月光：治疗没生效，给一次明确的失败反馈
++              this.effects.ring(hc.x, hc.y, 52, '#7d93b8', 0.4, 2);
++              this.effects.text(hc.x, hc.y - 44, '月光被封', '#9fb6d8', 11, -30);
++              this.playSound('error');
++            } else {
++              this.effects.heal(hc.x + 8, hc.y - 8);
++              this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
++              this.playSound('herb');
++            }
 +          } else if (e.kind === 'aoe') {
 +            var ac = UI.worldToScreen(0, 0);
 +            this.effects.ring(ac.x, ac.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
@@ -2875,10 +2982,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..4b22e0c
+index 0000000..46bcec6
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1325 @@
+@@ -0,0 +1,1445 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -2949,6 +3056,7 @@ index 0000000..4b22e0c
 +    this.baseHp = this.maxHp;
 +    this.wave = 1;
 +    this.state = 'prep';           // prep | fighting | intermission | victory | defeat
++    this.defeatReason = null;      // hp | dawn（L5 天亮限时）
 +    // 第一波前只有一次准备阶段：30 秒真实倒计时，商店可用，可随时「立即开始」
 +    this.prepTimer = C.PREP_FIRST;
 +    this.prepPaused = false;       // 引导卡片/逐字引导没走完时暂停倒计时
@@ -2973,6 +3081,7 @@ index 0000000..4b22e0c
 +    this.blockedCount = 0;
 +    this.armorBroken = 0;
 +    this.nightDrain = 0;
++    this.evolves = 0;
 +    this.ward = 0;
 +    this.wardAbsorbed = 0;
 +    this.wardGained = 0;
@@ -3058,6 +3167,20 @@ index 0000000..4b22e0c
 +
 +  Battle.prototype.inPrep = function () {
 +    return this.state === 'prep';
++  };
++
++  /**
++   * 长夜冰甲封住月光：护甲没碎完时，篝火治疗（月光草/紧急修补）全部失效。
++   * 纯堆输出拖长战斗并不会换来续航，只有把甲冻碎才能恢复补给。
++   */
++  Battle.prototype.healSealed = function () {
++    var armor = this.level.rule && this.level.rule.armor;
++    if (!armor || !armor.sealHeal) return false;
++    for (var i = 0; i < this.enemies.length; i++) {
++      var e = this.enemies[i];
++      if (e.alive && e.armorLayers > 0) return true;
++    }
++    return false;
 +  };
 +
 +  Battle.prototype.priceOf = function (type) {
@@ -3215,7 +3338,10 @@ index 0000000..4b22e0c
 +    this.spawnQueue = C.buildWave(this.levelIndex, this.wave, this.rng);
 +    this.waveTotal = this.spawnQueue.length;
 +    this.spawnTimer = 0;
-+    this.spawnInterval = Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
++    // 关卡机制可以压缩刷怪间隔（L5 兽潮：怪像潮水一样连着来，而不是一滴一滴）
++    var waveRule = this.level.rule || {};
++    this.spawnInterval = waveRule.spawnInterval
++      || Math.max(0.5, C.SPAWN_INTERVAL - (this.wave - 1) * 0.05);
 +    this.events.push({
 +      t: 'waveStart', wave: this.wave, total: this.waveTotal, auto: !!auto
 +    });
@@ -3332,6 +3458,19 @@ index 0000000..4b22e0c
 +    if (this.isTerminal()) return;
 +    if (!(dt > 0)) return;
 +    this.realElapsed += dt;
++
++    // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
++    var limit = (this.level.rule && this.level.rule.timeLimit) || 0;
++    if (limit > 0 && this.elapsed >= limit && this.state !== 'victory') {
++      this.state = 'defeat';
++      this.defeatReason = 'dawn';
++      this.events.push({
++        t: 'dawn', limit: limit, wave: this.wave,
++        left: this.waveRemaining(), score: this.getScore()
++      });
++      this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave, reason: 'dawn' });
++      return;
++    }
 +
 +    // 出售撤销窗口与补给冷却都用真实秒（读秒与倒计时一致，不被 TIME_SCALE 放慢）
 +    if (this.lastSell) {
@@ -3517,14 +3656,17 @@ index 0000000..4b22e0c
 +        x: 0, y: 0, radius: radius, hits: targets.length
 +      });
 +    } else if (stats.kind === 'heal') {
-+      var healScale = (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
++      var sealed = this.healSealed();
++      var healScale = sealed ? 0 : (this.hasBoss() ? C.BOSS_CORRUPT_HEAL : 1) * healScaleLevel;
 +      var amount = Math.min(Math.max(1, Math.round(stats.heal * healScale)),
 +        this.hpCap() - this.baseHp);
++      if (sealed) amount = 0;
 +      this.baseHp += amount;
 +      this.healed += amount;
 +      this.events.push({
 +        t: 'sigilFire', index: index, type: item.type, kind: 'heal',
-+        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1
++        x: origin.x, y: origin.y, amount: amount, corrupt: healScale < 1,
++        sealed: sealed
 +      });
 +    } else if (stats.kind === 'haste') {
 +      this.heroBuffTimer = stats.buffTime;
@@ -3650,6 +3792,8 @@ index 0000000..4b22e0c
 +      knockResist: stats.knockResist,
 +      slowResist: stats.slowResist || 0,
 +      enrageAfter: stats.enrageAfter || 0,
++      // 蚀根虫用根须从土里钻火，霜盾拦不住（只对本怪生效，不是全局穿透）
++      wardPierce: !!stats.wardPierce,
 +      aliveTime: 0,
 +      enraged: false,
 +      radius: stats.radius,
@@ -3675,13 +3819,25 @@ index 0000000..4b22e0c
 +      enemy.shadow = !!chargeRule.shadowLane;
 +      enemy.color = '#ff8a5a';
 +    }
-+    // L6「长夜护甲」：首领带护甲层，先吃伤害再掉血；护甲在时长夜持续侵蚀篝火
++    // L6「霜封长夜」：首领带三层冰甲，甲没碎时长夜持续侵蚀篝火。
++    // 碎甲不看命中次数，只看「累计冻结时长」——单发霜纹冻不住，得让首领一直冻着。
 +    var armorRule = chargeRule.armor;
 +    if (armorRule && stats.tier === 'boss') {
 +      enemy.armorTotal = armorRule.layers || 0;
 +      enemy.armorLayers = enemy.armorTotal;
-+      enemy.armorChip = 0;
++      enemy.armorMelt = 0;
++      enemy.armorMeltNeed = armorRule.melt || 0;
++      enemy.armorChillCap = armorRule.chillCap || 0;
 +      enemy.nightTick = 0;
++    }
++    // L5「兽潮·结茧」：蚀根虫活够久会羽化成石背獾（冻住时结茧暂停）
++    var evolveRule = chargeRule.evolve;
++    if (evolveRule && evolveRule.from === type) {
++      enemy.evolveInto = evolveRule.into;
++      enemy.evolveAfter = evolveRule.after || 0;
++      enemy.evolveHpScale = evolveRule.hpScale || 1;
++      enemy.evolvePause = evolveRule.freezePause !== false;
++      enemy.evolveTimer = 0;
 +    }
 +    this.enemies.push(enemy);
 +    this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
@@ -3701,28 +3857,58 @@ index 0000000..4b22e0c
 +        this.enemies.splice(i, 1);
 +        continue;
 +      }
++      // L6 冰甲隔绝寒意：单次冻结时长被压到 armorChillCap，霜纹再厚也冻不了太久
++      if (e.armorLayers > 0 && e.armorChillCap > 0 && e.frozen > e.armorChillCap) {
++        e.frozen = e.armorChillCap;
++      }
 +      // 霜纹符只减速「被霜环命中过」的敌人：新刷出来的怪不在覆盖内，会按原速冲
 +      var resist = e.slowResist || 0;
 +      var frostBase = e.frozen > 0 ? (e.frozenFactor || 1) : 1;
 +      var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
 +      var slowFactor = Math.min(hornSlow, frostSlow);
 +      e.px = e.x;
-+      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾挡不住）
++      // L6「霜封碎甲」：冻结中累计进度，解冻后退进度；满 melt 秒冻裂一层
++      if (e.armorLayers > 0 && e.armorMeltNeed > 0) {
++        var armorCfg = (this.level.rule && this.level.rule.armor) || {};
++        if (e.frozen > 0) {
++          e.armorMelt = (e.armorMelt || 0) + dt;
++        } else {
++          e.armorMelt = Math.max(0, (e.armorMelt || 0) - (armorCfg.decay || 0) * dt);
++        }
++        if (e.armorMelt >= e.armorMeltNeed) {
++          e.armorMelt = Math.max(0, e.armorMelt - e.armorMeltNeed);
++          e.armorLayers -= 1;
++          this.armorBroken += 1;
++          this.events.push({
++            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
++            left: e.armorLayers, total: e.armorTotal
++          });
++        }
++      }
++      // L5「结茧」：蚀根虫活够 evolveAfter 秒羽化成石背獾；被冻住时进度暂停
++      if (e.evolveInto && e.evolveAfter > 0) {
++        if (!(e.evolvePause && e.frozen > 0)) e.evolveTimer += dt;
++        if (e.evolveTimer >= e.evolveAfter) this.evolveEnemy(e);
++      }
++      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾只挡一半）
 +      var drainRule = this.level.rule && this.level.rule.nightDrain;
 +      if (e.armorLayers > 0 && drainRule) {
 +        e.nightTick = (e.nightTick || 0) + dt;
 +        var every = drainRule.every || 8;
 +        if (e.nightTick >= every) {
 +          e.nightTick -= every;
-+          var loss = drainRule.amount || 4;
-+          // 长夜寒意先耗霜盾，再啃耐久：控制器（霜纹/霜盾）能拖住长夜，纯爆发拖不住
-+          var absorbed = Math.min(this.ward, loss);
-+          if (absorbed > 0) {
-+            this.ward -= absorbed;
-+            this.wardAbsorbed += absorbed;
-+            loss -= absorbed;
++          // 甲越厚，长夜啃得越狠：碎一层就明显轻一点，玩家能感到「冻结有回报」
++          var loss = (drainRule.amount || 4)
++            + (drainRule.perLayer || 0) * Math.max(0, (e.armorLayers || 0) - 1);
++          // 长夜寒意只被霜盾挡一部分（wardBlock），剩下直接啃耐久——
++          // 靠霜纹续航能拖，但拖不住：真正的解法是把甲冻碎。
++          var blocked = Math.min(this.ward, Math.ceil(loss * (drainRule.wardBlock === undefined ? 1 : drainRule.wardBlock)));
++          if (blocked > 0) {
++            this.ward -= blocked;
++            this.wardAbsorbed += blocked;
++            loss -= blocked;
 +            this.events.push({
-+              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
++              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: blocked, left: this.ward
 +            });
 +          }
 +          this.nightDrain += loss;
@@ -3810,8 +3996,13 @@ index 0000000..4b22e0c
 +        t: 'chillBurst', x: e.x, y: e.y, amount: burst, type: e.type
 +      });
 +    }
-+    // 霜盾优先吸收冲撞伤害（support 的独立生存线）
-+    var absorbed = Math.min(this.ward, damage);
++    // 霜盾优先吸收冲撞伤害（support 的独立生存线）；蚀根虫的根须穿盾
++    var absorbed = e.wardPierce ? 0 : Math.min(this.ward, damage);
++    if (e.wardPierce && this.ward > 0) {
++      this.events.push({
++        t: 'wardPierce', x: e.x, y: e.y, type: e.type, ward: this.ward
++      });
++    }
 +    if (absorbed > 0) {
 +      this.ward -= absorbed;
 +      this.wardAbsorbed += absorbed;
@@ -3884,23 +4075,8 @@ index 0000000..4b22e0c
 +
 +  Battle.prototype.hitEnemy = function (e, amount, kind) {
 +    if (!e.alive) return;
-+    // L6「长夜护甲」：首领披着三层护甲，只有霜纹命中能把它冻裂；
-+    // 护甲没碎完时长夜会持续侵蚀篝火——纯堆爆发会被拖到火灭，霜/控才是正解。
-+    if (e.armorLayers > 0) {
-+      var armorRule = this.level.rule.armor || {};
-+      if (kind === 'frost') {
-+        e.armorChip = (e.armorChip || 0) + 1;
-+        if (e.armorChip >= (armorRule.chip || 6)) {
-+          e.armorChip = 0;
-+          e.armorLayers -= 1;
-+          this.armorBroken += 1;
-+          this.events.push({
-+            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
-+            left: e.armorLayers, total: e.armorTotal
-+          });
-+        }
-+      }
-+    }
++    // L6「霜封长夜」：冰甲不吃命中次数，只吃「冻结时长」（见 updateEnemies）。
++    // 霜纹命中本身照常掉血，所以纯爆发也能磨血，只是磨甲无效——长夜会一直侵蚀。
 +    var real = Math.min(amount, e.hp);
 +    e.hp -= amount;
 +    this.damageDealt += real;
@@ -3931,11 +4107,18 @@ index 0000000..4b22e0c
 +      });
 +      var split = this.level.rule && this.level.rule.splitOnDeath;
 +      if (split && split.type === e.type) this.splitEnemy(e, split);
++      // 关卡机制「蚀根虫爆孢」：被范围伤害（火环/霜环）打死会炸开小怪，
++      // 所以群伤清场在 L5 反而会越清越多，点杀或冻结才是解法。
++      var burst = this.level.rule && this.level.rule.burstOnArea;
++      if (burst && burst.type === e.type
++        && (!burst.kinds || burst.kinds.indexOf(kind) >= 0)) {
++        this.splitEnemy(e, burst, 'burst');
++      }
 +    }
 +  };
 +
 +  /** 关卡机制「兽潮分裂」：精英倒下裂成若干小怪（纯单体打法的溢出伤害会被浪费） */
-+  Battle.prototype.splitEnemy = function (parent, split) {
++  Battle.prototype.splitEnemy = function (parent, split, reason) {
 +    var count = split.count || 2;
 +    for (var i = 0; i < count; i++) {
 +      var stats = C.enemyStats(split.into, this.wave, this.level.hpScale);
@@ -3957,9 +4140,47 @@ index 0000000..4b22e0c
 +      };
 +      this.enemies.push(child);
 +      this.events.push({
-+        t: 'split', x: x, y: y, type: split.into, from: parent.type, id: child.id
++        t: reason === 'burst' ? 'burst' : 'split',
++        x: x, y: y, type: split.into, from: parent.type, id: child.id
 +      });
 +    }
++  };
++
++  /**
++   * 关卡机制「结茧羽化」：蚀根虫活够时间就地变成石背獾。
++   * 羽化后的獾沿用同一份敌人对象（id 不变），因此已经吃到的减速/击退会保留；
++   * 血量按 hpScale 补齐，避免「先打残再等它进化」变成白嫖。
++   */
++  Battle.prototype.evolveEnemy = function (e) {
++    if (!e || !e.alive || !e.evolveInto) return null;
++    var stats = C.enemyStats(e.evolveInto, this.wave, this.level.hpScale);
++    var from = e.type;
++    e.type = stats.type;
++    e.name = stats.name;
++    e.tier = stats.tier;
++    e.maxHp = Math.max(1, Math.round(stats.hp * (e.evolveHpScale || 1)));
++    e.hp = e.maxHp;
++    e.speed = stats.speed;
++    e.damage = stats.damage;
++    e.attackInterval = stats.attackInterval;
++    e.standoff = stats.standoff;
++    e.knockResist = stats.knockResist;
++    e.slowResist = stats.slowResist || 0;
++    e.enrageAfter = stats.enrageAfter || 0;
++    e.radius = stats.radius;
++    e.reward = stats.reward;
++    e.color = stats.color;
++    e.wardPierce = !!stats.wardPierce;
++    e.evolveInto = null;
++    e.evolveAfter = 0;
++    e.evolveTimer = 0;
++    e.armorLayers = 0;
++    this.evolves += 1;
++    this.events.push({
++      t: 'evolve', x: e.x, y: e.y, id: e.id, from: from, type: e.type, tier: e.tier,
++      hp: e.maxHp
++    });
++    return e;
 +  };
 +
 +  Battle.prototype.clearWave = function () {
@@ -3996,6 +4217,7 @@ index 0000000..4b22e0c
 +  Battle.prototype.revive = function (hp) {
 +    if (this.state !== 'defeat') return { ok: false, reason: 'state' };
 +    this.state = 'fighting';
++    this.defeatReason = null;
 +    this.baseHp = Math.min(this.maxHp, Math.max(1, hp || C.AD_PLACEMENTS.revive.hp));
 +    this.revives += 1;
 +    for (var i = 0; i < this.enemies.length; i++) {
@@ -4049,6 +4271,9 @@ index 0000000..4b22e0c
 +    if (this.coins < def.cost) { state.ok = false; state.reason = 'coins'; return state; }
 +    if (id === 'repair' && this.baseHp >= this.hpCap()) {
 +      state.ok = false; state.reason = 'full'; return state;
++    }
++    if (id === 'repair' && this.healSealed()) {
++      state.ok = false; state.reason = 'sealed'; return state;
 +    }
 +    return state;
 +  };
@@ -4145,6 +4370,7 @@ index 0000000..4b22e0c
 +      score: this.getScore(),
 +      victory: this.state === 'victory',
 +      defeat: this.state === 'defeat',
++      defeatReason: this.defeatReason,
 +      levelIndex: this.levelIndex,
 +      levelId: this.level.id,
 +      levelName: this.level.name,
@@ -4180,6 +4406,7 @@ index 0000000..4b22e0c
 +      crateSqueeze: this.crateSqueeze,
 +      armorBroken: this.armorBroken,
 +      nightDrain: this.nightDrain,
++      evolves: this.evolves,
 +      wardAbsorbed: this.wardAbsorbed,
 +      wardGained: this.wardGained,
 +      bought: this.bought,
@@ -4380,10 +4607,10 @@ index 0000000..00d9759
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
 new file mode 100644
-index 0000000..44dd994
+index 0000000..5ce9cd9
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/config.js
-@@ -0,0 +1,761 @@
+@@ -0,0 +1,779 @@
 +/**
 + * 篝火守夜人 · 数值与规则配置
 + * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
@@ -4400,7 +4627,7 @@ index 0000000..44dd994
 +}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 +  'use strict';
 +
-+  var VERSION = '2.7.0';
++  var VERSION = '2.8.0';
 +
 +  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
 +  var WIDTH = 480;
@@ -4542,6 +4769,18 @@ index 0000000..44dd994
 +      radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05, slowResist: 0,
 +      color: '#cfa8e0'
 +    },
++    /**
++     * 蚀根虫（L5 兽潮新怪种）：慢、血薄、伤害低，但活着够久会结茧羽化成石背獾，
++     * 而石背獾倒下又会裂成三只苔团——放着不管会滚成雪球。
++     * 被霜纹冻住时结茧进度暂停（控制流是它的解法，纯堆输出不是）。
++     */
++    grub: {
++      id: 'grub', name: '蚀根虫', tier: 'normal',
++      hp: 420, speed: 0.55, damage: 7, attackInterval: 2.1,
++      radius: 0.2, reward: 6, standoff: 0, knockResist: 0.35, slowResist: 0,
++      wardPierce: true,
++      color: '#c58f63'
++    },
 +    brute: {
 +      id: 'brute', name: '石背獾', tier: 'elite',
 +      hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
@@ -4562,7 +4801,7 @@ index 0000000..44dd994
 +    }
 +  };
 +
-+  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'brute', 'shaman', 'treant'];
++  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'grub', 'brute', 'shaman', 'treant'];
 +
 +  var HP_SCALE_PER_WAVE = 0.3;
 +  var SPEED_SCALE_PER_WAVE = 0.045;
@@ -4816,36 +5055,41 @@ index 0000000..44dd994
 +    },
 +    {
 +      id: 'L5', name: '疾行', subtitle: '加速连锁',
-+      tip: '兽潮 + 70 耐久：怪多但血薄，疾行连锁清场，漏一只都疼',
++      tip: '兽潮 + 70 耐久：天亮前必须清完，蚀根虫会边吸火边结茧，别让它贴着火堆活太久',
 +      rule: {
-+        id: 'swarm', name: '兽潮',
++        id: 'swarm', name: '兽潮·黎明',
 +        maxHp: 70,
++        timeLimit: 82,
 +        splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
-+        tip: '篝火只有 70 耐久；石背獾倒下会裂成三只苔团，纯单体很难清干净'
++        evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
++        tip: '篝火只有 70 耐久，而且必须在 82 秒黎明前清完兽潮；'
++          + '蚀根虫的根须从地下钻火（霜盾挡不住），活着 8 秒还会结茧羽化成石背獾——'
++          + '优先点杀它，或冻住打断结茧'
 +      },
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
 +      layout: 'cross',
 +      startCoins: 64, hpScale: 0.7, flow: '缓冲',
 +      waves: [
-+        { mite: 9, runner: 6 },
-+        { spore: 6, runner: 6, shaman: 1 },
-+        { runner: 9, mite: 6 },
-+        { brute: 3, shaman: 2, spore: 6, runner: 4 },
-+        { brute: 2, shaman: 2, runner: 6, mite: 6 }
++        { mite: 8, runner: 5, grub: 2 },
++        { spore: 5, runner: 5, shaman: 1, grub: 2 },
++        { runner: 7, mite: 5, grub: 2 },
++        { brute: 2, shaman: 1, spore: 5, runner: 4, grub: 3 },
++        { brute: 2, shaman: 1, runner: 5, mite: 5, grub: 3 }
 +      ]
 +    },
 +    {
 +      id: 'L6', name: '长夜', subtitle: '古树守卫',
-+      tip: '长夜守夜：首领带三层护甲，护甲没碎时长夜会持续侵蚀篝火，纯堆输出会拖到火灭',
++      tip: '长夜守夜：首领三层冰甲要靠「持续霜冻」冻裂，甲没碎完长夜就在侵蚀篝火',
 +      rule: {
-+        id: 'long-night', name: '长夜护甲',
++        id: 'long-night', name: '霜封长夜',
 +        bossDamageScale: 1.12,
-+        armor: { layers: 3, chip: 6 },
-+        nightDrain: { every: 4, amount: 6 },
-+        tip: '首领披着三层长夜护甲：护甲没碎完时，长夜每 4 秒侵蚀篝火 6 点（不是冲撞）；'
-+          + '每 6 次霜纹命中冻裂 1 层——先冻甲，长夜才会停'
++        armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
++        nightDrain: { every: 2.5, amount: 6, perLayer: 4, wardBlock: 0 },
++        tip: '首领披着三层长夜冰甲：每层要累计冻结 3 秒才冻裂，解冻后进度保留；'
++          + '冰甲隔绝寒意（单次冻结最多 1.6 秒），单发霜纹冻得太慢。'
++          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），而且月光草/修补都回不了血——先冻甲'
 +      },
-+      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
++      pool: ['frost', 'spear', 'bow', 'flame', 'herb', 'haste'],
 +      typeLimit: 5, countLimit: 6, layout: 'hedge',
 +      startCoins: 120, hpScale: 3.4, flow: '首领',
 +      waves: [
@@ -5004,6 +5248,7 @@ index 0000000..44dd994
 +      reward: def.reward,
 +      color: def.color,
 +      enrageAfter: def.enrageAfter || 0,
++      wardPierce: !!def.wardPierce,
 +    };
 +  }
 +
@@ -6769,10 +7014,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..8da2acc
+index 0000000..114e32b
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3176 @@
+@@ -0,0 +1,3270 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -7469,11 +7714,32 @@ index 0000000..8da2acc
 +    ctx.fill();
 +
 +    if (enemy.type === 'runner') drawRunner(ctx, r, enemy, t);
++    else if (enemy.type === 'grub') drawGrub(ctx, r, enemy, t);
 +    else if (enemy.type === 'brute') drawBrute(ctx, r, enemy, t);
 +    else if (enemy.type === 'spore') drawSpore(ctx, r, enemy, t);
 +    else if (enemy.type === 'shaman') drawShaman(ctx, r, enemy, t);
 +    else if (enemy.type === 'treant') drawTreant(ctx, r, enemy, t);
 +    else drawMite(ctx, r, enemy, t);
++
++    // L5 结茧进度：蚀根虫头顶画一圈「茧」，冻住时变蓝并停止推进
++    if (enemy.evolveAfter > 0) {
++      var ratio = C.clamp((enemy.evolveTimer || 0) / enemy.evolveAfter, 0, 1);
++      var ringR = r * 1.75;
++      ctx.save();
++      ctx.lineWidth = 2.4;
++      ctx.strokeStyle = 'rgba(28,20,12,0.7)';
++      ctx.beginPath();
++      ctx.arc(0, 0, ringR, -Math.PI / 2, Math.PI * 1.5);
++      ctx.stroke();
++      ctx.strokeStyle = enemy.frozen > 0 ? 'rgba(150,215,255,0.95)' : 'rgba(226,208,140,0.95)';
++      ctx.beginPath();
++      ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
++      ctx.stroke();
++      if (enemy.frozen > 0) {
++        txt(ctx, '冻', 0, -ringR - 8, 8, '#bfe6ff', 'center', '700', 'rgba(12,22,30,0.75)');
++      }
++      ctx.restore();
++    }
 +
 +    // 贴脸燃烧
 +    if (enemy.state === 'attack') {
@@ -7642,6 +7908,53 @@ index 0000000..8da2acc
 +    ctx.moveTo(r * 0.42, r * 0.6);
 +    ctx.lineTo(r * 0.5, r * 1.05);
 +    ctx.stroke();
++  }
++
++  /** 蚀根虫（L5 新怪种）：多节土色虫身 + 根须，结茧时体表泛出茧光 */
++  function drawGrub(ctx, r, enemy, t) {
++    var wobble = Math.sin(t * 5 + enemy.id) * 0.12;
++    var cocoon = enemy.evolveAfter > 0
++      ? C.clamp((enemy.evolveTimer || 0) / enemy.evolveAfter, 0, 1) : 0;
++    // 根须（从地下伸出的土色触须）
++    ctx.strokeStyle = 'rgba(96,66,38,0.85)';
++    ctx.lineWidth = 2;
++    for (var i = -1; i <= 1; i++) {
++      var sway = Math.sin(t * 6 + i + enemy.id) * r * 0.25;
++      ctx.beginPath();
++      ctx.moveTo(i * r * 0.45, r * 0.5);
++      ctx.quadraticCurveTo(i * r * 0.7 + sway, r * 0.95, i * r * 0.55 + sway, r * 1.35);
++      ctx.stroke();
++    }
++    // 虫身（三节）
++    var g = ctx.createLinearGradient(0, -r, 0, r);
++    g.addColorStop(0, '#d9a878');
++    g.addColorStop(1, '#8a5c36');
++    ctx.fillStyle = g;
++    ctx.strokeStyle = '#3d2716';
++    ctx.lineWidth = 2;
++    for (var s = 0; s < 3; s++) {
++      var seg = r * (1 - s * 0.13);
++      ctx.beginPath();
++      ctx.ellipse(-r * 0.35 + s * r * 0.42, Math.sin(t * 5 + s + enemy.id) * r * 0.1,
++        seg * 0.62, seg * 0.78, wobble, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.stroke();
++    }
++    // 茧光：结茧进度越高，体表越白
++    if (cocoon > 0.05) {
++      ctx.save();
++      ctx.globalAlpha = 0.15 + 0.45 * cocoon;
++      ctx.fillStyle = enemy.frozen > 0 ? '#bfe6ff' : '#f2e3b0';
++      ctx.beginPath();
++      ctx.ellipse(0, 0, r * 1.25, r * 1.1, 0, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.restore();
++    }
++    // 眼睛
++    ctx.fillStyle = '#241a10';
++    ctx.beginPath();
++    ctx.arc(r * 0.42, -r * 0.28, r * 0.1, 0, Math.PI * 2);
++    ctx.fill();
 +  }
 +
 +  function drawBrute(ctx, r, enemy, t) {
@@ -8872,7 +9185,7 @@ index 0000000..8da2acc
 +      fillRoundRect(ctx, bossX, bossY, bossW * bossRatio, 8, 4, bossGrad);
 +      txt(ctx, '首领 · ' + boss.name, W / 2, bossY - 11, 10, '#ffc3a4',
 +        'center', '700', 'rgba(20,10,6,0.85)');
-+      // 长夜护甲：三层冰甲，被霜纹冻裂一层就少一颗；全碎后长夜停止侵蚀
++      // 长夜冰甲：三层冰甲，靠「累计冻结时长」冻裂；右边三颗冰晶 + 当前层进度条
 +      if (boss.armorTotal) {
 +        for (var ai = 0; ai < boss.armorTotal; ai++) {
 +          var ax = bossX + bossW - 8 - ai * 15;
@@ -8886,6 +9199,19 @@ index 0000000..8da2acc
 +            ctx.fillStyle = 'rgba(120,200,245,0.35)';
 +            ctx.fill();
 +          }
++        }
++        if (boss.armorLayers > 0 && boss.armorMeltNeed > 0) {
++          var meltRatio = C.clamp((boss.armorMelt || 0) / boss.armorMeltNeed, 0, 1);
++          var mbY = bossY + 14;
++          fillRoundRect(ctx, bossX, mbY, bossW, 4, 2, 'rgba(24,18,12,0.8)');
++          fillRoundRect(ctx, bossX, mbY, Math.max(0.001, bossW * meltRatio), 4, 2,
++            boss.frozen > 0 ? '#9fe8ff' : '#6f93b8');
++          txt(ctx, boss.frozen > 0
++            ? '霜封 ' + Math.round(meltRatio * 100) + '%'
++            : '冰甲隔绝寒意 · 需要持续霜冻',
++          bossX, mbY + 12, 8.5,
++          boss.frozen > 0 ? 'rgba(190,235,255,0.9)' : 'rgba(150,180,210,0.8)',
++          'left', '600', 'rgba(14,10,7,0.7)');
 +        }
 +      }
 +    }
@@ -8932,6 +9258,7 @@ index 0000000..8da2acc
 +      if (spent) sub = '本关已用完';
 +      else if (cooling) sub = '冷却 ' + state.cd.toFixed(1) + 's';
 +      else if (state.reason === 'coins') sub = '余烬不足 · 需 ' + def.cost;
++      else if (state.reason === 'sealed') sub = '冰甲封住 · 先碎甲';
 +      else sub = '余烬 ' + def.cost + ' · 剩 ' + state.left + ' 次';
 +      txt(ctx, sub, rect.x + 11, rect.y + 30, 9,
 +        enabled ? 'rgba(212,232,192,0.85)' : 'rgba(172,164,142,0.7)', 'left', '600');
@@ -9060,8 +9387,15 @@ index 0000000..8da2acc
 +      progress = battle.waveProgress();
 +    }
 +    var text = '第 ' + battle.wave + '/' + battle.totalWaves + ' 波 · ' + status;
-+    txt(ctx, text, w.x, w.y, 10.5,
-+      battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f',
++    // L5 黎明限时：一直显示离天亮还剩多久，最后 15 秒变红（失败条件不是耐久归零）
++    var limit = battle.level.rule && battle.level.rule.timeLimit;
++    var dawnLeft = limit ? Math.max(0, limit - battle.elapsed) : 0;
++    if (limit && !battle.isTerminal()) {
++      text += ' · 黎明 ' + dawnLeft.toFixed(0) + 's';
++    }
++    var textColor = battle.state === 'fighting' ? 'rgba(232,220,190,0.88)' : '#e8c77f';
++    if (limit && dawnLeft <= 15 && !battle.isTerminal()) textColor = '#ff9a7a';
++    txt(ctx, text, w.x, w.y, 10.5, textColor,
 +      'center', '600', 'rgba(10,8,5,0.7)');
 +
 +    fillRoundRect(ctx, w.x - w.barW / 2, w.barY, w.barW, 3.5, 2, 'rgba(60,50,32,0.75)');
@@ -9789,13 +10123,17 @@ index 0000000..8da2acc
 +      txt(ctx, '这一夜被你和篝火一起熬过去了', 240, 250, 11.5,
 +        'rgba(214,226,186,0.75)', 'center', '600');
 +    } else {
++      var dawn = summary.defeatReason === 'dawn';
 +      ctx.save();
-+      ctx.shadowColor = 'rgba(220,90,60,0.4)';
++      ctx.shadowColor = dawn ? 'rgba(230,170,90,0.4)' : 'rgba(220,90,60,0.4)';
 +      ctx.shadowBlur = 22;
-+      txt(ctx, '篝火熄灭', 240, 218, 32, titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
++      txt(ctx, dawn ? '黎明已至' : '篝火熄灭', 240, 218, 32,
++        dawn ? '#f0c884' : titleColor, 'center', '700', 'rgba(34,14,8,0.85)');
 +      ctx.restore();
-+      txt(ctx, '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
-+        'rgba(220,196,178,0.72)', 'center', '600');
++      txt(ctx, dawn
++        ? '天亮时兽潮还在：下次把清场速度再压一压'
++        : '夜袭还没结束，下一次守得更久一点', 240, 250, 11.5,
++      dawn ? 'rgba(232,206,160,0.8)' : 'rgba(220,196,178,0.72)', 'center', '600');
 +    }
 +
 +    if (app.isNewBest) {
@@ -9845,7 +10183,8 @@ index 0000000..8da2acc
 +    }
 +
 +    // mock 广告复活：失败时提供一次「篝火复燃」，敌人退回森林
-+    if (summary.defeat) {
++    // 天亮失败不提供复活：时间已经过了，复活会立刻再次判负
++    if (summary.defeat && summary.defeatReason !== 'dawn') {
 +      var reviveLeft = C.AD_PLACEMENTS.revive.limit
 +        - ((app.battle && app.battle.adUses.revive) || 0);
 +      if (reviveLeft > 0) {
@@ -10347,10 +10686,10 @@ index 0000000..3313d89
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..912d456
+index 0000000..f4317b6
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1638 @@
+@@ -0,0 +1,1731 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -10788,31 +11127,67 @@ index 0000000..912d456
 +  assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
 +});
 +
-+test('长夜护甲：霜纹命中冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
++test('霜封长夜：冻结时长累计冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
 +  var battle = new Battle({ seed: 35, levelIndex: 5 });
 +  battle.wave = 6;
 +  battle.state = 'fighting';
 +  var boss = battle.spawnEnemy('treant');
 +  boss.hp = 5000;
 +  boss.maxHp = 5000;
-+  assertEqual(boss.armorLayers, 3, '首领取三层长夜护甲');
-+  var chip = Config.LEVELS[5].rule.armor.chip;
-+  for (var i = 0; i < chip; i++) battle.hitEnemy(boss, 10, 'frost');
-+  assertEqual(boss.armorLayers, 2, '霜纹命中 ' + chip + ' 次冻裂一层');
-+  // 非霜纹命中不会冻裂
-+  for (var j = 0; j < chip; j++) battle.hitEnemy(boss, 10, 'spear');
-+  assertEqual(boss.armorLayers, 2, '纯物理打不裂护甲');
-+  // 护甲还在：长夜侵蚀会掉耐久
++  var armor = Config.LEVELS[5].rule.armor;
++  assertEqual(boss.armorLayers, 3, '首领取三层长夜冰甲');
++  // 纯物理命中不推进碎甲进度（先测，此时还没冻住）
++  for (var j = 0; j < 20; j++) battle.hitEnemy(boss, 10, 'spear');
++  assertEqual(boss.armorMelt, 0, '纯物理打不出碎甲进度');
++  // 冰甲隔绝寒意：单次冻结被压到 chillCap
++  boss.frozen = 99;
++  battle.step(1 / 60);
++  assert(boss.frozen <= armor.chillCap + 0.001,
++    '单次冻结被冰甲压到 ' + armor.chillCap + ' 秒: ' + boss.frozen.toFixed(2));
++  // 持续冻结累计满 melt 秒 → 冻裂一层
++  var steps = Math.ceil(armor.melt * 60) + 6;
++  for (var i = 0; i < steps; i++) {
++    boss.frozen = 99;     // 模拟霜纹持续覆盖（每帧被 chillCap 削到上限）
++    battle.step(1 / 60);
++  }
++  assertEqual(boss.armorLayers, 2, '累计冻结 ' + armor.melt + ' 秒冻裂一层');
++  // 解冻：进度保留（decay = 0），不会凭空继续碎甲
++  for (var k = 0; k < 120; k++) battle.step(1 / 60);
++  assertEqual(boss.armorLayers, 2, '解冻后不会自己继续碎甲');
++  // 护甲还在：长夜侵蚀会掉耐久，且霜盾挡不住
++  battle.ward = Config.WARD.cap;
 +  var hpBefore = battle.baseHp;
-+  for (var k = 0; k < 300; k++) battle.step(1 / 60);
++  for (var m = 0; m < 300; m++) battle.step(1 / 60);
 +  assert(battle.nightDrain > 0, '长夜侵蚀累计伤害: ' + battle.nightDrain);
 +  assert(battle.baseHp < hpBefore, '篝火耐久被侵蚀');
++  assertEqual(battle.ward, Config.WARD.cap, '长夜侵蚀不吃霜盾');
 +  // 护甲全碎：长夜停止侵蚀
 +  boss.hp = 5000;
 +  boss.armorLayers = 0;
 +  var drainBefore = battle.nightDrain;
-+  for (var m = 0; m < 300; m++) battle.step(1 / 60);
++  for (var n = 0; n < 300; n++) battle.step(1 / 60);
 +  assertEqual(battle.nightDrain, drainBefore, '护甲全碎后长夜不再侵蚀');
++});
++
++test('霜封长夜：甲在时月光草与修补都回不了血', function () {
++  var battle = new Battle({ seed: 36, levelIndex: 5 });
++  battle.wave = 6;
++  battle.state = 'fighting';
++  var boss = battle.spawnEnemy('treant');
++  boss.hp = 5000;
++  battle.baseHp = 50;
++  assert(battle.healSealed(), '甲在 → 治疗被封');
++  var cell = battle.layout.placeable[0];
++  battle.board.place(cell, battle.board.createItem('herb', 1));
++  battle.drainEvents();
++  for (var i = 0; i < Config.SIGILS.herb.need; i++) battle.onHeroEnter({ index: cell });
++  var fire = battle.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
++  assert(fire && fire.kind === 'heal' && fire.sealed, '月光草被冰甲封住');
++  assertEqual(battle.baseHp, 50, '没有回血');
++  assertEqual(battle.supplyState('repair').reason, 'sealed', '紧急修补同样被封');
++  // 甲碎光 → 治疗恢复
++  boss.armorLayers = 0;
++  assert(!battle.healSealed(), '甲碎后治疗解封');
 +});
 +
 +test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
@@ -10850,6 +11225,63 @@ index 0000000..912d456
 +    'L4 未被冻住时明显更快: L4=' + l4Rush.toFixed(2) + ' L1=' + l1.toFixed(2));
 +  assert(l4Chilled < l4Rush * 0.6,
 +    '被霜纹命中后恢复正常（甚至更慢）: 冻结=' + l4Chilled.toFixed(2) + ' 未冻=' + l4Rush.toFixed(2));
++});
++
++test('关卡机制 · 兽潮结茧：蚀根虫活够时间羽化成石背獾，冻住则暂停', function () {
++  var rule = Config.LEVELS[4].rule.evolve;
++  var battle = new Battle({ seed: 37, levelIndex: 4 });
++  battle.state = 'fighting';
++  var grub = battle.spawnEnemy('grub');
++  assertEqual(grub.evolveInto, 'brute', '蚀根虫会结茧羽化');
++  // 冻住时结茧暂停
++  grub.frozen = 99;
++  for (var i = 0; i < Math.ceil(rule.after * 60); i++) {
++    grub.frozen = 99;
++    battle.updateEnemies(1 / 60);
++  }
++  assertEqual(grub.type, 'grub', '冻住时不会羽化');
++  // 解冻后继续，到点变成精英石背獾
++  grub.frozen = 0;
++  var events = [];
++  for (var k = 0; k < Math.ceil(rule.after * 60) + 30; k++) {
++    battle.updateEnemies(1 / 60);
++    events = events.concat(battle.drainEvents());
++  }
++  assertEqual(grub.type, 'brute', '活着够久羽化成石背獾');
++  assertEqual(grub.tier, 'elite', '羽化后是精英');
++  var bruteHp = Config.enemyStats('brute', battle.wave, Config.LEVELS[4].hpScale).hp;
++  assertEqual(grub.maxHp, Math.round(bruteHp * rule.hpScale), '按 hpScale 换成石背獾血量');
++  assert(events.some(function (e) { return e.t === 'evolve'; }), '发出 evolve 事件');
++  assertEqual(battle.getSummary().evolves, 1, '结算记录羽化次数');
++});
++
++test('关卡机制 · 兽潮·黎明：蚀根虫根须穿盾，天亮前没清完直接判负', function () {
++  var battle = new Battle({ seed: 38, levelIndex: 4 });
++  battle.state = 'fighting';
++  battle.ward = Config.WARD.cap;
++  var grub = battle.spawnEnemy('grub');
++  grub.x = battle.layout.leakRadius;
++  grub.y = 0;
++  grub.state = 'attack';
++  grub.atkTimer = 0;
++  battle.enemies = [grub];
++  var hpBefore = battle.baseHp;
++  var wardBefore = battle.ward;
++  battle.updateEnemies(0.02);
++  assertEqual(battle.ward, wardBefore, '根须穿盾：霜盾不被消耗');
++  assertEqual(hpBefore - battle.baseHp, grub.damage, '耐久照常被啃');
++
++  // 黎明限时：到点直接失败，reason = dawn
++  var limit = Config.LEVELS[4].rule.timeLimit;
++  var late = new Battle({ seed: 39, levelIndex: 4 });
++  late.state = 'fighting';
++  late.spawnEnemy('mite');
++  late.elapsed = limit - 0.05;
++  late.update(0.2);
++  late.update(0.2);
++  assertEqual(late.state, 'defeat', '天亮未清完 → 失败');
++  assertEqual(late.defeatReason, 'dawn', '失败原因是天亮');
++  assert(late.getSummary().defeatReason === 'dawn', '结算带上失败原因');
 +});
 +
 +test('关卡机制 · 兽潮：L5 篝火上限 70，敌人更多更薄', function () {
@@ -12350,10 +12782,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..e935320
+index 0000000..836d820
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,800 @@
+@@ -0,0 +1,822 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -12886,17 +13318,39 @@ index 0000000..e935320
 +  await click(240, 690, 700);
 +  var armor = await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=6;b.state="fighting";' +
 +    'var boss=b.spawnEnemy("treant");boss.hp=5000;boss.maxHp=5000;' +
-+    'var before=boss.armorLayers;' +
-+    'for(var i=0;i<6;i++)b.hitEnemy(boss,10,"frost");' +
-+    'for(var j=0;j<6;j++)b.hitEnemy(boss,10,"spear");' +
-+    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:b.level.rule.armor.layers};})()');
-+  check('首领带三层长夜护甲', armor.total === 3 && armor.before === 3, armor);
-+  check('只有霜纹能冻裂护甲（纯物理打不裂）', armor.left === 2, armor);
++    'var before=boss.armorLayers;var cfg=b.level.rule.armor;' +
++    'for(var i=0;i<30;i++)b.hitEnemy(boss,10,"spear");var meltPhysical=boss.armorMelt;' +
++    'var steps=Math.ceil(cfg.melt*60)+6;' +
++    'for(var k=0;k<steps;k++){boss.frozen=99;b.step(1/60);}' +
++    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:cfg.layers,' +
++    'meltPhysical:meltPhysical,cap:cfg.chillCap,frozen:boss.frozen};})()');
++  check('首领带三层长夜冰甲', armor.total === 3 && armor.before === 3, armor);
++  check('纯物理打不出碎甲进度', armor.meltPhysical === 0, armor);
++  check('累计冻结后冻裂一层', armor.left === 2, armor);
++  check('冰甲把单次冻结压到上限', armor.frozen <= armor.cap + 0.01, armor);
 +  var drain = await evaluate('(function(){var b=window.__QA__.app.battle;var hp=b.baseHp;' +
 +    'for(var i=0;i<300;i++)b.step(1/60);' +
 +    'return {drain:b.nightDrain,hpBefore:hp,hpAfter:b.baseHp};})()');
 +  check('护甲没碎完时长夜持续侵蚀篝火', drain.drain > 0 && drain.hpAfter < drain.hpBefore, drain);
 +  await screenshot('33-rule-night-armor.png');
++
++  // 关卡机制：L5 蚀根虫结茧羽化 + 黎明限时
++  await evaluate('window.__QA__.openLoadout(4)');
++  await sleep(250);
++  await click(240, 690, 700);
++  var evolve = await evaluate('(function(){var b=window.__QA__.app.battle;b.state="fighting";' +
++    'var g=b.spawnEnemy("grub");var typeBefore=g.type;var pierce=!!g.wardPierce;' +
++    'for(var i=0;i<Math.ceil(b.level.rule.evolve.after*60)+30;i++)b.updateEnemies(1/60);' +
++    'return {typeBefore:typeBefore,typeAfter:g.type,tier:g.tier,timer:g.evolveTimer,' +
++    'wardPierce:pierce,afterPierce:!!g.wardPierce,rule:b.level.rule.evolve.into};})()');
++  check('蚀根虫活够时间羽化成石背獾', evolve.typeAfter === 'brute' && evolve.tier === 'elite', evolve);
++  check('蚀根虫根须穿盾（羽化后不再穿盾）',
++    evolve.wardPierce === true && evolve.afterPierce === false, evolve);
++  await screenshot('34-rule-grub-evolve.png');
++  var dawn = await evaluate('(function(){var b=window.__QA__.app.battle;var limit=b.level.rule.timeLimit;' +
++    'b.state="fighting";b.spawnEnemy("mite");b.elapsed=limit-0.05;b.update(0.3);b.update(0.3);' +
++    'return {limit:limit,state:b.state,reason:b.defeatReason};})()');
++  check('黎明限时：天亮未清完直接判负', dawn.state === 'defeat' && dawn.reason === 'dawn', dawn);
 +
 +  // 失败 + mock 广告复活
 +  await evaluate('window.__QA__.bareBattle(4242)');

@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.7.0';
+  var VERSION = '2.8.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -156,6 +156,18 @@
       radius: 0.15, reward: 3, standoff: 0.12, knockResist: 0.05, slowResist: 0,
       color: '#cfa8e0'
     },
+    /**
+     * 蚀根虫（L5 兽潮新怪种）：慢、血薄、伤害低，但活着够久会结茧羽化成石背獾，
+     * 而石背獾倒下又会裂成三只苔团——放着不管会滚成雪球。
+     * 被霜纹冻住时结茧进度暂停（控制流是它的解法，纯堆输出不是）。
+     */
+    grub: {
+      id: 'grub', name: '蚀根虫', tier: 'normal',
+      hp: 420, speed: 0.55, damage: 7, attackInterval: 2.1,
+      radius: 0.2, reward: 6, standoff: 0, knockResist: 0.35, slowResist: 0,
+      wardPierce: true,
+      color: '#c58f63'
+    },
     brute: {
       id: 'brute', name: '石背獾', tier: 'elite',
       hp: 150, speed: 0.42, damage: 10, attackInterval: 1.7,
@@ -176,7 +188,7 @@
     }
   };
 
-  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'brute', 'shaman', 'treant'];
+  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'grub', 'brute', 'shaman', 'treant'];
 
   var HP_SCALE_PER_WAVE = 0.3;
   var SPEED_SCALE_PER_WAVE = 0.045;
@@ -430,36 +442,41 @@
     },
     {
       id: 'L5', name: '疾行', subtitle: '加速连锁',
-      tip: '兽潮 + 70 耐久：怪多但血薄，疾行连锁清场，漏一只都疼',
+      tip: '兽潮 + 70 耐久：天亮前必须清完，蚀根虫会边吸火边结茧，别让它贴着火堆活太久',
       rule: {
-        id: 'swarm', name: '兽潮',
+        id: 'swarm', name: '兽潮·黎明',
         maxHp: 70,
+        timeLimit: 82,
         splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
-        tip: '篝火只有 70 耐久；石背獾倒下会裂成三只苔团，纯单体很难清干净'
+        evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
+        tip: '篝火只有 70 耐久，而且必须在 82 秒黎明前清完兽潮；'
+          + '蚀根虫的根须从地下钻火（霜盾挡不住），活着 8 秒还会结茧羽化成石背獾——'
+          + '优先点杀它，或冻住打断结茧'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
       layout: 'cross',
       startCoins: 64, hpScale: 0.7, flow: '缓冲',
       waves: [
-        { mite: 9, runner: 6 },
-        { spore: 6, runner: 6, shaman: 1 },
-        { runner: 9, mite: 6 },
-        { brute: 3, shaman: 2, spore: 6, runner: 4 },
-        { brute: 2, shaman: 2, runner: 6, mite: 6 }
+        { mite: 8, runner: 5, grub: 2 },
+        { spore: 5, runner: 5, shaman: 1, grub: 2 },
+        { runner: 7, mite: 5, grub: 2 },
+        { brute: 2, shaman: 1, spore: 5, runner: 4, grub: 3 },
+        { brute: 2, shaman: 1, runner: 5, mite: 5, grub: 3 }
       ]
     },
     {
       id: 'L6', name: '长夜', subtitle: '古树守卫',
-      tip: '长夜守夜：首领带三层护甲，护甲没碎时长夜会持续侵蚀篝火，纯堆输出会拖到火灭',
+      tip: '长夜守夜：首领三层冰甲要靠「持续霜冻」冻裂，甲没碎完长夜就在侵蚀篝火',
       rule: {
-        id: 'long-night', name: '长夜护甲',
+        id: 'long-night', name: '霜封长夜',
         bossDamageScale: 1.12,
-        armor: { layers: 3, chip: 6 },
-        nightDrain: { every: 4, amount: 6 },
-        tip: '首领披着三层长夜护甲：护甲没碎完时，长夜每 4 秒侵蚀篝火 6 点（不是冲撞）；'
-          + '每 6 次霜纹命中冻裂 1 层——先冻甲，长夜才会停'
+        armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
+        nightDrain: { every: 2.5, amount: 6, perLayer: 4, wardBlock: 0 },
+        tip: '首领披着三层长夜冰甲：每层要累计冻结 3 秒才冻裂，解冻后进度保留；'
+          + '冰甲隔绝寒意（单次冻结最多 1.6 秒），单发霜纹冻得太慢。'
+          + '甲在时长夜每 2.5 秒侵蚀篝火（甲越厚越疼），而且月光草/修补都回不了血——先冻甲'
       },
-      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
+      pool: ['frost', 'spear', 'bow', 'flame', 'herb', 'haste'],
       typeLimit: 5, countLimit: 6, layout: 'hedge',
       startCoins: 120, hpScale: 3.4, flow: '首领',
       waves: [
@@ -618,6 +635,7 @@
       reward: def.reward,
       color: def.color,
       enrageAfter: def.enrageAfter || 0,
+      wardPierce: !!def.wardPierce,
     };
   }
 

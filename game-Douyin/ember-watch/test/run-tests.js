@@ -435,31 +435,67 @@ test('箱压火头：堵塞期间篝火耐久上限下降，解除后上限恢�
   assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
 });
 
-test('长夜护甲：霜纹命中冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
+test('霜封长夜：冻结时长累计冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
   var battle = new Battle({ seed: 35, levelIndex: 5 });
   battle.wave = 6;
   battle.state = 'fighting';
   var boss = battle.spawnEnemy('treant');
   boss.hp = 5000;
   boss.maxHp = 5000;
-  assertEqual(boss.armorLayers, 3, '首领取三层长夜护甲');
-  var chip = Config.LEVELS[5].rule.armor.chip;
-  for (var i = 0; i < chip; i++) battle.hitEnemy(boss, 10, 'frost');
-  assertEqual(boss.armorLayers, 2, '霜纹命中 ' + chip + ' 次冻裂一层');
-  // 非霜纹命中不会冻裂
-  for (var j = 0; j < chip; j++) battle.hitEnemy(boss, 10, 'spear');
-  assertEqual(boss.armorLayers, 2, '纯物理打不裂护甲');
-  // 护甲还在：长夜侵蚀会掉耐久
+  var armor = Config.LEVELS[5].rule.armor;
+  assertEqual(boss.armorLayers, 3, '首领取三层长夜冰甲');
+  // 纯物理命中不推进碎甲进度（先测，此时还没冻住）
+  for (var j = 0; j < 20; j++) battle.hitEnemy(boss, 10, 'spear');
+  assertEqual(boss.armorMelt, 0, '纯物理打不出碎甲进度');
+  // 冰甲隔绝寒意：单次冻结被压到 chillCap
+  boss.frozen = 99;
+  battle.step(1 / 60);
+  assert(boss.frozen <= armor.chillCap + 0.001,
+    '单次冻结被冰甲压到 ' + armor.chillCap + ' 秒: ' + boss.frozen.toFixed(2));
+  // 持续冻结累计满 melt 秒 → 冻裂一层
+  var steps = Math.ceil(armor.melt * 60) + 6;
+  for (var i = 0; i < steps; i++) {
+    boss.frozen = 99;     // 模拟霜纹持续覆盖（每帧被 chillCap 削到上限）
+    battle.step(1 / 60);
+  }
+  assertEqual(boss.armorLayers, 2, '累计冻结 ' + armor.melt + ' 秒冻裂一层');
+  // 解冻：进度保留（decay = 0），不会凭空继续碎甲
+  for (var k = 0; k < 120; k++) battle.step(1 / 60);
+  assertEqual(boss.armorLayers, 2, '解冻后不会自己继续碎甲');
+  // 护甲还在：长夜侵蚀会掉耐久，且霜盾挡不住
+  battle.ward = Config.WARD.cap;
   var hpBefore = battle.baseHp;
-  for (var k = 0; k < 300; k++) battle.step(1 / 60);
+  for (var m = 0; m < 300; m++) battle.step(1 / 60);
   assert(battle.nightDrain > 0, '长夜侵蚀累计伤害: ' + battle.nightDrain);
   assert(battle.baseHp < hpBefore, '篝火耐久被侵蚀');
+  assertEqual(battle.ward, Config.WARD.cap, '长夜侵蚀不吃霜盾');
   // 护甲全碎：长夜停止侵蚀
   boss.hp = 5000;
   boss.armorLayers = 0;
   var drainBefore = battle.nightDrain;
-  for (var m = 0; m < 300; m++) battle.step(1 / 60);
+  for (var n = 0; n < 300; n++) battle.step(1 / 60);
   assertEqual(battle.nightDrain, drainBefore, '护甲全碎后长夜不再侵蚀');
+});
+
+test('霜封长夜：甲在时月光草与修补都回不了血', function () {
+  var battle = new Battle({ seed: 36, levelIndex: 5 });
+  battle.wave = 6;
+  battle.state = 'fighting';
+  var boss = battle.spawnEnemy('treant');
+  boss.hp = 5000;
+  battle.baseHp = 50;
+  assert(battle.healSealed(), '甲在 → 治疗被封');
+  var cell = battle.layout.placeable[0];
+  battle.board.place(cell, battle.board.createItem('herb', 1));
+  battle.drainEvents();
+  for (var i = 0; i < Config.SIGILS.herb.need; i++) battle.onHeroEnter({ index: cell });
+  var fire = battle.drainEvents().filter(function (e) { return e.t === 'sigilFire'; })[0];
+  assert(fire && fire.kind === 'heal' && fire.sealed, '月光草被冰甲封住');
+  assertEqual(battle.baseHp, 50, '没有回血');
+  assertEqual(battle.supplyState('repair').reason, 'sealed', '紧急修补同样被封');
+  // 甲碎光 → 治疗恢复
+  boss.armorLayers = 0;
+  assert(!battle.healSealed(), '甲碎后治疗解封');
 });
 
 test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
@@ -497,6 +533,65 @@ test('关卡机制 · 寒霜易感：L4 没被冻住的怪跑得更快，冻住�
     'L4 未被冻住时明显更快: L4=' + l4Rush.toFixed(2) + ' L1=' + l1.toFixed(2));
   assert(l4Chilled < l4Rush * 0.6,
     '被霜纹命中后恢复正常（甚至更慢）: 冻结=' + l4Chilled.toFixed(2) + ' 未冻=' + l4Rush.toFixed(2));
+});
+
+test('关卡机制 · 兽潮结茧：蚀根虫活够时间羽化成石背獾，冻住则暂停', function () {
+  var rule = Config.LEVELS[4].rule.evolve;
+  var battle = new Battle({ seed: 37, levelIndex: 4 });
+  battle.state = 'fighting';
+  var grub = battle.spawnEnemy('grub');
+  assertEqual(grub.evolveInto, 'brute', '蚀根虫会结茧羽化');
+  // 冻住时结茧暂停
+  grub.frozen = 99;
+  for (var i = 0; i < Math.ceil(rule.after * 60); i++) {
+    grub.frozen = 99;
+    battle.updateEnemies(1 / 60);
+  }
+  assertEqual(grub.type, 'grub', '冻住时不会羽化');
+  // 解冻后继续，到点变成精英石背獾
+  grub.frozen = 0;
+  var events = [];
+  for (var k = 0; k < Math.ceil(rule.after * 60) + 30; k++) {
+    battle.updateEnemies(1 / 60);
+    events = events.concat(battle.drainEvents());
+  }
+  assertEqual(grub.type, 'brute', '活着够久羽化成石背獾');
+  assertEqual(grub.tier, 'elite', '羽化后是精英');
+  var bruteHp = Config.enemyStats('brute', battle.wave, Config.LEVELS[4].hpScale).hp;
+  assertEqual(grub.maxHp, Math.round(bruteHp * rule.hpScale), '按 hpScale 换成石背獾血量');
+  assert(events.some(function (e) { return e.t === 'evolve'; }), '发出 evolve 事件');
+  assertEqual(battle.getSummary().evolves, 1, '结算记录羽化次数');
+});
+
+test('关卡机制 · 兽潮·黎明：蚀根虫根须穿盾，天亮前没清完直接判负', function () {
+  var battle = new Battle({ seed: 38, levelIndex: 4 });
+  battle.state = 'fighting';
+  battle.ward = Config.WARD.cap;
+  var grub = battle.spawnEnemy('grub');
+  grub.x = battle.layout.leakRadius;
+  grub.y = 0;
+  grub.state = 'attack';
+  grub.atkTimer = 0;
+  battle.enemies = [grub];
+  var hpBefore = battle.baseHp;
+  var wardBefore = battle.ward;
+  battle.updateEnemies(0.02);
+  assertEqual(battle.ward, wardBefore, '根须穿盾：霜盾不被消耗');
+  assertEqual(hpBefore - battle.baseHp, grub.damage, '耐久照常被啃');
+
+  // 黎明限时：到点直接失败，reason = dawn
+  var limit = Config.LEVELS[4].rule.timeLimit;
+  var late = new Battle({ seed: 39, levelIndex: 4 });
+  late.state = 'fighting';
+  late.spawnEnemy('mite');
+  late.dawnStarted = true;
+  late.dawnBase = 0;
+  late.elapsed = limit - 0.05;
+  late.update(0.2);
+  late.update(0.2);
+  assertEqual(late.state, 'defeat', '天亮未清完 → 失败');
+  assertEqual(late.defeatReason, 'dawn', '失败原因是天亮');
+  assert(late.getSummary().defeatReason === 'dawn', '结算带上失败原因');
 });
 
 test('关卡机制 · 兽潮：L5 篝火上限 70，敌人更多更薄', function () {

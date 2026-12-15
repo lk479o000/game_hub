@@ -530,17 +530,40 @@ async function main() {
   await click(240, 690, 700);
   var armor = await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=6;b.state="fighting";' +
     'var boss=b.spawnEnemy("treant");boss.hp=5000;boss.maxHp=5000;' +
-    'var before=boss.armorLayers;' +
-    'for(var i=0;i<6;i++)b.hitEnemy(boss,10,"frost");' +
-    'for(var j=0;j<6;j++)b.hitEnemy(boss,10,"spear");' +
-    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:b.level.rule.armor.layers};})()');
-  check('首领带三层长夜护甲', armor.total === 3 && armor.before === 3, armor);
-  check('只有霜纹能冻裂护甲（纯物理打不裂）', armor.left === 2, armor);
+    'var before=boss.armorLayers;var cfg=b.level.rule.armor;' +
+    'for(var i=0;i<30;i++)b.hitEnemy(boss,10,"spear");var meltPhysical=boss.armorMelt;' +
+    'var steps=Math.ceil(cfg.melt*60)+6;' +
+    'for(var k=0;k<steps;k++){boss.frozen=99;b.step(1/60);}' +
+    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:cfg.layers,' +
+    'meltPhysical:meltPhysical,cap:cfg.chillCap,frozen:boss.frozen};})()');
+  check('首领带三层长夜冰甲', armor.total === 3 && armor.before === 3, armor);
+  check('纯物理打不出碎甲进度', armor.meltPhysical === 0, armor);
+  check('累计冻结后冻裂一层', armor.left === 2, armor);
+  check('冰甲把单次冻结压到上限', armor.frozen <= armor.cap + 0.01, armor);
   var drain = await evaluate('(function(){var b=window.__QA__.app.battle;var hp=b.baseHp;' +
     'for(var i=0;i<300;i++)b.step(1/60);' +
     'return {drain:b.nightDrain,hpBefore:hp,hpAfter:b.baseHp};})()');
   check('护甲没碎完时长夜持续侵蚀篝火', drain.drain > 0 && drain.hpAfter < drain.hpBefore, drain);
   await screenshot('33-rule-night-armor.png');
+
+  // 关卡机制：L5 蚀根虫结茧羽化 + 黎明限时
+  await evaluate('window.__QA__.openLoadout(4)');
+  await sleep(250);
+  await click(240, 690, 700);
+  var evolve = await evaluate('(function(){var b=window.__QA__.app.battle;b.state="fighting";' +
+    'var g=b.spawnEnemy("grub");var typeBefore=g.type;var pierce=!!g.wardPierce;' +
+    'for(var i=0;i<Math.ceil(b.level.rule.evolve.after*60)+30;i++)b.updateEnemies(1/60);' +
+    'return {typeBefore:typeBefore,typeAfter:g.type,tier:g.tier,timer:g.evolveTimer,' +
+    'wardPierce:pierce,afterPierce:!!g.wardPierce,rule:b.level.rule.evolve.into};})()');
+  check('蚀根虫活够时间羽化成石背獾', evolve.typeAfter === 'brute' && evolve.tier === 'elite', evolve);
+  check('蚀根虫根须穿盾（羽化后不再穿盾）',
+    evolve.wardPierce === true && evolve.afterPierce === false, evolve);
+  await screenshot('34-rule-grub-evolve.png');
+  var dawn = await evaluate('(function(){var b=window.__QA__.app.battle;var limit=b.level.rule.timeLimit;' +
+    'b.state="fighting";b.spawnEnemy("mite");b.dawnStarted=true;b.dawnBase=0;' +
+    'b.elapsed=limit-0.05;b.update(0.3);b.update(0.3);' +
+    'return {limit:limit,state:b.state,reason:b.defeatReason};})()');
+  check('黎明限时：天亮未清完直接判负', dawn.state === 'defeat' && dawn.reason === 'dawn', dawn);
 
   // 失败 + mock 广告复活
   await evaluate('window.__QA__.bareBattle(4242)');

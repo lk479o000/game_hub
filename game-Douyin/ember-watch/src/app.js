@@ -59,6 +59,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     pool: '本关商店不提供这种符印',
     empty: '这里没有符印',
     full: '篝火耐久已经满了',
+    sealed: '长夜冰甲封住了月光 · 先冻碎冰甲才能修补',
     expired: '撤销窗口已过（5 秒内可撤销）',
     limit: '本关补给次数已用完',
     cooldown: '补给还在冷却',
@@ -409,6 +410,7 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     if (this.screen === 'result') {
       if (this.ad) return;
       if (this.lastSummary && this.lastSummary.defeat
+        && this.lastSummary.defeatReason !== 'dawn'
         && UI.pointInRect(p.x, p.y, UI.result.revive)) {
         this.startAd('revive');
         return;
@@ -1177,6 +1179,28 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.playSound('hit');
           break;
         }
+        case 'evolve': {
+          this.effects.ring(pos.x, pos.y, 40, '#f2e3b0', 0.6, 3);
+          this.effects.sparks(pos.x, pos.y, '#f2e3b0', 10, 110);
+          this.effects.text(pos.x, pos.y - 28, '结茧羽化', '#f2d79a', 11, -34);
+          this.playSound('merge');
+          this.adapter.vibrate('medium');
+          this.showToast('蚀根虫结茧羽化 · 石背獾加入兽潮（冻住可以打断结茧）', 'warn');
+          break;
+        }
+        case 'wardPierce': {
+          var wpAt = UI.worldToScreen(0, 0);
+          this.effects.text(wpAt.x + 30, wpAt.y - 34, '穿盾', '#ffb066', 10.5, -26);
+          break;
+        }
+        case 'dawn': {
+          this.effects.flash(0.36, '240,200,130');
+          this.effects.shakeBy(8);
+          this.playSound('lose');
+          this.adapter.vibrate('heavy');
+          this.showToast('黎明已至 · 兽潮还剩 ' + e.left + ' 只没清完', 'warn');
+          break;
+        }
         case 'wardAbsorb': {
           var wc = UI.worldToScreen(0, 0);
           this.effects.ring(wc.x, wc.y, 58, '#9fe8ff', 0.4, 3);
@@ -1201,8 +1225,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.effects.ring(pos.x, pos.y, 34, '#9fe8ff', 0.5, 3);
           this.playSound('merge');
           this.showToast(e.left > 0
-            ? '霜裂护甲 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火）'
-            : '护甲全碎 · 长夜侵蚀停止');
+            ? '冰甲冻裂 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火、治疗仍被封）'
+            : '冰甲全碎 · 长夜侵蚀停止，月光草恢复生效');
           break;
         }
         case 'nightDrain': {
@@ -1309,9 +1333,16 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           };
           if (e.kind === 'heal') {
             var hc = UI.worldToScreen(0, 0);
-            this.effects.heal(hc.x + 8, hc.y - 8);
-            this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
-            this.playSound('herb');
+            if (e.sealed) {
+              // 长夜冰甲封住月光：治疗没生效，给一次明确的失败反馈
+              this.effects.ring(hc.x, hc.y, 52, '#7d93b8', 0.4, 2);
+              this.effects.text(hc.x, hc.y - 44, '月光被封', '#9fb6d8', 11, -30);
+              this.playSound('error');
+            } else {
+              this.effects.heal(hc.x + 8, hc.y - 8);
+              this.effects.text(hc.x + 36, hc.y - 48, '+' + e.amount, '#a8f0a0', 12, -36);
+              this.playSound('herb');
+            }
           } else if (e.kind === 'aoe') {
             var ac = UI.worldToScreen(0, 0);
             this.effects.ring(ac.x, ac.y, e.radius * UI.worldScale, '#ffb35c', 0.5, 6);
