@@ -1,14 +1,14 @@
 /**
- * 存档：关卡进度 / 胜负场次 / 设置 / 每日奖励领取日。
+ * 存档：关卡进度 / 胜负场次 / 设置 / 每日奖励领取日 / 出征卡组。
  * 由 app 注入 platform.storage（浏览器 localStorage / 抖音 tt storage）。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./config.js'));
   else {
     root.InkSiege = root.InkSiege || {};
-    root.InkSiege.Save = factory();
+    root.InkSiege.Save = factory(root.InkSiege.Config);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Config) {
   'use strict';
 
   var KEY = 'ink-siege.save.v1';
@@ -24,7 +24,8 @@
       bestTime: {},         // id -> 最快通关秒数
       sound: true,
       lastDaily: '',        // yyyy-mm-dd
-      lastLevel: 1
+      lastLevel: 1,
+      deck: Config.DEFAULT_DECK.slice()
     };
   }
 
@@ -96,6 +97,19 @@
 
   Save.prototype.starsFor = function (id) {
     return this.data.stars[id] || 0;
+  };
+
+  /** 卡组：只接受合法组合（8 张、无重复、至少 3 张兵卡），否则回退默认。 */
+  Save.prototype.setDeck = function (ids) {
+    if (!Config.validateDeck(ids)) return false;
+    this.data.deck = ids.slice();
+    this.flush();
+    return true;
+  };
+
+  Save.prototype.deck = function () {
+    if (!Config.validateDeck(this.data.deck)) this.data.deck = Config.DEFAULT_DECK.slice();
+    return this.data.deck.slice();
   };
 
   return { create: function (storage) { return new Save(storage); }, Save: Save, KEY: KEY, defaults: defaults };

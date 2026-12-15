@@ -164,6 +164,8 @@ function run(seed, route, opts) {
     intercepts: core.interceptCount,
     deaths: core.companionDeaths || 0,
     companions: core.companions.length,
+    loseReason: core.lastLoseReason || '',
+    loseSource: core.lastAdouSource || '',
     time: +core.time.toFixed(1)
   };
 }

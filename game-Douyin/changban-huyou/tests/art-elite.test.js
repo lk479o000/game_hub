@@ -132,3 +132,100 @@ test('打击层：出手/命中入队、按寿命回收、重击更重', () => {
   fx.update(5);
   assert.equal(fx.items.length, 0, '超时自动回收');
 });
+
+/* --------------------- 四尺寸手机：纵向吃满 + 可读性下限 --------------------- */
+
+const Layout = require('../src/layout.js');
+
+function parseColor(v) {
+  if (v.charAt(0) === '#') {
+    let h = v.slice(1);
+    if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+    return [1, 3, 5].map((i) => parseInt(h.slice(i - 1, i + 1), 16)).concat(1);
+  }
+  const m = /^rgba?\(([^)]+)\)$/.exec(v);
+  const p = m[1].split(',').map(Number);
+  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+}
+function lum(c) {
+  const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+/** 叠了 alpha 的文字色 vs 底色的 WCAG 对比度 */
+function contrastOf(textColor, bgColor) {
+  const t = parseColor(Theme.remap(textColor));
+  const b = parseColor(Theme.remap(bgColor));
+  const a = t[3];
+  const eff = [t[0] * a + b[0] * (1 - a), t[1] * a + b[1] * (1 - a), t[2] * a + b[2] * (1 - a)];
+  const l1 = lum(eff);
+  const l2 = lum(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('四尺寸手机：长屏纵向吃满，矮屏回退 contain', () => {
+  const base = { top: Config.BOARD.top, bottom: Config.BOARD.bottom };
+  const camp = Config.ADOU.camp.y;
+
+  // 16:9 不用延展
+  let vp = Layout.fit(360, 640);
+  assert.equal(vp.extra, 0, '16:9 正好贴合设计稿');
+  assert.equal(Config.BOARD.bottom, base.bottom);
+
+  // 20:9 长屏：延展量全部用掉，没有黑边
+  const devices = [[375, 812], [390, 844], [412, 915]];
+  for (const [w, h] of devices) {
+    vp = Layout.fit(w, h);
+    assert.ok(vp.extra > 0, `${w}x${h} 应该有纵向延展`);
+    assert.ok(Math.abs(vp.logicalH * vp.scale - h) < 1, `${w}x${h} 逻辑高度要铺满屏幕`);
+    assert.equal(vp.offsetY, 0, '不再留上下黑边');
+    assert.ok(Config.BOARD.top > base.top, '棋盘整体下移，给天空留位置');
+    assert.ok(Config.BOARD.bottom > base.bottom, '棋盘也吃掉一部分高度');
+    assert.equal(Config.ADOU.camp.y - camp, Config.BOARD.bottom - base.bottom,
+      '阿斗的营位跟着棋盘下沿走，不能悬空');
+    // 5×5 与命中结构不变
+    assert.equal(Config.BOARD.cols, 5);
+    const c = Layout.cellAt(360, Config.ADOU.camp.y) || Layout.boardCellCenter(2, 4);
+    assert.ok(c && (c.row === 4 || Math.abs(c.y) > 0), '营地格仍在棋盘内');
+    assert.ok(Layout.boardCellCenter(0, 0).y > base.top, '格心跟随新棋盘');
+  }
+
+  // 更矮/更宽的屏：回到 contain，几何还原
+  const shortVp = Layout.fit(1024, 640);
+  assert.equal(shortVp.extra, 0);
+  assert.equal(Config.BOARD.top, base.top, '退回后棋盘几何要还原');
+  assert.equal(Config.BOARD.bottom, base.bottom);
+  assert.ok(shortVp.offsetX > 0 || shortVp.offsetY > 0, '矮屏/宽屏用留白保证完整画面');
+
+  // 反复 resize 不能叠加
+  Layout.fit(390, 844);
+  const a = { top: Config.BOARD.top, bottom: Config.BOARD.bottom };
+  Layout.fit(390, 844);
+  assert.deepEqual({ top: Config.BOARD.top, bottom: Config.BOARD.bottom }, a, '重复 resize 必须幂等');
+
+  Layout.fit(720, 1280);
+  assert.equal(Config.BOARD.top, base.top);
+  assert.equal(Config.BOARD.bottom, base.bottom);
+  assert.equal(Config.ADOU.camp.y, camp);
+});
+
+test('霓虹主题可读性：HUD 小字对比度不低于 4.5', () => {
+  const bar = '#38231a';     // 顶部军情栏
+  const panel = '#3c2820';   // 底部木托盘
+  const pairs = [
+    ['兵符钱数字', '#f6e7c0', bar],
+    ['军功', '#e8d0a4', bar],
+    ['友军 x/4', 'rgba(206,178,132,0.86)', bar],
+    ['波次名', 'rgba(226,198,148,0.9)', bar],
+    ['路线行', 'rgba(206,178,132,0.92)', bar],
+    ['阿斗标签', 'rgba(232,210,168,0.85)', bar],
+    ['底部操作提示', 'rgba(232,206,164,0.86)', panel]
+  ];
+  for (const id of Theme.ids()) {
+    Theme.apply(id);
+    for (const [name, fg, bg] of pairs) {
+      const ratio = contrastOf(fg, bg);
+      assert.ok(ratio >= 4.5, `${id} 下「${name}」对比度 ${ratio.toFixed(2)} 低于 4.5`);
+    }
+  }
+  Theme.apply('neon');
+});

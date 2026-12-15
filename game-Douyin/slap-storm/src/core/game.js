@@ -107,6 +107,8 @@
     this.progress = { cleared: {}, unlocked: 1 };
     this.daily = { lastDay: '', streak: 0, total: 0 };
     this.trialSkin = null;
+    this.tutorial = {};
+    this.starClaims = {};
     this.demo = false;
     this.manualEnergy = MANUAL.maxEnergy;
     this.startPalmSlot(0.35);
@@ -456,10 +458,23 @@
       if (this.level && this.level.goal.type === 'kills') this.goalProgress += 1;
     }
 
+    var prevCombo = this.combo;
     this.combo = Math.min(CONFIG.combo.max, this.combo + 1);
     if (this.combo > this.stats.bestCombo) this.stats.bestCombo = this.combo;
     if (this.combo > this.levelBestCombo) this.levelBestCombo = this.combo;
     this.comboTimer = CONFIG.combo.window;
+
+    for (var cm = 0; cm < CONFIG.comboMilestones.length; cm++) {
+      var milestone = CONFIG.comboMilestones[cm];
+      if (prevCombo < milestone.combo && this.combo >= milestone.combo) {
+        this.events.push({
+          type: 'comboMilestone',
+          combo: milestone.combo,
+          title: milestone.title,
+          sub: milestone.sub
+        });
+      }
+    }
 
     this.events.push({
       type: 'kill',
@@ -539,7 +554,21 @@
         this.events.push({ type: 'skinUnlock', id: CONFIG.skins[si].id, name: CONFIG.skins[si].name });
       }
     }
+    for (var sr = 0; sr < CONFIG.starRoad.length; sr++) {
+      if (beforeStars < CONFIG.starRoad[sr].stars && this.stats.stars >= CONFIG.starRoad[sr].stars) {
+        this.events.push({
+          type: 'starRoadReady',
+          stars: CONFIG.starRoad[sr].stars,
+          gold: CONFIG.starRoad[sr].gold,
+          name: CONFIG.starRoad[sr].name
+        });
+      }
+    }
     this.trialSkin = null;
+    // 首通任务要求先完成两次手动掌：只靠自动掌通关的挂机玩家拿不到这份新手奖励
+    var tutorial = first && this.tutorial.light && this.tutorial.heavy
+      ? this.markTutorial('clear1')
+      : null;
     this.lastClear = {
       level: level,
       index: this.levelIndex,
@@ -550,7 +579,8 @@
       killGold: this.levelGold,
       reward: reward,
       first: first,
-      bestCombo: this.levelBestCombo
+      bestCombo: this.levelBestCombo,
+      tutorial: tutorial
     };
     this.events.push({
       type: 'levelClear',
@@ -562,7 +592,8 @@
       killGold: this.levelGold,
       reward: reward,
       first: first,
-      bestCombo: this.levelBestCombo
+      bestCombo: this.levelBestCombo,
+      tutorial: tutorial
     });
     this.checkAchievements();
     return this.lastClear;
@@ -603,13 +634,17 @@
    * ------------------------------------------------------------------ */
 
   // 手掌少于 3 只时自动巡场，优先拍人最多的列；够 3 只后固定分列覆盖。
+  // Boss 进入打击区后强制集火它所在的列，避免小怪太多把自动掌"骗"走。
   Game.prototype.pickLane = function (palm) {
     var count = this.palmCount();
     if (count >= WORLD.laneX.length) return palm.slot % WORLD.laneX.length;
+    var bossLane = this.boss && this.boss.z <= PALM.strikeZ
+      ? Math.max(0, Math.min(WORLD.laneX.length - 1, Math.round(this.boss.lane)))
+      : -1;
     var scores = [];
     for (var lane = 0; lane < WORLD.laneX.length; lane++) {
       var laneX = WORLD.laneX[lane];
-      var score = 0;
+      var score = lane === bossLane ? 1000 : 0;
       for (var i = 0; i < this.villagers.length; i++) {
         var v = this.villagers[i];
         if (Math.abs(v.x - laneX) <= PALM.hitRadiusX) score += 1;
@@ -623,9 +658,15 @@
   Game.prototype.chooseTarget = function (palm) {
     palm.lane = this.pickLane(palm);
     var laneX = WORLD.laneX[palm.lane];
+    var useBands = this.palmCount() > WORLD.laneX.length;
+    // Boss 优先：同列且在打击区内，直接锁定 Boss
+    var boss = this.boss;
+    if (boss && boss.z <= PALM.strikeZ && Math.abs(boss.x - laneX) <= 0.62 &&
+        (!useBands || (palm.band === 0 ? boss.z >= 2.45 : boss.z < 2.45))) {
+      return { x: boss.x, z: boss.z, empty: false };
+    }
     var best = null;
     var bestScore = -1;
-    var useBands = this.palmCount() > WORLD.laneX.length;
     for (var i = 0; i < this.villagers.length; i++) {
       var v = this.villagers[i];
       if (v.z > PALM.strikeZ) continue;
@@ -767,6 +808,8 @@
       crits: result.crits,
       boss: result.bossKilled
     });
+    // 新手引导按“动作”判定：拍空也算学会，避免新玩家点了却没反应
+    this.markTutorial(heavy ? 'heavy' : 'light');
     this.checkLevelGoal();
     this.checkAchievements();
     return {
@@ -1018,6 +1061,132 @@
     return add;
   };
 
+  /* ------------------------------------------------------------------ *
+   * 新手 3 步任务 / 星途里程碑
+   * ------------------------------------------------------------------ */
+
+  Game.prototype.tutorialStatus = function () {
+    var steps = CONFIG.tutorial;
+    var list = [];
+    var done = 0;
+    var next = null;
+    var totalReward = 0;
+    for (var i = 0; i < steps.length; i++) {
+      var step = steps[i];
+      var isDone = !!this.tutorial[step.id];
+      if (isDone) done += 1;
+      else if (!next) next = step;
+      totalReward += step.reward;
+      list.push({
+        id: step.id,
+        name: step.name,
+        desc: step.desc,
+        reward: step.reward,
+        done: isDone
+      });
+    }
+    return {
+      steps: list,
+      done: done,
+      total: steps.length,
+      complete: done === steps.length,
+      next: next,
+      totalReward: totalReward
+    };
+  };
+
+  Game.prototype.markTutorial = function (id) {
+    if (this.demo) return null;
+    var step = null;
+    for (var i = 0; i < CONFIG.tutorial.length; i++) {
+      if (CONFIG.tutorial[i].id === id) step = CONFIG.tutorial[i];
+    }
+    if (!step || this.tutorial[id]) return null;
+    this.tutorial[id] = true;
+    this.grantGold(step.reward, 'tutorial');
+    var status = this.tutorialStatus();
+    var data = {
+      ok: true,
+      id: id,
+      name: step.name,
+      reward: step.reward,
+      done: status.done,
+      total: status.total,
+      complete: status.complete
+    };
+    this.events.push({
+      type: 'tutorial',
+      id: id,
+      name: step.name,
+      reward: step.reward,
+      done: status.done,
+      total: status.total,
+      complete: status.complete
+    });
+    return data;
+  };
+
+  Game.prototype.starRoadStatus = function () {
+    var stars = this.starsTotal();
+    var list = [];
+    var claimable = 0;
+    var claimed = 0;
+    var next = null;
+    for (var i = 0; i < CONFIG.starRoad.length; i++) {
+      var m = CONFIG.starRoad[i];
+      var isClaimed = !!this.starClaims[m.stars];
+      var unlocked = stars >= m.stars;
+      if (isClaimed) claimed += 1;
+      else if (unlocked) claimable += 1;
+      if (!isClaimed && !next) next = m;
+      list.push({
+        stars: m.stars,
+        gold: m.gold,
+        name: m.name,
+        claimed: isClaimed,
+        unlocked: unlocked,
+        gap: Math.max(0, m.stars - stars)
+      });
+    }
+    return {
+      stars: stars,
+      list: list,
+      claimable: claimable,
+      claimed: claimed,
+      total: CONFIG.starRoad.length,
+      next: next
+    };
+  };
+
+  Game.prototype.claimStarReward = function (threshold) {
+    var target = Number(threshold);
+    var milestone = null;
+    for (var i = 0; i < CONFIG.starRoad.length; i++) {
+      if (CONFIG.starRoad[i].stars === target) milestone = CONFIG.starRoad[i];
+    }
+    if (!milestone) return { ok: false, reason: 'unknown' };
+    if (this.starClaims[milestone.stars]) return { ok: false, reason: 'claimed' };
+    var stars = this.starsTotal();
+    if (stars < milestone.stars) {
+      return { ok: false, reason: 'locked', stars: stars, need: milestone.stars };
+    }
+    this.starClaims[milestone.stars] = true;
+    this.grantGold(milestone.gold, 'starRoad');
+    this.events.push({
+      type: 'starRoad',
+      stars: milestone.stars,
+      gold: milestone.gold,
+      name: milestone.name
+    });
+    return {
+      ok: true,
+      stars: milestone.stars,
+      gold: milestone.gold,
+      name: milestone.name,
+      status: this.starRoadStatus()
+    };
+  };
+
 
   /* ------------------------------------------------------------------ *
    * 离线收益
@@ -1073,7 +1242,7 @@
       }
     }
     return {
-      v: 3,
+      v: 4,
       gold: Math.floor(this.gold),
       upgrades: {
         palmSpeed: this.upgrades.palmSpeed,
@@ -1105,8 +1274,26 @@
         total: this.daily.total
       },
       achievements: unlocked,
+      tutorial: this.serializeTutorial(),
+      starClaims: this.serializeStarClaims(),
       lastSeen: isFinite(Number(nowMs)) ? Number(nowMs) : Date.now()
     };
+  };
+
+  Game.prototype.serializeTutorial = function () {
+    var out = [];
+    for (var i = 0; i < CONFIG.tutorial.length; i++) {
+      if (this.tutorial[CONFIG.tutorial[i].id]) out.push(CONFIG.tutorial[i].id);
+    }
+    return out;
+  };
+
+  Game.prototype.serializeStarClaims = function () {
+    var out = [];
+    for (var i = 0; i < CONFIG.starRoad.length; i++) {
+      if (this.starClaims[CONFIG.starRoad[i].stars]) out.push(CONFIG.starRoad[i].stars);
+    }
+    return out;
   };
 
   Game.prototype.loadObject = function (data) {
@@ -1179,6 +1366,21 @@
     this.achievements = {};
     var list = Array.isArray(data.achievements) ? data.achievements : [];
     for (var i = 0; i < list.length; i++) this.achievements[list[i]] = true;
+    // 新手任务 / 星途领取记录（v4 新增；v1–v3 老档为空）
+    this.tutorial = {};
+    var tut = Array.isArray(data.tutorial) ? data.tutorial : [];
+    for (var ti = 0; ti < CONFIG.tutorial.length; ti++) {
+      if (tut.indexOf(CONFIG.tutorial[ti].id) >= 0) this.tutorial[CONFIG.tutorial[ti].id] = true;
+    }
+    // 老档已经通关第 1 关的玩家不再被新手任务打扰（不补发金币）
+    if (this.progress.cleared[1]) {
+      for (var tj = 0; tj < CONFIG.tutorial.length; tj++) this.tutorial[CONFIG.tutorial[tj].id] = true;
+    }
+    this.starClaims = {};
+    var claims = Array.isArray(data.starClaims) ? data.starClaims : [];
+    for (var ci = 0; ci < CONFIG.starRoad.length; ci++) {
+      if (claims.indexOf(CONFIG.starRoad[ci].stars) >= 0) this.starClaims[CONFIG.starRoad[ci].stars] = true;
+    }
     // 老存档可能漏记已有里程碑，按当前统计补齐
     this.checkAchievements();
     this.events = [];
@@ -1202,6 +1404,8 @@
   };
 
   Game.prototype.snapshot = function () {
+    var tutorial = this.tutorialStatus();
+    var starRoad = this.starRoadStatus();
     return {
       gold: this.gold,
       time: this.time,
@@ -1222,6 +1426,12 @@
       dailyStreak: this.daily.streak,
       dailyClaimable: this.dailyStatus(Date.now()).claimable,
       trialSkin: this.trialSkin,
+      tutorialDone: tutorial.done,
+      tutorialTotal: tutorial.total,
+      tutorialComplete: tutorial.complete,
+      tutorialNext: tutorial.next ? tutorial.next.id : null,
+      starClaimable: starRoad.claimable,
+      starClaimed: starRoad.claimed,
       cleared: Object.keys(this.progress.cleared).length,
       unlocked: this.progress.unlocked,
       upgrades: {

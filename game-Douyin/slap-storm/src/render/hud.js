@@ -201,6 +201,9 @@
       this.text('x' + game.combo, c.x + c.w - 16, c.y - 1, 10, '#ffd9e6', 'center', 800);
     }
 
+    // 新手 3 步：在第 1 关顶部常驻当前目标与进度，完成即发金币
+    this.renderTutorialHud(game, state);
+
     // 新手前 12 秒：把“可以点地台”直接放到落点区域
     if (game.level && game.level.id === 1 && !game.progress.cleared[1] && game.levelTime < 12) {
       var hintY = L.arena.y + L.arena.h - 34;
@@ -213,6 +216,37 @@
       ctx.stroke();
       this.text('点地台补掌 · 长按 0.3 秒重掌', L.width / 2, hintY + 1, 8.5, '#ffe2b0', 'center', 600);
     }
+  };
+
+  // 新手 3 步：只占顶部一条 20px 提示，不遮挡地台，也不和 Toast 抢位置
+  HUD.prototype.renderTutorialHud = function (game, state) {
+    if (game.mode !== 'level' || !game.level || game.level.id !== 1) return;
+    var status = game.tutorialStatus();
+    if (status.complete || !status.next) return;
+    var ctx = this.ctx;
+    var L = this.layout;
+    var x = 8;
+    var w = Math.min(228, L.width - 108);
+    var h = 20;
+    var y = L.arena.y + 4;
+    var pulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 3.2);
+
+    ctx.fillStyle = 'rgba(12,16,30,0.82)';
+    roundRect(ctx, x, y, w, h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,207,92,' + (0.3 + pulse * 0.35) + ')';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (var i = 0; i < status.total; i++) {
+      ctx.fillStyle = i < status.done ? '#ffd45e' : 'rgba(255,255,255,0.18)';
+      ctx.beginPath();
+      ctx.arc(x + 12 + i * 9, y + h / 2, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.text('新手 ' + (status.done + 1) + '/' + status.total + ' · ' + status.next.desc +
+      ' +' + status.next.reward,
+      x + 8 + status.total * 9 + 6, y + h / 2 + 0.5, 8.5, '#ffe6b8', 'left', 600);
   };
 
   HUD.prototype.renderLevelBar = function (game, state) {
@@ -355,7 +389,10 @@
     ctx.stroke();
 
     this.text('升级', 12, P.y + 15, 13, '#f1f5ff', 'left', 800);
-    this.text('点击购买 · 长按连升', 51, P.y + 15, 9, 'rgba(160,178,215,0.7)', 'left', 500);
+    var rec = Economy.recommend(game.upgrades, game.gold);
+    this.recommendKey = rec ? rec.key : null;
+    this.text(rec ? '推荐：' + Economy.get(rec.key).name : '点击购买 · 长按连升',
+      51, P.y + 15, 9, rec ? 'rgba(255,214,140,0.9)' : 'rgba(160,178,215,0.7)', 'left', 500);
     this.text('金币 ' + Economy.formatNumber(game.gold), L.width - 12, P.y + 15, 9.5, GOLD, 'right', 700);
 
     for (var i = 0; i < Economy.ORDER.length; i++) {
@@ -412,10 +449,20 @@
     this.text(def.icon, icx, icy + 0.5, ir * 0.95, can ? def.tone : 'rgba(200,210,235,0.55)', 'center', 800);
 
     var tx = icx + ir + 8;
-    this.text(def.name, tx, r.y + r.h * 0.36, 11.5, maxed ? 'rgba(210,215,230,0.65)' : '#eef3ff', 'left', 700);
+    var isRec = this.recommendKey === key;
+    this.text(def.name, tx, r.y + r.h * 0.36, 12, maxed ? 'rgba(210,215,230,0.65)' : '#eef3ff', 'left', 700);
     this.text('Lv.' + level, tx + 76, r.y + r.h * 0.36, 9, maxed ? 'rgba(200,200,210,0.5)' : rgba(def.tone, 0.95), 'left', 700);
     this.text(maxed ? '已达到最高等级' : def.effect(level) + '  →  ' + def.nextEffect(level),
       tx, r.y + r.h * 0.7, 9, maxed ? 'rgba(170,175,190,0.45)' : 'rgba(168,184,220,0.78)', 'left', 500);
+
+    if (isRec && !maxed) {
+      var badgeX = tx + 106;
+      var badgeY = r.y + r.h * 0.36 - 7;
+      ctx.fillStyle = 'rgba(255,207,92,0.92)';
+      roundRect(ctx, badgeX, badgeY, 26, 14, 7);
+      ctx.fill();
+      this.text('推荐', badgeX + 13, badgeY + 7.5, 8, '#4a2c05', 'center', 800);
+    }
 
     var bw = 78;
     var bh = Math.max(28, r.h - 12);
@@ -452,7 +499,24 @@
       ctx.strokeStyle = can ? 'rgba(120,72,0,0.6)' : 'rgba(210,220,245,0.3)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      this.text(Economy.formatNumber(price), bx + 23, by + bh / 2 + 0.5, 12, can ? '#5b3200' : 'rgba(210,220,245,0.5)', 'left', 800);
+      this.text(Economy.formatNumber(price), bx + 23, by + (can ? bh * 0.5 : bh * 0.37) + 0.5,
+        can ? 12 : 11, can ? '#5b3200' : 'rgba(210,220,245,0.55)', 'left', 800);
+      if (!can) {
+        this.text('差 ' + Economy.formatNumber(price - game.gold), bx + bw / 2, by + bh * 0.76,
+          8, 'rgba(255,186,150,0.85)', 'center', 600);
+        // 购买力进度：不用点开就知道还差多少
+        var pct = Math.max(0, Math.min(1, game.gold / price));
+        var pbX = r.x + 10;
+        var pbW = r.w - 20;
+        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        roundRect(ctx, pbX, r.y + r.h - 4, pbW, 2.5, 1.25);
+        ctx.fill();
+        if (pct > 0.01) {
+          ctx.fillStyle = rgba(def.tone, 0.6);
+          roundRect(ctx, pbX, r.y + r.h - 4, Math.max(3, pbW * pct), 2.5, 1.25);
+          ctx.fill();
+        }
+      }
     }
 
     var flash = state.flash && state.flash[key];
@@ -659,9 +723,11 @@
 
     // 二级入口
     var secGap = 6;
-    var secW = (W - 28 - secGap * 2) / 3;
+    var secW = (W - 28 - secGap * 3) / 4;
+    var road = game.starRoadStatus();
     var entries = [
       { label: '关卡', value: Object.keys(game.progress.cleared).length + '/' + Levels.count, action: 'toLevels' },
+      { label: '星途', value: road.claimed + '/' + road.total, action: 'open', data: 'open:starRoad', badge: road.claimable > 0 },
       { label: '皮肤', value: game.starsTotal() + '★', action: 'open', data: 'open:skins' },
       { label: '成就', value: Object.keys(game.achievements).length + '/' + CONFIG.achievements.length, action: 'open', data: 'open:achievements' }
     ];
@@ -670,12 +736,18 @@
       ctx.fillStyle = 'rgba(30,36,58,0.92)';
       roundRect(ctx, ex, secY, secW, secH, 13);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(170,190,240,0.2)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = entries[e].badge ? 'rgba(255,207,92,0.6)' : 'rgba(170,190,240,0.2)';
+      ctx.lineWidth = entries[e].badge ? 1.2 : 1;
       ctx.stroke();
       this.text(entries[e].label, ex + secW / 2, secY + 15, 10, '#e9efff', 'center', 700);
       this.text(entries[e].value, ex + secW / 2, secY + 31, 9.5,
-        e === 1 ? '#ffb0d0' : (e === 2 ? '#8fffd8' : GOLD), 'center', 600);
+        e === 2 ? '#ffb0d0' : (e === 3 ? '#8fffd8' : GOLD), 'center', 600);
+      if (entries[e].badge) {
+        ctx.fillStyle = '#ff6f86';
+        ctx.beginPath();
+        ctx.arc(ex + secW - 9, secY + 9, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       this.hit('home:' + entries[e].label, ex, secY, secW, secH, false,
         entries[e].action, entries[e].data || null);
     }
@@ -960,6 +1032,59 @@
     this.closeButton(card);
   };
 
+  HUD.prototype.renderStarRoad = function (game, state) {
+    this.buttons = [];
+    var road = game.starRoadStatus();
+    var card = this.modalCard('星 途', 406, '星星总数 ' + road.stars + ' / 45 · 每档只领一次');
+    var y = card.y + 66;
+    var rowH = 56;
+    for (var i = 0; i < road.list.length; i++) {
+      var m = road.list[i];
+      var can = m.unlocked && !m.claimed;
+      this.ctx.fillStyle = m.claimed
+        ? 'rgba(120,255,210,0.08)'
+        : (can ? 'rgba(255,207,92,0.13)' : 'rgba(255,255,255,0.035)');
+      roundRect(this.ctx, card.x + 14, y, card.w - 28, rowH, 12);
+      this.ctx.fill();
+      if (can) {
+        this.ctx.strokeStyle = 'rgba(255,207,92,0.6)';
+        this.ctx.lineWidth = 1.2;
+        this.ctx.stroke();
+      }
+
+      this.text(m.stars + '★', card.x + 26, y + 18, 12,
+        m.unlocked ? '#ffd45e' : 'rgba(190,200,225,0.5)', 'left', 800);
+      this.text(m.name, card.x + 72, y + 18, 10.5,
+        m.unlocked ? '#f2f6ff' : 'rgba(200,210,232,0.55)', 'left', 700);
+      this.text(m.claimed ? '已领取' : (m.unlocked ? '已达成 · 可领取' : '还差 ' + m.gap + ' 星'),
+        card.x + 26, y + 38, 8.5,
+        m.claimed ? 'rgba(140,255,212,0.75)' : (can ? '#ffe0a0' : 'rgba(175,190,220,0.55)'), 'left', 500);
+
+      var bw = 72;
+      var bh = 32;
+      var bx = card.x + card.w - bw - 16;
+      var by = y + (rowH - bh) / 2;
+      this.text('+' + Economy.formatNumber(m.gold), bx - 10, y + 18, 11.5, GOLD, 'right', 800);
+      this.text('金币', bx - 10, y + 36, 8, 'rgba(255,225,170,0.6)', 'right', 500);
+
+      this.ctx.fillStyle = m.claimed ? 'rgba(60,70,88,0.85)' : (can ? 'rgba(255,207,92,0.95)' : 'rgba(255,207,92,0.14)');
+      roundRect(this.ctx, bx, by, bw, bh, 9);
+      this.ctx.fill();
+      if (can) {
+        this.ctx.strokeStyle = 'rgba(255,245,200,0.55)';
+        this.ctx.lineWidth = 1;
+        this.ctx.stroke();
+      }
+      this.text(m.claimed ? '已领取' : (can ? '领取' : '未达成'), bx + bw / 2, by + bh / 2 + 0.5, 9.5,
+        m.claimed ? 'rgba(210,220,238,0.55)' : (can ? '#4a2c05' : 'rgba(255,215,150,0.6)'), 'center', 700);
+      this.hit('star:' + m.stars, bx, by, bw, Math.max(44, bh), !can, 'claimStar', m.stars);
+      y += rowH + 8;
+    }
+    this.text('星星来自关卡评价：越快越稳越多星', card.x + 20, card.y + card.h - 18, 8,
+      'rgba(170,185,215,0.5)', 'left', 500);
+    this.closeButton(card);
+  };
+
   HUD.prototype.renderClear = function (game, state) {
     this.buttons = [];
     var r = state.levelResult || game.lastClear || {};
@@ -970,9 +1095,12 @@
     var stars = r.stars || 1;
 
     this.stars(card.x + card.w / 2, card.y + 92, stars, 34, 'center');
-    this.text((stars === 3 ? '完美收官' : (stars === 2 ? '干净利落' : '惊险过关')) +
-      (r.unlockSkin ? ' · 解锁 ' + r.unlockSkin : ''),
-      card.x + card.w / 2, card.y + 124, 11,
+    var statusLine = (stars === 3 ? '完美收官' : (stars === 2 ? '干净利落' : '惊险过关')) +
+      (r.unlockSkin ? ' · 解锁 ' + r.unlockSkin : '');
+    if (r.tutorial) {
+      statusLine += ' · 新手任务全清 +' + Economy.formatNumber(r.tutorial.reward || 0);
+    }
+    this.text(statusLine, card.x + card.w / 2, card.y + 124, r.tutorial ? 9.5 : 11,
       stars >= 2 ? '#8fffd8' : 'rgba(230,220,180,0.85)', 'center', 600);
 
     var rows = [
@@ -1083,21 +1211,23 @@
 
   HUD.prototype.renderHelp = function (game, state) {
     this.buttons = [];
-    var card = this.modalCard('玩法说明', 392);
+    var card = this.modalCard('玩法说明', 444);
     var lines = [
       '自动巴掌每隔一段时间落下，拍扁小人换金币。',
       '点按地台补轻掌；长按 0.28 秒蓄力，松开打重掌。',
       '掌力共 3 格，用掉会慢慢恢复，别一次打空。',
       '重掌伤害 2、范围更大，还额外 +12% 暴击率。',
-      '连击不断档时金币倍率上涨，连击 30 后暴击率 +10%。',
+      '连击不断档时金币倍率上涨，10 / 25 / 50 连有里程碑。',
       '每关分波次：喘息波金币 ×1.45，爆发波更密更快。',
       '限时关按金币结算，Boss 关要让 Boss 死在台前。',
-      '星级解锁皮肤：8★ 玄铁掌，20★ 熔金掌。',
+      '星星解锁皮肤：8★ 玄铁掌，20★ 熔金掌。',
+      '新手 3 步：轻掌 +100、重掌 +150、首通 +250。',
+      '星途：8 / 16 / 24 / 32 / 45 星各领一次性金币。',
       '首页每日登录 7 天循环；看广告可翻倍结算 / 离线收益。',
       '广告未看完不发奖；广告不可用也不会阻断继续游戏。'
     ];
     for (var i = 0; i < lines.length; i++) {
-      this.text(lines[i], card.x + 24, card.y + 80 + i * 26, 9.5, 'rgba(215,225,245,0.82)', 'left', 500);
+      this.text(lines[i], card.x + 24, card.y + 78 + i * 25, 9.5, 'rgba(215,225,245,0.82)', 'left', 500);
     }
     var bw = card.w - 48;
     this.bigButton(card.x + 24, card.y + card.h - 54, bw, 44, '知道了', 'close', false, true);
@@ -1276,6 +1406,43 @@
     }
   };
 
+  HUD.prototype.renderComboBanner = function (state) {
+    var b = state.comboBanner;
+    if (!b) return;
+    var ctx = this.ctx;
+    var L = this.layout;
+    var t = b.t || 0;
+    var inT = Math.min(1, t / 0.08);
+    var outT = Math.min(1, Math.max(0, ((b.life || 1.6) - t) / 0.3));
+    var alpha = Math.max(0, Math.min(inT, outT));
+    var scale = 0.86 + 0.14 * Math.min(1, t / 0.16) + 0.02 * Math.sin(t * 18);
+    var cy = L.arena.y + L.arena.h * 0.42;
+    var w = Math.min(L.width - 48, 292);
+    var h = 62;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(L.width / 2, cy);
+    ctx.scale(scale, scale);
+    ctx.shadowColor = 'rgba(255,120,170,0.5)';
+    ctx.shadowBlur = 18;
+    var g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    g.addColorStop(0, 'rgba(52,20,36,0.96)');
+    g.addColorStop(0.5, 'rgba(34,16,40,0.97)');
+    g.addColorStop(1, 'rgba(20,14,40,0.97)');
+    ctx.fillStyle = g;
+    roundRect(ctx, -w / 2, -h / 2, w, h, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,214,150,0.9)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    this.text('连击里程碑 · x' + b.combo, 0, -h / 2 + 16, 10, '#ffd9a0', 'center', 700);
+    this.text(b.title, 0, -1, 23, '#fff6e4', 'center', 900);
+    this.text(b.sub, 0, h / 2 - 12, 9, 'rgba(255,225,190,0.9)', 'center', 600);
+    ctx.restore();
+  };
+
   HUD.prototype.render = function (game, state) {
     var hasModal = !!state.modal;
     this.buttons = [];
@@ -1288,10 +1455,12 @@
       this.renderTop(game, state);
       this.renderPanel(game, state);
       this.renderEnergy(game);
+      this.renderComboBanner(state);
     }
 
     if (state.modal === 'achievements') this.renderAchievements(game, state);
     else if (state.modal === 'skins') this.renderSkins(game, state);
+    else if (state.modal === 'starRoad') this.renderStarRoad(game, state);
     else if (state.modal === 'pause') this.renderPause(game, state);
     else if (state.modal === 'help') this.renderHelp(game, state);
     else if (state.modal === 'settings') this.renderSettings(game, state);

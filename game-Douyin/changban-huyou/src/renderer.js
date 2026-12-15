@@ -150,9 +150,14 @@
     this.dpr = dpr;
     this.canvas.width = Math.max(1, Math.floor(viewW * dpr));
     this.canvas.height = Math.max(1, Math.floor(viewH * dpr));
-    this.scale = Math.min(viewW / Config.LOGICAL.width, viewH / Config.LOGICAL.height);
-    this.offsetX = (viewW - Config.LOGICAL.width * this.scale) / 2;
-    this.offsetY = (viewH - Config.LOGICAL.height * this.scale) / 2;
+    // 先按真实视口重排纵向布局（长屏吃满，矮屏回退 contain），再算变换
+    var vp = Layout.fit(viewW, viewH);
+    this.viewport = vp;
+    this.scale = vp.scale;
+    this.offsetX = vp.offsetX;
+    this.offsetY = vp.offsetY;
+    this.logicalH = vp.logicalH;
+    this.extra = vp.extra;
   };
 
   Renderer.prototype.screenToLogical = function (clientX, clientY) {
@@ -180,11 +185,13 @@
     if (app.screen === 'menu') {
       this.drawMenu(app);
       if (app.settingsOpen) this.drawSettings(app);
+      this.drawBuildBadge();
       return;
     }
     if (app.screen === 'tutorial') {
       this.drawTutorial(app);
       if (app.settingsOpen) this.drawSettings(app);
+      this.drawBuildBadge();
       return;
     }
 
@@ -231,8 +238,9 @@
     this.drawBossPhaseBanner(core);
     ctx.restore();
 
-    app.fx.drawOverlay(ctx, Config.LOGICAL.width, Config.LOGICAL.height);
+    app.fx.drawOverlay(ctx, Config.LOGICAL.width, this.logicalH || Config.LOGICAL.height);
     this.drawHud(app);
+    if (!app.placeMode && !app.moveMode) this.drawCoach(app);
 
     if (core.state === 'paused') this.drawPause(app);
     else if (core.state === 'upgrade') this.drawUpgrade(app);
@@ -243,6 +251,31 @@
     if (app.mockAd && app.mockAd.active) this.drawMockAd(app);
     this.drawToast(app);
     if (app.settingsOpen) this.drawSettings(app);
+    this.drawBuildBadge();
+  };
+
+  /** 构建号角标：四尺寸下都固定在可视区右下角，用户报障时先看这一枚 */
+  Renderer.prototype.drawBuildBadge = function () {
+    var ctx = this.ctx;
+    var label = root.CBH_BUILD ||
+      (root.document && root.document.querySelector
+        ? ((root.document.querySelector('meta[name="cbh-build"]') || {}).content || '')
+        : '') ||
+      '20261216b';
+    var h = this.logicalH || Config.LOGICAL.height;
+    var text = 'build ' + label;
+    ctx.save();
+    ctx.font = '11px ' + SANS;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    var tw = ctx.measureText(text).width;
+    var bx = 720 - 16 - tw - 14;
+    var by = h - 30;
+    ctx.fillStyle = 'rgba(12,9,7,0.42)';
+    fillRound(ctx, bx, by, tw + 14, 20, 10, 'rgba(12,9,7,0.42)');
+    ctx.fillStyle = 'rgba(238,226,204,0.82)';
+    ctx.fillText(text, 720 - 16 - 7, by + 10.5);
+    ctx.restore();
   };
 
   /* ------------------------------ 背景 ------------------------------ */
@@ -250,7 +283,7 @@
   Renderer.prototype.drawBackdrop = function (core) {
     var ctx = this.ctx;
     var w = Config.LOGICAL.width;
-    var h = Config.LOGICAL.height;
+    var h = this.logicalH || Config.LOGICAL.height;
 
     var bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#efe2c6');
@@ -1239,6 +1272,26 @@
       ctx.restore();
     }
 
+    // 回防号令：阿斗刚掉命的两秒里，营地周围亮一圈金环——「现在赶回去还来得及」
+    if (core.reinforceT > 0) {
+      var rf = Config.ADOU.reinforce || { time: 1.6 };
+      var k = clamp(core.reinforceT / rf.time, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + k * 0.45;
+      ctx.strokeStyle = '#e8c878';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, Config.ADOU.safeRadius + (1 - k) * 46, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = 'rgba(232,200,120,0.95)';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('回防', a.x + 70, a.y - 26);
+      ctx.restore();
+    }
+
     if (danger) {
       ctx.save();
       ctx.fillStyle = 'rgba(163,42,34,0.95)';
@@ -1538,7 +1591,7 @@
       var evoCat = core.evolutions.attack ? 'attack' : core.evolutions.defense ? 'defense' : 'escort';
       evoName = ' · 质变 ' + ((Config.EVOLUTIONS[evoCat] || {}).name || '');
     }
-    ctx.fillStyle = evolved ? 'rgba(226,190,110,0.95)' : 'rgba(196,166,120,0.72)';
+    ctx.fillStyle = evolved ? 'rgba(232,196,116,0.98)' : 'rgba(206,178,132,0.92)';
     ctx.font = (evolved ? 'bold ' : '') + '12px ' + FONT;
     ctx.fillText(picks ? ('路线 ' + route.name + ' · ' + route.counts.attack + '/' + route.counts.defense + '/' + route.counts.escort + evoName) : '路线 未定 · 破阵 / 铁壁 / 护幼', 400, 110);
     ctx.restore();
@@ -1588,7 +1641,7 @@
     ctx.fillStyle = 'rgba(232,208,164,0.9)';
     ctx.font = 'bold 14px ' + FONT;
     ctx.fillText('军功 ' + core.score, 610, 54);
-    ctx.fillStyle = 'rgba(196,166,120,0.62)';
+    ctx.fillStyle = 'rgba(206,178,132,0.86)';
     ctx.font = '11px ' + FONT;
     ctx.fillText('友军 ' + core.companions.length + '/4', 610, 78);
     ctx.restore();
@@ -1639,15 +1692,17 @@
     var core = app.core;
     var p = core.player;
 
-    // 木托盘底
-    var g = ctx.createLinearGradient(0, 898, 0, 1280);
+    // 木托盘底：从棋盘下沿一直铺到视口底部（长屏会把这段拉长，成为营前甲板）
+    var panelTop = Config.BOARD.bottom;
+    var panelBottom = this.logicalH || Config.LOGICAL.height;
+    var g = ctx.createLinearGradient(0, panelTop, 0, panelBottom);
     g.addColorStop(0, '#31201a');
     g.addColorStop(0.35, '#3c2820');
     g.addColorStop(1, '#24150f');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 898, 720, 382);
+    ctx.fillRect(0, panelTop, 720, panelBottom - panelTop);
     ctx.fillStyle = 'rgba(198,151,63,0.45)';
-    ctx.fillRect(0, 898, 720, 2);
+    ctx.fillRect(0, panelTop, 720, 2);
 
     // 兵符槽
     for (var i = 0; i < Layout.L.tray.count; i++) {
@@ -1834,11 +1889,11 @@
 
     // 底部操作提示
     ctx.save();
-    ctx.fillStyle = 'rgba(224,196,152,0.6)';
+    ctx.fillStyle = 'rgba(232,206,164,0.86)';
     ctx.font = '12px ' + FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('拖动走位 · Lv.1 就能上场（合到 Lv.2 更强）· 点友军换位 · build 20261215a', 360, 1162);
+    ctx.fillText('拖动走位 · Lv.1 就能上场（合到 Lv.2 更强）· 点友军换位', 360, Layout.L.tray.y + 248);
     ctx.restore();
 
     // 威喝生效时的咆哮环
@@ -2135,7 +2190,7 @@
     var core = app.core;
     ctx.save();
     ctx.fillStyle = 'rgba(18,12,8,0.62)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
 
     var S = Layout.L.shopPanel;
     var P = S.panel;
@@ -2537,7 +2592,7 @@
     var p = S.panel;
     ctx.save();
     ctx.fillStyle = 'rgba(24,18,13,0.72)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
     this.drawPanel(p.x, p.y, p.w, p.h, '设 置');
 
     ctx.textAlign = 'center';
@@ -2674,7 +2729,7 @@
     this.drawBackdrop(app.core);
     ctx.save();
     ctx.fillStyle = 'rgba(30,22,16,0.55)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
 
     fillRound(ctx, 42, 190, 636, 986, 24, 'rgba(244,234,212,0.98)');
     ctx.strokeStyle = 'rgba(90,62,40,0.6)';
@@ -2770,7 +2825,7 @@
     var L = Layout.L.pauseMenu;
     ctx.save();
     ctx.fillStyle = 'rgba(28,20,14,0.60)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
 
     this.drawPanel(150, 470, 420, 420, '暂 停');
     ctx.textAlign = 'center';
@@ -2795,7 +2850,7 @@
     var core = app.core;
     ctx.save();
     ctx.fillStyle = 'rgba(26,18,13,0.68)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f4e6c8';
@@ -2891,21 +2946,9 @@
     var rating = core.ratingInfo();
     var letter = rating.letter;
     var ratingColor = letter === 'S' ? '#b3301f' : letter === 'A' ? '#a3342a' : letter === 'B' ? '#8a6a20' : letter === 'C' ? '#6a6a5a' : '#5a4a3a';
-    var sourceText = {
-      arrow: '阿斗被流矢射中，最后一命耗尽',
-      spear: '阿斗被枪兵追上，最后一命耗尽',
-      charge: '阿斗被轻骑冲锋撞倒',
-      boss: '阿斗被都督贴身击倒',
-      sweep: '阿斗被都督横扫波及',
-      slam: '阿斗被盾卫的盾击波及',
-      shield: '阿斗被盾卫贴身击倒',
-      shieldBreak: '阿斗受创过重',
-      unknown: '阿斗受创过重'
-    };
-    var loseDetail = sourceText[core.lastAdouSource] || '阿斗受创过重';
     ctx.save();
     ctx.fillStyle = win ? 'rgba(28,22,14,0.62)' : 'rgba(34,14,12,0.70)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
 
     this.drawPanel(90, 300, 540, 780, win ? '突 围 成 功' : '护 幼 失 守');
 
@@ -2913,7 +2956,7 @@
     ctx.fillStyle = win ? 'rgba(120,88,36,0.95)' : 'rgba(140,44,34,0.95)';
     ctx.font = 'bold 17px ' + FONT;
     ctx.textBaseline = 'middle';
-    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : (core.lastLoseReason === 'adou' ? loseDetail : '赵云力竭，突围失败'), 360, 400);
+    ctx.fillText(win ? '长坂坡上，银枪破阵，阿斗无恙' : '这一次没守住 · 下面写了差在哪、下次怎么打', 360, 400);
     ctx.fillStyle = 'rgba(110,84,58,0.8)';
     ctx.font = '12px ' + FONT;
     ctx.fillText('难度 ' + (Config.getDifficulty(core.difficultyId).name) + ' · 路线 ' + core.buildRoute().name +
@@ -2966,11 +3009,9 @@
       ctx.fillStyle = 'rgba(163,52,42,0.95)';
       ctx.font = 'bold 16px ' + FONT;
       ctx.fillText('新纪录！', 360, 594);
-    } else if (!win && core.lastLoseReason === 'adou') {
-      ctx.fillStyle = 'rgba(140,90,50,0.85)';
-      ctx.font = '12px ' + FONT;
-      ctx.fillText('提示：威喝能把追阿斗的敌人拉走，护心镜可挡箭', 360, 594);
     }
+    // 失败结算：归因 + 差多少 + 「下次这么打」。以前这里对 hp 失败是完全空白的。
+    if (!win) this.drawLoseAdvice(core);
 
     // 护幼成功：把「保住了阿斗」做成结算反馈，而不是只看评级
     if (win) {
@@ -3015,12 +3056,88 @@
     ctx.restore();
   };
 
+  /** 首局教练：三步（合成 → 出阵 → 回防），事件驱动，走完就不再出现 */
+  Renderer.prototype.drawCoach = function (app) {
+    if (!app.coach || !app.coach.active) return;
+    var text = app.coachText ? app.coachText() : '';
+    if (!text) return;
+    var ctx = this.ctx;
+    var step = (app.coach.step || 0) + 1;
+    var total = app.coachTotal || 3;
+    var body = '教练 ' + step + '/' + total + ' · ' + text;
+    ctx.save();
+    ctx.font = 'bold 13px ' + FONT;
+    var tw = ctx.measureText(body).width;
+    var w = Math.min(660, tw + 44);
+    var x = 360 - w / 2;
+    var y = 158, h = 32;
+    fillRound(ctx, x, y, w, h, 16, 'rgba(30,21,15,0.9)');
+    ctx.strokeStyle = 'rgba(232,196,120,0.8)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, y, w, h, 16);
+    ctx.stroke();
+    // 左侧三颗进度点：还剩几步一眼可见
+    for (var i = 0; i < total; i++) {
+      ctx.beginPath();
+      ctx.fillStyle = i < step ? 'rgba(232,196,120,0.95)' : 'rgba(232,196,120,0.28)';
+      ctx.arc(x + 15 + i * 9, y + h / 2, 2.6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f6e7c4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(body, x + w / 2 + 12, y + h / 2);
+    ctx.restore();
+  };
+
+  /** 失败结算下半区：谁先倒下 / 差多少 / 下次怎么打（数据来自 core.loseAdvice） */
+  Renderer.prototype.drawLoseAdvice = function (core) {
+    var advice = core.loseAdvice ? core.loseAdvice() : null;
+    if (!advice || !advice.reason) return;
+    var ctx = this.ctx;
+    var x = 126, y = 606, w = 468, h = 182;
+    ctx.save();
+    fillRound(ctx, x, y, w, h, 10, 'rgba(250,242,226,0.92)');
+    ctx.strokeStyle = 'rgba(120,86,58,0.35)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, y, w, h, 10);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(150,44,32,0.95)';
+    ctx.font = 'bold 16px ' + FONT;
+    ctx.fillText(advice.title, x + 20, y + 26);
+
+    ctx.fillStyle = 'rgba(104,80,56,0.9)';
+    ctx.font = '12px ' + FONT;
+    ctx.fillText(advice.gap, x + 20, y + 48);
+
+    ctx.strokeStyle = 'rgba(140,108,74,0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 20, y + 62);
+    ctx.lineTo(x + w - 20, y + 62);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(122,88,38,0.95)';
+    ctx.font = 'bold 12px ' + FONT;
+    ctx.fillText('下次这么打', x + 20, y + 78);
+
+    ctx.fillStyle = 'rgba(66,48,34,0.95)';
+    ctx.font = '13px ' + FONT;
+    for (var i = 0; i < advice.tips.length && i < 3; i++) {
+      ctx.fillText('· ' + advice.tips[i], x + 20, y + 102 + i * 24);
+    }
+    ctx.restore();
+  };
+
   Renderer.prototype.drawMockAd = function (app) {
     var ctx = this.ctx;
     var ad = app.mockAd;
     ctx.save();
     ctx.fillStyle = 'rgba(12,10,8,0.90)';
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, 720, this.logicalH || Config.LOGICAL.height);
     this.drawPanel(100, 320, 520, 730, '模拟广告');
 
     ctx.textAlign = 'center';

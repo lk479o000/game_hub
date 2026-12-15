@@ -1,6 +1,6 @@
 {
   "name": "slap-storm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "巴掌风暴 —— 抖音竖屏放置拍打小游戏（原生 JS + Canvas，无构建步骤）",
   "scripts": {

@@ -301,17 +301,50 @@ test('皮肤试用 / 离线翻倍：广告看完才生效', function () {
   app.state.modal = null;
 });
 
-test('存档写入 tt 存储，版本 v3 且带关卡进度', function () {
+test('存档写入 tt 存储，版本 v4 且带关卡进度 / 新手任务 / 星途', function () {
   app.debug().save();
   var raw = store['slap-storm.save.v1'];
   assert.ok(raw, '未写入存档');
   var data = JSON.parse(raw);
-  assert.strictEqual(data.v, 3);
+  assert.strictEqual(data.v, 4);
   assert.ok(data.daily && typeof data.daily.lastDay === 'string');
+  assert.ok(Array.isArray(data.tutorial), '缺少新手任务记录');
+  assert.ok(Array.isArray(data.starClaims), '缺少星途领取记录');
   assert.ok(data.gold >= 0);
   assert.ok(data.upgrades.palmSpeed >= 1);
   assert.ok(data.progress && data.progress.unlocked >= 1);
   assert.ok(data.lastSeen > 0);
+});
+
+test('tt 环境：新手任务推进与星途奖励领取，弹窗可绘制', function () {
+  var game = app.game;
+  app.state.modal = null;
+  game.progress.unlocked = 4;
+  app.debug().startLevel(0);
+  game.manualEnergy = 3;
+  game.villagers = [];
+  app.debug().spawn('normal', 0, 2.2);
+  app.debug().manual(0, 2.2, 1);
+  assert.strictEqual(game.tutorial.light, true, '轻掌未完成新手第 1 步');
+  game.manualEnergy = 3;
+  app.debug().spawn('normal', 0, 2.2);
+  app.debug().manual(0, 2.2, 2);
+  assert.strictEqual(game.tutorial.heavy, true, '重掌未完成新手第 2 步');
+  app.render();
+
+  for (var i = 1; i <= 3; i++) game.progress.cleared[i] = { stars: 3, bestTime: 10 };
+  game.stats.stars = game.starsTotal();
+  app.debug().open('starRoad');
+  app.render();
+  var claim = findButton('star:8');
+  assert.ok(claim && claim.disabled === false, '8 星星途应可领取');
+  var before = game.gold;
+  tap(claim.x + claim.w / 2, claim.y + claim.h / 2);
+  assert.strictEqual(game.starClaims[8], true);
+  assert.ok(game.gold >= before + 600, '星途金币未到账');
+  app.render();
+  assert.strictEqual(findButton('star:8').disabled, true, '领取后应置灰');
+  app.state.modal = null;
 });
 
 test('切后台自动暂停并保存；暂停弹窗提供关卡地图', function () {

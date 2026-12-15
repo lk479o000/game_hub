@@ -1141,3 +1141,108 @@ test('战鼓调兵：旗在时首领换阶段追加猎幼兵，破旗后不再�
   c.update(1 / 60, {});
   assert.equal(c.enemies.filter((e) => e.type !== 'boss').length, 0, '破旗后不再调兵');
 });
+
+/* -------------------- 失败结算：归因 + 下次这么打 -------------------- */
+
+test('失败建议：赵云死按「真正打穿他的来源」给建议，并写清差多少', () => {
+  const c = idleCore(31);
+  c.wave = 4;
+  c.player.hp = 1;
+  c.player.invuln = 0;
+  // 箭（无 source）打穿赵云
+  c.damagePlayer(50, null);
+  assert.equal(c.state, 'lose');
+  assert.equal(c.lastLoseReason, 'hp');
+  const adv = c.loseAdvice();
+  assert.equal(adv.reason, 'hp');
+  assert.equal(adv.source, 'arrow');
+  assert.equal(adv.title, Config.LOSE_TIPS['hp:arrow'].title);
+  assert.ok(adv.tips.length >= 2, '至少两条可执行建议');
+  assert.ok(adv.gap.indexOf('第 4 波') === 0, '差距行要写波次: ' + adv.gap);
+  assert.ok(adv.gap.indexOf('阿斗还剩') > 0, '差距行要写阿斗还剩几命: ' + adv.gap);
+});
+
+test('失败建议：阿斗失守按受创来源给建议，且整局没出阵时优先提这件事', () => {
+  const c = idleCore(32);
+  c.wave = 6;
+  c.adou.hearts = 1;
+  c.adou.invuln = 0;
+  c.damageAdou(1, 'charge');
+  assert.equal(c.state, 'lose');
+  assert.equal(c.lastLoseReason, 'adou');
+  const adv = c.loseAdvice();
+  assert.equal(adv.source, 'charge');
+  assert.equal(adv.title, Config.LOSE_TIPS['adou:charge'].title);
+  assert.ok(adv.tips[0].indexOf('没出阵') >= 0, '整局零友军应压在最前面: ' + adv.tips[0]);
+  assert.ok(adv.tips.length <= 3, '最多三条，避免结算面板放不下');
+  assert.ok(adv.gap.indexOf('赵云还剩') > 0, '差距行要写赵云剩多少血: ' + adv.gap);
+  assert.ok(adv.gap.indexOf('只差都督一口气') > 0, '第 6 波要提示只差一口气: ' + adv.gap);
+});
+
+/* -------------------- 回防号令（掉命后的补救窗口） -------------------- */
+
+test('回防号令：阿斗掉命后移速 +30%、威喝提前 1.5s 好，1.6s 后失效', () => {
+  const c = idleCore(33);
+  const rf = Config.ADOU.reinforce;
+  c.adou.invuln = 0;
+  c.player.tauntCd = 5;
+  c.damageAdou(1, 'spear');
+  assert.ok(c.reinforceT > 0, '应进入回防号令');
+  assert.ok(Math.abs(c.player.tauntCd - 3.5) < 1e-6, '威喝冷却立减 1.5s: ' + c.player.tauntCd);
+
+  // 只在「朝阿斗方向赶」时加速：往下走（阿斗在下方）比平时快
+  const y0 = c.player.y;
+  c.update(1 / 60, { moveX: 0, moveY: 1 });
+  const boosted = Math.abs(c.player.y - y0);
+  c.reinforceT = 0;
+  const y1 = c.player.y;
+  c.update(1 / 60, { moveX: 0, moveY: 1 });
+  const normal = Math.abs(c.player.y - y1);
+  assert.ok(boosted > normal * 1.15, `回防应更快: ${boosted.toFixed(2)} vs ${normal.toFixed(2)}`);
+
+  // 围着营地绕（不朝阿斗）不加速，避免追怪时手感发飘
+  c.player.x = c.adou.x - 200;
+  c.player.y = c.adou.y;
+  c.reinforceT = rf.time;
+  const x0 = c.player.x;
+  c.update(1 / 60, { moveX: 0, moveY: -1 });
+  const sideways = Math.abs(c.player.x - x0);
+  c.reinforceT = 0;
+  const x1 = c.player.x;
+  c.update(1 / 60, { moveX: 0, moveY: -1 });
+  const plain = Math.abs(c.player.x - x1);
+  assert.ok(Math.abs(sideways - plain) < 1e-6, '绕行不应吃到加速');
+
+  // 1.6s 后自然结束
+  sim(c, 2, {});
+  assert.equal(c.reinforceT, 0);
+});
+
+/* -------------------- 首局新手护航 -------------------- */
+
+function planCount(novice, waveIndex) {
+  const c = new GameCore({ seed: 41, novice: novice });
+  c.startRun(41);
+  if (waveIndex > 1) c.startWave(waveIndex);
+  return c.spawnPlan.length;
+}
+
+test('首局护航：前三波每 4 个兵少 1 个，第 4 波起与正式难度一致', () => {
+  assert.ok(planCount(true, 1) < planCount(false, 1), '第 1 波应更少');
+  assert.ok(planCount(true, 2) < planCount(false, 2), '第 2 波应更少');
+  assert.ok(planCount(true, 3) < planCount(false, 3), '第 3 波应更少');
+  assert.equal(planCount(true, 4), planCount(false, 4), '第 4 波不受影响');
+});
+
+test('首局护航：前三波不出猎幼行为，第 4 波恢复', () => {
+  const c = new GameCore({ seed: 42, novice: true });
+  c.startRun(42);
+  for (let i = 0; i < 12; i++) c.spawnEnemy('spear');
+  assert.equal(c.enemies.filter((e) => e.preferAdou).length, 0, '第 1 波不应有猎幼兵');
+  c.startWave(3);
+  for (let i = 0; i < 12; i++) c.spawnEnemy('spear');
+  assert.equal(c.enemies.filter((e) => e.preferAdou).length, 0, '第 3 波仍不猎幼');
+  c.startWave(4);
+  for (let i = 0; i < 24; i++) c.spawnEnemy('spear');
+  assert.ok(c.enemies.some((e) => e.preferAdou), '第 4 波恢复猎幼倾向');
+});

@@ -323,10 +323,24 @@
       ctx.restore();
 
       if (boss) {
-        ctx.strokeStyle = 'rgba(208,64,47,' + (0.45 + Math.abs(Math.sin(time * 3)) * 0.4).toFixed(2) + ')';
-        ctx.lineWidth = 3;
+        // 暴怒后描边加粗提亮（破绽状态要一眼看出来）
+        var bw = e.enraged ? 4.5 : 3;
+        ctx.strokeStyle = e.enraged
+          ? 'rgba(232,58,40,' + (0.75 + Math.abs(Math.sin(time * 8)) * 0.25).toFixed(2) + ')'
+          : 'rgba(208,64,47,' + (0.45 + Math.abs(Math.sin(time * 3)) * 0.4).toFixed(2) + ')';
+        ctx.lineWidth = bw;
         A.roundRect(ctx, -size / 2 - 4, -size / 2 - 4, size + 8, size + 8, 10);
         ctx.stroke();
+        if (e.enraged) {
+          ctx.save();
+          ctx.globalAlpha = 0.55 + Math.abs(Math.sin(time * 6)) * 0.3;
+          ctx.strokeStyle = 'rgba(196,44,30,0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (elite) {
         // 精英：金色呼吸描边，和普通兵的朱砂描边区分开
         ctx.strokeStyle = 'rgba(214,166,80,' + (0.4 + Math.abs(Math.sin(time * 2.4)) * 0.4).toFixed(2) + ')';
@@ -427,7 +441,7 @@
       var r = cellRect(sel.lane, sel.col);
       var cx0 = r.x + r.w / 2, cy0 = r.y + r.h / 2;
       if (under) {
-        var rad = (u.range || 0) * B.cell;
+        var rad = (game.effRange ? game.effRange(u) : (u.range || 0)) * B.cell;
         ctx.save();
         ctx.globalAlpha = 0.34 + Math.abs(Math.sin(time * 3)) * 0.12;
         ctx.fillStyle = 'rgba(63,111,90,0.12)';
@@ -450,7 +464,7 @@
       var def = u.hero ? C.HEROES[u.hero] : C.UNITS[u.type];
       var role = C.ROLES[def.role];
       // 写在棋子内部左上角（而不是格子外面），避免盖住邻格的汉字
-      var label = (role ? role.name : '') + ' ' + (u.range || 0).toFixed(1) + '格';
+      var label = (role ? role.name : '') + ' ' + (game.effRange ? game.effRange(u) : (u.range || 0)).toFixed(1) + '格';
       A.text(ctx, label, r.x + 7, r.y + 34, 11.5, '#2b4a3c', {
         align: 'left', stroke: 'rgba(255,248,232,0.92)', strokeWidth: 3.5, weight: '700'
       });

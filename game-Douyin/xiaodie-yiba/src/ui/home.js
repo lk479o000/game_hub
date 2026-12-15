@@ -109,7 +109,9 @@ function draw(ctx, app) {
     weight: 500,
     color: 'rgba(232, 237, 247, 0.72)',
   });
-  var streakLabel = daily.streak > 0 ? '连续打卡 ' + daily.streak + ' 天' : '首次完成 +' + gameConfig.DAILY_REWARD + ' 星币';
+  var streakLabel = daily.best > 0
+    ? (daily.tierName ? daily.tierName + ' · ' : '') + '最佳 ' + daily.best + (daily.nextMin > daily.best ? ' · 还差 ' + (daily.nextMin - daily.best) + ' 点到' + daily.nextName : ' · 已达标')
+    : '目标：露点 ' + daily.nextMin + ' 起拿' + daily.nextName + '，连续打卡有额外星币';
   theme.textFit(ctx, streakLabel, pad + 12 * s, y + 51 * s, dailyTextW, {
     size: 8 * s,
     weight: 600,

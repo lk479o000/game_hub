@@ -39,7 +39,15 @@
     rankDamage: 0.08,       // 每阶 +8% 攻城伤害
     maxRank: 4,
     towerLife: 30,
-    queueMax: 3
+    queueMax: 3,
+    deckSize: 8,
+    wetTime: 4.0,           // 墨雨打湿的持续时间（可被火计引爆）
+    comboSteam: 1.65,       // 火计打在湿身目标上的倍率
+    slowFactor: 0.52,       // 绊马索减速比例
+    slowDamage: 1.18,       // 迟滞目标承受伤害倍率
+    bowWetBonus: 1.12,      // 弓兵打湿身目标加成（墨雨+弓的协同）
+    wallDef: 0.45,          // 铁壁给友军的防御加成
+    conscriptInk: 2.3       // 征兵令召来的乡勇单兵墨量
   };
 
   /**
@@ -74,14 +82,18 @@
     attack: { id: 'attack', label: '攻', title: '攻击据点', desc: '全军墨刃增伤', tint: '#a5352c' },
     defense: { id: 'defense', label: '守', title: '防御据点', desc: '全军墨甲增厚', tint: '#2c5459' },
     resource: { id: 'resource', label: '粮', title: '资源据点', desc: '回墨加快', tint: '#8a6a24' },
-    central: { id: 'central', label: '要', title: '中央要塞', desc: '三系小加成 + 自动放箭', tint: '#3c3a3f' }
+    speed: { id: 'speed', label: '驿', title: '驿站', desc: '全军行军加速', tint: '#4a6b3a' },
+    archery: { id: 'archery', label: '弩', title: '弩楼', desc: '据点自动放箭', tint: '#5b4a6e' },
+    medic: { id: 'medic', label: '医', title: '医馆', desc: '脱战部队缓慢回墨', tint: '#7a5a3a' },
+    central: { id: 'central', label: '要', title: '中央要塞', desc: '三系加成 + 自动放箭', tint: '#3c3a3f' }
   };
 
   /**
    * 卡牌：
    * unit  → 派出一支 n 人的兵队（从己方城门出发，走到落点后压向最近的非我方据点）
    * tower → 落点起一座墨塔，自动射击，30 秒后化墨
-   * skill → 落点立即生效的墨法
+   * skill → 落点立即生效的墨法（target: enemy 只打敌 / ally 只加友军 / point 召唤）
+   * combo → 与另一张牌联动的说明（战斗内按触发条件结算，见 battle.castSkill）
    */
   var CARDS = {
     spear_camp: {
@@ -100,29 +112,81 @@
       id: 'bow_camp', cat: 'unit', cls: 'bow', name: '弓兵营', cost: 4, count: 3,
       art: 'bow', brief: '隔空落墨 · 克枪'
     },
+    militia_camp: {
+      id: 'militia_camp', cat: 'unit', cls: 'spear', name: '乡勇营', cost: 2, count: 5,
+      art: 'militia', brief: '廉价添油 · 抢点快', ink: 2.2, speed: 0.92
+    },
+    scout_camp: {
+      id: 'scout_camp', cat: 'unit', cls: 'cav', name: '斥候队', cost: 3, count: 2,
+      art: 'scout', brief: '两骑探路 · 抢空点', ink: 2.4, speed: 1.06
+    },
     arrow_tower: {
       id: 'arrow_tower', cat: 'tower', name: '箭塔', cost: 5,
       tower: { interval: 1.0, damage: 1.05, range: 116, ink: 14 },
       art: 'arrowTower', brief: '速射 · 守点'
     },
     musket_tower: {
-      id: 'musket_tower', cat: 'tower', name: '火枪塔', cost: 7,
-      tower: { interval: 1.6, damage: 2.3, range: 142, ink: 18 },
-      art: 'musketTower', brief: '重击 · 破队'
+      id: 'musket_tower', cat: 'tower', name: '机枪塔', cost: 6,
+      tower: { interval: 0.48, damage: 0.62, range: 130, ink: 15 },
+      art: 'musketTower', brief: '连发 · 扫残兵'
+    },
+    catapult_tower: {
+      id: 'catapult_tower', cat: 'tower', name: '投石车', cost: 7,
+      tower: { interval: 2.8, damage: 2.5, range: 178, ink: 20, splash: 52 },
+      art: 'catapult', brief: '远投 · 砸一窝'
     },
     ink_rain: {
       id: 'ink_rain', cat: 'skill', name: '墨雨', cost: 4,
-      skill: { kind: 'rain', radius: 92, dps: 4.2, duration: 2.6 },
-      art: 'rain', brief: '泼墨洗地'
+      skill: { kind: 'rain', target: 'enemy', radius: 92, dps: 3.4, duration: 2.6, wet: true },
+      art: 'rain', brief: '泼墨 · 打湿（配火计）', combo: 'wet'
+    },
+    fire_oil: {
+      id: 'fire_oil', cat: 'skill', name: '火计', cost: 4,
+      skill: { kind: 'fire', target: 'enemy', radius: 86, burst: 3.4, dps: 1.5, duration: 3.2 },
+      art: 'fire', brief: '点燃 · 湿身则蒸腾', combo: 'steam'
+    },
+    snare: {
+      id: 'snare', cat: 'skill', name: '绊马索', cost: 3,
+      skill: { kind: 'snare', target: 'enemy', radius: 94, duration: 3.4, slow: 0.52 },
+      art: 'snare', brief: '迟滞 · 骑兵掉墨', combo: 'slow'
+    },
+    wall: {
+      id: 'wall', cat: 'skill', name: '铁壁', cost: 3,
+      skill: { kind: 'wall', target: 'ally', radius: 96, duration: 5, def: 0.45 },
+      art: 'wall', brief: '友军增防 · 盾兵更厚', combo: 'shield'
     },
     drum: {
       id: 'drum', cat: 'skill', name: '鼓阵', cost: 3,
-      skill: { kind: 'drum', radius: 96, atk: 0.35, duration: 6 },
-      art: 'drum', brief: '全军增伤'
+      skill: { kind: 'drum', target: 'ally', radius: 96, atk: 0.35, duration: 6 },
+      art: 'drum', brief: '全军增伤 · 骑军提速', combo: 'cav'
+    },
+    conscript: {
+      id: 'conscript', cat: 'skill', name: '征兵令', cost: 3,
+      skill: { kind: 'conscript', target: 'point', radius: 0, count: 3 },
+      art: 'conscript', brief: '就地召 3 乡勇 · 抢节奏'
     }
   };
 
-  var CARD_IDS = ['spear_camp', 'cav_camp', 'shield_camp', 'bow_camp', 'arrow_tower', 'musket_tower', 'ink_rain', 'drum'];
+  var CARD_IDS = [
+    'spear_camp', 'cav_camp', 'shield_camp', 'bow_camp', 'militia_camp', 'scout_camp',
+    'arrow_tower', 'musket_tower', 'catapult_tower',
+    'ink_rain', 'fire_oil', 'snare', 'wall', 'drum', 'conscript'
+  ];
+
+  /** 新手默认卡组（8 张，可在关卡页编辑）。 */
+  var DEFAULT_DECK = [
+    'spear_camp', 'cav_camp', 'shield_camp', 'bow_camp',
+    'arrow_tower', 'musket_tower', 'ink_rain', 'fire_oil'
+  ];
+
+  /** 协同/反制说明：README、卡组页与 AI 共用同一份定义。 */
+  var COMBOS = [
+    { id: 'steam', name: '蒸腾', text: '墨雨打湿 → 火计引爆，伤害 ×1.65', cards: ['ink_rain', 'fire_oil'] },
+    { id: 'wetBow', name: '湿弦', text: '湿身目标被弓兵射击，伤害 +12%', cards: ['ink_rain', 'bow_camp'] },
+    { id: 'slowSpear', name: '绊枪', text: '迟滞目标受伤 +18%，枪兵克骑更狠', cards: ['snare', 'spear_camp'] },
+    { id: 'shieldWall', name: '铁壁', text: '铁壁 + 盾兵，盾兵额外 +15% 减伤', cards: ['wall', 'shield_camp'] },
+    { id: 'cavDrum', name: '鼓骑', text: '鼓阵 + 骑兵，骑兵移速 +12%', cards: ['drum', 'cav_camp'] }
+  ];
 
   /** 卡面分类色：兵=青、塔=紫、技=朱。 */
   var CARD_CAT = {
@@ -167,8 +231,8 @@
         { id: 'luoyang', name: '洛阳', x: 0.50, y: 0.50, type: 'central', buff: { atk: 0.12, def: 0.12, ink: 0.22 } },
         { id: 'xiangyang', name: '襄阳', x: 0.28, y: 0.62, type: 'defense', buff: { def: 0.24 } },
         { id: 'xuchang', name: '许昌', x: 0.73, y: 0.62, type: 'resource', buff: { ink: 0.38 } },
-        { id: 'yongchang', name: '永昌', x: 0.18, y: 0.77, type: 'resource', buff: { ink: 0.28 } },
-        { id: 'jianning', name: '建宁', x: 0.84, y: 0.77, type: 'defense', buff: { def: 0.18 } }
+        { id: 'yongchang', name: '永昌', x: 0.18, y: 0.77, type: 'medic', buff: { regen: 0.35 } },
+        { id: 'jianning', name: '建宁', x: 0.84, y: 0.77, type: 'archery', buff: { arrow: 0.9 } }
       ]
     },
     wide: {
@@ -181,9 +245,9 @@
         { id: 'luoyang', name: '洛阳', x: 0.50, y: 0.47, type: 'central', buff: { atk: 0.12, def: 0.12, ink: 0.22 } },
         { id: 'hanzhong', name: '汉中', x: 0.17, y: 0.52, type: 'resource', buff: { ink: 0.34 } },
         { id: 'xuchang', name: '许昌', x: 0.83, y: 0.53, type: 'defense', buff: { def: 0.26 } },
-        { id: 'xiangyang', name: '襄阳', x: 0.30, y: 0.68, type: 'defense', buff: { def: 0.16 } },
-        { id: 'jianning', name: '建宁', x: 0.72, y: 0.69, type: 'attack', buff: { atk: 0.20 } },
-        { id: 'yongchang', name: '永昌', x: 0.20, y: 0.82, type: 'resource', buff: { ink: 0.26 } },
+        { id: 'xiangyang', name: '襄阳', x: 0.30, y: 0.68, type: 'speed', buff: { speed: 0.14 } },
+        { id: 'jianning', name: '建宁', x: 0.72, y: 0.69, type: 'archery', buff: { arrow: 1.0 } },
+        { id: 'yongchang', name: '永昌', x: 0.20, y: 0.82, type: 'medic', buff: { regen: 0.32 } },
         { id: 'jiaozhou', name: '交州', x: 0.81, y: 0.83, type: 'attack', buff: { atk: 0.18 } }
       ]
     }
@@ -211,6 +275,24 @@
 
   var OFFICER_RANK = { 1: '乡勇', 4: '亭长', 6: '军侯', 8: '校尉', 10: '中郎将' };
 
+  function cardsOfCat(cat) {
+    return CARD_IDS.filter(function (id) { return CARDS[id].cat === cat; });
+  }
+
+  /** 卡组合法性：长度 = deckSize、id 合法、无重复、至少 3 张兵卡。 */
+  function validateDeck(ids) {
+    if (!ids || ids.length !== RULE.deckSize) return false;
+    var seen = {};
+    var units = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var c = CARDS[ids[i]];
+      if (!c || seen[ids[i]]) return false;
+      seen[ids[i]] = true;
+      if (c.cat === 'unit') units++;
+    }
+    return units >= 3;
+  }
+
   function levelById(id) {
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === id) return LEVELS[i];
     return LEVELS[LEVELS.length - 1];
@@ -226,7 +308,11 @@
     NODE_TYPES: NODE_TYPES,
     CARDS: CARDS,
     CARD_IDS: CARD_IDS,
+    DEFAULT_DECK: DEFAULT_DECK,
+    COMBOS: COMBOS,
     CARD_CAT: CARD_CAT,
+    cardsOfCat: cardsOfCat,
+    validateDeck: validateDeck,
     MAPS: MAPS,
     LEVELS: LEVELS,
     AI_NAMES: AI_NAMES,

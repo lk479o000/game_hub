@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <meta name="cbh-build" content="20261215a">
+  <meta name="cbh-build" content="20261216b">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#171310" />
@@ -45,23 +45,26 @@
   <canvas id="game-canvas"></canvas>
   <div id="boot">长坂护幼 · 载入中</div>
 
-  <script src="spec/vfx-contract.js?v=20261215a"></script>
-  <script src="src/config.js?v=20261215a"></script>
-  <script src="src/theme.js?v=20261215a"></script>
-  <script src="src/hitfx.js?v=20261215a"></script>
-  <script src="src/rng.js?v=20261215a"></script>
-  <script src="src/audio.js?v=20261215a"></script>
-  <script src="src/layout.js?v=20261215a"></script>
-  <script src="src/fx.js?v=20261215a"></script>
-  <script src="src/core.js?v=20261215a"></script>
-  <script src="src/platform.js?v=20261215a"></script>
-  <script src="src/vfx.js?v=20261215a"></script>
-  <script src="src/renderer.js?v=20261215a"></script>
-  <script src="src/input.js?v=20261215a"></script>
-  <script src="src/main.js?v=20261215a"></script>
+  <script src="spec/vfx-contract.js?v=20261216b"></script>
+  <script src="src/config.js?v=20261216b"></script>
+  <script src="src/theme.js?v=20261216b"></script>
+  <script src="src/hitfx.js?v=20261216b"></script>
+  <script src="src/rng.js?v=20261216b"></script>
+  <script src="src/audio.js?v=20261216b"></script>
+  <script src="src/layout.js?v=20261216b"></script>
+  <script src="src/fx.js?v=20261216b"></script>
+  <script src="src/core.js?v=20261216b"></script>
+  <script src="src/platform.js?v=20261216b"></script>
+  <script src="src/vfx.js?v=20261216b"></script>
+  <script src="src/renderer.js?v=20261216b"></script>
+  <script src="src/input.js?v=20261216b"></script>
+  <script src="src/main.js?v=20261216b"></script>
   <script>
     (function () {
       var boot = document.getElementById('boot');
+      // 构建号只有 <meta name="cbh-build"> 一处真源：渲染层用它画右下角角标
+      var meta = document.querySelector('meta[name="cbh-build"]');
+      if (meta) window.CBH_BUILD = meta.getAttribute('content') || '';
       try {
         CBH.Main.start();
         if (boot) boot.style.display = 'none';

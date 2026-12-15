@@ -111,10 +111,20 @@ test('假 tt 环境完整冒烟', async () => {
   assert.equal(app.platform.kind, 'tt');
   assert.ok(canvas.width > 0, 'tt Canvas 应被初始化');
 
-  const scale = Math.min(VIEW.width / 720, VIEW.height / 1280);
-  const offX = (VIEW.width - 720 * scale) / 2;
-  const offY = (VIEW.height - 1280 * scale) / 2;
+  // 视口映射取渲染层真实值（长屏会纵向延展，写死 min(720,1280) 会点空）
+  const r = app.renderer;
+  const scale = r.scale;
+  const offX = r.offsetX;
+  const offY = r.offsetY;
   function css(x, y) { return { x: x * scale + offX, y: y * scale + offY }; }
+  /** 点 layout 里的矩形/圆形中心，避免把设计坐标写死进测试 */
+  function tapRect(rect) {
+    const lx = rect.w == null ? rect.x : rect.x + rect.w / 2;
+    const ly = rect.h == null ? rect.y : rect.y + rect.h / 2;
+    tap(lx, ly);
+  }
+  const L = app.Layout ? app.Layout.L : global.CBH.Layout.L;
+  const Layout = app.Layout || global.CBH.Layout;
 
   function frames(n) {
     for (let i = 0; i < n; i++) {
@@ -137,13 +147,13 @@ test('假 tt 环境完整冒烟', async () => {
   assert.equal(app.screen, 'menu');
 
   // 首次进入 → 引导
-  tap(360, 942);
+  tapRect(L.menu.start);
   frames(2);
   assert.equal(app.screen, 'tutorial');
   assert.equal(storage.cbh_tutorial, undefined);
 
   // 引导 → 战斗
-  tap(360, 1075);
+  tapRect(L.tutorial.go);
   frames(2);
   assert.equal(app.screen, 'battle');
   assert.equal(app.core.state, 'battle');
@@ -155,22 +165,22 @@ test('假 tt 环境完整冒烟', async () => {
   assert.ok(state1.enemyCount > 0, '应有敌人入场');
 
   // 技能按钮
-  tap(318, 1082);
+  tapRect(L.dash);
   frames(2);
   assert.ok(app.core.player.dashCd > 0, '突刺应进入冷却');
 
   // 暂停 / 恢复
-  tap(646, 56);
+  tapRect(L.pause);
   frames(2);
   assert.equal(app.core.state, 'paused');
-  tap(360, 641);
+  tapRect(L.pauseMenu.resume);
   frames(2);
   assert.equal(app.core.state, 'battle');
 
   // 切后台自动暂停
   global.__cbhOnHide();
   assert.equal(app.core.state, 'paused');
-  tap(360, 641);
+  tapRect(L.pauseMenu.resume);
   frames(2);
 
   // 清波 → 三选一 → 选卡
@@ -179,7 +189,7 @@ test('假 tt 环境完整冒烟', async () => {
   frames(2);
   assert.equal(app.core.state, 'upgrade');
   assert.equal(app.core.upgradeChoices.length, 3);
-  tap(360, 457);
+  tapRect(Layout.upgradeCardRect(0));
   frames(2);
   assert.equal(app.core.state, 'battle');
   assert.equal(app.core.wave, 2);
@@ -191,14 +201,14 @@ test('假 tt 环境完整冒烟', async () => {
   frames(2);
   assert.equal(app.core.state, 'lose');
 
-  tap(360, 845);
+  tapRect(L.result.revive);
   frames(2);
   assert.equal(app.mockAd.active, true);
   assert.equal(app.mockAd.kind, 'revive');
 
   frames(200);
   assert.ok(app.mockAd.remain <= 0, 'Mock 倒计时应结束');
-  tap(360, 996);
+  tapRect(L.mockAd.skip);
   frames(4);
   assert.equal(app.core.state, 'battle');
   assert.equal(app.core.reviveUsed, true);

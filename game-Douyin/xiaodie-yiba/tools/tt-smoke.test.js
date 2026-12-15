@@ -168,11 +168,12 @@ async function run() {
   assert.ok(app.tapById('btn-rules-close'), 'tap rules close');
   assert.strictEqual(app.state.rulesOpen, false, 'rules modal should close');
 
-  // 3. 开始对局（默认 4 人 + 快攻模式，走真实入口）
+  // 3. 开始对局（新玩家首局自动 2 人快攻 + 引导）
   assert.ok(app.tapById('btn-start'), 'tap start');
   assert.strictEqual(app.state.screen, 'playing', 'should enter playing screen');
   assert.ok(app.state.match, 'match should be created');
-  assert.strictEqual(app.state.mode, 'blitz', 'match should keep selected mode');
+  assert.strictEqual(app.state.mode, 'blitz', 'first match should be blitz');
+  assert.strictEqual(app.state.match.players.length, 2, 'first match should be 2 players');
   assert.strictEqual(app.state.match.deckSize, 12, 'blitz deck should be 12 cards');
   assert.strictEqual(app.state.match.players[0].deck.length, 12, 'hand should hold 12 cards');
   assert.ok(app.state.aiLevel >= 1 && app.state.aiLevel <= 3, 'ai level should be in range');
@@ -214,12 +215,11 @@ async function run() {
     assert.strictEqual(app.state.history.length, 1, 'history should record one snapshot');
   }
 
-  // 5. 提示（首次免费）
+  // 5. 提示（新手前几局有 2 次免费）
   await waitForHuman(app);
-  app.actions.hintFreeUsed = false;
   if (app.state.match && !app.state.match.ended) {
     await app.actions.requestHint();
-    assert.strictEqual(app.state.hintFreeUsed, true, 'free hint should be consumed');
+    assert.ok(app.state.hintFreeUsed >= 1, 'free hint should be consumed');
   }
 
   // 6. 自动打完 → 结算 → Mock 激励视频翻倍
@@ -240,7 +240,7 @@ async function run() {
   // 7. 回溯一手（需要输局 + 有快照）
   var probe = App.createApp(Platform.createPlatform(createFakeHost()), { aiDelayMin: 1, aiDelayMax: 2 });
   probe.render();
-  probe.actions.debugStartMatch(3, 42);
+  probe.actions.debugStartMatch(3, 1);
   probe.render();
   await waitForHuman(probe);
   // 先走一手真实落子，产生回溯所需的回合快照
@@ -254,11 +254,16 @@ async function run() {
   }
   probe.render();
   assert.ok(probe.state.history.length > 0, 'placing a card should record a snapshot');
-  await sleep(10);
   probe.actions.debugAutoPlayAll();
   probe.render();
   assert.strictEqual(probe.state.showResult, true, 'probe match should settle');
   var lost = probe.state.result.winnerIndexes.indexOf(0) < 0;
+  console.log('[smoke] revive probe', JSON.stringify({
+    lost: lost,
+    history: probe.state.history.length,
+    winners: probe.state.result.winnerIndexes,
+    ranking: probe.state.result.ranking.map(function (r) { return r.name + ':' + r.dots; }),
+  }));
   if (lost && probe.state.history.length > 0) {
     assert.ok(hasId(probe, 'btn-revive'), 'losing result should expose revive');
     probe.tapById('btn-revive');

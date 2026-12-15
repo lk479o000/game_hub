@@ -28,10 +28,21 @@
     audio: 'cbh_audio',
     best: 'cbh_best',
     tutorial: 'cbh_tutorial',
+    coach: 'cbh_coach',
     settings: 'cbh_settings',
     difficulty: 'cbh_difficulty',
     records: 'cbh_records'
   };
+
+  /**
+   * 首局教练：三步走完就算学会开局（合成 → 出阵 → 回防）。
+   * 事件驱动而不是按时间弹窗，玩家做到哪一步就进哪一步；走完写 localStorage，不再出现。
+   */
+  var COACH_STEPS = [
+    '合成：点第一张兵符，再点同兵种同级的第二张',
+    '出阵：点兵符选中，再点棋盘一格，让他替你守一路',
+    '护幼：阿斗掉命就输，用威喝把敌人拉到自己身上'
+  ];
 
   var SETTINGS_DEFAULT = { audio: true, shake: true, damage: true };
   var RATING_ORDER = 'SABCD';
@@ -67,10 +78,18 @@
 
     var s = platform.getSize();
     this.renderer.resize(s.width, s.height, s.dpr);
+    // 长屏会把棋盘整体下移（layout.fit），阿斗的营位必须跟着走
+    this.core.adou.y = Config.ADOU.camp.y;
 
     this.screen = 'menu';
     this.tutorialReturn = 'menu';
     this.tutorialSeen = platform.storage.get(STORAGE.tutorial, '0') === '1';
+    // 首局教练：没走完之前，前两波按新手护航出怪（见 Config.NOVICE）
+    this.coach = {
+      active: platform.storage.get(STORAGE.coach, '0') !== '1',
+      step: 0
+    };
+    this.coachTotal = COACH_STEPS.length;
     // 设置：兼容旧的单音频开关
     var saved = parseJson(platform.storage.get(STORAGE.settings, ''), null);
     this.settings = {
@@ -121,6 +140,7 @@
 
     platform.onResize(function (w, h, dpr) {
       self.renderer.resize(w, h, dpr);
+      if (self.core && self.core.adou) self.core.adou.y = Config.ADOU.camp.y;
     });
 
     root.__cbhOnHide = function () {
@@ -162,6 +182,10 @@
         snap.toast = self.toast.text;
         snap.loseReason = self.core.lastLoseReason;
         snap.loseSource = self.core.lastAdouSource;
+        snap.lastPlayerSource = self.core.lastPlayerSource || '';
+        snap.loseAdvice = self.core.state === 'lose' ? self.core.loseAdvice() : null;
+        snap.coach = { active: self.coach.active, step: self.coach.step, total: self.coachTotal, text: self.coachText() };
+        snap.reinforceT = +(self.core.reinforceT || 0).toFixed(2);
         return snap;
       },
       startRun: function () { self.beginRun(); },
@@ -407,10 +431,37 @@
     this.toast.t = time || 2.2;
   };
 
+  App.prototype.coachText = function () {
+    if (!this.coach || !this.coach.active) return '';
+    return COACH_STEPS[this.coach.step] || '';
+  };
+
+  /** 教练推进：只认「那一步真的做出来了」的事件，不认时间 */
+  App.prototype.coachEvent = function (type) {
+    if (!this.coach || !this.coach.active) return;
+    var step = this.coach.step;
+    var hit = step === 0 ? type === 'tileMerge'
+      : step === 1 ? type === 'tileDeploy'
+        : (type === 'taunt' || type === 'adouGuard');
+    if (!hit) return;
+    this.coach.step++;
+    if (this.coach.step >= this.coachTotal) {
+      this.coach.active = false;
+      this.platform.storage.set(STORAGE.coach, '1');
+      this.toastMsg('教练完成 · 之后按你自己的打法突围', 2.6);
+      this.play('upgrade', 0);
+    } else {
+      this.toastMsg('教练 ' + (this.coach.step + 1) + '/' + this.coachTotal + ' · ' + this.coachText(), 2.8);
+      this.play('click', 0);
+    }
+  };
+
   App.prototype.beginRun = function () {
     var seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.seed = seed;
-    this.core = new Core.GameCore({ seed: seed, difficulty: this.difficultyId });
+    // 每局按 localStorage 重新判定教练状态：走完就不再出现，没走完下一局接着教
+    this.coach.active = this.platform.storage.get(STORAGE.coach, '0') !== '1';
+    this.core = new Core.GameCore({ seed: seed, difficulty: this.difficultyId, novice: this.coach.active });
     this.fx.reset();
     this.fx.settings = this.settings;
     this.vfx.stopAll();
@@ -891,6 +942,7 @@
           this.toastMsg('威喝：敌人转向赵云' +
             (ev.pulled ? '（' + ev.pulled + ' 人）' : '') +
             (ev.volley ? ' · 营地齐射 ' + ev.volley + ' 箭' : ''), 1.8);
+          this.coachEvent('taunt');
           break;
         case 'campVolley':
           this.play('arrow', 60);
@@ -899,6 +951,7 @@
           this.play('shield', 0);
           this.platform.vibrate('light');
           this.toastMsg('守营友军代阿斗挡下一击（第 ' + ev.total + ' 次）', 1.8);
+          this.coachEvent('adouGuard');
           break;
         case 'companionHurt':
           this.play('hurt', 120);
@@ -924,6 +977,7 @@
         case 'dropCollect': this.play('pickup', 80); break;
         case 'tileMerge':
           this.play('upgrade', 60);
+          this.coachEvent('tileMerge');
           break;
         case 'tileDeploy':
           this.play('shout', 60);
@@ -931,6 +985,7 @@
             (ev.rarityName ? ' · ' + ev.rarityName : '') +
             (ev.roleName ? ' · ' + ev.roleName : '') +
             (ev.rarityScore ? '（军功 +' + ev.rarityScore + '）' : ''), 1.8);
+          this.coachEvent('tileDeploy');
           break;
         case 'recruit':
           this.play('pickup', 60);
@@ -1019,6 +1074,8 @@
       this.vfx.update(dt);
       if (this.hitfx) this.hitfx.update(dt);
       if (this.mockAd.active) this.updateMockAd(dt);
+      // 教练只覆盖开局阶段：4 分钟后收起（不写存储，下一局从当前步骤继续教）
+      if (this.coach.active && this.core.time > 240) this.coach.active = false;
     } else {
       this.fx.update(dt * 0.5);
       this.vfx.update(dt * 0.5);

@@ -43,6 +43,8 @@
     this.time = 0;
     this.difficultyId = options.difficulty || 'normal';
     this.difficulty = Config.getDifficulty(this.difficultyId);
+    // 首局新手护航：只影响前两波的出怪密度与「猎幼」行为，不改任何战斗数值
+    this.novice = !!options.novice;
     this.buildTags = { attack: 0, defense: 0, escort: 0 };
 
     this.player = null;
@@ -110,6 +112,8 @@
     this.winInfo = null;
     this.lastLoseReason = '';
     this.lastAdouSource = '';
+    this.lastPlayerSource = '';
+    this.reinforceT = 0;
     this.tauntTimer = 0;
     this.adouDanger = false;
     this.buildTags = { attack: 0, defense: 0, escort: 0 };
@@ -693,6 +697,15 @@
     // 挡住的一瞬间给阿斗一点缓冲，避免同一波敌人连续触发把守军全部耗光
     a.invuln = Math.max(a.invuln, 0.5);
     this.interceptCount = (this.interceptCount || 0) + 1;
+    // 护主回流：挡刀本身就是护幼流的续航来源，赵云在营前越能顶住
+    var back = this.stats.interceptHeal || 0;
+    if (back > 0 && this.player && this.player.hp > 0) {
+      var before = this.player.hp;
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + back);
+      if (this.player.hp > before) {
+        this.emit('playerHeal', { x: this.player.x, y: this.player.y, amount: this.player.hp - before });
+      }
+    }
     this.emit('adouGuard', {
       cid: best.id, x: a.x, y: a.y, cx: best.x, cy: best.y,
       source: source || '', stagger: best.stagger, total: this.interceptCount
@@ -755,6 +768,12 @@
     this.waveName = wave.name;
     this.waveTime = 0;
     this.spawnPlan = Config.expandWave(wave, this.difficulty);
+    // 首局新手护航：前两波每 4 个兵少 1 个，把「还没来得及合成/出阵」的窗口让出来
+    if (this.novice && Config.NOVICE.waves.indexOf(index) >= 0) {
+      var keep = Config.NOVICE.keepRatio || 0.75;
+      var stride = Math.max(2, Math.round(1 / (1 - keep)));   // 0.75 → 每 4 个丢 1 个
+      this.spawnPlan = this.spawnPlan.filter(function (s, i) { return i % stride !== stride - 1; });
+    }
     this.spawnIndex = 0;
     this.waveBanner = 2.4;
     this.waveTip = wave.tip || '';
@@ -970,7 +989,8 @@
       reason: this.lastLoseReason,
       source: this.lastAdouSource,
       score: this.score, time: this.time, kills: this.killCount,
-      rating: this.ratingInfo()
+      rating: this.ratingInfo(),
+      advice: this.loseAdvice()
     });
   };
 
@@ -990,6 +1010,45 @@
     }
     var letter = pts >= 105 ? 'S' : pts >= 88 ? 'A' : pts >= 72 ? 'B' : pts >= 56 ? 'C' : 'D';
     return { letter: letter, points: Math.round(pts), win: win };
+  };
+
+  /**
+   * 失败结算的归因与建议：标题（谁先倒） + 差距（差几命/几血） + 「下次这么打」。
+   * 纯数据、可 headless 断言，渲染层只负责排版。
+   */
+  GameCore.prototype.loseAdvice = function () {
+    var reason = this.lastLoseReason || '';
+    var out = { reason: reason, source: '', title: '', gap: '', tips: [] };
+    if (!reason) return out;
+    var source = reason === 'adou' ? (this.lastAdouSource || '') : (this.lastPlayerSource || '');
+    var base = Config.loseTips(reason, source);
+    out.source = source;
+    out.title = base.title;
+
+    // 差距：告诉玩家「离下一波/通关还差多少」，而不是只报一个 D
+    var hearts = this.adou ? this.adou.hearts : 0;
+    var max = this.adou ? this.adou.max : 0;
+    if (reason === 'adou') {
+      out.gap = '第 ' + this.wave + ' 波倒下 · 赵云还剩 ' +
+        Math.ceil(this.player ? this.player.hp : 0) + '/' + (this.stats ? this.stats.maxHp : 0) + ' 血';
+    } else {
+      out.gap = '第 ' + this.wave + ' 波倒下 · 阿斗还剩 ' + hearts + '/' + max + ' 命';
+    }
+    if (this.wave >= 6) out.gap += ' · 只差都督一口气';
+
+    var tips = base.tips.slice();
+    // 动态建议：按本局真实短板压一条最相关的在最上面
+    if (!this.companions || !this.companions.length) {
+      tips.unshift('整局没出阵：先放 Lv.1 兵符，友军能替你守一路');
+    } else if (reason === 'adou' && (this.interceptCount || 0) === 0) {
+      tips.unshift('把守营友军放在阿斗 225px 内，才能替他挨刀');
+    } else if (reason === 'hp' && !this.buildTags.defense) {
+      tips.unshift('一张生存牌都没拿：铁甲/回春能让血线撑到首领');
+    } else if (reason === 'hp' && this.wave >= 5) {
+      tips.unshift('第 5–6 波先破督战旗，圈内敌军伤害 +28%');
+    }
+    out.tips = tips.slice(0, 3);
+    return out;
   };
 
   /** 当前 build 路线（按已选强化数量） */
@@ -1194,6 +1253,7 @@
     p.invuln = Math.max(0, p.invuln - dt);
     this.companionMoveCd = Math.max(0, (this.companionMoveCd || 0) - dt);
     if (this.tauntTimer > 0) this.tauntTimer = Math.max(0, this.tauntTimer - dt);
+    if (this.reinforceT > 0) this.reinforceT = Math.max(0, this.reinforceT - dt);
     if (p.shieldTimer > 0) {
       p.shieldTimer -= dt;
       if (p.shieldTimer <= 0) {
@@ -1241,6 +1301,13 @@
       this.lastMoveX = ax;
       this.lastMoveY = ay;
       var speed = Config.PLAYER.speed * st.moveMul;
+      // 回防号令只快在「往回赶」：朝阿斗方向走时 +30%，围着营地绕不受影响
+      if (this.reinforceT > 0 && Config.ADOU.reinforce) {
+        var rdx = this.adou.x - p.x, rdy = this.adou.y - p.y;
+        var rd = Math.sqrt(rdx * rdx + rdy * rdy) || 1;
+        var toward = (ax * rdx + ay * rdy) / rd;
+        if (toward > 0.5 && rd > Config.ADOU.safeRadius) speed *= Config.ADOU.reinforce.speedMul;
+      }
       p.x += ax * speed * dt;
       p.y += ay * speed * dt;
       p.moveX = ax;
@@ -1590,6 +1657,14 @@
     }
   };
 
+  /**
+   * 首局前两波不出「猎幼」行为：教练还没教到回防。
+   * 只影响这几波兵选目标的倾向，不改伤害/血量。
+   */
+  GameCore.prototype.noviceHunterOff = function () {
+    return this.novice && !Config.NOVICE.hunter && Config.NOVICE.waves.indexOf(this.wave) >= 0;
+  };
+
   GameCore.prototype.spawnEnemy = function (type, side, atX, atY, hunter) {
     var def = Config.ENEMIES[type];
     if (!def) return null;
@@ -1643,7 +1718,10 @@
       chargeDirX: 0, chargeDirY: 0,
       pushX: 0, pushY: 0,
       strafe: this.rng.next() < 0.5 ? 1 : -1,
-      preferAdou: !!hunter || this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25),
+      // 首局前两波关掉「猎幼」倾向：阿斗被围是新手的第一个劝退点
+      preferAdou: !!hunter || (this.noviceHunterOff()
+        ? false
+        : this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25)),
       phase: 1,
       dead: false,
       stun: 0,
@@ -2164,6 +2242,12 @@
     if (this.state !== 'battle') return false;
     var p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0) return false;
+    // 退守营地：护幼流站在阿斗身边时要扛得住（只对护幼牌生效，其它路线倍率为 1）
+    var near = this.stats.nearAdouArmor;
+    if (near && near !== 1 && this.adou) {
+      var adx = p.x - this.adou.x, ady = p.y - this.adou.y;
+      if (Math.sqrt(adx * adx + ady * ady) <= Config.ADOU.safeRadius) amount = amount * near;
+    }
     var left = amount;
     if (p.shieldHp > 0) {
       var absorbed = Math.min(p.shieldHp, left);
@@ -2193,6 +2277,8 @@
     if (left > 0) {
       p.hp -= left;
       p.invuln = Config.PLAYER.hitInvuln;
+      // 记下「真正打穿赵云」的来源：结算建议要按来源给，不能只写「力竭」
+      this.lastPlayerSource = source ? (source.type || 'unknown') : 'arrow';
       this.emit('playerHurt', { x: p.x, y: p.y, amount: left, hp: p.hp });
       if (p.hp <= 0) {
         p.hp = 0;
@@ -2223,6 +2309,13 @@
       x: a.x, y: a.y, hearts: a.hearts, max: a.max,
       source: this.lastAdouSource, danger: this.adouDanger
     });
+    // 回防号令：掉命之后立刻给一个「还追得回来」的窗口（移速 +30% / 威喝早 1.5s 好）
+    var rf = Config.ADOU.reinforce;
+    if (rf && a.hearts > 0) {
+      this.reinforceT = rf.time;
+      if (this.player) this.player.tauntCd = Math.max(0, this.player.tauntCd - rf.tauntCut);
+      this.emit('reinforce', { x: a.x, y: a.y, time: rf.time, hearts: a.hearts });
+    }
     if (a.hearts <= 0) {
       a.hearts = 0;
       this.lose('adou');

@@ -153,6 +153,112 @@
     ]
   };
 
+  /**
+   * 失败结算的「下次这么打」：按「谁先倒下 + 最后一击来源」给可执行动作。
+   * 只写玩家下一局真的能做的事（站位/按键/选牌），不写「多练练」这类空话；
+   * 每条尽量 ≤ 24 字，保证 720 宽结算面板一行放得下。
+   */
+  var LOSE_TIPS = {
+    hp: {
+      title: '赵云力竭',
+      tips: [
+        '血线过半就回营，伤药/回春比硬顶划算',
+        '护盾留给箭雨与首领读招，别一见 CD 就交'
+      ]
+    },
+    'hp:arrow': {
+      title: '赵云被流矢磨死',
+      tips: [
+        '先点掉弓手，箭来时侧移，站桩最耗血',
+        '护盾留在齐射前后开，能吃掉一轮箭'
+      ]
+    },
+    'hp:charge': {
+      title: '赵云被冲锋撞穿',
+      tips: [
+        '看到直线预警就横向走位，别正对着顶',
+        '冲锋前 0.8s 是读招，够你侧移两步'
+      ]
+    },
+    'hp:spear': {
+      title: '赵云被枪兵围死',
+      tips: [
+        '被围住先突刺拉开，再用横扫一次扫多个',
+        '重击抬枪可以打断枪兵的围攻节奏'
+      ]
+    },
+    'hp:shield': {
+      title: '赵云被盾卫磨死',
+      tips: [
+        '盾卫有 35% 减伤，绕背或等重击再打',
+        '盾击红圈缩到一半就离开正面'
+      ]
+    },
+    'hp:boss': {
+      title: '赵云倒在都督手上',
+      tips: [
+        '都督读招时绕背打，正面吃横扫很亏',
+        '先破督战旗：圈内敌军伤害 +28%'
+      ]
+    },
+    adou: {
+      title: '阿斗失守',
+      tips: [
+        '阿斗附近常留 1 名守营友军，并留一手威喝',
+        '阿斗掉到 2 命时，威喝能立刻把追兵拉走'
+      ]
+    },
+    'adou:arrow': {
+      title: '阿斗倒在流矢下',
+      tips: [
+        '把守营友军放在阿斗正前方，箭会先打他',
+        '弓手一露面就先点掉，别等箭攒成雨'
+      ]
+    },
+    'adou:charge': {
+      title: '阿斗被轻骑撞倒',
+      tips: [
+        '轻骑锁定一条直线，别让阿斗站在线上',
+        '看到红色冲锋道就站到阿斗和骑兵之间'
+      ]
+    },
+    'adou:spear': {
+      title: '阿斗被猎幼兵追上',
+      tips: [
+        '猎幼兵专冲阿斗：用威喝把它们拉到自己身上',
+        '营地前留一名守营友军，他能代阿斗挨一刀'
+      ]
+    },
+    'adou:boss': {
+      title: '阿斗被都督贴身',
+      tips: [
+        '都督贴到阿斗身边先威喝，再拉开距离',
+        '别让阿斗和你站在同一条直线上'
+      ]
+    },
+    'adou:sweep': {
+      title: '阿斗被横扫波及',
+      tips: [
+        '都督横扫有红圈，把阿斗挡在圈外',
+        '横扫前先威喝，把都督拉离营地'
+      ]
+    },
+    'adou:slam': {
+      title: '阿斗被盾击波及',
+      tips: [
+        '站到盾卫和阿斗中间，别让它贴到营地',
+        '盾击读条 0.85s，够你回防挡一下'
+      ]
+    },
+    'adou:shield': {
+      title: '阿斗被盾卫贴身',
+      tips: [
+        '盾卫走得慢，提前拦在营地前',
+        '突刺撞开它，别让它站到阿斗旁边'
+      ]
+    }
+  };
+
   var COLORS = {
     ink: '#241c17',
     inkSoft: '#4a3a2d',
@@ -226,8 +332,18 @@
     hitInvuln: 1.8,
     regenInterval: 45,
     safeRadius: 88,
-    fleeSpeed: 58
+    fleeSpeed: 58,
+    // 回防号令：阿斗掉命后的 1.6s 内赵云移速 +30%、威喝冷却立减 1.5s。
+    // 这是「掉命 → 立刻能补救」的反馈，不改变掉命本身，也不动难度曲线。
+    reinforce: { time: 1.6, speedMul: 1.3, tauntCut: 1.5 }
   };
+
+  /**
+   * 首局新手护航：只在「教练三步没走完」的第一次游戏里生效。
+   * 前两波不出「猎幼」行为、每 4 个兵少 1 个，让第一次打开游戏的玩家
+   * 有机会摸到合成与出阵；第 3 波起与正式难度完全一致。
+   */
+  var NOVICE = { waves: [1, 2, 3], keepRatio: 0.75, hunter: false };
 
   var ENEMIES = {
     spear: {
@@ -633,15 +749,15 @@
     },
     {
       id: 'ward', cat: 'escort', name: '护佑', glyph: '佑',
-      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%，守营挡刀硬直 -40%',
+      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%，守营挡刀硬直 -40%，挡刀回血 4',
       down: '攻击力 -8%',
-      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.guardStaggerMul *= 0.6; s.guardEnabled = true; s.damageMul *= 0.92; }
+      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.guardStaggerMul *= 0.6; s.guardEnabled = true; s.interceptHeal += 4; s.damageMul *= 0.92; }
     },
     {
       id: 'mirror', cat: 'escort', name: '护心镜', glyph: '镜',
-      up: '护盾量 +40，护盾冷却 -25%',
+      up: '护盾量 +40，护盾冷却 -25%，挡箭伤害 -25%',
       down: '攻击力 -8%',
-      apply: function (s) { s.shieldAmount += 40; s.shieldCdMul *= 0.75; s.guardEnabled = true; s.damageMul *= 0.92; }
+      apply: function (s) { s.shieldAmount += 40; s.shieldCdMul *= 0.75; s.blockMul *= 0.75; s.guardEnabled = true; s.damageMul *= 0.92; }
     },
     {
       id: 'awe', cat: 'escort', name: '威震', glyph: '威',
@@ -670,22 +786,27 @@
     defense: {
       id: 'evo-defense', cat: 'defense', need: 3, name: '长坂壁', glyph: '壁',
       title: '铁壁 · 长坂壁', short: '铁壁',
-      up: '护盾量 +30、冷却 -20%；护盾碎裂时冲击波（70 伤害 / 95px）',
+      up: '护盾量 +30、冷却 -20%；护盾碎裂冲击波（70 伤害 / 95px）；阿斗受击无敌 +0.8s，守营友军可挡刀',
       apply: function (s) {
         s.shieldAmount += 30;
         s.shieldCdMul *= 0.8;
         s.shieldBurst = { damage: 70, radius: 95 };
+        // 铁壁流也要有护幼答案：质变后阿斗挨打多 0.5s 无敌（站位靠守营时还能代挡）
+        s.adouInvulnBonus += 0.8;
+        s.guardEnabled = true;
       }
     },
     escort: {
       id: 'evo-escort', cat: 'escort', need: 3, name: '长坂令', glyph: '令',
       title: '护幼 · 长坂令', short: '护幼',
-      up: '营地守军改双箭、射速 +60%；守营友军开火间隔 -35%；挡刀硬直再 -25%',
+      up: '营地守军改双箭、射速 +60%；守营友军开火间隔 -35%；挡刀回血 5，贴身阿斗时受伤 -22%',
       apply: function (s) {
         s.campArrows += 1;
         s.campFireMul *= 0.62;
         s.companionFireMul *= 0.65;
         s.guardStaggerMul *= 0.75;
+        s.interceptHeal += 5;
+        s.nearAdouArmor *= 0.78;
       }
     }
   };
@@ -747,7 +868,11 @@
       shieldBurst: null,    // 铁壁·长坂壁：护盾碎裂冲击波 { damage, radius }
       campArrows: 1,        // 护幼·长坂令：营地守军每次射几箭
       campFireMul: 1,       // 护幼·长坂令：营地守军射击间隔倍率
-      companionFireMul: 1   // 护幼·长坂令：友军开火间隔倍率
+      companionFireMul: 1,  // 护幼·长坂令：友军开火间隔倍率
+      // 护主回流：守营友军每替阿斗挡下一刀，赵云回多少血（护幼流自己的续航）
+      interceptHeal: 0,
+      // 退守营地：赵云在阿斗身边（ADOU.safeRadius 内）时受到伤害的倍率
+      nearAdouArmor: 1
     };
   }
 
@@ -808,6 +933,13 @@
     return 1;
   }
 
+  /** 失败建议：先找「原因 + 来源」的精确条目，再退回按原因分类的通用条目 */
+  function loseTips(reason, source) {
+    var key = source ? reason + ':' + source : reason;
+    var hit = LOSE_TIPS[key] || LOSE_TIPS[reason] || LOSE_TIPS.hp;
+    return { title: hit.title, tips: hit.tips.slice() };
+  }
+
   return {
     ELITES: ELITES,
     LOGICAL: LOGICAL,
@@ -834,11 +966,14 @@
     DIFFICULTIES: DIFFICULTIES,
     SPAWN_WARN: SPAWN_WARN,
     AUDIO: AUDIO,
+    LOSE_TIPS: LOSE_TIPS,
+    NOVICE: NOVICE,
     baseStats: baseStats,
     expandWave: expandWave,
     wavePressure: wavePressure,
     waveComposition: waveComposition,
     getDifficulty: getDifficulty,
-    difficultyIndex: difficultyIndex
+    difficultyIndex: difficultyIndex,
+    loseTips: loseTips
   };
 });
