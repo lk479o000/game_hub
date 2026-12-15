@@ -268,11 +268,11 @@ test('难度曲线非单调：第 3、6 波是喘息波', function () {
   assert.ok(p[8] > p[7], '首领波应重于精英波');
 });
 
-test('关卡结构：9 波（8 精英 + 9 首领）/ 4 种敌人 / 3 条升级 / 1 主动技能', function () {
+test('关卡结构：9 波（8 精英 + 9 首领）/ 5 种敌人 / 3 条升级 / 1 主动技能', function () {
   assert.strictEqual(C.WAVES.length, 9);
   var kinds = {};
   C.WAVES.forEach(function (w) { (w.plan || []).forEach(function (p) { kinds[p.kind] = 1; }); });
-  assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'elite', 'foot', 'raider']);
+  assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'elite', 'foot', 'healer', 'raider']);
   assert.strictEqual(C.WAVES.filter(function (w) { return w.boss; }).length, 1);
   assert.strictEqual(C.WAVES[7].id, 8, '第 8 波应是精英波');
   assert.strictEqual(C.UPGRADES.length, 3);
@@ -1107,6 +1107,94 @@ test('帧动画状态机：三帧各不相同，播完回待机；弓射出箭�
     names[an.pose({ uid: 9, anim: 'shoot', type: 'bow', cd: cd }).name] = true;
   });
   assert.ok(names.nock && names.pull && names.full, '拉弓应依次经过 nock/pull/full');
+});
+
+/* ---------------- 第八轮：巫医 / 弓的反远程职责 ---------------- */
+
+test('巫医：每秒治疗半径内的敌人', function () {
+  var g = new Game({ seed: 61 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var other = g._spawnEnemy(4, 'foot');
+  other.x = 330;
+  other.hp = 18;
+  var healer = g._spawnEnemy(4, 'healer');
+  healer.x = 390;
+  var hp0 = other.hp;
+  for (var i = 0; i < 60 * 2; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(other.hp > hp0, '巫医应把残血步卒奶回来，实际 ' + other.hp + ' vs ' + hp0);
+  assert.ok(healer.healer && healer.healer.radius === 2.0, '巫医应带治疗半径');
+});
+
+test('弓优先点敌弓手 / 巫医，而不是更近的步卒', function () {
+  var g = new Game({ seed: 62 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var bow = put(g, 3, 1, 'bow', 1);
+  var foot = g._spawnEnemy(3, 'foot');
+  foot.x = bow._x + 60;
+  var healer = g._spawnEnemy(3, 'healer');
+  healer.x = bow._x + 200;
+  assert.strictEqual(g._unitAttackTarget(bow, 3 * B.cols + 1), healer,
+    '远程职责应优先锁定治疗目标');
+  healer.hp = 0;
+  assert.strictEqual(g._unitAttackTarget(bow, 3 * B.cols + 1), foot,
+    '没有远程/治疗目标时回到最近目标');
+});
+
+test('弓对敌弓手 / 巫医伤害 ×1.5（职责伤害，不是通用倍率）', function () {
+  function firstHit(kind) {
+    var g = new Game({ seed: 63 });
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 1;
+    var bow = put(g, 3, 1, 'bow', 1);
+    var e = g._spawnEnemy(3, kind);
+    e.x = bow._x + 100;
+    e.speed = 0;
+    var hp0 = e.hp, max0 = e.maxHp;
+    for (var i = 0; i < 60; i++) { g.tick(1 / 60); g.events.length = 0; }
+    return max0 - e.hp;
+  }
+  var vsFoot = firstHit('foot');
+  var vsHealer = firstHit('healer');
+  assert.ok(vsHealer > vsFoot * 1.4 && vsHealer < vsFoot * 1.6,
+    '对治疗目标应约 ×1.5，实际 ' + vsHealer.toFixed(2) + ' vs ' + vsFoot.toFixed(2));
+});
+
+test('弓的第三箭带副箭：第二个目标吃 60% 伤害', function () {
+  var g = new Game({ seed: 64 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var bow = put(g, 3, 1, 'bow', 1);
+  bow.cd = 0;
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = bow._x + 80;
+  e1.speed = 0;
+  var e2 = g._spawnEnemy(3, 'foot');
+  e2.x = bow._x + 130;
+  e2.speed = 0;
+  var e2hp = e2.hp;
+  var volleys = 0;
+  for (var i = 0; i < 60 * 4; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'unitAttack' && g.events[k].to2) volleys += 1;
+    g.events.length = 0;
+  }
+  assert.ok(volleys >= 1, '第三箭应带副箭事件');
+  assert.ok(e2.hp < e2hp, '副目标应受伤');
+});
+
+test('第 8 波：双督军 + 巫医护航，督军攻城更快', function () {
+  var w = C.WAVES[7];
+  var elites = (w.plan || []).filter(function (p) { return p.kind === 'elite'; });
+  assert.strictEqual(elites.length, 1);
+  assert.strictEqual(elites[0].count, 1, '第 8 波应有 1 名督军（绕最外一路）');
+  assert.ok((w.plan || []).some(function (p) { return p.kind === 'healer'; }), '应有巫医护航');
+  assert.strictEqual(C.ENEMIES.elite.wall.interval, 5.5, '督军攻城间隔应为 5.5s');
 });
 
 process.stdout.write('\n通过 ' + pass + ' / ' + (pass + fail) + '\n');

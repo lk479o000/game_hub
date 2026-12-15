@@ -133,6 +133,10 @@
           case 'unitGone':
             fx.inkBurst(ev.x, ev.y, 4, 'rgba(47,79,122,0.5)', 50);
             break;
+          case 'heal':
+            fx.ring(ev.x, ev.y, 'rgba(63,111,90,0.7)', 54, 3);
+            fx.popText(ev.x, ev.y - 30, '+' + ev.amount, '#3f6f4a', 14);
+            break;
           case 'merge':
             var r1 = WorldMod.cellRect(ev.lane, ev.col);
             var mcx = r1.x + 45, mcy = r1.y + 45;
