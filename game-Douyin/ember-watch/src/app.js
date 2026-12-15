@@ -10,6 +10,7 @@
       require('./core/battle'),
       require('./core/tutorial'),
       require('./core/monetize'),
+      require('./core/talents'),
       require('./render/layout'),
       require('./render/effects'),
       require('./render/painter')
@@ -22,13 +23,14 @@
       root.EmberWatch.Battle,
       root.EmberWatch.Tutorial,
       root.EmberWatch.Monetize,
+      root.EmberWatch.Talents,
       root.EmberWatch.Layout,
       root.EmberWatch.Effects,
       root.EmberWatch.Painter
     );
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this,
-function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
+function (C, Sigils, Battle, Tutorial, Monetize, Talents, UI, Effects, Painter) {
   'use strict';
 
   var STORAGE_MUTED = 'ember:muted';
@@ -37,6 +39,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
   var STORAGE_PROGRESS = 'ember:progress';
   var STORAGE_TUTORIAL = 'ember:tutorial';
   var STORAGE_MONTHCARD = 'ember:monthcard';
+  var STORAGE_TALENTS = 'ember:talents';
+  var STORAGE_CLEARED = 'ember:cleared';
 
   function bestKey(levelId) {
     return 'ember:best:' + levelId;
@@ -115,6 +119,18 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     // mock 广告遮罩（本地倒计时，不发真实请求）
     this.ad = null;
     this.monthCard = Monetize.parseMonthCard(this.adapter.storage.get(STORAGE_MONTHCARD));
+
+    // 局外养成（v2.14）：首次通关累计「守夜印记」，可随时免费重置天赋
+    this.cleared = Talents.parseCleared(this.adapter.storage.get(STORAGE_CLEARED));
+    this.talents = Talents.parse(this.adapter.storage.get(STORAGE_TALENTS));
+    // 旧存档迁移：v2.13 及以前只存了「解锁到第几关」，没有首通清单；
+    // 解锁数 = 已通关数（只有通关才会解锁下一关），据此补出一份首通记录。
+    if (!this.cleared.length && this.unlocked > 0) {
+      for (var clearedIndex = 0; clearedIndex < this.unlocked; clearedIndex++) {
+        this.cleared.push(C.LEVELS[clearedIndex].id);
+      }
+      this.saveTalents();
+    }
 
     this.muted = this.adapter.storage.get(STORAGE_MUTED) === '1';
     this.guideSeen = this.adapter.storage.get(STORAGE_GUIDE) === '1';
@@ -337,6 +353,30 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       if (UI.pointInRect(p.x, p.y, UI.start.guide)) {
         this.playSound('click');
         this.screen = 'guide';
+        return;
+      }
+      if (UI.pointInRect(p.x, p.y, UI.start.talents)) {
+        this.playSound('click');
+        this.openTalents();
+        return;
+      }
+      return;
+    }
+
+    if (this.screen === 'talents') {
+      for (var t = 0; t < Talents.BRANCHES.length; t++) {
+        if (UI.pointInRect(p.x, p.y, this.talentRow(t))) {
+          this.upgradeTalent(Talents.BRANCHES[t].id);
+          return;
+        }
+      }
+      if (UI.pointInRect(p.x, p.y, UI.talents.reset)) {
+        this.resetTalents();
+        return;
+      }
+      if (UI.pointInRect(p.x, p.y, UI.talents.back)) {
+        this.playSound('click');
+        this.screen = 'start';
         return;
       }
       return;
@@ -758,11 +798,14 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     }
     var col = index % 2;
     var line = Math.floor(index / 2);
+    // 12 关以内用 78px 卡片；13 关起压到 70px / 76px 行距，避免第 7 行压住月卡入口
+    var compact = C.LEVELS.length > 12;
     var w = 204;
-    var h = 78;
+    var h = compact ? 70 : 78;
+    var top = compact ? 184 : 190;
     return {
       x: 30 + col * 216,
-      y: 190 + line * (h + 8),
+      y: top + line * (h + 6),
       w: w,
       h: h
     };
@@ -1023,7 +1066,8 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         ? ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0)
         : (seed >>> 0),
       levelIndex: this.levelIndex,
-      loadout: this.loadout
+      loadout: this.loadout,
+      talents: this.talents
     });
     UI.setLayout(level);
     this.screen = 'playing';
@@ -1063,6 +1107,92 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
       && this.levelIndex + 1 < C.LEVELS.length;
   };
 
+  /* --------------------------- 局外养成：守夜人天赋 --------------------------- */
+
+  /** 可用印记 = 首次通关数 × 2 − 已花费 */
+  App.prototype.marksAvailable = function () {
+    return Talents.available(this.talents, this.cleared.length);
+  };
+
+  App.prototype.saveTalents = function () {
+    this.adapter.storage.set(STORAGE_TALENTS, Talents.serialize(this.talents));
+    this.adapter.storage.set(STORAGE_CLEARED, JSON.stringify(this.cleared));
+  };
+
+  /** 卡片热区（整张卡都能点，右侧另有 + 号提示） */
+  App.prototype.talentRow = function (index) {
+    var card = UI.talents.card;
+    return {
+      x: card.x,
+      y: card.y + index * (card.h + card.gap),
+      w: card.w,
+      h: card.h
+    };
+  };
+
+  App.prototype.upgradeTalent = function (id) {
+    var result = Talents.upgrade(this.talents, id, this.cleared.length);
+    if (!result.ok) {
+      this.playSound('error');
+      this.showToast(result.reason === 'max' ? '这条天赋已经满级'
+        : ('守夜印记不足（需要 ' + (result.need || 1) + '）'), 'warn');
+      return false;
+    }
+    this.talents = result.state;
+    this.saveTalents();
+    this.playSound('merge');
+    this.showToast(Talents.branchOf(id).name + ' 提升到 ' + result.level + ' 级');
+    return true;
+  };
+
+  App.prototype.resetTalents = function () {
+    if (Talents.spent(this.talents) === 0) {
+      this.showToast('还没有投入印记', 'warn');
+      return;
+    }
+    this.talents = Talents.reset();
+    this.saveTalents();
+    this.playSound('click');
+    this.showToast('已重置天赋，印记全部返还');
+  };
+
+  App.prototype.openTalents = function () {
+    this.screen = 'talents';
+    this.selection = null;
+    this.shopType = null;
+  };
+
+  /** 供渲染层读取的天赋视图（不把 Talents 模块塞进 painter） */
+  App.prototype.talentView = function () {
+    var available = this.marksAvailable();
+    var spent = Talents.spent(this.talents);
+    var rows = [];
+    for (var i = 0; i < Talents.BRANCHES.length; i++) {
+      var def = Talents.BRANCHES[i];
+      var level = this.talents[def.id] || 0;
+      var check = Talents.canUpgrade(this.talents, def.id, this.cleared.length);
+      rows.push({
+        id: def.id,
+        name: def.name,
+        glyph: def.glyph,
+        desc: def.desc,
+        tip: def.tip,
+        level: level,
+        max: def.max,
+        cost: check.ok ? check.cost : 0,
+        canUpgrade: check.ok,
+        maxed: level >= def.max
+      });
+    }
+    return {
+      rows: rows,
+      available: available,
+      spent: spent,
+      cleared: this.cleared.length,
+      total: C.LEVELS.length
+    };
+  };
+
   App.prototype.finish = function () {
     if (!this.battle || this.screen !== 'playing') return;
     var summary = this.battle.getSummary();
@@ -1081,6 +1211,12 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         this.unlocked = next;
         this.newlyUnlocked = true;
         this.adapter.storage.set(STORAGE_PROGRESS, String(next));
+      }
+      // 首次通关给「守夜印记」，重复通关不再叠加（避免刷关卡刷天赋）
+      if (this.cleared.indexOf(level.id) < 0) {
+        this.cleared.push(level.id);
+        this.saveTalents();
+        this.showToast('首次通关 · 守夜印记 +' + Talents.MARKS_PER_CLEAR);
       }
     }
     this.screen = 'result';
@@ -1249,6 +1385,14 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.effects.text(bc.x, bc.y - 30, '堵塞 ' + e.lock + 's', '#ffb066', 11, -28);
           this.playSound('error');
           this.showToast('没有空格 · 空投箱压住了符印，' + e.lock + ' 秒不能充能');
+          break;
+        }
+        case 'affix': {
+          var affixDef = C.ELITE_AFFIXES[e.affix] || {};
+          this.effects.ring(pos.x, pos.y, 26, affixDef.color || '#f0d08a', 0.45, 2);
+          this.effects.sparks(pos.x, pos.y, affixDef.color || '#f0d08a', 8, 90);
+          this.effects.text(pos.x, pos.y - 30, affixDef.name || '词缀', affixDef.color || '#f0d08a', 11, -30);
+          this.playSound('merge');
           break;
         }
         case 'split': {

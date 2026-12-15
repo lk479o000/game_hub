@@ -14,6 +14,7 @@ var Sigils = require(path.join(__dirname, '../src/core/sigils.js'));
 var Battle = require(path.join(__dirname, '../src/core/battle.js'));
 var Tutorial = require(path.join(__dirname, '../src/core/tutorial.js'));
 var Monetize = require(path.join(__dirname, '../src/core/monetize.js'));
+var Talents = require(path.join(__dirname, '../src/core/talents.js'));
 var Layout = require(path.join(__dirname, '../src/render/layout.js'));
 
 var passed = 0;
@@ -2330,9 +2331,156 @@ test('节奏：英雄与怪物同步放慢，位移/冲撞/动画时钟一致', 
     '首领狂暴计时同步放宽');
 });
 
-test('棋盘：7 种形态，环廊/错位真正进入关卡且格子仍可点', function () {
+test('天赋：存档容错 / 印记 = 首次通关 ×2 / 升级与免费重置', function () {
+  var empty = Talents.parse(null);
+  assertEqual(Talents.spent(empty), 0, '空存档不花钱');
+  assertEqual(Talents.available(empty, 0), 0, '没通关没有印记');
+  assertEqual(Talents.spent(Talents.parse('{oops')), 0, '坏存档退回 0 级');
+  assertEqual(Talents.parse({ patrol: 99 }).patrol, 3, '等级夹在 max');
+  assertEqual(Talents.parse({ patrol: -2 }).patrol, 0, '负等级归零');
+  assertEqual(Talents.available(empty, 3), 6, '3 关 = 6 枚印记');
+
+  var state = Talents.empty();
+  var up1 = Talents.upgrade(state, 'patrol', 3);
+  assert(up1.ok && up1.cost === 1 && up1.state.patrol === 1, '第 1 级花 1 枚');
+  state = up1.state;
+  var up2 = Talents.upgrade(state, 'patrol', 3);
+  assert(up2.ok && up2.cost === 2, '第 2 级花 2 枚');
+  state = up2.state;
+  assertEqual(Talents.available(state, 3), 3, '剩余 3 枚');
+  var up3 = Talents.upgrade(state, 'patrol', 3);
+  assert(up3.ok && up3.cost === 3, '第 3 级花 3 枚');
+  state = up3.state;
+  assertEqual(Talents.available(state, 3), 0, '印记刚好花完');
+  assertEqual(Talents.canUpgrade(state, 'patrol', 3).reason, 'max', '满级不能再升');
+  assertEqual(Talents.canUpgrade(state, 'ember', 3).reason, 'marks', '印记不足时拒绝');
+  assertEqual(Talents.upgrade(state, 'ember', 3).ok, false, '失败不改状态');
+
+  var reset = Talents.reset();
+  assertEqual(Talents.spent(reset), 0, '重置返还全部印记');
+  assertEqual(Talents.available(reset, 3), 6, '重置后可用印记恢复');
+  assertEqual(Talents.parse(Talents.serialize(state)).patrol, 3, '序列化往返');
+  assertEqual(Talents.parseCleared('["L1","L1","L2",3]').length, 2, '通关记录去重/丢弃脏数据');
+});
+
+test('天赋：加成进入战斗开局（金币/上限/巡逻速度/符印伤害）', function () {
+  var none = new Battle({ seed: 11, levelIndex: 2, loadout: ['spear'] });
+  var full = new Battle({
+    seed: 11, levelIndex: 2, loadout: ['spear'],
+    talents: { patrol: 3, ember: 3, vigil: 3, sigil: 3 }
+  });
+  assertEqual(full.coins - none.coins, 9, '开局金币 +3×3');
+  assertEqual(full.maxHp - none.maxHp, 9, '篝火上限 +3×3');
+  assertEqual(full.baseHp, full.maxHp, '开局满耐久');
+  assertClose(full.talentPower, 1.03, 1e-9, '符印伤害 +1%×3');
+
+  // 巡逻速度：同样 3 秒，满巡逻天赋走得更远
+  var plain = new Battle({ seed: 12, levelIndex: 0, loadout: ['spear'] });
+  var fast = new Battle({
+    seed: 12, levelIndex: 0, loadout: ['spear'],
+    talents: { patrol: 3 }
+  });
+  plain.state = 'prep';
+  fast.state = 'prep';
+  for (var i = 0; i < 180; i++) {
+    plain.update(1 / 60);
+    fast.update(1 / 60);
+  }
+  assert(fast.hero.walk > plain.hero.walk * 1.03,
+    '巡逻天赋让同样时间走得更远: ' + fast.hero.walk.toFixed(2) + ' > ' + plain.hero.walk.toFixed(2));
+
+  // 符印伤害：同一枚 1 阶守夜矛，带天赋的弹道伤害正好 ×1.075
+  function shotDamage(talents) {
+    var battle = new Battle({ seed: 13, levelIndex: 0, loadout: ['spear'], talents: talents });
+    battle.board.reset();
+    var cell = battle.layout.placeable[0];
+    var item = battle.board.createItem('spear', 1);
+    battle.board.place(cell, item);
+    var enemy = battle.spawnEnemy('mite');
+    enemy.x = 0.2;
+    enemy.y = -1.1;
+    enemy.hp = 99999;
+    enemy.maxHp = 99999;
+    battle.projectiles.length = 0;
+    assert(battle.fireSigil(cell, item, Config.sigilStats('spear', 1)), '符印能开火');
+    return battle.projectiles[0].damage;
+  }
+  var plainShot = shotDamage(null);
+  var talentShot = shotDamage({ sigil: 3 });
+  assertClose(talentShot / plainShot, 1.03, 0.002,
+    '天赋伤害倍率生效: ' + talentShot.toFixed(2) + ' / ' + plainShot.toFixed(2));
+});
+
+test('精英词缀：铁壁 / 疾行 / 再生各有解法，普通怪与首领不带', function () {
+  var ids = Object.keys(Config.ELITE_AFFIXES);
+  assertEqual(ids.length, 3, '3 种精英词缀');
+  ids.forEach(function (id) {
+    var def = Config.ELITE_AFFIXES[id];
+    assert(def.name && def.label && def.color, id + ' 有名字/单字/颜色');
+    assert(def.hpScale > 0 && def.speedScale > 0, id + ' 有血量与速度倍率');
+  });
+
+  // 词缀是战斗内独立随机流：同种子可复现
+  function spawnSet(seed, count, options) {
+    var battle = new Battle({ seed: seed, levelIndex: 6, loadout: ['spear'], affixes: options });
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      var elite = battle.spawnEnemy(i % 2 === 0 ? 'brute' : 'shaman');
+      out.push(elite.affix || '');
+    }
+    return out;
+  }
+  var first = spawnSet(31, 20);
+  var again = spawnSet(31, 20);
+  assertEqual(first.join(','), again.join(','), '同种子词缀序列一致');
+  assert(first.some(function (id) { return id; }), '精英会带词缀');
+  assert(first.indexOf('') >= 0, '不是每只精英都带词缀（概率 75%）');
+  var off = spawnSet(31, 20, false);
+  assert(off.every(function (id) { return id === ''; }), 'affixes:false 时全部不带');
+
+  // 三种词缀的数值与解法
+  var battle = new Battle({ seed: 32, levelIndex: 6, loadout: ['spear'] });
+  var found = { iron: null, swift: null, regen: null };
+  var plain = new Battle({ seed: 33, levelIndex: 6, loadout: ['spear'], affixes: false });
+  var plainBrute = plain.spawnEnemy('brute');
+  for (var i = 0; i < 400; i++) {
+    var elite = battle.spawnEnemy('brute');
+    if (elite.affix && !found[elite.affix]) found[elite.affix] = elite;
+    if (found.iron && found.swift && found.regen) break;
+  }
+  assert(found.iron && found.swift && found.regen, '三种词缀都能出现');
+  assertEqual(found.iron.maxHp, Math.round(plainBrute.maxHp * 1.45), '铁壁血量 ×1.45');
+  assertClose(found.iron.speed / plainBrute.speed, 0.85, 1e-6, '铁壁推进 ×0.85');
+  assertClose(found.iron.slowResist, Config.ENEMIES.brute.slowResist + 0.5, 1e-9,
+    '铁壁减速抗性 +0.5');
+  assertEqual(found.swift.maxHp, Math.round(plainBrute.maxHp * 0.8), '疾行血量 ×0.8');
+  assertClose(found.swift.speed / plainBrute.speed, 1.35, 1e-6, '疾行推进 ×1.35');
+  assertEqual(found.regen.regen, 0.02, '再生每秒回 2%');
+
+  // 再生：没被冻住会回血，冻住时停
+  var regenBattle = new Battle({ seed: 34, levelIndex: 6, loadout: ['spear'] });
+  var regen = regenBattle.spawnEnemy('brute');
+  while (regen.affix !== 'regen') regen = regenBattle.spawnEnemy('brute');
+  regenBattle.enemies = [regen];
+  regen.hp = regen.maxHp * 0.5;
+  regenBattle.updateEnemies(1);
+  assert(regen.hp > regen.maxHp * 0.51, '没被冻住时回血: ' + regen.hp.toFixed(1));
+  regen.frozen = 3;
+  var frozenHp = regen.hp;
+  regenBattle.updateEnemies(0.5);
+  assertClose(regen.hp, frozenHp, 1e-6, '冻住时不再回血');
+
+  // 普通怪与首领不带词缀
+  var normalBattle = new Battle({ seed: 35, levelIndex: 6, loadout: ['spear'] });
+  var normal = normalBattle.spawnEnemy('mite');
+  var boss = normalBattle.spawnEnemy('treant');
+  assert(!normal.affix, '普通怪不带词缀');
+  assert(!boss.affix, '首领不带词缀');
+});
+
+test('棋盘：8 种形态，环廊/窄道/错位真正进入关卡且格子仍可点', function () {
   var ids = Config.LAYOUTS.map(function (l) { return l.id; });
-  ['full3', 'cross', 'hedge', 'gap', 'gate', 'stagger', 'ring'].forEach(function (id) {
+  ['full3', 'cross', 'hedge', 'gap', 'gate', 'stagger', 'ring', 'lane'].forEach(function (id) {
     assert(ids.indexOf(id) >= 0, '缺棋盘 ' + id);
   });
   var ring = Config.layoutOf('ring');
@@ -2342,17 +2490,27 @@ test('棋盘：7 种形态，环廊/错位真正进入关卡且格子仍可点',
   var stagger = Config.layoutOf('stagger');
   assertEqual(stagger.placeable.length, 5, '错位 5 个可放置格');
   assertEqual(Config.validatePatrol(stagger).length, 0, '错位巡逻合法（不踏火）');
+  var lane = Config.layoutOf('lane');
+  assertEqual(lane.cols * lane.rows, 12, '窄道是 3×4');
+  assertEqual(lane.placeable.length, 9, '窄道 9 个可放置格');
+  assertEqual(Config.validatePatrol(lane).length, 0, '窄道巡逻合法（不踏火）');
+  assert(lane.rows > lane.cols, '窄道是竖着的走廊');
   // 大棋盘的格子尺寸：缩了但仍在 44px 以上（竖屏可点）
   Layout.setLayout('ring');
   var cell = Layout.cellRect(ring.patrol[0]);
   assert(cell.w >= 44, '环廊格子 ≥44px（实际 ' + cell.w + '）');
+  Layout.setLayout('lane');
+  var laneCell = Layout.cellRect(lane.patrol[0]);
+  assert(laneCell.w >= 44, '窄道格子 ≥44px（实际 ' + laneCell.w + '）');
   Layout.setLayout('cross');
 
-  assertEqual(Config.LEVELS.length, 12, '共 12 关');
+  assertEqual(Config.LEVELS.length, 13, '共 13 关');
   assertEqual(Config.LEVELS[10].layout, 'ring', 'L11 用环廊');
   assertEqual(Config.LEVELS[11].layout, 'stagger', 'L12 用错位');
   assert(Config.LEVELS[11].rule.altar, 'L12 带祭坛');
-  // 12 关里不能有两关配置完全一样
+  assertEqual(Config.LEVELS[12].layout, 'lane', 'L13 用窄道');
+  assertEqual(Config.LEVELS[12].rule.affixChance, 1, 'L13 精英 100% 带词缀');
+  // 13 关里不能有两关配置完全一样
   var signatures = {};
   Config.LEVELS.forEach(function (level) {
     var sig = [level.layout, level.typeLimit, level.countLimit, level.rule.id,

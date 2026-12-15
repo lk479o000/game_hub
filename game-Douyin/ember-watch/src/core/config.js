@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.13.0';
+  var VERSION = '2.14.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -287,6 +287,33 @@
 
   var ENEMY_ORDER = ['mite', 'runner', 'spore', 'shieldling', 'wisp', 'grub', 'brute', 'shaman', 'treant'];
 
+  /**
+   * 精英词缀（v2.14）：只挂在 elite（石背獾 / 枯枝巫）身上，首领不带。
+   * 每个词缀都有一条明确的解法，而不是单纯加数值：
+   *   iron  铁壁：更厚、减速抗性 +0.5 → 靠单体爆发或群伤，别指望冻住
+   *   swift 疾行：更快冲到结界、血更薄 → 靠减速/定身，拖住就有输出窗口
+   *   regen 再生：没被冻住时每秒回 2% 血 → 必须用霜纹打断（钉住也算）
+   * 出厂概率 0.75，由战斗内独立的词缀随机流决定（不影响出怪方向/波次洗牌）。
+   */
+  var ELITE_AFFIXES = {
+    iron: {
+      id: 'iron', name: '铁壁', label: '壁', color: '#cfd8e3',
+      hpScale: 1.45, speedScale: 0.85, slowResist: 0.5,
+      desc: '血厚、减速抗性高'
+    },
+    swift: {
+      id: 'swift', name: '疾行', label: '疾', color: '#9fe3ff',
+      hpScale: 0.8, speedScale: 1.35,
+      desc: '血薄但冲得快'
+    },
+    regen: {
+      id: 'regen', name: '再生', label: '生', color: '#a9e08a',
+      hpScale: 1, speedScale: 1, regen: 0.02,
+      desc: '没被冻住时持续回血'
+    }
+  };
+  var ELITE_AFFIX_CHANCE = 0.75;
+
   var HP_SCALE_PER_WAVE = 0.3;
   var SPEED_SCALE_PER_WAVE = 0.045;
 
@@ -349,6 +376,14 @@
       campfire: 7, blocked: [0, 4, 10, 14], spawnClear: 1.2,
       patrol: [1, 2, 3, 8, 9, 13, 12, 11, 6, 5],
       note: '四角断崖，中间一圈 10 格；守夜人绕整圈环廊，不经过篝火'
+    },
+    {
+      // 窄道 3×4：竖着的走廊，比 3×3 长一排；左上/左下两处落石，只剩外圈 9 格。
+      // 与 5×3 环廊一样用 spawnClear 1.2 保住 47px 的格子，但形状是「窄而长」。
+      id: 'lane', name: '窄道 3×4', shape: 'lane', cols: 3, rows: 4,
+      campfire: 4, blocked: [0, 9], spawnClear: 1.2,
+      patrol: [1, 2, 5, 8, 11, 10, 7, 6, 3],
+      note: '竖窄道：篝火在第二排中间，左上/左下被落石封死，守夜人绕外圈一整圈'
     }
   ];
 
@@ -848,6 +883,34 @@
         { brute: 4, shaman: 3, grub: 2, runner: 8 },
         { treant: 1, brute: 3, shaman: 2, spore: 6, runner: 8 }
       ]
+    },
+    {
+      id: 'L13', name: '窄道', subtitle: '精英长夜',
+      tip: '窄道夜：5×2 两排走廊，只有 7 格；每只精英都带词缀，先认词缀再决定用矛还是霜',
+      rule: {
+        id: 'lane', name: '窄道夜',
+        // 本关所有精英必带词缀：把 v2.14 的新机制摆到台面上考一次
+        affixChance: 1,
+        chargeChance: 0.6,
+        chargeSpeed: 1.35,
+        chargeDamage: 1.35,
+        resist: { bow: 0.2, frost: 0.15 },
+        perks: ['critEdge', 'bowPower'],
+        tip: '棋盘是竖向 3×4 走廊，只有外圈 9 格；怪从四面压向窄道，精英 100% 带词缀'
+          + '（铁壁血厚抗减速 / 疾行冲得快 / 再生要冻住打断），'
+          + '携带 4 种符印，靠暴击与弓伤补输出'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 4, countLimit: 5, layout: 'lane',
+      startCoins: 150, hpScale: 5.2, flow: '终局',
+      waves: [
+        { mite: 12, runner: 8 },
+        { spore: 8, runner: 10, wisp: 6 },
+        { brute: 4, shaman: 3, mite: 10, shieldling: 2 },
+        { runner: 14, spore: 10, wisp: 8 },
+        { brute: 6, shaman: 4, spore: 8, runner: 8, grub: 2 },
+        { treant: 1, brute: 5, shaman: 4, runner: 10, wisp: 8 }
+      ]
     }
   ];
 
@@ -1165,6 +1228,8 @@
     TIERS: TIERS,
     ENEMIES: ENEMIES,
     ENEMY_ORDER: ENEMY_ORDER,
+    ELITE_AFFIXES: ELITE_AFFIXES,
+    ELITE_AFFIX_CHANCE: ELITE_AFFIX_CHANCE,
     LEVELS: LEVELS,
     LAYOUTS: LAYOUTS,
     layoutOf: layoutOf,

@@ -203,6 +203,32 @@ async function main() {
   check('启动进入开始页', s.screen === 'start', s);
   await screenshot('01-start.png');
 
+  // 局外养成：守夜人天赋（v2.14）
+  await evaluate('(function(){var a=window.__QA__.app;a.cleared=["L1","L2","L3"];a.talents={patrol:0,ember:0,vigil:0,sigil:0};a.saveTalents();})()');
+  await click(240, 728, 500);
+  s = await state();
+  check('开始页可进入守夜人天赋', s.screen === 'talents', s.screen);
+  check('3 关首通共 6 枚印记', s.marks === 6, s.marks);
+  await screenshot('46-talents.png');
+  await click(240, 256, 400);
+  s = await state();
+  check('点卡片升级巡夜天赋（扣 1 枚印记）', s.talents.patrol === 1 && s.marks === 5,
+    { talents: s.talents, marks: s.marks });
+  await click(142, 658, 400);
+  s = await state();
+  check('重置天赋返还全部印记', s.talents.patrol === 0 && s.marks === 6,
+    { talents: s.talents, marks: s.marks });
+  await click(338, 658, 500);
+  s = await state();
+  check('天赋页可以返回开始页', s.screen === 'start', s.screen);
+  var talentBattle = await evaluate('(function(){var B=new window.EmberWatch.Battle({seed:1,' +
+    'levelIndex:0,talents:{patrol:3,ember:3,vigil:3,sigil:3}});' +
+    'return {coins:B.coins,maxHp:B.maxHp,power:B.talentPower,speed:B.talentSpeed};})()');
+  check('满天赋开局：金币 +9 / 上限 +9 / 伤害 ×1.03',
+    talentBattle.coins === 27 && talentBattle.maxHp === 109
+      && Math.abs(talentBattle.power - 1.03) < 1e-9
+      && Math.abs(talentBattle.speed - 1.045) < 1e-9, talentBattle);
+
   // 音频：等待 WAV 预加载完成
   var audio = { loaded: 0, total: 0 };
   for (var attempt = 0; attempt < 30; attempt++) {
@@ -223,7 +249,7 @@ async function main() {
   s = await state();
   check('引导页进入关卡选择', s.screen === 'levels', s);
   check('初始只解锁第一关', s.unlocked === 0, s.unlocked);
-  check('关卡总数 12（v2.13 新增 L11 环廊 / L12 错位）', s.levelCount === 12, s.levelCount);
+  check('关卡总数 13（v2.14 新增 L13 窄道）', s.levelCount === 13, s.levelCount);
   await screenshot('03-levels.png');
 
   // 未解锁关卡不可进入
@@ -806,6 +832,32 @@ async function main() {
     s = await state();
     check('第 12 关用错位棋盘 + 祭坛', s.layout === 'stagger' && s.altarIndex === 5, s.layout);
     await screenshot('45-stagger.png');
+
+    // 第 13 关：窄道 3×4（9 格竖走廊，精英 100% 带词缀）
+    await evaluate("window.__QA__.app.startBattle(12, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 13 关用窄道 3×4 棋盘', s.layout === 'lane', s.layout);
+    var laneCell = await evaluate('(function(){var r=window.EmberWatch.Layout.cellRect(1);'
+      + 'return {w:r.w,h:r.h};})()');
+    check('窄道格子仍可点（≥44px）', laneCell && laneCell.w >= 44 && laneCell.h >= 44, laneCell);
+    // 精英词缀：本关 100% 触发，等第一只带词缀的精英出场再截图
+    var affixInfo = null;
+    for (var affixTry = 0; affixTry < 20; affixTry++) {
+      affixInfo = await evaluate('(function(){var b=window.__QA__.app.battle;'
+        + 'b.state="fighting";'
+        + 'for(var i=0;i<3;i++){b.spawnEnemy(i%2?"brute":"shaman");}'
+        + 'var e=b.enemies.filter(function(x){return !!x.affix;})[0];'
+        + 'return e?{affix:e.affix,count:b.affixSpawns}:null;})()');
+      if (affixInfo) break;
+      await sleep(150);
+    }
+    check('第 13 关精英带词缀（铁壁/疾行/再生）', !!affixInfo
+      && ['iron', 'swift', 'regen'].indexOf(affixInfo.affix) >= 0, affixInfo);
+    s = await state();
+    check('战斗状态记录词缀出场数', s.affixSpawns > 0, s.affixSpawns);
+    await screenshot('47-affix.png');
+    await screenshot('48-lane.png');
   }
 
   console.log('构造战斗场景…');

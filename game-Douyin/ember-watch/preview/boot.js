@@ -331,6 +331,13 @@
         supplyUses: battle ? battle.supplyUses : 0,
         interestEarned: battle ? battle.interestEarned : 0,
         coins: battle ? battle.coins : null,
+        // v2.14：局外天赋（开始页 / 天赋页 / 战斗开局数值都读这一份）
+        talents: app.talents,
+        marks: app.marksAvailable ? app.marksAvailable() : 0,
+        cleared: app.cleared ? app.cleared.length : 0,
+        talentPower: battle ? battle.talentPower : 1,
+        talentSpeed: battle ? battle.talentSpeed : 1,
+        affixSpawns: battle ? battle.affixSpawns : 0,
         baseHp: battle ? battle.baseHp : null,
         wave: battle ? battle.wave : null,
         totalWaves: battle ? battle.totalWaves : null,

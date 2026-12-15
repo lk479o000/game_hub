@@ -685,6 +685,19 @@
 
     if (tier !== 'normal') drawTierAura(ctx, sx, sy, r, tier, t, enemy.id);
 
+    // 精英词缀（v2.14）：外圈彩色环 + 头顶单字标识，玩家能一眼看出该用哪种解法
+    if (enemy.affix && C.ELITE_AFFIXES[enemy.affix]) {
+      var affixDef = C.ELITE_AFFIXES[enemy.affix];
+      ctx.save();
+      ctx.strokeStyle = affixDef.color;
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 6 + enemy.id);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // L2 夜袭冲锋：被点名侧的怪有红色冲锋环
     if (enemy.charged) {
       ctx.save();
@@ -729,6 +742,12 @@
     else if (enemy.type === 'shaman') drawShaman(ctx, r, enemy, t);
     else if (enemy.type === 'treant') drawTreant(ctx, r, enemy, t);
     else drawMite(ctx, r, enemy, t);
+
+    // 精英词缀标识（外圈环的补充：头顶一个单字，色弱也能靠字认）
+    if (enemy.affix && C.ELITE_AFFIXES[enemy.affix]) {
+      var affixTag = C.ELITE_AFFIXES[enemy.affix];
+      txt(ctx, affixTag.label, 0, -r * 2.05, 9, affixTag.color, 'center', '700', 'rgba(14,20,10,0.75)');
+    }
 
     // L5 结茧进度：蚀根虫头顶画一圈「茧」，冻住时变蓝并停止推进
     if (enemy.evolveAfter > 0) {
@@ -3048,6 +3067,15 @@
     // 按钮
     drawButton(ctx, UI.start.play, '开始守夜', 'primary');
     drawButton(ctx, UI.start.guide, '玩法说明', 'ghost');
+    drawButton(ctx, UI.start.talents, '守夜人天赋', 'ghost');
+    // 有可用印记时在入口右上角挂一个小角标，提醒玩家去加点
+    var marks = app.marksAvailable ? app.marksAvailable() : 0;
+    if (marks > 0) {
+      var badgeX = UI.start.talents.x + UI.start.talents.w - 6;
+      var badgeY = UI.start.talents.y - 6;
+      fillRoundRect(ctx, badgeX, badgeY, 28, 20, 10, '#e8b955');
+      txt(ctx, String(marks), badgeX + 14, badgeY + 11, 11, '#2c1e09', 'center', '700');
+    }
 
     txt(ctx, '原创竖屏小游戏 · 触屏操作', 240, 810, 10, 'rgba(206,190,158,0.5)', 'center', '600');
     txt(ctx, 'v' + C.VERSION, 240, 830, 9, 'rgba(206,190,158,0.32)', 'center', '600');
@@ -3089,6 +3117,70 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /* ------------------------------ 守夜人天赋（局外养成） ------------------------------ */
+
+  function drawTalentScene(ctx, app) {
+    ctx.fillStyle = 'rgba(6,10,4,0.66)';
+    ctx.fillRect(0, 0, W, H);
+    var panel = UI.talents.panel;
+    drawPanel(ctx, panel);
+    var view = app.talentView();
+
+    txt(ctx, '守夜人天赋', UI.talents.title.x, UI.talents.title.y, 22, '#f4e3bd', 'center', '700');
+    txt(ctx, '首次通关 +2 印记 · 随时可以免费重置', 240, UI.talents.title.y + 24, 10.5,
+      'rgba(206,190,158,0.72)', 'center', '500');
+
+    fillRoundRect(ctx, 84, 170, 312, 30, 15, 'rgba(24,20,13,0.72)');
+    strokeRoundRect(ctx, 84, 170, 312, 30, 15, 'rgba(200,160,86,0.4)', 1.2);
+    txt(ctx, '可用印记 ' + view.available + ' · 已投入 ' + view.spent
+      + ' · 通关 ' + view.cleared + '/' + view.total, 240, 190, 12, '#f0d08a', 'center', '600');
+
+    for (var i = 0; i < view.rows.length; i++) drawTalentCard(ctx, app, view.rows[i], i);
+
+    drawButton(ctx, UI.talents.reset, '重置返还', 'ghost');
+    drawButton(ctx, UI.talents.back, '返回', 'ghost');
+    txt(ctx, '印记只来自首次通关，重复通关不会叠加', 240, 704, 9.5,
+      'rgba(206,190,158,0.55)', 'center', '500');
+  }
+
+  function drawTalentCard(ctx, app, row, index) {
+    var r = app.talentRow(index);
+    var edge = row.maxed ? 'rgba(152,204,124,0.55)'
+      : (row.canUpgrade ? 'rgba(232,185,85,0.8)' : 'rgba(120,104,74,0.45)');
+    fillRoundRect(ctx, r.x, r.y, r.w, r.h, 14, 'rgba(36,29,19,0.92)');
+    strokeRoundRect(ctx, r.x, r.y, r.w, r.h, 14, edge, 1.4);
+
+    // 左侧徽记
+    fillRoundRect(ctx, r.x + 14, r.y + 18, 58, 58, 14, 'rgba(58,44,26,0.92)');
+    strokeRoundRect(ctx, r.x + 14, r.y + 18, 58, 58, 14, 'rgba(200,160,86,0.35)', 1);
+    txt(ctx, row.glyph, r.x + 43, r.y + 47, 24, row.canUpgrade ? '#ffe1a0' : '#cbb182',
+      'center', '700');
+
+    // 名称 + 等级圆点
+    txt(ctx, row.name, r.x + 86, r.y + 30, 14.5, row.maxed ? '#d7ecc4' : '#f1e3c4', 'left', '700');
+    for (var p = 0; p < row.max; p++) {
+      ctx.beginPath();
+      ctx.arc(r.x + 158 + p * 15, r.y + 25, 4, 0, Math.PI * 2);
+      ctx.fillStyle = p < row.level ? '#e8b955' : 'rgba(120,104,74,0.5)';
+      ctx.fill();
+    }
+
+    txt(ctx, row.desc, r.x + 86, r.y + 52, 11, 'rgba(226,212,180,0.92)', 'left', '600');
+    var tipLine = wrapText(ctx, row.tip, r.w - 200, 9, '500', 1)[0] || '';
+    txt(ctx, tipLine, r.x + 86, r.y + 72, 9, 'rgba(200,184,150,0.62)', 'left', '500');
+
+    // 右侧升级按钮（整卡也能点，这里只是把代价写清楚）
+    var bx = r.x + r.w - 100;
+    var by = r.y + 30;
+    var label = row.maxed ? '已满级' : (row.canUpgrade ? '升级 · ' + row.cost : '印记不足');
+    fillRoundRect(ctx, bx, by, 88, 38, 19,
+      row.canUpgrade ? 'rgba(122,88,30,0.95)' : 'rgba(44,36,24,0.9)');
+    strokeRoundRect(ctx, bx, by, 88, 38, 19,
+      row.canUpgrade ? 'rgba(255,214,120,0.85)' : 'rgba(120,104,74,0.45)', 1.2);
+    txt(ctx, label, bx + 44, by + 20, 11.5,
+      row.canUpgrade ? '#ffe9b0' : 'rgba(180,164,132,0.7)', 'center', '700');
   }
 
   /* ------------------------------ 引导页 ------------------------------ */
@@ -3576,6 +3668,8 @@
       drawGuide(ctx, app);
     } else if (app.screen === 'levels') {
       drawLevelSelect(ctx, app);
+    } else if (app.screen === 'talents') {
+      drawTalentScene(ctx, app);
     } else if (app.screen === 'loadout') {
       drawLoadout(ctx, app);
     } else {

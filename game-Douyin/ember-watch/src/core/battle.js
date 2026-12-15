@@ -13,16 +13,18 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
-      require('./config'), require('./rng'), require('./board'), require('./hero'), require('./sigils')
+      require('./config'), require('./rng'), require('./board'), require('./hero'), require('./sigils'),
+      require('./talents')
     );
   } else {
     root.EmberWatch = root.EmberWatch || {};
     root.EmberWatch.Battle = factory(
       root.EmberWatch.Config, root.EmberWatch.Rng,
-      root.EmberWatch.Board, root.EmberWatch.Hero, root.EmberWatch.Sigils
+      root.EmberWatch.Board, root.EmberWatch.Hero, root.EmberWatch.Sigils,
+      root.EmberWatch.Talents
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, Board, Hero, Sigils) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (C, Rng, Board, Hero, Sigils, Talents) {
   'use strict';
 
   var STEP = 1 / 60;
@@ -39,6 +41,10 @@
     this.hero = new Hero(this.layout);
     this.events = [];
     this.loadout = options.loadout ? options.loadout.slice() : null;
+    // 局外天赋（v2.14）：只影响开局数值，不改动战斗中已有的规则
+    this.talents = Talents.parse(options.talents);
+    // 精英词缀（v2.14）：独立随机流，避免影响出怪方向/波次洗牌
+    this.affixesEnabled = options.affixes !== false;
     this.reset(this.levelIndex, this.loadout);
   }
 
@@ -65,6 +71,12 @@
     this.baseHp = C.BASE_HP;
     // 关卡机制可以改篝火耐久上限（例如 L5 兽潮只有 70）
     this.maxHp = (this.level.rule && this.level.rule.maxHp) || C.BASE_HP;
+    // 局外天赋（v2.14）：开局金币 / 篝火上限 / 巡逻速度 / 符印伤害
+    var talent = Talents.bonuses(this.talents);
+    this.talentSpeed = talent.heroSpeed;
+    this.talentPower = talent.damage;
+    this.coins += talent.startCoins;
+    this.maxHp += talent.maxHp;
     this.baseHp = this.maxHp;
     this.wave = 1;
     this.state = 'prep';           // prep | fighting | intermission | victory | defeat
@@ -82,6 +94,9 @@
     this.spawnTimer = 0;
     this.spawnInterval = C.SPAWN_INTERVAL;
     this.spawnSideBag = [];
+    // 精英词缀用独立随机流（固定种子 → 同一局可复现），不挤占出怪/战斗的 rng
+    this.affixRng = new Rng((this.seed ^ 0x5f3759df) >>> 0);
+    this.affixSpawns = 0;
     this.spawnSideCount = { top: 0, right: 0, bottom: 0, left: 0 };
     this.waveTotal = C.waveSize(this.levelIndex, 1);
     this.enemies = [];
@@ -718,7 +733,7 @@
       this.heroBuffTimer = Math.max(0, this.heroBuffTimer - dt);
       if (this.heroBuffTimer === 0) this.heroBuffScale = 1;
     }
-    this.hero.speedScale = this.heroBuffTimer > 0 ? this.heroBuffScale : 1;
+    this.hero.speedScale = (this.heroBuffTimer > 0 ? this.heroBuffScale : 1) * (this.talentSpeed || 1);
 
     // 准备阶段不刷怪，守夜人继续巡逻充能（否则准备阶段没有可观察的变化）
     if (this.state === 'fighting') {
@@ -852,7 +867,8 @@
         var crit = false;
         var chance = C.critChance(item.type, item.level, target.pin > 0) + this.critPerk();
         if (chance > 0 && this.rng.next() < chance) crit = true;
-        var raw = stats.damage * damageScale * perkScale * (crit ? C.CRIT.mult : 1);
+        var raw = stats.damage * damageScale * perkScale * (this.talentPower || 1)
+          * (crit ? C.CRIT.mult : 1);
         this.projectiles.push({
           x: origin.x,
           y: origin.y,
@@ -874,7 +890,7 @@
       });
     } else if (stats.kind === 'aoe') {
       for (var k = 0; k < targets.length; k++) {
-        this.hitEnemy(targets[k], stats.damage * damageScale * perkScale, 'flame');
+        this.hitEnemy(targets[k], stats.damage * damageScale * perkScale * (this.talentPower || 1), 'flame');
       }
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'aoe',
@@ -924,7 +940,7 @@
     } else if (stats.kind === 'haste') {
       this.heroBuffTimer = stats.buffTime;
       this.heroBuffScale = stats.buffScale;
-      this.hero.speedScale = stats.buffScale;
+      this.hero.speedScale = stats.buffScale * (this.talentSpeed || 1);
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'haste',
         x: origin.x, y: origin.y, seconds: stats.buffTime, scale: stats.buffScale
@@ -951,7 +967,7 @@
         ft.frozen = slowTime;
         ft.frozenFactor = slowFactor;
         if (stats.damage > 0) {
-          this.hitEnemy(ft, stats.damage * damageScale * frostBoost * perkScale, 'frost');
+          this.hitEnemy(ft, stats.damage * damageScale * frostBoost * perkScale * (this.talentPower || 1), 'frost');
         }
       }
       // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
@@ -1115,6 +1131,30 @@
       enemy.evolvePause = evolveRule.freezePause !== false;
       enemy.evolveTimer = 0;
     }
+    // 精英词缀（v2.14）：每只精英独立判定，首领不带；关卡可以覆盖概率（L13 = 100%）
+    var affixChance = (this.level.rule && this.level.rule.affixChance !== undefined)
+      ? this.level.rule.affixChance : C.ELITE_AFFIX_CHANCE;
+    if (this.affixesEnabled && enemy.tier === 'elite'
+      && this.affixRng.next() < affixChance) {
+      var affixKeys = Object.keys(C.ELITE_AFFIXES);
+      var affixId = affixKeys[this.affixRng.int(affixKeys.length)];
+      var affix = C.ELITE_AFFIXES[affixId];
+      enemy.affix = affixId;
+      enemy.affixName = affix.name;
+      enemy.regen = affix.regen || 0;
+      if (affix.hpScale && affix.hpScale !== 1) {
+        enemy.maxHp = Math.max(1, Math.round(enemy.maxHp * affix.hpScale));
+        enemy.hp = enemy.maxHp;
+      }
+      if (affix.speedScale) enemy.speed *= affix.speedScale;
+      if (affix.slowResist) {
+        enemy.slowResist = Math.min(1, (enemy.slowResist || 0) + affix.slowResist);
+      }
+      this.affixSpawns++;
+      this.events.push({
+        t: 'affix', x: enemy.x, y: enemy.y, id: enemy.id, affix: affixId, name: affix.name
+      });
+    }
     this.enemies.push(enemy);
     this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
     this.events.push({
@@ -1207,6 +1247,11 @@
             return;
           }
         }
+      }
+      // 精英「再生」：没被冻住/钉住时缓慢回血——霜纹打断是唯一解，纯堆输出会被耗死
+      if (e.regen > 0 && e.hp > 0 && e.hp < e.maxHp
+        && !(e.frozen > 0) && !(e.pin > 0)) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.regen * dt);
       }
       // 首领狂暴：在场超过 enrageAfter 秒后伤害提升，避免「治疗+减速」无限拖时间
       e.aliveTime += dt;
@@ -1861,7 +1906,7 @@
     // 疾风：复用符印的 heroBuffTimer，和疾行铃叠加时取更强的一档
     this.heroBuffTimer = Math.max(this.heroBuffTimer, def.buffTime);
     this.heroBuffScale = Math.max(this.heroBuffScale, def.buffScale);
-    this.hero.speedScale = this.heroBuffScale;
+    this.hero.speedScale = this.heroBuffScale * (this.talentSpeed || 1);
     this.events.push({
       t: 'supply', kind: 'sprint', seconds: def.buffTime, scale: def.buffScale,
       cost: def.cost, uses: slot.uses, limit: def.limit
@@ -1935,6 +1980,7 @@
       kills: this.kills,
       eliteKills: this.eliteKills,
       bossKills: this.bossKills,
+      affixSpawns: this.affixSpawns,
       baseHp: this.baseHp,
       maxHp: this.maxHp,
       campfireHits: this.campfireHits,

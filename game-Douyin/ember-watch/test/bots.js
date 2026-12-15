@@ -9,6 +9,8 @@
  *   node test/bots.js --seeds 24     # 加大样本
  *   node test/bots.js --level 6      # 只看第 6 关
  *   node test/bots.js --legacy       # 关闭「战斗中购买」（对比旧版行为）
+ *   node test/bots.js --talents 3    # 带上局外天赋（0–3 级全分支）
+ *   node test/bots.js --no-affix    # 关掉精英词缀（对比词缀带来的难度）
  *   node test/bots.js --json         # 机器可读
  */
 'use strict';
@@ -295,7 +297,8 @@ function runOne(strategyName, levelIndex, seed, maxSeconds, options) {
   if (!strategy) throw new Error('unknown strategy ' + strategyName);
   var level = Config.LEVELS[levelIndex];
   var loadout = strategy.loadout(level);
-  var battle = new Battle({ seed: seed, levelIndex: levelIndex, loadout: loadout });
+  var battle = new Battle({ seed: seed, levelIndex: levelIndex, loadout: loadout,
+    talents: options.talents, affixes: options.affixes });
   var timer = 0;
   var failWave = 0;
   var intermissions = 0;
@@ -430,6 +433,12 @@ function main() {
     else if (arg === '--level') options.level = parseInt(args[i + 1], 10) - 1;
     else if (arg === '--json') options.json = true;
     else if (arg === '--legacy') options.liveBuy = false;
+    else if (arg === '--no-affix') options.affixes = false;
+    else if (arg === '--talents') {
+      // 全分支统一等级，便于对比「无天赋 / 中配 / 满配」
+      var lv = Math.max(0, Math.min(3, parseInt(args[i + 1], 10) || 0));
+      options.talents = { patrol: lv, ember: lv, vigil: lv, sigil: lv };
+    }
   });
   var rows = report(options);
   if (options.json) {
