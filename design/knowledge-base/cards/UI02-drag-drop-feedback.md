@@ -3,7 +3,7 @@ id: UI02
 name: 拖拽落子与非法落点说明
 category: UI反馈
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T5]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 拖拽时给幽灵图标/合法格染色，松手失败必须说明原因，不能静默 return。
 ---

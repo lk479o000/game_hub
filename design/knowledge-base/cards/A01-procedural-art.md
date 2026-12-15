@@ -3,7 +3,7 @@ id: A01
 name: 零素材程序化美术管线
 category: 美术动画
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用 Canvas 路径/汉字/程序化音效代替位图与音频文件，把包体压到 200–700KB，代价是美术上限。
 ---

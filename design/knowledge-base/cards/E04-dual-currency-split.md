@@ -3,7 +3,7 @@ id: E04
 name: 购买币与升级/评分币分离
 category: 经济
 status: 实验性
-templates: [T1, T2]
+templates: [T1, T2, T6]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用两种不可互转的币把「即时抽卡」和「长期升级/结算评价」分开，避免一套经济同时承担两种节奏。
 ---

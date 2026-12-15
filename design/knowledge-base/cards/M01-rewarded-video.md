@@ -3,7 +3,7 @@ id: M01
 name: 激励视频三件套与次数上限
 category: 商业化
 status: 实验性
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [篝火守夜人, 烽火合成守城]
 summary: 只做「复活 / 资源 / 双倍奖励」三个广告位，每个都有每关次数上限，且不接真实 SDK。
 ---

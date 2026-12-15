@@ -3,7 +3,7 @@ id: UI03
 name: 波次与关卡机制预读
 category: UI反馈
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 进关前/开波前告诉玩家「这一波是什么、这一关考什么」，预告必须与实际出怪同源。
 ---

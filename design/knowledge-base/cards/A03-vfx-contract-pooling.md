@@ -3,7 +3,7 @@ id: A03
 name: 特效契约 + 对象池 + 同屏上限
 category: 美术动画
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4]
 source_games: [长坂护幼, 烽火合成守城, 篝火守夜人]
 summary: 把特效写成 JSON 契约（触发/时长/层/性能），运行时按 key 采样，对象池复用，同类同屏上限 20。
 ---

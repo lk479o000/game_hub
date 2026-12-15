@@ -3,7 +3,7 @@ id: U01
 name: 同名同阶合成与阶数成长
 category: 单位与稀有度
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T5]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 两个同名同阶单位合成高一阶，用「少而强」换「多而弱」，并给 4–5 阶留长期目标。
 ---

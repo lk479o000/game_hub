@@ -3,7 +3,7 @@ id: C04
 name: 三选一 build 与收尾质变
 category: 核心循环
 status: 已验证
-templates: [T1, T2]
+templates: [T1, T2, T7]
 source_games: [长坂护幼]
 summary: 每波三选一，每条路线累计 3 张触发一次质变，把「线性叠数值」变成「成型节点」。
 ---

@@ -3,7 +3,7 @@ id: UI04
 name: 失败可读与可逆操作
 category: UI反馈
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 结算页写死因/评级，失败后可重试；出售/放置给 5 秒撤销或取消，避免误操作变成惩罚。
 ---

@@ -3,7 +3,7 @@ id: C05
 name: 局外成长闭环：局内 → 局外 → 下一局
 category: 核心循环
 status: 实验性
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T6]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用「本地纪录 + 轻量解锁 + 不直接加战力」把单局接成多局，但首版不要把局外货币接进局内商店。
 ---
@@ -46,6 +46,10 @@ v0 的三款切片都只做单局：烽火只有本地最高分/最快通关/累
 - 篝火守夜人 · `game-Douyin/ember-watch/README.md:765`：6 关/6 符印/3 布局/6 怪物/27 波，无排行榜、分享、云存档。
 - 公开资料：[Brotato Characters](https://brotato.wiki.spellsandguns.com/Characters)（角色/装备解锁作为跨局目标，但单局仍从零开始）。
 - 本卡没有仓库内 A/B 数据：三款游戏都未实现局外成长，因此状态为 **实验性**，不能声称它能提升留存。
+
+- 外部对照：[《哈迪斯》Mirror of Night / Death Defiance](https://teemo.dev/game-design/hades/systems/core-loop-and-combat-inputs/)（永久强化 + 3 次复活，属「局外加战力」的强版本）、[《死亡细胞》BSC 与细胞](https://teemo.dev/game-design/dead-cells/systems/game-overview/)（局外解锁内容而非纯数值）。两者都说明：局外成长要么加「内容/选项」，要么明确接受「加战力」，不能含糊。
+
+- **核验说明**：本卡引用的 teemo.dev（Hades 拆解） 在自动检查中返回 403/超时（反爬或限流），内容取自检索快照，未能逐条自动核验；其余来源可访问。
 
 ## 适配模板
 

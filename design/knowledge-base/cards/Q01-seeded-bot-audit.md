@@ -3,7 +3,7 @@ id: Q01
 name: 固定种子机器人整局跑批
 category: QA度量
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用多种策略机器人 × 固定种子跑完整局，把「手感/难度」变成可比较的胜率、时长、失败波次。
 ---
