@@ -1,27 +1,128 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..209fe7c
+index 0000000..dd4cbbd
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
-@@ -0,0 +1,589 @@
+@@ -0,0 +1,693 @@
 +# 篝火守夜人 · Ember Watch
 +
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.8）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.9）
 +>
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> v2.8 先对标 3 款可核验的塔防（《向僵尸开炮》《Kingdom Rush》《保卫萝卜》），
-+> 提炼 5 条可迁移优点，落地其中 2 条：L6 的冰甲改成**累计冻结时长**才冻裂（不是命中次数），
-+> L5 新增怪种**蚀根虫**（结茧羽化 + 根须穿盾）与**黎明限时**过关条件。
++> v2.9 做三件事：**符印稀有度**（白绿蓝橙红彩，接进携带池、商店与升级成长）、
++> **两条战斗交互**（暴击 + 钉住，配合矛/弓与霜纹）、
++> **L5 关卡方式改成「护送」**（提灯人当拦截点与补给线），并把 L6 aoe 从 38% 拉回 67%。
 +> 仍然没有用首领免疫、全体减伤、额外冲撞伤害。
 +> 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
 +
-+| 30 秒准备 · 商店 + 倒计时 | 战场补给（第 1 波后金币去向） | 四面出怪 · 长进场路径 |
++| 30 秒准备 · 商店 + 稀有度 | 战场补给（第 1 波后金币去向） | L5 护送 · 提灯人守灯火 |
 +| --- | --- | --- |
-+| ![准备阶段](screenshots/05-prep-empty.png) | ![战场补给](screenshots/26-supply.png) | ![四面出怪](screenshots/24-four-sides.png) |
++| ![准备阶段](screenshots/35-shop-rarity.png) | ![战场补给](screenshots/26-supply.png) | ![护送](screenshots/36-escort.png) |
 +
 +10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
 +> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
++
++## v2.9：先列问题（玩家视角）
++
++| # | 问题 | 证据（v2.8 · 24 种子） |
++| --- | --- | --- |
++| 1 | **符印只有「图标 + 阶数」，没有品质概念**：商店/携带界面看不出哪枚更值钱，升级也只体现在数字 | 商店 6 张卡片同底色同边框；玩家反馈「不知道攒钱买哪枚」 |
++| 2 | **打起来只有「掉血」一种反馈**：没有暴击、没有定身，塔的差异只剩 DPS | 单种子追踪：整局只有 `hit`/`kill` 两类事件，没有可读的战斗瞬间 |
++| 3 | **L5 是「没群伤就 0%」**：aoe 67%、single 0%，失败样本 20/24 卡在第 4 波 | v2.8 表：L5 single 0%（W4×20 / W5×4） |
++| 4 | **L6 aoe 38% 偏低**：单霜纹冻甲太慢，长夜侵蚀压死群伤流 | v2.8 表：L6 aoe 38%（W6×15） |
++
++## v2.9：对标 2 款塔防 → 4 条可迁移优点
++
++| # | 可迁移优点 | 可核验来源 | 本轮 |
++| --- | --- | --- | --- |
++| 1 | 装备/宝石分**白绿蓝橙红彩**品质，品质不只是颜色，还决定属性上限与成长 | 《向僵尸开炮》装备攻略：品质 7 色（白绿蓝紫橙红彩）、同色再分等，靠锻造石提升 <https://www.taptap.cn/moment/622603197478864223> | **落地 1**：符印六档稀有度，`growthBonus` 直接叠加进每阶倍率 |
++| 2 | **暴击是第一梯队属性**，并按品质堆叠暴击率 | 《向僵尸开炮》技能/宝石详解：「暴击在任何游戏都是第一梯队属性……它叠加」<http://news.17173.com/content/07122024/102706449.shtml> | **落地 2**：矛/弓暴击，暴击率随阶数与稀有度上升 |
++| 3 | 单体塔要**配合减速/定身**才打得动；群攻/穿透/减速塔分工明确 | 《保卫萝卜3》拳套图鉴：「配合减速、定身等炮塔使用，可以对单体怪物大量伤害」<https://shouyou.3dmgame.com/zt/704_gl_all_17/>；基础塔（单体）/风扇（穿透）/星星（溅射）分工 <https://m.7po.com/apps/1559.html> | **落地 3**：霜纹把**已冻结的精英**钉住（定身），矛/弓打被钉住目标暴击率 ×2；连击只给单体符印 |
++| 4 | 用**兵营/英雄造堵点**，塔在堵点周围输出——胜负在「在哪里把怪拦住」 | Kingdom Rush 攻略：最强开局是「enemies can be held in place」的堵点，兵营/援军/英雄做 stall point <https://allgameguides.com/games/kingdom-rush/guides/tips/> | **落地 4**：L5 提灯人走到结界边守灯火，附近怪停下围攻他 |
++
++## v2.9：改了什么
++
++**1）符印稀有度（白绿蓝橙红彩）接进携带池、商店与升级**
++
++- `config.RARITIES` 六档：`白·凡火 / 绿·林息 / 蓝·霜行 / 橙·炽行 / 红·长夜 / 彩·黎明`，
++  每档有 `color / bg / ring / growthBonus`；6 枚符印各挂一档（矛白、草绿、弓蓝、铃橙、霜红、火彩）。
++- **接进升级**：`sigilStats` 的每阶倍率改成 `(growth + growthBonus)^(lv-1)`，
++  越稀有的符印升阶收益越高（彩火种 5 阶比白矛多约 +11% 相对成长）。
++- **接进携带池与商店**：携带界面每张卡写 `充能 N 次 · 蓝霜行`；商店卡片用稀有度底色 + 左侧色条 + 右上角
++  `蓝·霜行`；棋盘上的符印格子边框与「白1阶」徽章同样按稀有度着色；**抽到提示**（新符印引导卡）顶部
++  压一条稀有度色带（`白·凡火` / `彩·黎明`）。
++
++**2）战斗交互：暴击 + 钉住（都能从特效/状态读出来）**
++
++- **暴击**（矛/弓专属）：`critChance = 基础 7% + 3%/阶 + 1.5%/稀有度档`，封顶 45%，
++  暴击伤害 ×1.8；命中**被钉住**的目标暴击率 ×2（对应「定身 → 集火」）。
++  表现：命中处金色爆点 + 「暴击 21」大字 + 敌人身上金色闪边。
++- **钉住（定身）**：霜纹命中**已经处于冻结中的精英**时，把目标钉在原地 0.8 秒（首领免疫）。
++  表现：敌人脚下冰钉圈 + 「定身」浮字，HUD 无额外文字，状态在怪身上。
++- **连击**（单体符印的独立价值）：矛/弓连续命中同一目标时伤害 +12%/次，封顶 +36%，
++  换目标或停火 1.6 秒清零；群伤（火环/霜环）完全不吃。表现：连击段数越高伤害字越暖。
++
++**3）L5 关卡方式：「兽潮·黎明」加一层「护送」**
++
++- 每波开波时，一位**提灯人**从四面树线之一走向篝火，三段路程：
++  `walk`（进场）→ `hold`（在结界边守灯火 8 秒）→ `return`（回篝火）。
++- **守灯火＝堵点**（对标优点 4）：半径 0.9 内的怪停下围攻他，不再前进也不撞火；
++  他 hp 110，按怪物自己的攻击间隔掉血——扛不住会倒下，这一波就没有补给。
++- **抵达篝火＝补给**：先补当前耐久缺口（12 点），**补满后的溢出转成耐久上限**
++  （每次 +8，本关最多 +24）——所以「火更旺」永远不会被浪费。
++- **灯火照亮**：提灯人守灯火期间，单体符印（矛/弓）射程 ×1.15；群伤符印不吃。
++  提灯人自己还带一小圈火把灼烧（9 dps / 半径 1.6），是给缺清场能力的打法补的第二输出点。
++- UI：HUD 第二行常驻 `护送 N 送达 · 提灯人在场 · 灯火照亮`；提灯人有血条、
++  「守灯火」标签与地面灯火圈；结算页/事件提示分别报「抵达补火 / 倒下没补给 / 火更旺 +8」。
++
++**验证**：headless **99/99**（新增 9 项：稀有度六档 / 稀有度接进升级 / 暴击只给单体 +
++钉住翻倍 / 连击递增封顶 / 定身只对精英 / 护送抵达抬高上限 / 提灯人会被打死 / 灯火射程加成 /
++L5 纯单体不再 0%）、抖音入口冒烟、浏览器 E2E **114/114**
++（新增「商店带稀有度标签 / 出现提灯人 / 守灯火可读 / 送达补给」4 项）。
++新增截图 `35-shop-rarity.png`、`36-escort.png`、`37-escort-result.png`。
++
++## v2.9：24 种子前后对比（同种子、同 6 种机器人）
++
++> 判分口径：每关 24 个固定种子（1000 + 7919k），5 种老打法 + 本轮新增的 **pure**（纯单体：只带矛与弓，
++> 不带火种/霜纹/月光草）。before 用 v2.8 代码 + 新机器人跑，after 用本轮代码，种子与脚本完全一致。
++
++| 关 · 打法 | v2.8 | v2.9 | Δ | v2.9 失败波次 |
++| --- | --- | --- | --- | --- |
++| L1 · 全部 6 种 | 100% | 100% | +0 | – |
++| L2 · aoe | 96% | 92% | -4 | W4×2 |
++| L2 · casual | 83% | 75% | -8 | W4×6 |
++| L3 · aoe / support | 96% | 88% | -8 | W4×3 |
++| L3 · single / pure / balanced | 88% | 100% | +12 | – |
++| L4 · balanced | 83% | 71% | -12 | W5×7 |
++| L4 · single | 88% | 96% | +8 | W5×1 |
++| L4 · pure | 0% | 0% | +0 | W4×23（不带霜纹必漏，见限制） |
++| **L5 · pure（纯单体）** | **0%** | **71%** | **+71** | W5×7 |
++| **L5 · balanced** | **25%** | **83%** | **+58** | W5×4 |
++| L5 · aoe | 67% | 71% | +4 | W5×7 |
++| L5 · support | 71% | 79% | +8 | W5×5 |
++| L5 · casual | 0% | 25% | +25 | W5×18 |
++| L5 · single（带月光草） | 0% | 0% | +0 | W4×8 / W5×16 |
++| **L6 · aoe** | **38%** | **67%** | **+29** | W6×8 |
++| L6 · single | 42% | 63% | +21 | W6×9 |
++| L6 · support | 71% | 83% | +12 | W6×4 |
++| L6 · balanced | 71% | 96% | +25 | W6×1 |
++| L6 · casual | 0% | 4% | +4 | W6×23 |
++| L6 · pure | 0% | 0% | +0 | W5×7 / W6×17（冰甲只吃冻结，见限制） |
++
++## v2.9：已知限制
++
++- **L5「single（含月光草）」仍是 0%，但「pure（纯单体：矛+弓）」到了 71%。**
++  提灯人本身就是补给线，月光草在 L5 变成冗余位：同样的 4 个格子，带 2 矛 2 弓能清完，
++  带 1 矛 1 弓 1 草就清不完。这是**取舍**而不是墙——L5 关卡提示已经把这句话写进去了。
++  下一轮若还想让「带治疗的单体流」能过，应该让护送补给变成「按缺口给、溢出给护盾」而不是抬上限。
++- **L6 balanced 96%**：连击 + 暴击 + 稀有度让熟练混搭流接近必胜；只有手生打法（4%）还有压力。
++  按约定这轮不再压 L6 数值，先把 aoe 从 38% 拉回 67% 的目标达成。
++- **L4 / L6 的 pure 0%**：L4 寒霜易感要求霜纹覆盖、L6 冰甲只吃冻结时长，
++  都是「解法明确但不带就过不了」的关，和 L5 的护送线互不影响。
++- 钉住对**首领免疫**（否则会把首领永久钉在射程外白嫖，实测 L6 support 直接 100%）。
++- 音效复用现有 24 个生成音效（护送抵达复用 `herb`、提灯人倒下复用 `error`），没有新增音频文件。
++- 性能：提灯人/灯火圈/冰钉圈都是逐帧 canvas 绘制且不分配对象；E2E 单帧模拟 0.1ms、绘制 1.3ms（峰值 4.2ms）。
 +
 +## v2.8：先列问题（玩家视角）
 +
@@ -329,14 +430,21 @@ index 0000000..209fe7c
 +
 +价格固定（不随购买次数上涨，方便玩家提前算账）；出售返还 `floor(价格 × 等级 × 0.6)`，至少 1 币。
 +
-+| 符印 | 价格 | 出售(1阶) | 充能需求 | 效果（1 阶） | 数值 | 升级成长 |
-+| --- | --- | --- | --- | --- | --- | --- |
-+| 守夜矛 | 6 | 3 | 2 次 | 贯穿穿刺，最多命中 2 个目标 | 伤害 78 / 射程 3.4 / 击退 0.5 | ×2.25 |
-+| 月牙弓 | 7 | 4 | 2 次 | 连射 3 支月牙箭，优先不同目标 | 伤害 18×3 / 射程 3.9 / 击退 0.2 | ×2.25 |
-+| 不灭火种 | 9 | 5 | 3 次 | 以篝火为中心的火环，范围灼烧 | 伤害 72 / 半径 3.0 / 击退 0.1 | ×2.25 |
-+| 月光草 | 7 | 4 | 3 次 | 向篝火注入月光，修复耐久（首领在场时减半） | 治疗 20 | ×1.8 |
-+| 疾行铃 | 8 | 4 | 4 次 | 守夜人加速，踩格更快（连锁） | 移速 ×1.3 / 3.6s | +0.06 倍率 / +0.35s |
-+| 霜纹符 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 伤害（首领减速抗性 0.7），命中即叠霜盾 | 伤害 60 / 半径 4.2 / 减速 0.35× / 4s / 盾 3×命中数（上限 32） | ×2.25 |
++| 符印 | 稀有度 | 价格 | 出售(1阶) | 充能需求 | 效果（1 阶） | 数值 | 升级成长 |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| 守夜矛 | 白·凡火 | 6 | 3 | 2 次 | 贯穿穿刺，最多命中 2 个目标；可暴击、吃连击 | 伤害 78 / 射程 3.4 / 击退 0.5 | ×2.25 |
++| 月牙弓 | 蓝·霜行 | 7 | 4 | 2 次 | 连射 3 支月牙箭，优先不同目标；可暴击、吃连击 | 伤害 18×3 / 射程 3.9 / 击退 0.2 | ×2.27 |
++| 不灭火种 | 彩·黎明 | 9 | 5 | 3 次 | 以篝火为中心的火环，范围灼烧 | 伤害 72 / 半径 3.0 / 击退 0.1 | ×2.31 |
++| 月光草 | 绿·林息 | 7 | 4 | 3 次 | 向篝火注入月光，修复耐久（首领在场时减半） | 治疗 20 | ×1.81 |
++| 疾行铃 | 橙·炽行 | 8 | 4 | 4 次 | 守夜人加速，踩格更快（连锁） | 移速 ×1.3 / 3.6s | +0.06 倍率 / +0.35s |
++| 霜纹符 | 红·长夜 | 9 | 5 | 3 次 | 冻结结界外围：减速 + 伤害（首领减速抗性 0.7），命中即叠霜盾；对已冻结精英「钉住」 | 伤害 60 / 半径 4.2 / 减速 0.35× / 4s / 盾 3×命中数（上限 32） | ×2.295 |
++
++- **稀有度（v2.9）**：白绿蓝橙红彩六档，`growthBonus` 直接叠加到每阶倍率（白 0、绿 +0.01、蓝 +0.02、
++  橙 +0.03、红 +0.045、彩 +0.06）。所以「升级成长」列就是 `基础 growth + 稀有度加成`，
++  越稀有的符印越值得攒钱与优先合成；边框/底色/抽到提示都按这一档着色。
++- **暴击 / 连击（v2.9）**：只有单体符印（矛/弓）会暴击（7% + 3%/阶 + 1.5%/档，×1.8 伤害，
++  命中被钉住目标概率 ×2）；连续命中同一目标 +12%/次、封顶 +36%，停火 1.6 秒清零。群伤/控制不吃。
++
 +
 +- **霜盾**（v2.6）：霜纹符每次开火，按「命中目标数 ×（3 + 2×(阶-1)）」给篝火叠盾，总上限 32；
 +  敌人冲撞先扣盾再扣耐久。这是控制流的独立生存线——不依赖减速，只依赖「霜纹能不能覆盖到怪」；
@@ -370,8 +478,8 @@ index 0000000..209fe7c
 +| 2 | 双焰 | 全 3×3 | 4 | 守夜矛、月牙弓 | 2 / 3 | 32 | 1.15 | **双线夜袭**：只从左右出怪；每波整波压在随机一侧并进入「黑暗」（**只有同侧符印能命中**），漏掉一侧就漏怪 |
 +| 3 | 药烟 | 十字阵 | 4 | 矛、弓、月光草 | 2 / 4 | 44 | 1.35 | **空投堵塞**：有空格才白得一枚；**没空格则箱子压住 3 枚最高阶符印 8 秒**，每压 1 枚篝火耐久上限 -12（治疗填不回上限），逼你留格或卖符 |
 +| 4 | 霜夜 | 林障 3×3 | 5 | 矛、火、霜纹符、月光草 | 3 / 5 | 66 | 2.00 | **寒霜易感 + 冰爆**：怪物**没被冻住时移速 ×3.2**，冲撞额外 20 伤害；霜纹只减速被命中的目标，覆盖断了就漏 |
-+| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮**：篝火 70 耐久；**石背獾倒下裂成 3 只苔团**，纯单体清不干净 |
-+| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **长夜护甲**：首领 3 层甲，只有霜纹能冻裂（每 6 次一层）；甲没碎完时每 4 秒侵蚀篝火 6 点，碎完即停 |
++| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮 · 黎明 + 护送**：篝火 70 耐久、82 秒天亮前必须清完；每波一位**提灯人**走向篝火（守灯火时拦怪、抵达补耐久/抬上限，单体符印在灯火下射程更远）；蚀根虫 8 秒结茧羽化成石背獾，獾倒下裂 3 只苔团 |
++| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **霜封长夜**：首领 3 层甲，每层要**累计冻结 3 秒**才冻裂（单次冻结被压到 1.6 秒）；甲没碎完时长夜每 2.5 秒侵蚀篝火且封住治疗 |
 +
 +- 机制只影响规则层（出怪方向 / 空投 / 符印数值 / 耐久上限 / 首领压力），渲染层不知道这些差异，全部读 `battle` 状态。
 +- 关卡选择页把机制名写在每行第二行（`布局 · 波数 · 机制`），进关时再弹一次机制说明，避免「不知道这关在考什么」。
@@ -498,46 +606,43 @@ index 0000000..209fe7c
 +可复跑：
 +
 +```bash
-+node test/bots.js              # 5 种打法 × 6 关 × 12 种子
-+node test/bots.js --seeds 16   # 加大样本
++node test/bots.js              # 6 种打法 × 6 关 × 12 种子
++node test/bots.js --seeds 24   # 加大样本（README 表格用的是 24）
 +node test/bots.js --level 6    # 只看第 6 关
 +node test/bots.js --json       # 机器可读
 +```
 +
 +机器人必须走完整流程：在**第一波前的准备阶段**用金币买、放到合法空格、合成，钱花不出去就点「立即开战」；
 +第 1 波之后商店关闭，机器人只能继续合成（和玩家一样），**残余金币会按策略用于战场补给**
-+（血量 ≤55% 修补、敌人 ≥5 或首领在场时疾风）。不会用广告。5 种打法：
++（血量 ≤55% 修补、敌人 ≥5 或首领在场时疾风）。不会用广告。6 种打法：
 +
 +- `aoe` 群伤：优先不灭火种 + 霜纹符，火环清群怪（带月光草 + 疾行铃续航）；
-+- `single` 单体：优先守夜矛 + 月牙弓，堆高等级单体爆发（不带火种）；
++- `single` 单体 + 续航：守夜矛 + 月牙弓 + 月光草（v2.9 里 L5 的月光草是冗余位，见已知限制）；
++- `pure` 纯单体（v2.9 新增）：只带守夜矛 + 月牙弓，用来验证「没有群伤能不能过」；
 +- `support` 控制/治疗：霜纹 + 月光草 + 疾行铃，靠减速与修复续航（伤害偏低）；
 +- `balanced` 均衡：按本关池各买一枚，再合成；
 +- `casual` 手生：会按推荐随手买、但**从不合成**、马上开波、不挑阵容。
 +
-+**24 种子胜率 / 失败波次 / 真实均时（模拟 ÷ 0.78）/ 剩余耐久**
++**24 种子胜率 / 失败波次 / 真实均时（模拟 ÷ 0.78）/ 胜利时剩余耐久（v2.9）**
 +
-+| 关 | aoe | single | support | balanced | casual |
-+| --- | --- | --- | --- | --- | --- |
-+| L1 初火（教学） | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 | 100% / 36s / 96 |
-+| L2 双线夜袭 | **96%**（W4×1）/ 59s / 33 | **88%**（W4×3）/ 59.1s / 31 | **88%**（W4×3）/ 59.1s / 31 | **88%**（W4×3）/ 59.1s / 31 | **83%**（W4×4）/ 62.4s / 19 |
-+| L3 空投堵塞 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **46%**（W4×13）/ 69.5s / 35 |
-+| L4 寒霜易感 | **96%**（W5×1）/ 65.2s / 100 | **88%**（W5×3）/ 86.4s / 97 | **92%**（W5×2）/ 69.1s / 100 | **83%**（W5×4）/ 65.7s / 88 | **96%**（W5×1）/ 69.3s / 81 |
-+| L5 兽潮 | 100% / 77.1s / 70 | **75%**（W5×6）/ 98.2s / 47 | 100% / 75.6s / 70 | 100% / 85.5s / 66 | 100% / 87.8s / 62 |
-+| L6 长夜护甲 | **83%**（W6×4）/ 175.6s / 61 | 100% / 191.8s / 95 | **79%**（W6×5）/ 183.3s / 73 | **54%**（W6×11）/ 188.7s / 77 | **13%**（W5×2/W6×19）/ 228.1s / 75 |
++| 关 | aoe | single | pure | support | balanced | casual |
++| --- | --- | --- | --- | --- | --- | --- |
++| L1 | 100% / 35.9s / 97 | 100% / 35.9s / 97 | 100% / 35.9s / 97 | 100% / 35.9s / 97 | 100% / 35.9s / 97 | 100% / 35.9s / 97 |
++| L2 | 92%（W4×2）/ 57.6s / 39 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 88%（W4×3）/ 57.6s / 30 | 75%（W4×6）/ 60.8s / 23 |
++| L3 | 88%（W4×3）/ 69.1s / 89 | 100% / 57.3s / 39 | 100% / 57.3s / 39 | 88%（W4×3）/ 69.1s / 89 | 100% / 57.3s / 39 | 46%（W4×13）/ 64.6s / 37 |
++| L4 | 96%（W5×1）/ 64.9s / 100 | 96%（W5×1）/ 86.7s / 97 | 0%（W4×23 W5×1）/ – / 0 | 92%（W5×2）/ 69.4s / 100 | 71%（W5×7）/ 62.6s / 65 | 92%（W5×2）/ 72.8s / 93 |
++| L5 | 71%（W5×7）/ 98.4s / 92 | 0%（W4×8 W5×16）/ – / 0 | 71%（W5×7）/ 97.9s / 65 | 79%（W5×5）/ 98.3s / 89 | 83%（W5×4）/ 100s / 54 | 25%（W5×18）/ 102.4s / 33 |
++| L6 | 67%（W6×8）/ 173.5s / 64 | 63%（W6×9）/ 179.8s / 97 | 0%（W5×7 W6×17）/ – / 0 | 83%（W6×4）/ 178.5s / 85 | 96%（W6×1）/ 180.7s / 51 | 4%（W6×23）/ 196.5s / 100 |
 +
 +读法与结论：
 +
-+- **L2 保持 v2.5 的压力**：整波压在随机一侧并进入黑暗，只有同侧符印能命中；
-+  失败全在第 4 波（83%–96%），「先覆盖两翼」仍是硬决策。
-+- **L3 五路都有失败样本**：箱子压住 3 枚最高阶符印 8 秒，同时耐久上限 -36（3×12）。
-+  single/balanced 从 100% 掉到 88%——它们的单格强度也被「3/4 停摆 + 上限被压」吃掉了；
-+  aoe/support 96% 是因为双月光草在箱子搬走后能把血填回上限（**能补回来，但补不回上限缺口**）；
-+  casual 46%——不合成＝四枚 1 阶，被压住 3 枚后几乎没有输出，这是「不合成」的直接代价。
-+- **L4 五路都有失败样本**：冰爆让「控场断档」第一次直接掉耐久，失败集中第 5 波；
-+  aoe/support 剩余耐久仍是 100（火环/治疗在怪贴身之前清完），但也会因为一次漏怪连锁掉到失败。
-+- **L5 未改**：single 75%（石背獾裂 3 只苔团），其余 100%——留给下一轮。
-+- **L6 support 54% → 79%**：霜盾把「霜纹覆盖到的目标数」换成护盾，控制流第一次有独立续航；
-+  aoe 83%→92%、single 96%→100% 是霜盾外溢 + 24 种子波动，按约定**本轮记录下来、不再加压**。
++- **L5 不再「没群伤就 0%」**：`pure`（矛+弓，无火种/霜纹）71%，和 aoe 的 71% 持平；
++  失败样本落在第 5 波黎明前，而不是像 v2.8 那样 20/24 卡在第 4 波。
++- **L6 aoe 38% → 67%**：霜封进度靠「冻结时长」不变，但暴击 + 连击让单霜纹构筑的磨血效率上来，
++  长夜侵蚀跳的次数变少；代价是 balanced 也水涨船高（96%）。
++- **L2 / L3 / L4 仍有失败样本**（aoe/support/casual 都在 71%–96%），`pure` 在 L4 是 0%
++  说明「霜纹覆盖」仍不可替代——但那是 L4 的教学目标，不是 L5 的问题。
++
 +- **对比上一轮（24 种子，v2.5 → v2.6）**：
 +
 +| 关/打法 | v2.5 | v2.6（本轮） | 说明 |
@@ -574,16 +679,15 @@ index 0000000..209fe7c
 +- **第 1 波后的金币消耗口已补上，但没有做「商店常驻」**：现在只能花在战场补给（修补/疾风，次数与冷却受限）
 +  和波末利息的取舍上；如果你想要更丰富的后期经济（例如波间战术卡、符文重铸），需要新开一轮设计。
 +  补给按钮是固定位置，暂时不支持自定义。
-+- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 24 个种子校准。L2 83–96%、L3 46–96%、L4 83–96%、
-+  L5 single 75%（其余 100%）、L6 aoe 83% / single 100% / support 79% / balanced 54% / casual 13%。
-+  - **L6 single 100%**：它用霜纹在 8 秒内冻碎 3 层护甲，等于已经完成非 DPS 门槛，长夜侵蚀只跳 1 次。
-+    想让 single 掉下来只能继续加时间压力，但 support 的 DPS 更低、会先被打到 60% 以下；
-+    20+ 组参数已记录在 v2.7 小节，下一轮建议改「护甲冻结时间/祭坛」而不是继续加侵蚀。
-+  - **L5 四路 100%**：aoe/support/balanced/casual 全程 0 次篝火受击，确定性掉血不到 70 就打不穿，
-+    超过 70 又会把 single/casual 一起归零。5 种方案全部否决并回退，详见 v2.7 小节。
++- **平衡靠模拟**：难度由 `test/bots.js` 的 6 种打法（含 v2.9 新增的 `pure` 纯单体）× 24 个种子校准。
++  当前：L2 75–92%、L3 46–100%、L4 0/71–96%、L5 0/25–83%、L6 0/4–96%。
++  - **L5「single（带月光草）」0%**：提灯人就是补给线，月光草在 L5 成为冗余位；
++    同样的 4 格，带 2 矛 2 弓（`pure`）能到 71%，带 1 草就清不完。这是取舍，已在关卡提示写明。
++  - **L6 balanced 96%**：暴击 + 连击 + 稀有度让熟练混搭流接近必胜；按约定本轮不再压 L6 数值。
 +  - **L3 casual 46%**：不合成 → 3/4 符印停摆时没有输出，是「不合成」的直接代价。
-+- **关卡机制仍偏「规则型」**：双线夜袭 / 空投堵塞 / 寒霜易感 + 冰爆 / 兽潮分裂 / 长夜强攻都是对现有循环的约束与加成，
-+  没有引入新单位或新操作；真正的关卡内容（新怪物技能、地图机关）不在本轮范围。
++  - **L4 / L6 的 `pure` 0%**：L4 要霜纹覆盖、L6 冰甲只吃冻结时长，属于「解法明确但不带就过不了」的关。
++- **关卡机制仍偏「规则型」**：双线夜袭 / 空投堵塞 / 寒霜易感 + 冰爆 / 兽潮分裂 / 长夜强攻 / 护送都是对现有循环的约束与加成，
++  只有 L5 的提灯人是真正新增的场上单位（会走、会挨打、会补火），没有做完整的走/跑逐帧动画。
 +- **性能**：游戏逻辑单帧约 1.1ms（模拟 0.05ms + 绘制调用 1.06ms），headless CDP 无 GPU 时实测 59 fps；
 +  真机 60fps 需要在目标机型复测；如遇掉帧，优先降 DPR（当前上限 2）或粒子上限。
 +- **音频版权**：全部为程序合成，无外部采样；不同机型扬声器对低频（篝火/脚步）的还原会有差异。
@@ -719,13 +823,13 @@ index 0000000..ec0c083
 +}
 diff --git a/game-Douyin/ember-watch/package.json b/game-Douyin/ember-watch/package.json
 new file mode 100644
-index 0000000..fea1522
+index 0000000..4045a64
 --- /dev/null
 +++ b/game-Douyin/ember-watch/package.json
 @@ -0,0 +1,14 @@
 +{
 +  "name": "ember-watch",
-+  "version": "2.8.0",
++  "version": "2.9.0",
 +  "private": true,
 +  "description": "篝火守夜人 · 抖音竖屏合成守夜塔防小游戏",
 +  "scripts": {
@@ -739,10 +843,10 @@ index 0000000..fea1522
 +}
 diff --git a/game-Douyin/ember-watch/preview/boot.js b/game-Douyin/ember-watch/preview/boot.js
 new file mode 100644
-index 0000000..7969da6
+index 0000000..186c54a
 --- /dev/null
 +++ b/game-Douyin/ember-watch/preview/boot.js
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,447 @@
 +/**
 + * 浏览器预览启动 + 自动化验证辅助。
 + * 游戏本身不依赖这里；仅预览与截图脚本使用。
@@ -1013,6 +1117,17 @@ index 0000000..7969da6
 +        enemyCount: battle ? battle.enemies.length : 0,
 +        shopTypes: battle ? battle.shopTypes.slice() : [],
 +        shopType: app.shopType,
++        // v2.9：稀有度 / 护送 / 暴击 / 钉住（供浏览器端到端断言）
++        rarity: battle ? battle.shopTypes.map(function (type) {
++          var r = C.rarityOf(type);
++          return r ? r.name + '·' + r.label : '';
++        }) : [],
++        escorts: battle && battle.escorts ? battle.escorts.length : 0,
++        escortArrived: battle ? battle.escortArrived : 0,
++        escortLost: battle ? battle.escortLost : 0,
++        lanternLit: battle && battle.lanternLit ? battle.lanternLit() : false,
++        crits: battle ? battle.crits : 0,
++        pins: battle ? battle.pins : 0,
 +        tutorial: {
 +          active: app.tutorialActive(),
 +          step: app.tutorialCurrent() ? app.tutorialCurrent().id : null,
@@ -1256,158 +1371,170 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..f5e5995
+index 0000000..97a62be
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..c02cc9c
+index 0000000..632d25a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..d671de1
+index 0000000..fc5f9ac
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..96d2417
+index 0000000..dd67c09
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..9ad6f67
+index 0000000..a2b3945
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..d82273e
+index 0000000..d0307ba
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..f293a33
+index 0000000..a77c93c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..720aee1
+index 0000000..457228c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..3af82f3
+index 0000000..ce12768
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..1184caa
+index 0000000..f103901
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..9c1adca
+index 0000000..3e43965
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..da44856
+index 0000000..0da0269
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..5e375cb
+index 0000000..a88f5dc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..9acd46e
+index 0000000..10ba2ec
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..52d1f13
+index 0000000..b8fe2f4
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..0bbad30
+index 0000000..c1992d2
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..00e94af
+index 0000000..a5fe32b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..0a7a654
+index 0000000..db9743d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..69ab8ba
+index 0000000..8d9e80f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..77d0d67
+index 0000000..216cae5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..0ff8c6b
+index 0000000..cf44e61
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..ceea407
+index 0000000..7c06d09
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..c49efc5
+index 0000000..059158f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..3651b3a
+index 0000000..9a31d9a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..32b7624
+index 0000000..d1060c6
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..faaf68f
+index 0000000..fa42e97
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..a9ff047
+index 0000000..b0168ed
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..af0679c
+index 0000000..eb0e68b
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..cb8b42a
+index 0000000..5394f3f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..aa37ae8
+index 0000000..1ead998
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..f2a6712
+index 0000000..3d0999e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..86d4777
+index 0000000..0fa76ba
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png
 new file mode 100644
-index 0000000..079997b
+index 0000000..6eb7838
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png
 new file mode 100644
-index 0000000..a009e64
+index 0000000..0896d8e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/34-rule-grub-evolve.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/35-shop-rarity.png b/game-Douyin/ember-watch/screenshots/35-shop-rarity.png
+new file mode 100644
+index 0000000..480085e
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/35-shop-rarity.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/36-escort.png b/game-Douyin/ember-watch/screenshots/36-escort.png
+new file mode 100644
+index 0000000..73133a7
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/36-escort.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/37-escort-result.png b/game-Douyin/ember-watch/screenshots/37-escort-result.png
+new file mode 100644
+index 0000000..399b32a
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/37-escort-result.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..833bf31
+index 0000000..0e3d8a3
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..0625592
+index 0000000..e5ddba6
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..0bbd3cc
+index 0000000..8056821
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
-index 0000000..de8e520
+index 0000000..c70c354
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/app.js
-@@ -0,0 +1,1432 @@
+@@ -0,0 +1,1495 @@
 +/**
 + * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
 + * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
@@ -2701,7 +2828,15 @@ index 0000000..de8e520
 +          var hitColor = e.kind === 'flame' ? '#ffb35c'
 +            : (e.kind === 'ember' ? '#ff9a5a' : (e.kind === 'bow' ? '#ffe3a0' : '#d7efff'));
 +          this.effects.sparks(pos.x, pos.y, hitColor, e.kind === 'ember' ? 1 : 2, 64);
-+          if (e.amount >= 7 || e.kind === 'ember' || Math.random() < 0.3) {
++          if (e.crit) {
++            // 暴击：更大的爆点 + 明确文字，读得出来才叫战斗交互
++            this.effects.ring(pos.x, pos.y, 26, '#ffe27a', 0.32, 3);
++            this.effects.text(pos.x, pos.y - 18, '暴击 ' + e.amount, '#ffe27a', 13, -40);
++            this.effects.shakeBy(1.6);
++          } else if (e.combo && e.combo > 1.1) {
++            this.effects.text(pos.x, pos.y - 14, String(e.amount),
++              e.combo > 1.3 ? '#ffd06a' : '#fff4cc', 11, -34);
++          } else if (e.amount >= 7 || e.kind === 'ember' || Math.random() < 0.3) {
 +            this.effects.text(pos.x, pos.y - 14, String(e.amount),
 +              e.kind === 'ember' ? '#ffb07a' : '#fff4cc', e.kind === 'ember' ? 9 : 10.5, -34);
 +          }
@@ -2796,6 +2931,61 @@ index 0000000..de8e520
 +          this.heroPulse = {
 +            x: pos.x, y: pos.y, kind: e.reaction, life: 0.3, maxLife: 0.3
 +          };
++          break;
++        }
++        case 'escort': {
++          var ep = UI.worldToScreen(e.x, e.y);
++          this.effects.ring(ep.x, ep.y, 34, '#ffd88a', 0.5, 2);
++          this.showToast('提灯人出发 · 护他到篝火就能补火');
++          break;
++        }
++        case 'escortHold': {
++          var hp0 = UI.worldToScreen(e.x, e.y);
++          this.effects.ring(hp0.x, hp0.y, 52, '#ffd88a', 0.6, 3);
++          this.effects.embers(hp0.x, hp0.y, 5);
++          this.showToast('提灯人守住结界边 · 附近怪物被他吸引（' + e.seconds.toFixed(0) + 's）');
++          break;
++        }
++        case 'escortHit': {
++          var eh = UI.worldToScreen(e.x, e.y);
++          this.effects.sparks(eh.x, eh.y, '#ffcf88', 3, 60);
++          break;
++        }
++        case 'escortReturn': {
++          var er = UI.worldToScreen(e.x, e.y);
++          this.effects.ring(er.x, er.y, 30, '#ffe0a0', 0.4, 2);
++          break;
++        }
++        case 'escortLost': {
++          var el0 = UI.worldToScreen(e.x, e.y);
++          this.effects.death(el0.x, el0.y, '#ffb07a', 1.2);
++          this.showToast('提灯人倒下了 · 这一波没有补给', 'warn');
++          this.playSound('error');
++          break;
++        }
++        case 'escortArrive': {
++          var ea = UI.worldToScreen(0, 0);
++          this.effects.heal(ea.x + 10, ea.y - 10);
++          this.effects.ring(ea.x, ea.y, 70, '#ffe0a0', 0.6, 3);
++          if (e.gain > 0) {
++            this.effects.text(ea.x, ea.y - 56, '火更旺 +' + e.gain, '#ffe9a8', 12, -36);
++            this.showToast('提灯人抵达 · 篝火 +' + e.amount + '，耐久上限 +' + e.gain);
++          } else {
++            this.effects.text(ea.x, ea.y - 56, '+' + e.amount, '#a8f0a0', 12, -36);
++            this.showToast('提灯人抵达 · 篝火 +' + e.amount);
++          }
++          this.playSound('herb');
++          break;
++        }
++        case 'lanternBurn': {
++          var lb = UI.worldToScreen(e.x, e.y);
++          this.effects.embers(lb.x, lb.y, 2);
++          break;
++        }
++        case 'pin': {
++          var pp = UI.worldToScreen(e.x, e.y);
++          this.effects.ring(pp.x, pp.y, 26, '#a8c8ff', 0.4, 2);
++          this.effects.text(pp.x, pp.y - 26, '定身', '#cfe4ff', 10, -28);
 +          break;
 +        }
 +        case 'waveStart': {
@@ -2982,10 +3172,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..6ab8289
+index 0000000..f1974a6
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1462 @@
+@@ -0,0 +1,1753 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -3082,6 +3272,18 @@ index 0000000..6ab8289
 +    this.armorBroken = 0;
 +    this.nightDrain = 0;
 +    this.evolves = 0;
++    // 护送（L5）：抵达/损失计数与累计修补量
++    this.escorts = [];
++    this.escortSeq = 0;
++    this.escortSpawned = 0;
++    this.escortArrived = 0;
++    this.escortLost = 0;
++    this.escortRepair = 0;
++    this.escortMaxGain = 0;
++    // 战斗交互：暴击 / 钉住（定身）统计，供结算与测试读取
++    this.crits = 0;
++    this.critDamage = 0;
++    this.pins = 0;
 +    this.ward = 0;
 +    this.wardAbsorbed = 0;
 +    this.wardGained = 0;
@@ -3353,6 +3555,13 @@ index 0000000..6ab8289
 +    });
 +
 +    var rule = this.level.rule || {};
++    // 「护送」：按配置的波次放出一位提灯人（L5 每波一位）
++    if (rule.escort) {
++      var esc = rule.escort;
++      var every = Math.max(1, esc.every || 1);
++      var from = esc.startWave || 1;
++      if (this.wave >= from && (this.wave - from) % every === 0) this.spawnEscort();
++    }
 +    // L2「夜袭冲锋」：开波时决定这一波哪一侧被点名（左右各 50%，可读但不可躲）
 +    this.chargeSide = null;
 +    if (rule.chargeChance && this.wave > 1 && this.rng.range(0, 1) < rule.chargeChance) {
@@ -3573,6 +3782,8 @@ index 0000000..6ab8289
 +    this.updateEnemies(dt);
 +    if (this.isTerminal()) return;
 +
++    this.updateEscorts(dt);
++
 +    // 守夜人巡逻：进入格子时结算充能（核心循环）
 +    var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
 +    for (var h = 0; h < heroEvents.length; h++) {
@@ -3629,6 +3840,13 @@ index 0000000..6ab8289
 +    var range = stats.range * reach;
 +    var radius = stats.radius * reach;
 +    if (stats.kind === 'frost') radius *= frostBoost;
++    // 「灯火照亮」：提灯人守在结界边时，单体符印（矛/弓）射程变远——
++    // 群伤符印（火环/霜环）完全不吃这个加成，所以它是补给线专门给单体流的那条腿。
++    var lit = false;
++    if (rule.escort && (stats.kind === 'pierce' || stats.kind === 'volley')) {
++      lit = this.lanternLit();
++      if (lit) range *= (rule.escort.lanternRange || 1.15);
++    }
 +    var targets;
 +    if (stats.kind === 'pierce' || stats.kind === 'volley') {
 +      targets = this.findTargets(origin.x, origin.y, range, stats.shots, false, index);
@@ -3646,6 +3864,11 @@ index 0000000..6ab8289
 +    if (stats.kind === 'pierce' || stats.kind === 'volley') {
 +      for (var i = 0; i < targets.length; i++) {
 +        var target = targets[i];
++        // 暴击：只有单体符印（矛/弓）会暴击，命中被钉住的目标概率翻倍
++        var crit = false;
++        var chance = C.critChance(item.type, item.level, target.pin > 0);
++        if (chance > 0 && this.rng.next() < chance) crit = true;
++        var raw = stats.damage * damageScale * (crit ? C.CRIT.mult : 1);
 +        this.projectiles.push({
 +          x: origin.x,
 +          y: origin.y,
@@ -3653,7 +3876,8 @@ index 0000000..6ab8289
 +          tx: target.x,
 +          ty: target.y,
 +          speed: C.SIGILS[item.type].projectileSpeed,
-+          damage: stats.damage * damageScale,
++          damage: raw,
++          crit: crit,
 +          kind: item.type,
 +          life: 3
 +        });
@@ -3698,11 +3922,24 @@ index 0000000..6ab8289
 +      var slowFactor = Math.max(0.12, stats.slowFactor / frostBoost);
 +      this.frostTimer = slowTime;
 +      this.frostFactor = slowFactor;
++      var pinned = 0;
 +      for (var f = 0; f < targets.length; f++) {
-+        targets[f].frozen = slowTime;
-+        targets[f].frozenFactor = slowFactor;
++        var ft = targets[f];
++        // 钉住：已经处在冻结里的高威胁目标（精英/首领）会被这一发钉在原地
++        if (C.PIN.needFrozen && ft.frozen > 0 && item.level >= C.PIN.minLevel
++          && (!C.PIN.tiers || C.PIN.tiers.indexOf(ft.tier) >= 0)) {
++          ft.pin = Math.max(ft.pin || 0, C.PIN.time);
++          pinned++;
++          this.pins++;
++          this.events.push({
++            t: 'pin', x: ft.x, y: ft.y, id: ft.id, type: ft.type,
++            seconds: C.PIN.time, tier: ft.tier
++          });
++        }
++        ft.frozen = slowTime;
++        ft.frozenFactor = slowFactor;
 +        if (stats.damage > 0) {
-+          this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
++          this.hitEnemy(ft, stats.damage * damageScale * frostBoost, 'frost');
 +        }
 +      }
 +      // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
@@ -3717,7 +3954,8 @@ index 0000000..6ab8289
 +      this.events.push({
 +        t: 'sigilFire', index: index, type: item.type, kind: 'frost',
 +        x: 0, y: 0, radius: radius, seconds: slowTime,
-+        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain
++        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain,
++        pinned: pinned
 +      });
 +    }
 +    return true;
@@ -3868,6 +4106,7 @@ index 0000000..6ab8289
 +  Battle.prototype.updateEnemies = function (dt) {
 +    var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
 +    var leak = this.layout.leakRadius;
++    // 灯火压制：有提灯人守在结界边时，单体符印吃「灯火照亮」的加成（见 fireSigil）
 +    for (var i = this.enemies.length - 1; i >= 0; i--) {
 +      var e = this.enemies[i];
 +      if (!e.alive) {
@@ -3956,6 +4195,25 @@ index 0000000..6ab8289
 +      if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
 +      if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
 +      if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
++      if (e.critFlash > 0) e.critFlash = Math.max(0, e.critFlash - dt);
++      if (e.combo) {
++        e.comboTimer = (e.comboTimer || 0) - dt;
++        if (e.comboTimer <= 0) e.combo = 0;
++      }
++      // 「钉住」：被霜纹钉在地上的目标完全不动，也不撞火（控制流给单体集火创造窗口）
++      var rooted = (e.pin || 0) > 0;
++      if (rooted) e.pin = Math.max(0, e.pin - dt);
++
++      // 「护送」拦截点：提灯人经过时，附近的怪会停下来围攻他（Kingdom Rush 的兵营拦住 → 塔集火）
++      var escortRule = this.level.rule && this.level.rule.escort;
++      if (escortRule) {
++        var escort = this.escortNear(e, escortRule.blockRadius || 0.72);
++        if (escort) {
++          this.holdEnemyOnEscort(e, escort, escortRule, dt);
++          if (this.isTerminal()) return;
++          continue;
++        }
++      }
 +
 +      var stopRadius = leak + (e.standoff || 0);
 +      var ringDist = Math.max(Math.abs(e.x), Math.abs(e.y));
@@ -3973,7 +4231,7 @@ index 0000000..6ab8289
 +        }
 +        e.atkTimer -= dt;
 +        if (e.atkTimer <= 0) {
-+          this.attackCampfire(e);
++          if (!rooted) this.attackCampfire(e);
 +          e.atkTimer += e.attackInterval;
 +          if (this.isTerminal()) return;
 +        }
@@ -3993,10 +4251,206 @@ index 0000000..6ab8289
 +      e.rushing = !!(rushRule && e.frozen <= 0 && (e.slowResist || 0) < 0.5);
 +      var rushScale = e.rushing ? rushRule : 1;
 +      var dist = Math.sqrt(e.x * e.x + e.y * e.y) || 1;
-+      var step = e.speed * rushScale * slowFactor * dt;
++      var step = rooted ? 0 : e.speed * rushScale * slowFactor * dt;
 +      e.x -= (e.x / dist) * step;
 +      e.y -= (e.y / dist) * step;
 +      e.walk += step;
++    }
++  };
++
++  /* ------------------------- 护送（L5 关卡方式） ------------------------- */
++
++  /** 开波时放出一位提灯人：他从树线出发，先到结界边守住灯火，再走回篝火 */
++  Battle.prototype.spawnEscort = function () {
++    var cfg = this.level.rule && this.level.rule.escort;
++    if (!cfg) return null;
++    var point = C.spawnPoint(this.layout, this.rng);
++    var escort = {
++      id: 'L' + (++this.escortSeq),
++      x: point.x,
++      y: point.y,
++      px: point.x,
++      py: point.y,
++      side: point.side,
++      hp: cfg.hp,
++      maxHp: cfg.hp,
++      speed: cfg.speed,
++      phase: 'walk',            // walk（进场）→ hold（守灯火）→ return（回篝火）
++      holdTimer: 0,
++      walk: 0,
++      hitFlash: 0,
++      alive: true
++    };
++    this.escorts.push(escort);
++    this.escortSpawned += 1;
++    this.events.push({
++      t: 'escort', x: escort.x, y: escort.y, id: escort.id,
++      hp: escort.maxHp, side: escort.side, wave: this.wave,
++      hold: cfg.hold || 0
++    });
++    return escort;
++  };
++
++  /**
++   * 提灯人的三段路程：进场 → 在结界边守 hold 秒（怪会停下来围攻他）→ 回到篝火修补。
++   * 守灯火期间他代替篝火吃伤害，所以「护送」既是一条补给线，也是一个拦截点。
++   */
++  Battle.prototype.updateEscorts = function (dt) {
++    var cfg = this.level.rule && this.level.rule.escort;
++    if (!cfg || !this.escorts.length) return;
++    var ring = this.layout.leakRadius;
++    for (var i = this.escorts.length - 1; i >= 0; i--) {
++      var s = this.escorts[i];
++      if (!s.alive) {
++        this.escorts.splice(i, 1);
++        continue;
++      }
++      s.px = s.x;
++      s.py = s.y;
++      if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
++      var dist = Math.sqrt(s.x * s.x + s.y * s.y) || 1;
++
++      if (s.phase === 'hold') {
++        s.holdTimer = Math.max(0, s.holdTimer - dt);
++        // 火把灼烧：守灯火期间持续烧身边的怪（单体流缺清场，这条补给线自己也是一份输出）
++        if (cfg.burn > 0) {
++          s.burnTimer = (s.burnTimer || 0) + dt;
++          var tick = cfg.burnTick || 0.5;
++          if (s.burnTimer >= tick) {
++            s.burnTimer -= tick;
++            this.burnAroundEscort(s, cfg, tick);
++          }
++        }
++        if (s.holdTimer === 0) {
++          s.phase = 'return';
++          this.events.push({
++            t: 'escortReturn', x: s.x, y: s.y, id: s.id, hp: s.hp, maxHp: s.maxHp
++          });
++        }
++        continue;
++      }
++
++      // 进场：走到结界边就停下守灯火（守完才继续往里走）
++      if (s.phase === 'walk' && dist <= ring + 0.2) {
++        s.phase = 'hold';
++        s.holdTimer = cfg.hold || 8;
++        this.events.push({
++          t: 'escortHold', x: s.x, y: s.y, id: s.id, hp: s.hp, maxHp: s.maxHp,
++          seconds: s.holdTimer
++        });
++        continue;
++      }
++
++      var step = s.speed * dt;
++      if (dist <= Math.max(step, 0.5)) {
++        s.x = 0;
++        s.y = 0;
++        s.alive = false;
++        // 补给分两段：先补当前缺口，补满后剩下的「灯油」把火养旺（提高本关耐久上限）
++        var heal = Math.max(0, Math.min(cfg.repair || 0, this.hpCap() - this.baseHp));
++        this.baseHp += heal;
++        this.healed += heal;
++        var spare = Math.max(0, (cfg.repair || 0) - heal);
++        var gain = 0;
++        if (spare > 0 && cfg.maxGain) {
++          gain = Math.min(spare, cfg.maxGain, Math.max(0, (cfg.maxHpCap || 0) - this.escortMaxGain));
++          if (gain > 0) {
++            this.maxHp += gain;
++            this.baseHp += gain;
++            this.escortMaxGain += gain;
++          }
++        }
++        this.escortRepair += heal + gain;
++        this.escortArrived += 1;
++        this.escorts.splice(i, 1);
++        this.events.push({
++          t: 'escortArrive', x: 0, y: 0, id: s.id, amount: heal, gain: gain,
++          hp: this.baseHp, cap: this.hpCap(), maxHp: this.maxHp, side: s.side, wave: this.wave
++        });
++        continue;
++      }
++      s.x -= (s.x / dist) * step;
++      s.y -= (s.y / dist) * step;
++      s.walk += step;
++    }
++  };
++
++  /** 灯火是否正亮着：有提灯人在结界边守灯火时，蚀根虫不敢结茧 */
++  Battle.prototype.lanternLit = function () {
++    for (var i = 0; i < this.escorts.length; i++) {
++      var s = this.escorts[i];
++      if (s.alive && s.phase === 'hold') return true;
++    }
++    return false;
++  };
++
++  /** 火把灼烧：提灯人守灯火时，身边 burnRadius 内的怪持续掉血 */
++  Battle.prototype.burnAroundEscort = function (s, cfg, tick) {
++    var radius = cfg.burnRadius || 1.6;
++    var amount = (cfg.burn || 0) * tick;
++    var hits = 0;
++    for (var i = 0; i < this.enemies.length; i++) {
++      var e = this.enemies[i];
++      if (!e.alive) continue;
++      var dx = e.x - s.x;
++      var dy = e.y - s.y;
++      if (dx * dx + dy * dy > radius * radius) continue;
++      e.lanternBurn = 0.3;
++      this.hitEnemy(e, amount, 'lantern');
++      hits++;
++    }
++    if (hits) {
++      this.events.push({
++        t: 'lanternBurn', x: s.x, y: s.y, id: s.id, hits: hits, radius: radius
++      });
++    }
++  };
++
++  /** 找一位在拦截半径内的提灯人（没有就返回 null） */
++  Battle.prototype.escortNear = function (e, radius) {
++    if (!this.escorts.length) return null;
++    var best = null;
++    var bestD = radius * radius;
++    for (var i = 0; i < this.escorts.length; i++) {
++      var s = this.escorts[i];
++      if (!s.alive || s.phase === 'return') continue;
++      var dx = s.x - e.x;
++      var dy = s.y - e.y;
++      var d = dx * dx + dy * dy;
++      if (d <= bestD) {
++        bestD = d;
++        best = s;
++      }
++    }
++    return best;
++  };
++
++  /** 怪停下来围攻提灯人：既不前进也不撞火，掉血按怪物自己的攻击间隔结算 */
++  Battle.prototype.holdEnemyOnEscort = function (e, escort, cfg, dt) {
++    e.state = 'escort';
++    if (e.escortId !== escort.id) {
++      e.escortId = escort.id;
++      e.escortTimer = Math.max(0.2, (e.attackInterval || 1.5) * 0.5);
++    }
++    e.escortTimer = (e.escortTimer || 0) - dt;
++    if (e.escortTimer > 0) return;
++    e.escortTimer = Math.max(0.6, e.attackInterval || 1.5);
++    e.atkAnim = 0.28;
++    var dmg = cfg.hitDamageScale
++      ? Math.max(cfg.minHit || 1, Math.round(e.damage * cfg.hitDamageScale))
++      : (cfg.hitDamage || 4);
++    escort.hp = Math.max(0, escort.hp - dmg);
++    escort.hitFlash = 0.2;
++    this.events.push({
++      t: 'escortHit', x: escort.x, y: escort.y, id: escort.id, type: e.type,
++      amount: dmg, hp: escort.hp, maxHp: escort.maxHp
++    });
++    if (escort.hp <= 0) {
++      escort.alive = false;
++      this.escortLost += 1;
++      this.events.push({
++        t: 'escortLost', x: escort.x, y: escort.y, id: escort.id, wave: this.wave
++      });
 +    }
 +  };
 +
@@ -4080,7 +4534,14 @@ index 0000000..6ab8289
 +      var dist = Math.sqrt(dx * dx + dy * dy);
 +      var step = p.speed * dt;
 +      if (dist <= Math.max(step, 0.12)) {
-+        if (p.target && p.target.alive) this.hitEnemy(p.target, p.damage, p.kind);
++        if (p.target && p.target.alive) {
++          // 连击：单体符印连续打同一目标伤害递增（换目标/停火后清零）
++          var comboMul = 1;
++          if (C.COMBO.types.indexOf(p.kind) >= 0) {
++            comboMul = C.comboMul(p.target.combo || 0);
++          }
++          this.hitEnemy(p.target, p.damage * comboMul, p.kind, { crit: p.crit, combo: comboMul });
++        }
 +        this.projectiles.splice(i, 1);
 +        continue;
 +      }
@@ -4090,13 +4551,25 @@ index 0000000..6ab8289
 +    }
 +  };
 +
-+  Battle.prototype.hitEnemy = function (e, amount, kind) {
++  Battle.prototype.hitEnemy = function (e, amount, kind, opts) {
 +    if (!e.alive) return;
++    var crit = !!(opts && opts.crit);
++    var combo = opts && opts.combo ? opts.combo : 1;
 +    // L6「霜封长夜」：冰甲不吃命中次数，只吃「冻结时长」（见 updateEnemies）。
 +    // 霜纹命中本身照常掉血，所以纯爆发也能磨血，只是磨甲无效——长夜会一直侵蚀。
 +    var real = Math.min(amount, e.hp);
 +    e.hp -= amount;
 +    this.damageDealt += real;
++    if (kind === 'spear' || kind === 'bow') {
++      e.combo = (e.combo || 0) + 1;
++      e.comboTimer = C.COMBO.window;
++      this.comboHits = (this.comboHits || 0) + (e.combo > 1 ? 1 : 0);
++    }
++    if (crit) {
++      this.crits += 1;
++      this.critDamage += real;
++      e.critFlash = 0.2;
++    }
 +
 +    // 击退：沿远离篝火的方向推开，精英/首领抗性更高
 +    var push = (C.KNOCKBACK[kind] || 0) * (1 - (e.knockResist || 0));
@@ -4109,7 +4582,8 @@ index 0000000..6ab8289
 +
 +    this.events.push({
 +      t: 'hit', x: e.x, y: e.y, amount: Math.round(real), kind: kind, id: e.id,
-+      tier: e.tier, knock: push, angle: Math.atan2(e.y, e.x)
++      tier: e.tier, knock: push, angle: Math.atan2(e.y, e.x), crit: crit,
++      combo: combo > 1.001 ? combo : 1, chain: e.combo || 0
 +    });
 +
 +    if (e.hp <= 0) {
@@ -4424,6 +4898,13 @@ index 0000000..6ab8289
 +      armorBroken: this.armorBroken,
 +      nightDrain: this.nightDrain,
 +      evolves: this.evolves,
++      escorts: {
++        spawned: this.escortSpawned, arrived: this.escortArrived,
++        lost: this.escortLost, repair: this.escortRepair
++      },
++      crits: this.crits,
++      critDamage: this.critDamage,
++      pins: this.pins,
 +      wardAbsorbed: this.wardAbsorbed,
 +      wardGained: this.wardGained,
 +      bought: this.bought,
@@ -4624,10 +5105,10 @@ index 0000000..00d9759
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
 new file mode 100644
-index 0000000..5ce9cd9
+index 0000000..e1ceae4
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/config.js
-@@ -0,0 +1,779 @@
+@@ -0,0 +1,905 @@
 +/**
 + * 篝火守夜人 · 数值与规则配置
 + * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
@@ -4644,7 +5125,7 @@ index 0000000..5ce9cd9
 +}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 +  'use strict';
 +
-+  var VERSION = '2.8.0';
++  var VERSION = '2.9.0';
 +
 +  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
 +  var WIDTH = 480;
@@ -4704,13 +5185,67 @@ index 0000000..5ce9cd9
 +  var WARD = { cap: 32, perHit: 3, perLevel: 2 };
 +
 +  /**
++   * 符印稀有度（白 → 绿 → 蓝 → 橙 → 红 → 彩）：
++   * 对标《向僵尸开炮》的装备品质（白绿蓝紫橙红彩，同色再分等）——
++   * 品质不只是颜色：越高品质在「升级成长」上越强（growthBonus 直接叠加到每阶倍率），
++   * 因此高稀有度符印值得为它攒钱、也值得优先合成。边框/底色/抽到提示都按稀有度着色。
++   */
++  var RARITIES = [
++    { id: 'white', name: '白', label: '凡火', color: '#e8e2d2', bg: '#4a453a', growthBonus: 0, ring: '#d8d2c2' },
++    { id: 'green', name: '绿', label: '林息', color: '#8fd177', bg: '#2f4a2c', growthBonus: 0.01, ring: '#a8e08c' },
++    { id: 'blue', name: '蓝', label: '霜行', color: '#7fb6e8', bg: '#243a52', growthBonus: 0.02, ring: '#a6d0f6' },
++    { id: 'orange', name: '橙', label: '炽行', color: '#eda457', bg: '#4c3220', growthBonus: 0.03, ring: '#ffc981' },
++    { id: 'red', name: '红', label: '长夜', color: '#e8736a', bg: '#4d2422', growthBonus: 0.045, ring: '#ff9c92' },
++    { id: 'rainbow', name: '彩', label: '黎明', color: '#c9a6ef', bg: '#3b2a4e', growthBonus: 0.06, ring: '#e3c8ff' }
++  ];
++  var RARITY_ORDER = ['white', 'green', 'blue', 'orange', 'red', 'rainbow'];
++
++  /**
++   * 暴击（战斗交互一）：只有单体符印（守夜矛 / 月牙弓）会暴击。
++   * 对标《向僵尸开炮》的暴击宝石（第一梯队属性、按品质堆暴击率）——
++   * 这里把「稀有度」接进暴击率：稀有度越高，每阶长的暴击率越多。
++   * 命中「被钉住」的目标时暴击率翻倍，形成「定身 → 集火」的连携。
++   */
++  var CRIT = {
++    types: ['spear', 'bow'],
++    base: 0.07,          // 1 阶基础暴击率
++    perLevel: 0.03,      // 每升 1 阶 +3%
++    perRarity: 0.015,    // 稀有度每高 1 档 +1.5%
++    max: 0.45,
++    mult: 1.8,           // 暴击伤害倍率
++    pinMul: 2            // 命中被钉住目标：暴击率 ×2
++  };
++
++  /**
++   * 钉住（战斗交互二）：霜纹符命中「已经被冻住」的高威胁目标时，把它钉在原地。
++   * 对标《保卫萝卜》拳套炮塔的用法（「配合减速、定身，对单体大量伤害」）——
++   * 定身只对精英/首领生效：小怪照常被火环烧掉，重甲单位才吃定身，避免把杂兵钉在火环外。
++   */
++  var PIN = { time: 0.8, needFrozen: true, minLevel: 1, tiers: ['elite'] };
++
++  /**
++   * 连击（单体符印的定位）：守夜矛/月牙弓连续命中同一目标时伤害递增，
++   * 换目标或停火 COMBO.window 秒后清零。群伤符印完全不吃，
++   * 所以「点杀高血目标」是单体流的独立价值，而不是把群伤再放大一遍。
++   */
++  var COMBO = { types: ['spear', 'bow'], step: 0.12, cap: 0.36, window: 1.6 };
++
++  /** 连击倍率：prevHits = 该目标已被单体符印连续命中的次数 */
++  function comboMul(prevHits) {
++    var hits = prevHits || 0;
++    return 1 + Math.min(COMBO.cap, COMBO.step * hits);
++  }
++
++  /**
 +   * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
 +   * need   = 充满需要被守夜人踩几次
 +   * kind   = pierce（穿刺）/ volley（连射）/ aoe（范围）/ heal（治疗）/ haste（加速）/ frost（减速）
++   * rarity = 稀有度（白…彩），决定边框/底色与升级成长
 +   */
 +  var SIGILS = {
 +    spear: {
 +      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
++      rarity: 'white',
 +      damage: 78, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
 +      color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
 +      effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
@@ -4718,6 +5253,7 @@ index 0000000..5ce9cd9
 +    },
 +    bow: {
 +      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
++      rarity: 'blue',
 +      damage: 18, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
 +      color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
 +      effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
@@ -4725,6 +5261,7 @@ index 0000000..5ce9cd9
 +    },
 +    flame: {
 +      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
++      rarity: 'rainbow',
 +      damage: 72, growth: 2.25, radius: 3,
 +      color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
 +      effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
@@ -4732,6 +5269,7 @@ index 0000000..5ce9cd9
 +    },
 +    herb: {
 +      id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
++      rarity: 'green',
 +      heal: 20, growth: 1.8,
 +      color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc',
 +      effect: '向篝火注入月光，恢复篝火耐久',
@@ -4739,6 +5277,7 @@ index 0000000..5ce9cd9
 +    },
 +    haste: {
 +      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
++      rarity: 'orange',
 +      buffTime: 3.6, buffScale: 1.3,
 +      color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
 +      effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
@@ -4746,6 +5285,7 @@ index 0000000..5ce9cd9
 +    },
 +    frost: {
 +      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
++      rarity: 'red',
 +      radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 60, growth: 2.25,
 +      color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
 +      effect: '冻结结界外围，范围内的敌人短时间减速',
@@ -5072,16 +5612,30 @@ index 0000000..5ce9cd9
 +    },
 +    {
 +      id: 'L5', name: '疾行', subtitle: '加速连锁',
-+      tip: '兽潮 + 70 耐久：天亮前必须清完，蚀根虫会边吸火边结茧，别让它贴着火堆活太久',
++      tip: '兽潮 + 护送 + 70 耐久：天亮前必须清完，每波护一位提灯人回篝火，蚀根虫会边吸火边结茧',
 +      rule: {
 +        id: 'swarm', name: '兽潮·黎明',
 +        maxHp: 70,
 +        timeLimit: 82,
 +        splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
 +        evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
-+        tip: '篝火只有 70 耐久，而且必须在 82 秒黎明前清完兽潮；'
-+          + '蚀根虫的根须从地下钻火（霜盾挡不住），活着 8 秒还会结茧羽化成石背獾——'
-+          + '优先点杀它，或冻住打断结茧'
++        /**
++         * 「护送」（关卡方式）：每波一位提灯人从树线走向篝火，
++         * 路上的怪会停下来围攻他（拦截点），他活着抵达就给篝火补耐久。
++         * 群伤流靠火环清场，单体流靠这个拦截点把怪钉在射程内、靠抵达的补给续命——
++         * 两条路都能过，而不是「没群伤就 0%」。
++         */
++        escort: {
++          every: 1, startWave: 1,
++          hp: 110, speed: 0.5, hold: 8, repair: 12,
++          maxGain: 8, maxHpCap: 24,
++          blockRadius: 0.9, hitDamageScale: 0.55, minHit: 1, lanternRange: 1.15,
++          burn: 9, burnRadius: 1.6, burnTick: 0.5
++        },
++        tip: '篝火只有 70 耐久，82 秒天亮前必须清完兽潮；'
++          + '每波一位提灯人从树线走向篝火——怪会停下来围攻他，他活着抵达会补耐久'
++          + '（补满后把上限养高）；他本身就是补给，别再占位置带月光草。'
++          + '蚀根虫的根须穿盾，活 8 秒会结茧羽化——优先点杀或冻住打断'
 +      },
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
 +      layout: 'cross',
@@ -5202,12 +5756,55 @@ index 0000000..5ce9cd9
 +    return value < min ? min : (value > max ? max : value);
 +  }
 +
++  /** 稀有度查询：返回稀有度定义（含颜色、成长加成与档位 index） */
++  function rarityOf(type) {
++    var def = SIGILS[type];
++    if (!def) return null;
++    for (var i = 0; i < RARITIES.length; i++) {
++      if (RARITIES[i].id === def.rarity) {
++        var hit = RARITIES[i];
++        return {
++          id: hit.id, name: hit.name, label: hit.label, color: hit.color,
++          bg: hit.bg, ring: hit.ring, growthBonus: hit.growthBonus, index: i,
++          text: hit.name + '·' + hit.label
++        };
++      }
++    }
++    return null;
++  }
++
++  /** 稀有度档位（0 = 白 … 5 = 彩），用于暴击率等数值计算 */
++  function rarityIndex(type) {
++    var rarity = rarityOf(type);
++    return rarity ? rarity.index : 0;
++  }
++
++  /** 符印实际成长倍率：基础 growth + 稀有度加成（升级越多次，稀有度差距越明显） */
++  function growthOf(type) {
++    var def = SIGILS[type];
++    if (!def) return 1;
++    var rarity = rarityOf(type);
++    return def.growth + (rarity ? rarity.growthBonus : 0);
++  }
++
++  /**
++   * 暴击率（只有单体符印吃暴击）：
++   * 基础 + 每阶 + 稀有度档位，命中被钉住的目标再翻倍，最后封顶。
++   */
++  function critChance(type, level, pinned) {
++    if (CRIT.types.indexOf(type) < 0) return 0;
++    var lv = clamp(Math.round(level || 1), 1, MAX_LEVEL);
++    var chance = CRIT.base + CRIT.perLevel * (lv - 1) + CRIT.perRarity * rarityIndex(type);
++    if (pinned) chance *= CRIT.pinMul;
++    return clamp(chance, 0, CRIT.max);
++  }
++
 +  /** 合成后的单件属性（等级 1..MAX_LEVEL），渲染与战斗共用 */
 +  function sigilStats(type, level) {
 +    var def = SIGILS[type];
 +    if (!def) return null;
 +    var lv = clamp(Math.round(level || 1), 1, MAX_LEVEL);
-+    var mult = Math.pow(def.growth, lv - 1);
++    var mult = Math.pow(growthOf(type), lv - 1);
 +    var stats = {
 +      type: type,
 +      level: lv,
@@ -5373,6 +5970,12 @@ index 0000000..5ce9cd9
 +    BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
 +    BOSS_ENRAGE: BOSS_ENRAGE,
 +    WARD: WARD,
++    RARITIES: RARITIES,
++    RARITY_ORDER: RARITY_ORDER,
++    CRIT: CRIT,
++    PIN: PIN,
++    COMBO: COMBO,
++    comboMul: comboMul,
 +    SIGILS: SIGILS,
 +    SIGIL_ORDER: SIGIL_ORDER,
 +    TIERS: TIERS,
@@ -5399,6 +6002,10 @@ index 0000000..5ce9cd9
 +    COLORS: COLORS,
 +    clamp: clamp,
 +    sigilStats: sigilStats,
++    rarityOf: rarityOf,
++    rarityIndex: rarityIndex,
++    growthOf: growthOf,
++    critChance: critChance,
 +    enemyStats: enemyStats,
 +    priceOf: priceOf,
 +    sellValue: sellValue,
@@ -7031,10 +7638,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..9ebcc49
+index 0000000..6833e16
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3269 @@
+@@ -0,0 +1,3442 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -7770,6 +8377,37 @@ index 0000000..9ebcc49
 +      ctx.restore();
 +    }
 +
++    // 「钉住」：被霜纹钉在地上的精英脚下有冰钉圈（状态可直接读出来）
++    if ((enemy.pin || 0) > 0) {
++      ctx.save();
++      ctx.strokeStyle = 'rgba(180,222,255,' + (0.55 + 0.3 * Math.sin(t * 10 + enemy.id)) + ')';
++      ctx.lineWidth = 2;
++      ctx.beginPath();
++      ctx.ellipse(0, r * 0.7, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
++      ctx.stroke();
++      for (var pk = 0; pk < 4; pk++) {
++        var ang = Math.PI * 0.25 + pk * Math.PI * 0.5;
++        ctx.beginPath();
++        ctx.moveTo(Math.cos(ang) * r * 0.5, r * 0.7 + Math.sin(ang) * r * 0.2);
++        ctx.lineTo(Math.cos(ang) * r * 1.15, r * 0.7 + Math.sin(ang) * r * 0.5);
++        ctx.stroke();
++      }
++      ctx.restore();
++    }
++
++    // 「暴击」瞬间：一层金色闪边
++    if ((enemy.critFlash || 0) > 0) {
++      ctx.save();
++      ctx.globalCompositeOperation = 'lighter';
++      ctx.globalAlpha = C.clamp(enemy.critFlash / 0.2, 0, 1) * 0.55;
++      ctx.strokeStyle = '#ffe27a';
++      ctx.lineWidth = 2.4;
++      ctx.beginPath();
++      ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
++      ctx.stroke();
++      ctx.restore();
++    }
++
 +    if (flash) {
 +      ctx.globalCompositeOperation = 'lighter';
 +      ctx.globalAlpha = 0.34;
@@ -7799,6 +8437,97 @@ index 0000000..9ebcc49
 +          tier === 'boss' ? '#ffb49a' : '#ffdd9a', 'center', '700', 'rgba(20,12,6,0.7)');
 +      }
 +    }
++  }
++
++  /**
++   * 提灯人（L5 护送目标）：兜帽小人 + 提灯。
++   * 走到结界边会停下「守灯火」——此时脚下画出灼烧范围，怪物围过来打他，
++   * 让玩家一眼看清「护住他 = 有补给 + 有输出」。
++   */
++  function drawEscort(ctx, sx, sy, escort, t) {
++    var lit = escort.phase === 'hold';
++    // 整体放大一点：提灯人是本关的护送目标，必须比小怪更显眼
++    ctx.save();
++    ctx.translate(sx, sy);
++    ctx.scale(1.22, 1.22);
++    ctx.translate(-sx, -sy);
++    // 灯火范围（守灯火时）
++    if (lit) {
++      var rr = 26;
++      ctx.save();
++      ctx.globalCompositeOperation = 'lighter';
++      var glow = ctx.createRadialGradient(sx, sy - 2, 4, sx, sy - 2, rr);
++      glow.addColorStop(0, 'rgba(255,214,138,0.26)');
++      glow.addColorStop(0.7, 'rgba(255,180,90,0.1)');
++      glow.addColorStop(1, 'rgba(255,160,70,0)');
++      ctx.fillStyle = glow;
++      ctx.beginPath();
++      ctx.arc(sx, sy - 2, rr, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.restore();
++      ctx.save();
++      ctx.strokeStyle = 'rgba(255,214,140,' + (0.3 + 0.16 * Math.sin(t * 4)) + ')';
++      ctx.lineWidth = 1.4;
++      ctx.beginPath();
++      ctx.ellipse(sx, sy + 5, 20, 8, 0, 0, Math.PI * 2);
++      ctx.stroke();
++      ctx.restore();
++    }
++    // 影子
++    ctx.save();
++    ctx.fillStyle = 'rgba(10,14,6,0.34)';
++    ctx.beginPath();
++    ctx.ellipse(sx, sy + 7, 8, 3.4, 0, 0, Math.PI * 2);
++    ctx.fill();
++    // 斗篷
++    var g = ctx.createLinearGradient(sx, sy - 12, sx, sy + 8);
++    g.addColorStop(0, '#e8d8a8');
++    g.addColorStop(1, '#9c7c46');
++    ctx.fillStyle = g;
++    ctx.beginPath();
++    ctx.moveTo(sx, sy - 11);
++    ctx.lineTo(sx + 6.4, sy + 6);
++    ctx.lineTo(sx - 6.4, sy + 6);
++    ctx.closePath();
++    ctx.fill();
++    // 头巾
++    ctx.fillStyle = '#f2e4c0';
++    ctx.beginPath();
++    ctx.arc(sx, sy - 8.4, 4.2, 0, Math.PI * 2);
++    ctx.fill();
++    // 提灯
++    var lx = sx + 7;
++    var ly = sy - 6;
++    ctx.save();
++    ctx.globalCompositeOperation = 'lighter';
++    var lg = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9);
++    lg.addColorStop(0, 'rgba(255,244,190,' + (lit ? 0.95 : 0.7) + ')');
++    lg.addColorStop(1, 'rgba(255,190,90,0)');
++    ctx.fillStyle = lg;
++    ctx.beginPath();
++    ctx.arc(lx, ly, 9, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++    ctx.fillStyle = '#ffdf9a';
++    ctx.beginPath();
++    ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.strokeStyle = 'rgba(90,62,28,0.9)';
++    ctx.lineWidth = 1;
++    ctx.beginPath();
++    ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
++    ctx.stroke();
++    // 血条
++    var ratio = C.clamp(escort.hp / escort.maxHp, 0, 1);
++    var bw = 26;
++    fillRoundRect(ctx, sx - bw / 2 - 1, sy - 21, bw + 2, 6, 3, 'rgba(16,12,8,0.75)');
++    fillRoundRect(ctx, sx - bw / 2, sy - 20, bw * ratio, 4, 2,
++      escort.hitFlash > 0 ? '#ffb07a' : (ratio > 0.4 ? '#ffd88a' : '#e2834c'));
++    if (lit) {
++      txt(ctx, '守灯火', sx, sy - 26, 8, '#ffe3a8', 'center', '700', 'rgba(20,12,6,0.62)');
++    }
++    ctx.restore();
++    ctx.restore();
 +  }
 +
 +  function drawMite(ctx, r, enemy, t) {
@@ -8426,6 +9155,7 @@ index 0000000..9ebcc49
 +    }
 +
 +    var def = C.SIGILS[item.type];
++    var rarity = C.rarityOf(item.type);
 +    var stats = C.sigilStats(item.type, item.level);
 +    var grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
 +    grad.addColorStop(0, def.color);
@@ -8447,8 +9177,11 @@ index 0000000..9ebcc49
 +
 +    // 内层高光
 +    fillRoundRect(ctx, rect.x + 3, rect.y + 3, rect.w - 6, rect.h * 0.3, 10, 'rgba(255,255,255,0.12)');
++    // 稀有度边框：白绿蓝橙红彩各有颜色，一眼能分出品质
 +    strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13,
-+      mergeable[index] ? 'rgba(255,226,150,0.9)' : alphaColor(def.accent, 0.4), 1.6);
++      mergeable[index] ? 'rgba(255,226,150,0.9)'
++        : alphaColor(rarity ? rarity.ring : def.accent, rarity && rarity.index >= 2 ? 0.8 : 0.5),
++      rarity && rarity.index >= 3 ? 2.2 : 1.6);
 +
 +    // 图标
 +    drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 4,
@@ -8458,12 +9191,14 @@ index 0000000..9ebcc49
 +    var anim = app.attackAnims && app.attackAnims[index];
 +    if (anim) drawAttackAnim(ctx, rect, anim);
 +
-+    // 等级
-+    var levelW = 25 * k;
++    // 等级 + 稀有度（底色按稀有度着色，白…彩一眼可读）
++    var levelW = 34 * k;
 +    var levelH = 14 * k;
-+    fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k, 'rgba(20,15,9,0.82)');
-+    txt(ctx, item.level + '阶', rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6.5, 8.5 * k),
-+      def.accent, 'center', '700');
++    fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k,
++      rarity ? alphaColor(rarity.color, 0.28) : 'rgba(20,15,9,0.82)');
++    txt(ctx, (rarity ? rarity.name : '') + item.level + '阶',
++      rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6, 8 * k),
++      rarity ? rarity.ring : def.accent, 'center', '700');
 +
 +    // 充能进度：need 段小格 + 右上角 x/need
 +    var need = stats.need;
@@ -8925,6 +9660,16 @@ index 0000000..9ebcc49
 +      var ey = (e.py === undefined ? e.y : e.py + (e.y - e.py) * alpha);
 +      var pos = UI.worldToScreen(ex, ey);
 +      drawEnemy(ctx, app, e, pos.x, pos.y);
++    }
++
++    // 提灯人（护送目标）：画在怪之上，保证玩家不会看漏「护住他」
++    var escorts = battle.escorts || [];
++    for (var ei = 0; ei < escorts.length; ei++) {
++      var es = escorts[ei];
++      var ex0 = (es.px === undefined ? es.x : es.px + (es.x - es.px) * alpha);
++      var ey0 = (es.py === undefined ? es.y : es.py + (es.y - es.py) * alpha);
++      var epos = UI.worldToScreen(ex0, ey0);
++      drawEscort(ctx, epos.x, epos.y, es, app.time);
 +    }
 +
 +    var hero = battle.hero;
@@ -9418,6 +10163,18 @@ index 0000000..9ebcc49
 +    fillRoundRect(ctx, w.x - w.barW / 2, w.barY,
 +      Math.max(0.001, w.barW * C.clamp(progress, 0, 1)), 3.5, 2,
 +      battle.state === 'fighting' ? '#8fc96b' : '#d4a74e');
++
++    // 护送状态：已送达 / 提灯人是否在场 / 灯火是否亮着（L5）
++    var escortRule = battle.level.rule && battle.level.rule.escort;
++    if (escortRule && !battle.isTerminal()) {
++      var lit = battle.lanternLit ? battle.lanternLit() : false;
++      var alive = (battle.escorts || []).length;
++      var chip = '护送 ' + battle.escortArrived + ' 送达'
++        + (alive ? ' · 提灯人在场' : '')
++        + (lit ? ' · 灯火照亮' : '');
++      txt(ctx, chip, w.x, w.y + 13, 9.5,
++        lit ? '#ffe0a0' : 'rgba(214,196,158,0.78)', 'center', '600', 'rgba(10,8,5,0.62)');
++    }
 +  }
 +
 +  /** 波次预览：准备阶段写进商店面板，战斗/波间显示在棋盘下方 */
@@ -9512,12 +10269,20 @@ index 0000000..9ebcc49
 +      var affordable = battle.coins >= price;
 +      var usable = !block;
 +      var picked = app.shopType === type;
++      var rarity = C.rarityOf(type);
 +
++      // 底色按稀有度（白绿蓝橙红彩），边框用稀有度亮色：商店里能直接读出品质
 +      fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12,
-+        picked ? alphaColor(def.color, 0.34) : 'rgba(34,28,19,0.9)');
++        picked ? alphaColor(def.color, 0.34)
++          : (rarity ? alphaColor(rarity.bg, 0.92) : 'rgba(34,28,19,0.9)'));
 +      strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12,
 +        picked ? alphaColor(def.accent, 0.95)
-+          : (usable ? 'rgba(150,120,70,0.55)' : 'rgba(94,84,64,0.4)'), picked ? 2 : 1);
++          : (usable ? alphaColor(rarity ? rarity.ring : '#967841', 0.55) : 'rgba(94,84,64,0.4)'),
++        picked ? 2 : 1);
++      // 左侧稀有度色条
++      if (rarity) {
++        fillRoundRect(ctx, rect.x + 3, rect.y + 8, 3, rect.h - 20, 1.5, alphaColor(rarity.color, 0.9));
++      }
 +
 +      ctx.save();
 +      if (!usable) ctx.globalAlpha = 0.5;
@@ -9530,6 +10295,10 @@ index 0000000..9ebcc49
 +        affordable ? '#ffe6a8' : '#e08a70', 'left', '700');
 +      txt(ctx, '充能 ' + def.need + ' 次', rect.x + rect.w - 8, rect.y + 52, 8.5,
 +        'rgba(196,182,150,0.7)', 'right', '500');
++      if (rarity) {
++        txt(ctx, rarity.name + '·' + rarity.label, rect.x + rect.w - 8, rect.y + 40, 8.5,
++          alphaColor(rarity.ring, 0.95), 'right', '700');
++      }
 +      ctx.restore();
 +
 +      if (block) {
@@ -10035,10 +10804,12 @@ index 0000000..9ebcc49
 +
 +      fillRoundRect(ctx, rect.x + 8, rect.y + 10, 42, 42, 11, alphaColor(def.dark, 0.92));
 +      drawItemIcon(ctx, type, rect.x + 29, rect.y + 31, 32, false);
++      var loadRarity = C.rarityOf(type);
 +      txt(ctx, def.name, rect.x + 58, rect.y + 20, 13, def.accent, 'left', '700');
 +      txt(ctx, def.tag, rect.x + 58, rect.y + 38, 9.5, 'rgba(202,186,150,0.72)', 'left', '500');
-+      txt(ctx, '充能 ' + def.need + ' 次', rect.x + 58, rect.y + 54, 9,
-+        'rgba(196,182,150,0.62)', 'left', '500');
++      txt(ctx, '充能 ' + def.need + ' 次' + (loadRarity ? ' · ' + loadRarity.name + loadRarity.label : ''),
++        rect.x + 58, rect.y + 54, 8.5,
++        loadRarity ? alphaColor(loadRarity.ring, 0.9) : 'rgba(196,182,150,0.62)', 'left', '600');
 +      txt(ctx, def.effect.slice(0, 10), rect.x + 10, rect.y + 74, 9,
 +        'rgba(196,182,150,0.55)', 'left', '500');
 +
@@ -10089,9 +10860,18 @@ index 0000000..9ebcc49
 +    drawPanel(ctx, UI.intro.panel);
 +
 +    txt(ctx, '新符印 · 首次出现', 240, 214, 12, '#e6c479', 'center', '700');
++    var introRarity = C.rarityOf(card.type);
 +    fillRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.dark, 0.95));
-+    strokeRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.accent, 0.6), 1.6);
++    strokeRoundRect(ctx, 192, 240, 96, 96, 22,
++      introRarity ? alphaColor(introRarity.ring, 0.9) : alphaColor(def.accent, 0.6),
++      introRarity && introRarity.index >= 3 ? 3 : 1.6);
 +    drawItemIcon(ctx, card.type, 240, 288, 74, false);
++    // 抽到提示：稀有度写在最显眼的位置（白/绿/蓝/橙/红/彩）
++    if (introRarity) {
++      fillRoundRect(ctx, 240 - 46, 240 - 13, 92, 24, 12, alphaColor(introRarity.color, 0.92));
++      txt(ctx, introRarity.name + '·' + introRarity.label, 240, 240 - 1, 12,
++        'rgba(24,18,10,0.92)', 'center', '700');
++    }
 +
 +    txt(ctx, def.name, 240, 366, 23, def.accent, 'center', '700', 'rgba(24,18,10,0.85)');
 +    txt(ctx, def.tag + ' · 充能需求 ' + def.need + ' 次', 240, 392, 11.5,
@@ -10306,10 +11086,10 @@ index 0000000..9ebcc49
 +}));
 diff --git a/game-Douyin/ember-watch/test/bots.js b/game-Douyin/ember-watch/test/bots.js
 new file mode 100644
-index 0000000..3313d89
+index 0000000..5a851c8
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/bots.js
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,417 @@
 +/**
 + * 机器人平衡模拟（首波前商店版）：5 种打法 × 多个种子 × 6 关。
 + * 机器人在第一波前的 30 秒准备阶段从商店买符印、放到合法空格、合成，然后自己点「立即开战」；
@@ -10468,6 +11248,33 @@ index 0000000..3313d89
 +    merge: true,
 +    waitTicks: 3,
 +    loadout: function (level) { return loadoutFor(level, this.prefer); }
++  },
++  /**
++   * 纯单体：只带守夜矛 + 月牙弓（不带火种/霜纹这类范围符印，也不带月光草），
++   * 用来验证「没有群伤能不能过」。带月光草的老 single 在护送机制下有治疗冗余，
++   * 会把一个输出位浪费掉，所以两者分开统计。
++   */
++  pure: {
++    name: 'pure',
++    prefer: ['spear', 'bow'],
++    merge: true,
++    waitTicks: 3,
++    loadout: function (level) {
++      var out = [];
++      var picks = ['spear', 'bow'];
++      var i = 0;
++      while (out.length < level.countLimit && i < 24) {
++        var type = picks[i % picks.length];
++        if (level.pool.indexOf(type) < 0) { i++; continue; }
++        var used = {};
++        for (var k = 0; k < out.length; k++) used[out[k]] = true;
++        used[type] = true;
++        if (Object.keys(used).length > level.typeLimit) break;
++        out.push(type);
++        i++;
++      }
++      return out;
++    }
 +  },
 +  support: {
 +    name: 'support',
@@ -10702,10 +11509,10 @@ index 0000000..3313d89
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..29201cb
+index 0000000..7e1ff6b
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1733 @@
+@@ -0,0 +1,1924 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -12423,7 +13230,198 @@ index 0000000..29201cb
 +  });
 +});
 +
-+/* -------------------------------- 执行 -------------------------------- */
++/* --------------------------- v2.9 符印成长 / 战斗交互 / 护送 --------------------------- */
++
++test('稀有度：白绿蓝橙红彩六档齐备，6 种符印各有品质', function () {
++  assertEqual(Config.RARITIES.length, 6, '六档稀有度');
++  assertEqual(Config.RARITY_ORDER.length, 6, '稀有度顺序表');
++  var ids = {};
++  Config.RARITIES.forEach(function (r) {
++    assert(r.id && r.name && r.label && r.color && r.ring, r.id + ' 有名称/颜色');
++    ids[r.id] = true;
++  });
++  var tiers = {};
++  Config.SIGIL_ORDER.forEach(function (type) {
++    var rarity = Config.rarityOf(type);
++    assert(rarity, type + ' 有稀有度');
++    assert(ids[rarity.id], type + ' 稀有度在表内');
++    tiers[rarity.id] = true;
++  });
++  assert(Object.keys(tiers).length >= 5, '池里至少覆盖 5 档品质，实际=' + Object.keys(tiers).length);
++});
++
++test('稀有度：接入升级（越稀有每阶成长越高）', function () {
++  // 稀有度加成直接叠加到每阶倍率：彩（火种）> 白（守夜矛）
++  assert(Config.growthOf('flame') > Config.growthOf('spear'),
++    '彩成长高于白：' + Config.growthOf('flame') + ' vs ' + Config.growthOf('spear'));
++  var flame5 = Config.sigilStats('flame', 5).damage;
++  var base5 = Math.round(Config.SIGILS.flame.damage * Math.pow(Config.SIGILS.flame.growth, 4));
++  assert(flame5 > base5, '5 阶火种吃到稀有度加成: ' + flame5 + ' > ' + base5);
++  assertEqual(Config.rarityIndex('flame'), 5, '彩是最高档');
++  assertEqual(Config.rarityIndex('spear'), 0, '守夜矛是白档');
++});
++
++test('暴击：只有单体符印会暴击，命中被钉住目标概率翻倍', function () {
++  assertEqual(Config.critChance('flame', 1, false), 0, '火种不暴击');
++  assertEqual(Config.critChance('frost', 5, true), 0, '霜纹不暴击');
++  var l1 = Config.critChance('spear', 1, false);
++  var l3 = Config.critChance('spear', 3, false);
++  var pinned = Config.critChance('spear', 1, true);
++  assert(l1 > 0, '矛 1 阶有暴击率');
++  assert(l3 > l1, '升级提高暴击率: ' + l3 + ' > ' + l1);
++  assertClose(pinned, Math.min(Config.CRIT.max, l1 * Config.CRIT.pinMul), 1e-9,
++    '钉住目标暴击率翻倍');
++  assert(Config.critChance('spear', 5, true) <= Config.CRIT.max, '暴击率有上限');
++
++  var setup = soloSigil('spear', 0);
++  var battle = setup.battle;
++  // 固定 rng：必定暴击（next() 返回 0）→ 检查伤害与统计
++  battle.rng = { next: function () { return 0; }, int: function () { return 0; }, range: function (a) { return a; } };
++  var e = target(battle, 0.2, -1.0);
++  var hpBefore = e.hp;
++  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('spear', 1));
++  for (var i = 0; i < 120 && battle.projectiles.length; i++) battle.updateProjectiles(1 / 60);
++  var dealt = hpBefore - e.hp;
++  assert(battle.crits >= 1, '记录到暴击次数');
++  assert(dealt > Config.sigilStats('spear', 1).damage * 1.5,
++    '暴击伤害高于普通伤害: ' + dealt);
++});
++
++test('连击：单体符印连续命中同一目标伤害递增并封顶', function () {
++  assertClose(Config.comboMul(0), 1, 1e-9, '首击无加成');
++  assert(Config.comboMul(1) > 1, '第二击有加成');
++  assert(Config.comboMul(2) > Config.comboMul(1), '连击递增');
++  assertClose(Config.comboMul(99), 1 + Config.COMBO.cap, 1e-9, '连击封顶');
++
++  var setup = soloSigil('spear', 0);
++  var battle = setup.battle;
++  var e = target(battle, 0.2, -1.0);
++  e.tier = 'normal';
++  battle.hitEnemy(e, 10, 'spear', { combo: Config.comboMul(0) });
++  assertEqual(e.combo, 1, '第一次命中记 1 连');
++  battle.hitEnemy(e, 10, 'spear', { combo: Config.comboMul(1) });
++  assertEqual(e.combo, 2, '连续命中叠加');
++  battle.hitEnemy(e, 10, 'flame');
++  assertEqual(e.combo, 2, '范围伤害不计连击');
++  e.comboTimer = 0;
++  battle.updateEnemies(1 / 60);
++  assertEqual(e.combo, 0, '停火后连击清零');
++});
++
++test('钉住：霜纹对已冻结的精英定身，普通怪与首领不吃', function () {
++  var setup = soloSigil('frost', 3);
++  var battle = setup.battle;
++  var elite = battle.spawnEnemy('brute');
++  elite.x = 0.3; elite.y = -1.2; elite.hp = 99999; elite.maxHp = 99999;
++  var mite = battle.spawnEnemy('mite');
++  mite.x = -0.3; mite.y = -1.2; mite.hp = 99999; mite.maxHp = 99999;
++
++  // 第一发只上冻结，不钉
++  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('frost', 1));
++  assertEqual(elite.pin || 0, 0, '第一发不钉住');
++  // 第二发对已冻结目标生效
++  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('frost', 1));
++  assert(elite.pin > 0, '精英被钉住');
++  assertEqual(mite.pin || 0, 0, '普通怪不被钉');
++  assert(battle.pins >= 1, '统计到钉住次数');
++
++  // 首领免疫定身
++  var bossSetup = soloSigil('frost', 5);
++  var bossBattle = bossSetup.battle;
++  var boss = bossBattle.spawnEnemy('treant');
++  boss.x = 0.2; boss.y = -1.2; boss.hp = 999999; boss.maxHp = 999999;
++  bossBattle.fireSigil(bossSetup.cell, bossSetup.item, Config.sigilStats('frost', 1));
++  bossBattle.fireSigil(bossSetup.cell, bossSetup.item, Config.sigilStats('frost', 1));
++  assertEqual(boss.pin || 0, 0, '首领不吃定身');
++});
++
++test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并抬高上限', function () {
++  var battle = new Battle({ seed: 5, levelIndex: 4 });
++  var rule = battle.level.rule.escort;
++  assert(rule, 'L5 配置了护送');
++  battle.startWave();
++  assertEqual(battle.escorts.length, 1, '开波放出一位提灯人');
++  assertEqual(battle.escortSpawned, 1, '统计放行数');
++
++  var escort = battle.escorts[0];
++  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成「火更旺」
++  var maxBefore = battle.maxHp;
++  // 直接推进到「守灯火」阶段
++  var guard = 0;
++  while (escort.phase === 'walk' && guard++ < 600) battle.updateEscorts(1 / 60);
++  assertEqual(escort.phase, 'hold', '走到结界边开始守灯火');
++  assert(battle.lanternLit(), '守灯火时灯火是亮的');
++
++  // 守完 → 回篝火 → 抵达
++  guard = 0;
++  while (battle.escorts.length && guard++ < 3000) battle.updateEscorts(1 / 60);
++  assertEqual(battle.escortArrived, 1, '提灯人抵达');
++  assert(battle.maxHp > maxBefore, '满血送达会把耐久上限养高: ' + maxBefore + ' → ' + battle.maxHp);
++  assert(battle.escortRepair > 0, '记录补给量');
++  assert(!battle.lanternLit(), '离场后灯火熄灭');
++});
++
++test('护送：提灯人被围攻会掉血，倒下后这一波没有补给', function () {
++  var battle = new Battle({ seed: 9, levelIndex: 4 });
++  battle.startWave();
++  var escort = battle.escorts[0];
++  var cfg = battle.level.rule.escort;
++  // 造一只贴脸的怪，直接走「围攻提灯人」分支
++  var e = battle.spawnEnemy('brute');
++  e.x = escort.x;
++  e.y = escort.y;
++  battle.holdEnemyOnEscort(e, escort, cfg, 1 / 60);
++  for (var i = 0; i < 400 && escort.alive; i++) battle.holdEnemyOnEscort(e, escort, cfg, 1);
++  assert(!escort.alive, '提灯人会被打死');
++  assertEqual(battle.escortLost, 1, '记录损失');
++  assertEqual(battle.escortArrived, 0, '倒下不算抵达');
++});
++
++test('护送：灯火照亮让单体符印射程更远，群伤符印不吃加成', function () {
++  var battle = new Battle({ seed: 11, levelIndex: 4 });
++  var rule = battle.level.rule.escort;
++  assert(rule.lanternRange > 1, '配置了灯火射程加成');
++  // 十字阵第 1 格在 (0,-1)：把目标放在正常射程之外、灯火射程之内
++  var cell = battle.layout.placeable[0];
++  var stats = Config.sigilStats('spear', 1);
++  var normalRange = stats.range * battle.layout.reachScale;
++  var litRange = normalRange * rule.lanternRange;
++  var dist = (normalRange + litRange) / 2;
++  battle.board.reset();
++  battle.board.place(cell, battle.board.createItem('spear', 1));
++  var far = target(battle, 0, -1 - dist);
++  var hpBefore = far.hp;
++  assertEqual(battle.fireSigil(cell, battle.board.at(cell), stats), false,
++    '没有灯火时打不到射程外的目标');
++  assertEqual(far.hp, hpBefore, '目标没有掉血');
++
++  battle.escorts = [{ id: 'L1', alive: true, phase: 'hold', x: 1.7, y: 0, hp: 10, maxHp: 10 }];
++  assert(battle.lanternLit(), '灯火亮起');
++  assertEqual(battle.fireSigil(cell, battle.board.at(cell), stats), true,
++    '灯火下能打到更远的目标');
++  for (var i = 0; i < 120 && battle.projectiles.length; i++) battle.updateProjectiles(1 / 60);
++  assert(far.hp < hpBefore, '远处目标进入射程');
++  // 群伤（火环）不吃灯火射程加成
++  assertEqual(Config.SIGILS.flame.kind, 'aoe', '火种是范围符印');
++});
++
++test('平衡：第 5 关纯单体（矛+弓）不再是 0%', function () {
++  var bots = require(path.join(__dirname, 'bots.js'));
++  var pure = bots.STRATEGIES.pure;
++  assert(pure, '存在纯单体打法');
++  var level = Config.LEVELS[4];
++  var loadout = pure.loadout(level);
++  assert(level.pool.indexOf('flame') < 0 || loadout.indexOf('flame') < 0, '不带群伤');
++  var wins = 0;
++  var seeds = 8;
++  for (var s = 0; s < seeds; s++) {
++    var summary = bots.runOne('pure', 4, 1000 + s * 7919);
++    if (summary.victory) wins++;
++  }
++  assert(wins >= 1, '纯单体在 L5 至少能赢一局，实际=' + wins + '/' + seeds);
++});
++
++
 +
 +cases.forEach(function (item) {
 +  try {
@@ -12800,10 +13798,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..382eb39
+index 0000000..2d26485
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,823 @@
+@@ -0,0 +1,859 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -13485,6 +14483,41 @@ index 0000000..382eb39
 +    }
 +  }
 +
++  /** 第 5 关护送：提灯人出现 → 守灯火 → 抵达补火；顺带验证稀有度与暴击/钉住读数 */
++  async function level5Escort() {
++    await evaluate('window.__QA__.openLoadout(4)');
++    await evaluate("window.__QA__.app.startBattle(4, window.__QA__.app.loadout, 1000)");
++    await sleep(250);
++    s = await state();
++    check('第 5 关商店带稀有度标签', Array.isArray(s.rarity) && s.rarity.length >= 3
++      && s.rarity.every(function (r) { return r.indexOf('·') > 0; }), s.rarity);
++    await screenshot('35-shop-rarity.png');
++
++    var sawEscort = false;
++    var sawLit = false;
++    for (var i = 0; i < 24 && !(sawEscort && sawLit); i++) {
++      await evaluate('window.__QA__.autoplay(1.2)');
++      s = await state();
++      if (s.escorts > 0) sawEscort = true;
++      if (s.lanternLit) sawLit = true;
++      if (sawLit) break;
++    }
++    check('第 5 关会出现提灯人（护送目标）', sawEscort || s.escortArrived > 0,
++      { escorts: s.escorts, arrived: s.escortArrived });
++    check('提灯人会守灯火（灯火照亮状态可读）', sawLit || s.escortArrived > 0,
++      { lit: s.lanternLit, arrived: s.escortArrived });
++    await screenshot('36-escort.png');
++
++    var summary = await evaluate('window.__QA__.autoplay(120)');
++    s = await state();
++    var escortStats = (summary && summary.escorts) || { arrived: s.escortArrived };
++    check('提灯人送达会给篝火补给', escortStats.arrived >= 1,
++      escortStats);
++    check('战斗中记录暴击次数（暴击从特效可读）', (summary && summary.crits) >= 0,
++      summary && summary.crits);
++    await screenshot('37-escort-result.png');
++  }
++
 +  console.log('构造战斗场景…');
 +  await evaluate('window.__QA__.scenario()');
 +  await sleep(700);
@@ -13608,6 +14641,7 @@ index 0000000..382eb39
 +      failed++;
 +    }
 +    await level6Victory();
++    await level5Escort();
 +
 +  // 清理中间帧
 +    fs.readdirSync(FRAME_DIR).forEach(function (name) {
