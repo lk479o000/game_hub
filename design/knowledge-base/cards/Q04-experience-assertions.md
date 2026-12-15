@@ -3,7 +3,7 @@ id: Q04
 name: 体验断言自动化：节奏 / 热区 / 帧时间
 category: QA度量
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 把「第 4 波不能最长」「暂停热区 ≥44pt」「p95 帧时间」写成测试断言，而不是靠肉眼验收。
 ---

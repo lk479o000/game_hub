@@ -3,7 +3,7 @@ id: Q03
 name: 独立随机流与三段 A/B 隔离
 category: QA度量
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T7]
 source_games: [烽火合成守城, 长坂护幼]
 summary: 稀有度/表现用独立随机流，主随机流不变；A/B 分「改前 / 只加 A / 再加 B」三段同种子跑，差异只来自改动。
 ---

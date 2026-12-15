@@ -3,7 +3,7 @@ id: C01
 name: 四段短循环：抽 → 布 → 合 → 守
 category: 核心循环
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 把一局拆成 4 个 5–20 秒可重复动作，任何新系统必须先挂到这四段上。
 ---

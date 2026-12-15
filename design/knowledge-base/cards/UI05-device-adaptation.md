@@ -3,7 +3,7 @@ id: UI05
 name: 设备适配：安全区 / 刘海 / 触控原点
 category: UI反馈
 status: 实验性
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 设计稿的 pt 不是设备像素；用 safeArea + 等比留边 + 触控坐标反算，三种屏幕比例先过一遍。
 ---

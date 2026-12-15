@@ -3,7 +3,7 @@ id: P05
 name: 约束目标：限时 / 护送 / 守营
 category: 关卡节奏
 status: 已验证
-templates: [T2, T3]
+templates: [T2, T3, T7]
 source_games: [篝火守夜人, 长坂护幼]
 summary: 把胜利条件从「清完怪」改成「在时间/护送/守护约束下完成」，用目标结构而不是血量制造关卡差异。
 ---

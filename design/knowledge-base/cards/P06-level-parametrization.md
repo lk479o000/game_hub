@@ -3,7 +3,7 @@ id: P06
 name: 关卡参数化与内容产能
 category: 关卡节奏
 status: 实验性
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T5, T6, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 把波次/关卡全部放进数据表，一关只加一个机制，用「不加代码」衡量内容产能。
 ---
