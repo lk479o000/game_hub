@@ -264,8 +264,9 @@ async function main() {
     var homeButtons = await buttons();
     var cta = findBtn(homeButtons, 'homeStart');
     check('首页主按钮热区 ≥ 44pt', cta && cta.w >= 200 && cta.h >= 44, cta);
-    check('首页有每日奖励 / 关卡 / 皮肤 / 成就入口',
+    check('首页有每日奖励 / 关卡 / 星途 / 皮肤 / 成就入口',
       !!findBtn(homeButtons, 'homeDaily') && !!findBtn(homeButtons, 'home:关卡') &&
+      !!findBtn(homeButtons, 'home:星途') &&
       !!findBtn(homeButtons, 'home:皮肤') && !!findBtn(homeButtons, 'home:成就'), homeButtons.map(function (b) { return b.id; }));
 
     // 首页领取每日奖励
@@ -307,6 +308,12 @@ async function main() {
     check('首次点击后音频上下文已解锁', play.audio === true);
     check('开局掌力满格', play.energy === 3, play);
 
+    // 新手 3 步：第 1 关顶部常驻当前目标
+    var tut0 = await state('(function(){var t=__SLAP_DEBUG__.tutorial();return {done:t.done,next:t.next&&t.next.id,total:t.total};})()');
+    check('第 1 关显示新手 3 步的第 1 步', tut0.done === 0 && tut0.next === 'light' && tut0.total === 3, tut0);
+    var s3t = await shot('03b-tutorial');
+    check('新手提示截图与选关截图不同', s3t.hash !== s2.hash);
+
     await sleep(5200);
     var early = await state(`{
       gold: __SLAP_DEBUG__.game.gold,
@@ -323,6 +330,32 @@ async function main() {
     // 真实点击升级
     await evaluate('__SLAP_DEBUG__.addGold(4000)');
     await evaluate('__SLAP_DEBUG__.render()');
+    var rec = await state(`(function(){
+      var g = __SLAP_DEBUG__.game;
+      var r = g.eco.recommend(g.upgrades, g.gold);
+      return r && { key: r.key, price: r.price, can: r.can };
+    })()`);
+    check('升级面板给出推荐且当前可买', rec && rec.can === true, rec);
+    var s4b = await shot('04b-upgrade-recommend');
+    check('推荐高亮截图与关卡截图不同', s4b.hash !== s3.hash);
+
+    // 金币不足：每行显示缺口与购买力进度
+    await evaluate('__SLAP_DEBUG__.game.gold = 20; __SLAP_DEBUG__.render();');
+    var afford = await state(`(function(){
+      var g = __SLAP_DEBUG__.game;
+      var out = {};
+      ['palmSpeed', 'palmCount', 'spawnRate', 'spawnCount', 'goldValue'].forEach(function (k) {
+        out[k] = g.canBuy(k);
+      });
+      return out;
+    })()`);
+    check('金币不足时只有最便宜一行可买',
+      afford.goldValue === true && afford.palmSpeed === false &&
+      afford.palmCount === false && afford.spawnRate === false, afford);
+    var s4d = await shot('04d-upgrade-afford');
+    check('缺口提示截图与推荐截图不同', s4d.hash !== s4b.hash);
+    await evaluate('__SLAP_DEBUG__.game.gold = 4209; __SLAP_DEBUG__.render();');
+
     var buyBtn = findBtn(await buttons(), 'buy:goldValue');
     var beforeBuy = await state('{gold:__SLAP_DEBUG__.game.gold,lv:__SLAP_DEBUG__.game.upgrades.goldValue}');
     await mouseClick(buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
@@ -337,6 +370,8 @@ async function main() {
     await mouseClick(arena.x, arena.y);
     var e1 = await evaluate('__SLAP_DEBUG__.game.manualEnergy');
     check('点按地台打出轻掌并消耗 1 格掌力', e1 <= e0 - 0.5, { before: e0, after: e1 });
+    check('点按完成新手第 1 步并即时发放金币',
+      (await evaluate('__SLAP_DEBUG__.game.tutorial.light')) === true);
 
     await evaluate('__SLAP_DEBUG__.game.manualEnergy = 3');
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: arena.x, y: arena.y, button: 'left', clickCount: 1 });
@@ -347,8 +382,25 @@ async function main() {
     await sleep(200);
     var e2 = await evaluate('__SLAP_DEBUG__.game.manualEnergy');
     check('松手打出重掌（消耗 2 格）', e2 < 2.6, e2);
+    check('长按完成新手第 2 步', (await evaluate('__SLAP_DEBUG__.game.tutorial.heavy')) === true);
+    var tut2 = await state('(function(){var t=__SLAP_DEBUG__.tutorial();return {done:t.done,total:t.total};})()');
+    check('新手任务进度到 2/3', tut2.done === 2, tut2);
     var s4 = await shot('04-progress');
     check('推进后截图与早期截图不同', s4.hash !== s3.hash);
+
+    // 连击里程碑：24 → 25 触发横幅（真实击杀事件）
+    await evaluate(`(function(){
+      var d = __SLAP_DEBUG__;
+      d.game.combo = 24;
+      d.game.manualEnergy = 3;
+      d.spawn('normal', 0, 2.2);
+      d.game.manualSlap(0, 2.2, 1);
+      d.render();
+    })()`);
+    var comboBanner = await state('__SLAP_DEBUG__.state.comboBanner');
+    check('连击到 25 触发里程碑横幅', !!comboBanner && comboBanner.combo === 25, comboBanner);
+    var s4c = await shot('04c-combo');
+    check('连击横幅截图与进度截图不同', s4c.hash !== s4.hash);
 
     // Boss 关 + 通关结算
     await evaluate(`(function(){
@@ -383,11 +435,14 @@ async function main() {
       state: __SLAP_DEBUG__.game.levelState,
       stars: __SLAP_DEBUG__.state.levelResult && __SLAP_DEBUG__.state.levelResult.stars,
       reward: __SLAP_DEBUG__.state.levelResult && __SLAP_DEBUG__.state.levelResult.reward,
+      tutorial: __SLAP_DEBUG__.state.levelResult && __SLAP_DEBUG__.state.levelResult.tutorial &&
+        __SLAP_DEBUG__.state.levelResult.tutorial.id,
       unlocked: __SLAP_DEBUG__.game.progress.unlocked
     }`);
     check('击败 Boss 自动弹出通关结算', clear.modal === 'clear' && clear.state === 'cleared', clear);
     check('通关结算含星级、奖励并解锁下一关',
       clear.stars >= 1 && clear.reward > 0 && clear.unlocked >= 4, clear);
+    check('首通结算带上新手任务完成（+250）', clear.tutorial === 'clear1', clear);
     var clearButtons = await buttons();
     check('通关弹窗提供下一关 / 重打 / 广告翻倍',
       !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry') && !!findBtn(clearButtons, 'adDouble'));
@@ -495,6 +550,39 @@ async function main() {
     check('离线收益看广告后翻倍入账', offDone.doubled === true && offDone.gold > goldBeforeOffline + 400000, offDone);
     var s10b = await shot('10b-offline-double');
     check('离线翻倍截图与原截图不同', s10b.hash !== s10.hash);
+
+    // 星途：首页入口 + 5 档里程碑 + 领取入账
+    await evaluate(`(function(){
+      var d = __SLAP_DEBUG__;
+      var g = d.game;
+      for (var i = 1; i <= 3; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
+      g.stats.stars = g.starsTotal();
+      d.home();
+      d.render();
+    })()`);
+    var homeRoad = findBtn(await buttons(), 'home:星途');
+    check('首页有星途入口（含可领红点）', !!homeRoad, homeRoad);
+    await evaluate('__SLAP_DEBUG__.open("starRoad"); __SLAP_DEBUG__.render();');
+    var roadButtons = await buttons();
+    var roadTiers = roadButtons.filter(function (b) { return b.id.indexOf('star:') === 0; });
+    check('星途弹窗展示 5 档里程碑', roadTiers.length === 5, roadTiers.length);
+    var road8 = findBtn(roadButtons, 'star:8');
+    check('8 星星途已达成可领取', road8 && road8.disabled === false, road8);
+    var s15 = await shot('15-star-road');
+    check('星途截图与离线截图不同', s15.hash !== s10b.hash);
+    var roadGoldBefore = await evaluate('__SLAP_DEBUG__.game.gold');
+    await mouseClick(road8.x + road8.w / 2, road8.y + road8.h / 2);
+    await sleep(120);
+    var roadDone = await state(`{
+      claimed: !!__SLAP_DEBUG__.game.starClaims[8],
+      gold: __SLAP_DEBUG__.game.gold,
+      disabled: (__SLAP_DEBUG__.buttons().filter(function (b) { return b.id === 'star:8'; })[0] || {}).disabled,
+      saved: !!JSON.parse(localStorage.getItem('slap-storm.save.v1') || '{}').starClaims
+    }`);
+    check('领取星途奖励真实入账并置灰',
+      roadDone.claimed === true && roadDone.gold >= roadGoldBefore + 600, roadDone);
+    check('星途领取记录写入存档', roadDone.saved === true, roadDone);
+    await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
 
     // 四种手机尺寸 + 桌面容器：画布不超框、热区 ≥44、面板不裁切
     var SIZES = [
@@ -621,6 +709,12 @@ async function main() {
           b.y + b.h <= playLayout.h + 0.5;
       });
       check(size.name + ' 皮肤弹窗按钮不越界', skinFit);
+      await evaluate('__SLAP_DEBUG__.state.modal = "starRoad"; __SLAP_DEBUG__.render();');
+      var roadFit = (await buttons()).every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      check(size.name + ' 星途弹窗按钮不越界', roadFit);
       await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
     }
 

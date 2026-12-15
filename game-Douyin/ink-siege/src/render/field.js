@@ -155,6 +155,33 @@
           r: 1.6 + Math.random() * 2.4, color: '#3a3129'
         });
       }
+    } else if (fx.t === 'combo') {
+      for (var q = 0; q < 10; q++) {
+        this.particles.push({
+          kind: 'drop', x: fx.x, y: fx.y, age: 0, life: 0.7 + Math.random() * 0.4,
+          vx: (Math.random() - 0.5) * 90, vy: -40 - Math.random() * 60,
+          r: 2 + Math.random() * 3, color: q % 2 ? '#d8cdb4' : '#8a7f68'
+        });
+      }
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.7, color: '#d0722c', r0: 10, r1: 96 });
+      this.texts.push({ x: fx.x, y: fx.y - 26, age: 0, life: 1.4, text: fx.name + '！', color: '#9d4a1c' });
+      this.shake = Math.max(this.shake, 5);
+    } else if (fx.t === 'summon') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#4a443d', r0: 4, r1: 44 });
+      this.texts.push({ x: fx.x, y: fx.y - 18, age: 0, life: 1, text: '征兵 ' + fx.n, color: '#3a3a2c' });
+    } else if (fx.t === 'boom') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.45, color: '#8a5a2a', r0: 6, r1: fx.radius || 50 });
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.5, r0: 6, r1: 22, color: '#6d4a26' });
+      this.shake = Math.max(this.shake, 4);
+    } else if (fx.t === 'burnTick') {
+      for (var b = 0; b < 3; b++) {
+        this.particles.push({
+          kind: 'drop', x: fx.x + (Math.random() - 0.5) * fx.radius, y: fx.y + (Math.random() - 0.5) * fx.radius * 0.6,
+          age: 0, life: 0.4 + Math.random() * 0.3,
+          vx: (Math.random() - 0.5) * 20, vy: -22 - Math.random() * 26,
+          r: 1.2 + Math.random() * 1.6, color: '#c06a28'
+        });
+      }
     } else if (fx.t === 'start') {
       this.particles.push({ kind: 'ring', x: WORLD.w * 0.5, y: WORLD.h * 0.5, age: 0, life: 0.9, color: '#2b2620', r0: 20, r1: 260 });
     }
@@ -243,6 +270,43 @@
         ctx.beginPath();
         ctx.arc(zp.x, zp.y, zr, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (zone.kind === 'fire') {
+        ctx.globalAlpha = 0.26 + 0.1 * Math.sin(this.time * 13);
+        Pen.inkBlob(ctx, zp.x, zp.y, zr * 0.94, '#b3541f', 'zone' + zone.id, 1, 0.26);
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = '#d0722c';
+        ctx.lineWidth = 1.8;
+        for (var fa = 0; fa < 7; fa++) {
+          var ang0 = fa / 7 * Math.PI * 2 + this.time * 0.8;
+          var rr = zr * (0.7 + 0.22 * Math.sin(this.time * 6 + fa));
+          ctx.beginPath();
+          ctx.moveTo(zp.x + Math.cos(ang0) * rr * 0.45, zp.y + Math.sin(ang0) * rr * 0.45);
+          ctx.quadraticCurveTo(
+            zp.x + Math.cos(ang0 + 0.3) * rr, zp.y + Math.sin(ang0 + 0.3) * rr,
+            zp.x + Math.cos(ang0) * rr, zp.y + Math.sin(ang0) * rr
+          );
+          ctx.stroke();
+        }
+      } else if (zone.kind === 'snare') {
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = '#5a4a32';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        for (var sr = 0; sr < 3; sr++) {
+          ctx.beginPath();
+          ctx.arc(zp.x, zp.y, zr * (0.42 + sr * 0.28), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else if (zone.kind === 'wall') {
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = '#6c7a55';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(zp.x, zp.y, zr * (0.72 + 0.1 * Math.sin(this.time * 4)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.16;
+        Pen.inkBlob(ctx, zp.x, zp.y, zr * 0.9, '#6c7a55', 'zone3' + zone.id, 1, 0.2);
       } else {
         ctx.globalAlpha = 0.35;
         ctx.strokeStyle = zone.side === 'red' ? '#8d2a22' : '#8a6a24';
@@ -278,8 +342,8 @@
         cls: un.cls,
         x: up.x,
         y: up.y,
-        size: clamp(lay.scale * 1.35, 0.62, 1.6),
-        color: un.side === 'red' ? Units.RED : '#1e1a17',
+        size: clamp(lay.scale * 1.35, 0.62, 1.6) * (un.side === 'neutral' ? 0.78 : 1),
+        color: un.side === 'red' ? Units.RED : (un.side === 'neutral' ? '#7d7466' : '#1e1a17'),
         t: this.time,
         bob: un.bob,
         moving: !un.engaged,
@@ -293,6 +357,37 @@
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(up.x, up.y - 12, 15 * lay.scale * 1.6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (un.defT > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = '#6c7a55';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(up.x, up.y - 10, 13 * lay.scale * 1.6, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (un.wet > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 10 + un.id);
+        ctx.fillStyle = '#2b4a5a';
+        ctx.beginPath();
+        ctx.arc(up.x + 9, up.y - 8, 2.1 * lay.scale * 1.6, 0, Math.PI * 2);
+        ctx.arc(up.x + 13, up.y - 4, 1.6 * lay.scale * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (un.slow > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = '#7a6547';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(up.x - 10, up.y + 4);
+        ctx.lineTo(up.x + 10, up.y + 4);
         ctx.stroke();
         ctx.restore();
       }
@@ -369,11 +464,20 @@
       ctx.strokeStyle = pw.ok ? '#2f6f8f' : '#a5352c';
       ctx.lineWidth = 1.4;
       ctx.setLineDash([6, 6]);
+      var pts = pw.route && pw.route.length ? pw.route : [{ x: core.x, y: core.y }, { x: pw.x, y: pw.y }];
       ctx.beginPath();
-      ctx.moveTo(cp2.x, cp2.y);
-      ctx.lineTo(pp.x, pp.y);
+      for (var pi2 = 0; pi2 < pts.length; pi2++) {
+        var pt = toScreen(lay, pts[pi2].x, pts[pi2].y);
+        if (pi2 === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
+      if (pts.length > 2) {
+        var mid = toScreen(lay, pts[1].x, pts[1].y);
+        ctx.globalAlpha = 0.85;
+        Pen.text(ctx, pw.laneName || '', mid.x, mid.y + 12, 10, pw.ok ? '#2f6f8f' : '#a5352c', 'center', 'middle', 'bold');
+      }
       ctx.globalAlpha = 0.75;
       ctx.beginPath();
       ctx.arc(pp.x, pp.y, 20, 0, Math.PI * 2);
@@ -448,6 +552,26 @@
     ctx.fill();
     // 标签
     Pen.text(ctx, sideId === 'red' ? '敌' : '我', 0, -1 * s, 9 * s, '#f4ecdb', 'center', 'middle', 'bold');
+    // 裂缝：城门越残，裂纹越多
+    if (ratio < 0.82) {
+      var cracks = Math.min(6, Math.round((1 - ratio) * 8));
+      ctx.save();
+      ctx.globalAlpha = 0.45 + 0.35 * (1 - ratio);
+      ctx.strokeStyle = '#f2ead8';
+      ctx.lineWidth = 1.1;
+      for (var ci = 0; ci < cracks; ci++) {
+        var a0 = Pen.rnd('crack' + sideId, ci) * Math.PI * 2;
+        var rr = 12 * s;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr * 0.7);
+        ctx.lineTo(Math.cos(a0 + 0.22) * (rr + 8 * s), Math.sin(a0 + 0.22) * (rr + 8 * s) * 0.7);
+        ctx.lineTo(Math.cos(a0 + 0.1) * (rr + 14 * s), Math.sin(a0 + 0.1) * (rr + 14 * s) * 0.7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 城门血量
+    Pen.text(ctx, String(Math.ceil(side.coreHp)), 0, 42 * s, Math.max(9, 10 * s), color, 'center', 'middle', 'bold');
     // 墨环
     ctx.strokeStyle = 'rgba(40,34,28,0.22)';
     ctx.lineWidth = 3.4;

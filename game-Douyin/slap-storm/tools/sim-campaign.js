@@ -30,9 +30,11 @@ function parseArgs(argv) {
   return out;
 }
 
-// 选目标：优先前排，其次周围扎堆（重掌半径内人最多）
+// 选目标：Boss 进打击区就集火；否则优先前排，其次周围扎堆（重掌半径内人最多）
 function bestTarget(game) {
   var MANUAL = game.cfg.manual;
+  var boss = game.boss;
+  if (boss && boss.z <= game.cfg.palm.strikeZ) return boss;
   var best = null;
   var bestScore = -Infinity;
   for (var i = 0; i < game.villagers.length; i++) {

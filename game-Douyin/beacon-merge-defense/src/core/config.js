@@ -14,7 +14,7 @@
   'use strict';
 
   // 构建标记：画面右下角显示，用来确认「开发者工具到底加载了哪一版」
-  var BUILD = '20261215';
+  var BUILD = '20261216';
 
   var VIEW = { w: 720, h: 1280 };
 
@@ -39,6 +39,11 @@
 
   // 已解锁格：开局只有最左两列，靠铲子向右扩张
   var UNLOCK = { startCols: 2 };
+
+  // 波次之间的固定停顿：intro（横幅/清场后的静场）+ clear（清波结算到下一波）
+  // 审计：原来 1.9s + 1.6s，一局 9 波共 30 秒纯等待，且第 1 波要 17.8 秒才第一次交火。
+  // 压到 1.2s + 1.0s，把「等」换成「打」。
+  var PACING = { intro: 1.2, clear: 1.0 };
 
   // ---- 兵种：四类基础兵（与参考的 刀/枪/弓/骑 一致） ----
   var UNITS = {
@@ -242,19 +247,29 @@
     // 于是选择变成：把近战（最好长枪）调去堵它，还是用弓硬磨、丢命且拿不到赏格。
     // 击杀仍掉铲子 + 军功，作为蛮王之前的补给。
     elite: {
-      key: 'elite', glyph: '督', name: '督军', hp: 280, speed: 18, dmg: 16, rate: 0.9,
+      key: 'elite', glyph: '督', name: '督军', hp: 280, speed: 22, dmg: 16, rate: 0.9,
       range: 1.15, bounty: 14, elite: true,
       armor: { bow: 0.5, blade: 0.8, rider: 0.8, spear: 1.8 },
-      // 撞墙后不消失：像蛮王一样停在城下每 6 秒砸掉 1 命，直到被清掉。
+      // 撞墙后不消失：像蛮王一样停在城下每 6.5 秒砸掉 1 命，直到被清掉。
       // 这条是「取舍」的关键——放它过去不是掉 1 命就完事，而是必须回防。
-      wall: { interval: 5.5 },
+      // 审计（第九轮）：原来 5.5 秒 + 18 速度，第 8 波要 50.3 秒、16% 的对局死在这一波；
+      // 速度提到 22（少 8 秒行军）、砸墙放到 6.5 秒（给回防留窗口），血量不动，长枪仍是唯一解。
+      wall: { interval: 6.5 },
       color: '#3d1a14', tone: '#b07a2a'
     },
     boss: {
-      key: 'boss', glyph: '王', name: '蛮王', hp: 5200, speed: 20, dmg: 26, rate: 1.15,
+      // 审计（第九轮）：第 9 波清波率 67.9%、蛮王击杀 36/53。三处过强：
+      // 血量 5200、践踏 6.5 秒一次、召唤 9 秒一波；先把践踏放到 7.4 秒、召唤放到 10 秒。
+      // 第二轮再补：血量 4700 → 4200、践踏伤害 18 → 14——目标是清波率回到 78~82%，
+      // 而不是把首领战做成「站着挨打 45 秒」的续航考。
+      key: 'boss', glyph: '王', name: '蛮王', hp: 4200, speed: 20, dmg: 26, rate: 1.15,
       range: 1.15, bounty: 40, boss: true, color: '#3d1a14', tone: '#a8342a',
       // windup：践踏前 0.9 秒定身并显示红圈，玩家可以拖走单位闪避
-      stomp: { cd: 6.5, dmg: 18, radius: 1.6, windup: 0.9 }, summon: { cd: 9, kind: 'foot', count: 2 }
+      stomp: { cd: 7.4, dmg: 14, radius: 1.6, windup: 0.9 }, summon: { cd: 10, kind: 'foot', count: 2 },
+      // 半血暴怒（第九轮新增机制）：血到 50% 时进入暴怒——践踏更急（×0.8 冷却），
+      // 但露出破绽：受到的所有伤害 ×1.25。把「躲践踏→集火」的操作收益变成看得见的数字，
+      // 同时给最后 40 秒一个明确的节奏变化（播报 + 红环 + 王字变红）。
+      enrage: { at: 0.5, takenMult: 1.25, stompMult: 0.8 }
     }
   };
 
@@ -270,9 +285,12 @@
   // 从「又一轮数值」换成「集火一个目标」，击杀奖励正好补上首领战的消耗。
   var WAVES = [
     {
-      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.6, gap: [1.8, 2.4], stack: 0, pack: 0,
+      // 第 1 波是「教学波」：只有一条路、6 个步卒，且 speedMult 1.3 让它们快一点到。
+      // 审计：原来首波要 17.8 秒才第一次交火、整波 25.6 秒，新手前 20 秒几乎空场。
+      id: 1, title: '斥候试探', scale: 1.0, firstDelay: 1.2, gap: [1.6, 2.1], stack: 0, pack: 0,
+      speedMult: 1.3,
       lanes: [3], plan: [{ kind: 'foot', count: 6 }],
-      reward: { gold: 20, merit: 1 }, tip: '拖动底部兵牌，拖到战场方格布阵'
+      reward: { gold: 20, merit: 1 }, tip: '同兵同阶叠放＝升阶；先布阵，再合成'
     },
     {
       id: 2, title: '轻骑来袭', scale: 1.35, firstDelay: 2.6, gap: [1.9, 2.5], stack: 0, pack: 0.2,
@@ -314,7 +332,7 @@
         { kind: 'elite', count: 1, last: true, lanes: [0, 6] }
       ],
       reward: { gold: 40, merit: 2 },
-      tip: '两名督军绕最外两路：把近战换位过去堵，长枪破甲；放过去每 4.5 秒砸 1 命'
+      tip: '两名督军绕最外两路：把近战换位过去堵，长枪破甲；放过去每 6.5 秒砸 1 命'
     },
     {
       id: 9, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],
@@ -323,11 +341,14 @@
     }
   ];
 
-  // ---- 三条升级方向（消耗军功） ----
+  // ---- 四条升级方向（消耗军功） ----
+  // 第四条「箭术」是第九轮新增的：给弓/黄忠一条自己的成长线，
+  // 而不是所有远程输出都只能吃「兵器」的通用加成。
   var UPGRADES = [
     { key: 'blade', name: '兵器', glyph: '兵', desc: '全体伤害 +15%', max: 5, cost: [1, 2, 3, 4, 5], effect: 'dmg' },
     { key: 'drill', name: '操练', glyph: '操', desc: '全体攻速 +12%', max: 5, cost: [1, 2, 3, 4, 5], effect: 'rate' },
-    { key: 'wall', name: '城防', glyph: '城', desc: '命条上限 +1 并回复 1', max: 4, cost: [1, 2, 3, 4], effect: 'wall' }
+    { key: 'archery', name: '箭术', glyph: '箭', desc: '弓射程 +0.3', max: 4, cost: [1, 2, 2, 3], effect: 'archery' },
+    { key: 'wall', name: '城防', glyph: '城', desc: '命条上限 +1', max: 4, cost: [1, 2, 3, 4], effect: 'wall' }
   ];
 
   // ---- 主动技能 ----
@@ -385,6 +406,7 @@
   return {
     VIEW: VIEW,
     BUILD: BUILD,
+    PACING: PACING,
     LAYOUT: LAYOUT,
     BASE: BASE,
     UNLOCK: UNLOCK,

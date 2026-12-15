@@ -343,6 +343,7 @@
       pvp: { x: w / 2 - btnW / 2, y: top + 108, w: btnW, h: btnH },
       three: { x: w / 2 - btnW / 2, y: top + 172, w: btnW, h: btnH },
       team: { x: w / 2 - btnW / 2, y: top + 246, w: btnW, h: btnH },
+      deck: { x: w / 2 - 96, y: top + 306, w: 192, h: 38 },
       collectionY: h - Math.max(178, safeBottom + 172)
     };
   }
@@ -368,20 +369,32 @@
     });
     Pen.text(ctx, '· ' + lv.name + ' ·', w / 2, lay.pvp.y - 22, 11, 'rgba(235,225,205,0.65)', 'center', 'middle', 'normal', true);
 
-    // 收藏：塔卡 / 兵卡 / 技卡
+    // 出征卡组入口
+    var d = lay.deck;
+    ctx.save();
+    ctx.fillStyle = 'rgba(240,232,216,0.10)';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.strokeStyle = 'rgba(240,232,216,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1);
+    Pen.text(ctx, '出征卡组 · ' + (state.save.deck ? state.save.deck().length : 8) + ' 张', w / 2, d.y + d.h / 2, 13, '#f2e8d4', 'center', 'middle', 'bold');
+    ctx.restore();
+
+    // 收藏：塔卡 / 兵卡 / 技卡（全卡池预览，编辑在出征卡组里）
     var rows = [
-      { label: '塔卡', ids: ['arrow_tower', 'musket_tower'] },
-      { label: '兵卡', ids: ['spear_camp', 'cav_camp', 'shield_camp', 'bow_camp'] },
-      { label: '技卡', ids: ['ink_rain', 'drum'] }
+      { label: '塔卡', ids: Config.cardsOfCat('tower') },
+      { label: '兵卡', ids: Config.cardsOfCat('unit') },
+      { label: '技卡', ids: Config.cardsOfCat('skill') }
     ];
     var cy = lay.collectionY;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       Pen.text(ctx, row.label, 20, cy + i * 50 + 22, 10, CREAM, 'center', 'middle', 'bold');
       for (var k = 0; k < row.ids.length; k++) {
-        var cx = 44 + k * 40;
+        var cw2 = row.ids.length > 4 ? 30 : 34;
+        var cx = 42 + k * (cw2 + 6);
         Units.card(ctx, {
-          card: Config.CARDS[row.ids[k]], x: cx, y: cy + i * 50, w: 34, h: 44
+          card: Config.CARDS[row.ids[k]], x: cx, y: cy + i * 50, w: cw2, h: 44
         });
       }
     }
@@ -587,7 +600,7 @@
     // 数据
     var rows = [
       ['用时', info.timeText],
-      ['占点', String(info.captures)],
+      ['占点 / 协同', info.captures + ' / ' + (info.combos || 0)],
       ['歼敌', String(info.kills)],
       ['我方城门', Math.max(0, Math.round(info.hp)) + ' / ' + info.hpMax]
     ];
@@ -749,10 +762,95 @@
     button(ctx, lay.close, '返回', { primary: true, size: 15 });
   }
 
+  /* ---------------- 出征卡组 ---------------- */
+
+  function buildDeck(w, h, safeTop, safeBottom) {
+    var top = Math.max(20, safeTop || 0);
+    var cols = 5, rows = 3, gap = 8;
+    var gw = Math.min(w - 32, 360);
+    var cw = (gw - gap * (cols - 1)) / cols;
+    var gridY = top + 122;
+    var avail = h - (safeBottom || 0) - 76 - gridY;
+    var ch = Math.min(cw * 1.36, (avail - gap * (rows - 1)) / rows);
+    cw = Math.min(cw, ch / 1.36);
+    var gridW = cw * cols + gap * (cols - 1);
+    var x0 = (w - gridW) / 2;
+    var cards = [];
+    for (var i = 0; i < 15; i++) {
+      cards.push({
+        x: x0 + (i % cols) * (cw + gap),
+        y: gridY + Math.floor(i / cols) * (ch + gap),
+        w: cw, h: ch,
+        id: Config.CARD_IDS[i]
+      });
+    }
+    var slots = [];
+    var sw = Math.min(30, (w - 60) / 9);
+    var sx = (w - (sw * 8 + 5 * 7)) / 2;
+    for (var s = 0; s < 8; s++) slots.push({ x: sx + s * (sw + 5), y: top + 54, w: sw, h: sw * 1.34 });
+    return {
+      w: w, h: h, safeTop: top, safeBottom: safeBottom || 0,
+      back: { x: 26, y: top + 24, r: 18 },
+      cards: cards,
+      slots: slots,
+      done: { x: w / 2 - 92, y: h - (safeBottom || 0) - 60, w: 184, h: 42 }
+    };
+  }
+
+  function renderDeck(ctx, lay, state) {
+    var w = lay.w, h = lay.h;
+    ctx.drawImage(bgFor(state.platform, w, h, 'dark'), 0, 0, w, h);
+    Pen.text(ctx, '‹', lay.back.x, lay.back.y, 30, CREAM, 'center', 'middle', 'bold');
+    Pen.text(ctx, '出 征 卡 组', w / 2, lay.safeTop + 26, 21, '#f6ecd9', 'center', 'middle', 'bold');
+    var deck = state.deckDraft || (state.save.deck ? state.save.deck() : []);
+    var counts = {};
+    for (var i = 0; i < deck.length; i++) counts[deck[i]] = (counts[deck[i]] || 0) + 1;
+
+    // 已选 8 格
+    for (var s = 0; s < lay.slots.length; s++) {
+      var slot = lay.slots[s];
+      var cid = deck[s];
+      if (cid) {
+        Units.card(ctx, { card: Config.CARDS[cid], x: slot.x, y: slot.y, w: slot.w, h: slot.h, small: true });
+      } else {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240,232,216,0.35)';
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(slot.x + 0.5, slot.y + 0.5, slot.w - 1, slot.h - 1);
+        ctx.restore();
+      }
+    }
+    Pen.text(ctx, '卡组 ' + deck.length + '/8 · 至少 3 张兵卡 · 点下方卡牌上/下阵', w / 2, lay.slots[0].y + lay.slots[0].h + 12, 10, 'rgba(240,232,216,0.7)', 'center', 'middle', 'normal', true);
+
+    for (var k = 0; k < lay.cards.length; k++) {
+      var c = lay.cards[k];
+      var picked = !!counts[c.id];
+      Units.card(ctx, {
+        card: Config.CARDS[c.id], x: c.x, y: c.y, w: c.w, h: c.h,
+        dim: picked ? 0 : 0.5,
+        selected: picked
+      });
+      if (picked) {
+        ctx.save();
+        ctx.fillStyle = '#e8d9a8';
+        ctx.beginPath();
+        ctx.arc(c.x + c.w - 6, c.y + 6, 7, 0, Math.PI * 2);
+        ctx.fill();
+        Pen.text(ctx, '✓', c.x + c.w - 6, c.y + 6, 9, '#241f1b', 'center', 'middle', 'bold', true);
+        ctx.restore();
+      }
+    }
+
+    var ty = lay.done.y - 16;
+    Pen.text(ctx, '协同：墨雨→火计（蒸腾）· 铁壁→盾兵 · 鼓阵→骑兵 · 绊马索→枪兵', w / 2, ty, 9, 'rgba(240,232,216,0.62)', 'center', 'middle', 'normal', true);
+    button(ctx, lay.done, '整军完毕', { primary: true, size: 17 });
+  }
+
   return {
     buildTitle: buildTitle, renderTitle: renderTitle,
     buildHome: buildHome, renderHome: renderHome,
     buildLevel: buildLevel, renderLevel: renderLevel,
+    buildDeck: buildDeck, renderDeck: renderDeck,
     buildMatching: buildMatching, renderMatching: renderMatching,
     buildVs: buildVs, renderVs: renderVs,
     buildPause: buildPause, renderPause: renderPause,

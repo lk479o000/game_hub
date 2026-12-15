@@ -57,7 +57,7 @@ exports.BOARD_CARD_MIN_SCALE = 24;
 exports.GAME_MODES = {
     classic: { key: 'classic', name: '经典局', deckSize: 18, aiBase: 1, rewardMul: 1, tag: '18 张 · 标准', desc: '标准节奏，适合熟悉规则与练手' },
     blitz: { key: 'blitz', name: '快攻局', deckSize: 12, aiBase: 1, rewardMul: 0.8, tag: '12 张 · 速战', desc: '牌更少、回合更短，适合碎片时间' },
-    expert: { key: 'expert', name: '极限局', deckSize: 18, aiBase: 3, rewardMul: 1.6, tag: '18 张 · AI 强化', desc: 'AI 全速封锁，容错更低、星币更高' },
+    expert: { key: 'expert', name: '极限局', deckSize: 18, aiBase: 2, rewardMul: 1.6, tag: '18 张 · AI 强化', desc: 'AI 全速封锁，容错更低、星币更高' },
 };
 exports.MODE_ORDER = ['classic', 'blitz', 'expert'];
 /** 每日挑战：全网同种子，每天只记录最佳一次成绩 */
@@ -71,6 +71,18 @@ exports.DAILY_MODE = {
     desc: '同日期同牌序，挑战全球同款牌局',
 };
 exports.DAILY_REWARD = 60;
+/** 每日挑战段位：按当日最佳露点结算，只在该段位首次达成时补发星币 */
+exports.DAILY_TIERS = [
+    { key: 'bronze', name: '铜牌', min: 8, bonus: 20 },
+    { key: 'silver', name: '银牌', min: 12, bonus: 45 },
+    { key: 'gold', name: '金牌', min: 16, bonus: 80 },
+];
+/** 连续打卡里程碑（达到当天数时补发一次） */
+exports.DAILY_STREAK_REWARDS = { 3: 50, 7: 150 };
+/** 新手保护：前 N 局额外免费提示、首局自动用 2 人快攻局 + 分步引导 */
+exports.NEW_PLAYER_MATCHES = 3;
+exports.NEW_PLAYER_FREE_HINTS = 2;
+exports.FIRST_MATCH_GUIDE_PLACEMENTS = 3;
 exports.AI_LEVEL_LABELS = { 1: '★☆☆ 轻松', 2: '★★☆ 标准', 3: '★★★ 压迫' };
 /** AI 强度：模式基础强度 + 熟练度（每 5 局 +1，最多 +2，封顶 3） */
 function aiLevelFor(modeKey, matches) {

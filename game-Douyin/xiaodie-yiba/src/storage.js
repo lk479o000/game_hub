@@ -10,7 +10,7 @@ var DEFAULT_PROFILE = {
   lastInterstitialAt: 0,
   bestCombo: 0,
   onboardingDone: false,
-  daily: { key: '', best: 0, plays: 0, rewarded: false },
+  daily: { key: '', best: 0, plays: 0, rewarded: false, tier: 0 },
   streak: { count: 0, lastKey: '' },
   achievements: {},
 };
@@ -35,6 +35,7 @@ function normalize(raw) {
       best: Number(daily.best) || 0,
       plays: Number(daily.plays) || 0,
       rewarded: daily.rewarded === true,
+      tier: Number(daily.tier) || 0,
     },
     streak: {
       count: Number(streak.count) || 0,

@@ -349,7 +349,7 @@ test('存档序列化 / 读取保持进度，坏档安全降级', function () {
   g.achievements.kills25 = true;
   g.stats.bestCombo = 17;
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 3);
+  assert.strictEqual(data.v, 4);
   var h = fresh(99);
   h.loadObject(data);
   assert.strictEqual(h.gold, g.gold);
@@ -702,7 +702,31 @@ test('Boss 关手动重掌能有效削减 Boss 血量', function () {
   assert.strictEqual(boss.hp, before - CONFIG.manual.heavyDamage);
 });
 
-test('存档 v3 保留关卡进度 / 星级 / 成就 / 皮肤；v1/v2 老档安全迁移', function () {
+test('Boss 进入打击区后自动掌优先集火，不被小怪分散', function () {
+  var g = fresh(55);
+  g.progress.unlocked = 3;
+  g.startLevel(2);
+  var boss = g.boss;
+  g.spawnTimer = 1e9;
+  g.villagers = [boss];
+  for (var i = 0; i < g.palms.length; i++) {
+    g.palms[i].cd = 9999;
+    g.palms[i].active = false;
+  }
+  for (var c = 0; c < 6; c++) put(g, 'normal', -1.35, 2 + c * 0.1);
+  boss.z = 3.0;
+  var palm = g.palms[0];
+  g.startPalmSwing(palm);
+  assert.strictEqual(palm.lane, boss.lane, 'Boss 在打击区时应锁定 Boss 列');
+  assert.strictEqual(palm.targetX, boss.x);
+  assert.strictEqual(palm.targetZ, boss.z);
+
+  boss.z = 5.2;
+  g.startPalmSwing(palm);
+  assert.strictEqual(palm.lane, 0, 'Boss 还没进打击区时先去清最密的小怪列');
+});
+
+test('存档 v4 保留关卡 / 成就 / 皮肤 / 新手任务 / 星途；v1/v2 老档安全迁移', function () {
   var g = fresh(40);
   g.progress.unlocked = 4;
   g.progress.cleared[1] = { stars: 3, bestTime: 12 };
@@ -714,10 +738,14 @@ test('存档 v3 保留关卡进度 / 星级 / 成就 / 皮肤；v1/v2 老档安�
   g.stats.challenges = 1;
   g.achievements = { kills25: true, clear1: true };
   g.skin = 'iron';
+  g.tutorial = { light: true, heavy: true, clear1: true };
+  g.starClaims = { 8: true };
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 3);
+  assert.strictEqual(data.v, 4);
   assert.strictEqual(data.progress.unlocked, 4);
   assert.strictEqual(data.currentLevel, 3);
+  assert.deepStrictEqual(data.tutorial, ['light', 'heavy', 'clear1']);
+  assert.deepStrictEqual(data.starClaims, [8]);
 
   var h = fresh(41);
   h.loadObject(data);
@@ -726,6 +754,8 @@ test('存档 v3 保留关卡进度 / 星级 / 成就 / 皮肤；v1/v2 老档安�
   assert.strictEqual(h.starsTotal(), 9);
   assert.strictEqual(h.skin, 'iron');
   assert.strictEqual(h.achievements.kills25, true);
+  assert.strictEqual(h.tutorialStatus().complete, true);
+  assert.strictEqual(h.starRoadStatus().list[0].claimed, true, 'v4 存档保留星途领取状态');
 
   var old = fresh(42);
   old.loadObject({ v: 1, gold: 500, kills: 30, upgrades: { palmSpeed: 3 }, achievements: ['kills25'] });
@@ -836,14 +866,14 @@ test('每日登录：7 天循环 / 断签重置 / 重复领取被拒绝', functi
   assert.strictEqual(s5.claimable, true);
 });
 
-test('每日奖励跨天保存：v3 存档保留签到与试用皮肤', function () {
+test('每日奖励跨天保存：v4 存档保留签到与试用皮肤', function () {
   var g = fresh();
   var day = new Date(2026, 11, 16, 12, 0, 0).getTime();
   g.claimDaily(day);
   g.grantSkinTrial('lava');
   assert.strictEqual(g.skinDef().id, 'lava');
   var data = g.serialize(day);
-  assert.strictEqual(data.v, 3);
+  assert.strictEqual(data.v, 4);
   assert.strictEqual(data.daily.streak, 1);
   assert.strictEqual(data.trialSkin, 'lava');
 
@@ -883,6 +913,118 @@ test('失败结算携带 Boss 剩余血量，供“差一点”对比', function
   assert.ok(fail);
   assert.strictEqual(fail.bossMaxHp, Levels.get(2).boss.hp);
   assert.ok(fail.bossHp > 0 && fail.bossHp <= hp);
+});
+
+
+test('新手 3 步任务：轻掌 / 重掌 / 首通即时发金币，演示态不计数', function () {
+  var g = fresh(50);
+  g.startLevel(0);
+  clearWorld(g);
+  var v1 = put(g, 'normal', 0, 2.2);
+  var before = g.gold;
+  g.manualSlap(v1.x, v1.z, 1);
+  assert.strictEqual(g.tutorial.light, true, '轻掌应完成第 1 步');
+  assert.ok(g.gold >= before + CONFIG.tutorial[0].reward, '轻掌奖励未到账');
+
+  clearWorld(g);
+  var v2 = put(g, 'normal', 0, 2.2);
+  var beforeHeavy = g.gold;
+  g.manualSlap(v2.x, v2.z, 2);
+  assert.strictEqual(g.tutorial.heavy, true, '重掌应完成第 2 步');
+  assert.ok(g.gold >= beforeHeavy + CONFIG.tutorial[1].reward, '重掌奖励未到账');
+
+  g.goalProgress = 15;
+  g.levelTime = 8;
+  var v3 = put(g, 'normal', 0, 2.2);
+  var idx = g.villagers.indexOf(v3);
+  var beforeClear = g.gold;
+  g.killVillager(v3, idx, {});
+  assert.strictEqual(g.tutorial.clear1, true, '首通应完成第 3 步');
+  assert.strictEqual(g.lastClear.tutorial.id, 'clear1');
+  assert.ok(g.gold >= beforeClear + CONFIG.tutorial[2].reward, '首通奖励未到账');
+  var status = g.tutorialStatus();
+  assert.strictEqual(status.complete, true);
+  assert.strictEqual(status.done, 3);
+  var total = 0;
+  for (var i = 0; i < CONFIG.tutorial.length; i++) total += CONFIG.tutorial[i].reward;
+  assert.strictEqual(total, 500, '新手 3 步一次性奖励合计应可量化');
+
+  // 演示态（首页动态场景）不推进任务、不发金币
+  var demo = fresh(51);
+  demo.demo = true;
+  var beforeDemo = demo.gold;
+  assert.strictEqual(demo.markTutorial('light'), null);
+  assert.strictEqual(demo.gold, beforeDemo);
+  assert.strictEqual(demo.tutorialStatus().done, 0);
+});
+
+test('星途里程碑：按星星领取一次性金币，未达标与重复领取被拒绝', function () {
+  var g = fresh(52);
+  g.progress.cleared[1] = { stars: 3, bestTime: 10 };
+  g.progress.cleared[2] = { stars: 3, bestTime: 10 };
+  g.progress.cleared[3] = { stars: 3, bestTime: 10 };
+  g.stats.stars = g.starsTotal();
+  assert.strictEqual(g.starsTotal(), 9);
+  var road = g.starRoadStatus();
+  assert.strictEqual(road.claimable, 1, '9 星应只解锁 8 星一档');
+  assert.strictEqual(road.next.stars, 8, '下一档应是最早未领取的 8 星');
+
+  var before = g.gold;
+  var first = g.claimStarReward(8);
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(first.gold, CONFIG.starRoad[0].gold);
+  assert.strictEqual(g.gold, before + CONFIG.starRoad[0].gold);
+  assert.strictEqual(g.claimStarReward(8).ok, false, '同一档不能重复领取');
+  assert.strictEqual(g.starRoadStatus().next.stars, 16, '领完 8 星后下一档是 16 星');
+  var locked = g.claimStarReward(16);
+  assert.strictEqual(locked.ok, false);
+  assert.strictEqual(locked.reason, 'locked');
+
+  var events = g.drainEvents();
+  assert.ok(events.some(function (e) { return e.type === 'starRoad' && e.gold === CONFIG.starRoad[0].gold; }));
+
+  var h = fresh(53);
+  h.loadObject(g.serialize(1700000000000));
+  assert.strictEqual(h.starRoadStatus().list[0].claimed, true, '星途领取状态应写入存档');
+  assert.strictEqual(h.starRoadStatus().claimable, 0);
+});
+
+test('升级推荐：优先可买，其次最接近购买；不改变价格与购买规则', function () {
+  var up = Economy.freshUpgrades();
+  var poor = Economy.recommend(up, 0);
+  assert.strictEqual(poor.key, 'goldValue', '全部买不起时推荐最便宜的 16 金币收益');
+  assert.strictEqual(poor.can, false);
+  assert.strictEqual(poor.gap, 16);
+
+  up.goldValue = Economy.get('goldValue').max;
+  var near = Economy.recommend(up, 10);
+  assert.strictEqual(near.key, 'spawnRate');
+  assert.strictEqual(near.gap, 20, '缺口应等于价格减金币');
+  var ok = Economy.recommend(up, 35);
+  assert.strictEqual(ok.key, 'spawnRate');
+  assert.strictEqual(ok.can, true, '金币足够时应标记可买');
+  assert.strictEqual(Economy.cost('spawnRate', 1), 30, '推荐不应改动价格表');
+
+  var empty = Economy.recommend({ palmSpeed: 12, palmCount: 6, spawnRate: 18, spawnCount: 6, goldValue: 25 }, 99999);
+  assert.strictEqual(empty, null, '全部满级时没有推荐');
+});
+
+test('连击里程碑：10 / 25 / 50 各触发一次表现事件，不改金币公式', function () {
+  var g = fresh(54);
+  clearWorld(g);
+  var milestones = [];
+  for (var i = 0; i < 55; i++) {
+    var v = put(g, 'normal', 0, 2.2);
+    g.killVillager(v, g.villagers.indexOf(v), {});
+  }
+  var events = g.drainEvents();
+  for (var e = 0; e < events.length; e++) {
+    if (events[e].type === 'comboMilestone') milestones.push(events[e].combo);
+  }
+  assert.deepStrictEqual(milestones, [10, 25, 50]);
+  assert.strictEqual(g.combo, 55);
+  assert.ok(Math.abs(g.comboMultiplier() - (1 + 55 * CONFIG.combo.perStack)) < 1e-9,
+    '里程碑不应额外叠加金币倍率');
 });
 
 

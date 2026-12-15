@@ -36,6 +36,7 @@
     opts = opts || {};
     var level = opts.level || Config.LEVELS[0];
     this.level = level;
+    this.opts = opts;
     this.rng = RngMod.create(opts.seed === undefined ? 'ink-siege' : opts.seed);
     this.t = 0;
     this.duration = level.duration || RULE.duration;
@@ -61,13 +62,71 @@
     };
     this.ai = opts.ai === false ? null : AiMod.create(this, 'red', level.aiSkill || 1);
     this.blueAi = opts.blueAi ? AiMod.create(this, 'blue', opts.blueAi) : null;
-    this.stats = { deploys: 0, annihilated: 0, captures: 0 };
+    this.stats = { deploys: 0, annihilated: 0, captures: 0, skills: 0, combos: 0, summons: 0 };
+    this.finalPhase = false;
     this.recomputeBuffs();
+    if (opts.garrison !== false) this.spawnGarrisons();
     this.pushFx({ t: 'start', level: level.id });
   }
 
+  /** 中立据点守军：不进则不占，攻城前必须先打掉守军。 */
+  Battle.prototype.spawnGarrisons = function () {
+    var clsFor = {
+      attack: 'spear', defense: 'shield', resource: 'spear',
+      speed: 'cav', archery: 'bow', medic: 'shield', central: 'shield'
+    };
+    var baseInk = 2.4 + (this.level.aiSkill || 1) * 0.3;
+    for (var i = 0; i < this.nodes.length; i++) {
+      var n = this.nodes[i];
+      var count = n.type === 'central' ? 4 : (n.type === 'archery' ? 3 : 2);
+      var cls = clsFor[n.type] || 'spear';
+      for (var k = 0; k < count; k++) {
+        var ang = (k / count) * Math.PI * 2;
+        var proto = CLASSES[cls];
+        this.units.push({
+          id: this.nextId++,
+          side: 'neutral',
+          cls: cls,
+          ink: baseInk * (n.type === 'central' ? 1.35 : 1),
+          maxInk: baseInk * (n.type === 'central' ? 1.35 : 1),
+          x: n.x + Math.cos(ang) * 22,
+          y: n.y + Math.sin(ang) * 22,
+          tx: n.x, ty: n.y,
+          phase: 'guard',
+          static: true,
+          target: null,
+          speed: 0,
+          range: proto.range,
+          engaged: false,
+          flash: 0,
+          bob: this.rng.range(0, 6.28),
+          born: 0,
+          wet: 0, slow: 0, slowMul: 0, defT: 0, defMul: 0, speedT: 0, speedMul: 1
+        });
+      }
+    }
+  };
+
+  /** 双方同卡池：玩家自带卡组，AI 从同一池子组 8 张（至少 3 张兵卡），无任何特权。 */
+  Battle.prototype.makeDeck = function (id) {
+    var wanted = id === 'blue' ? this.opts.blueDeck : this.opts.redDeck;
+    if (Config.validateDeck(wanted)) return wanted.slice();
+    if (id === 'blue') return Config.DEFAULT_DECK.slice();
+    // AI 组牌：4 兵 + 2 塔 + 2 技；4 级起会带上墨雨/火计的连招（只是选牌思路，不是数值特权）
+    var self = this;
+    var units = this.rng.shuffle(Config.cardsOfCat('unit')).slice(0, 4);
+    var towers = this.rng.shuffle(Config.cardsOfCat('tower')).slice(0, 2);
+    var skills = (this.level.aiSkill || 1) >= 4
+      ? ['ink_rain', 'fire_oil']
+      : this.rng.shuffle(Config.cardsOfCat('skill')).slice(0, 2);
+    var deck = units.concat(towers, skills);
+    void self;
+    if (!Config.validateDeck(deck)) return Config.DEFAULT_DECK.slice();
+    return deck;
+  };
+
   Battle.prototype.makeSide = function (id) {
-    var deck = this.rng.shuffle(Config.CARD_IDS);
+    var deck = this.makeDeck(id);
     var hand = deck.splice(0, RULE.handSize);
     var core = id === 'blue' ? { x: WORLD.w * 0.5, y: WORLD.h - 64 } : { x: WORLD.w * 0.5, y: 64 };
     var coreMax = this.level.coreHp || RULE.coreHp;
@@ -89,7 +148,9 @@
       captures: 0,
       kills: 0,
       losses: 0,
-      deployed: 0
+      deployed: 0,
+      income: 0,
+      spent: 0
     };
   };
 
@@ -114,12 +175,12 @@
     return 1 + RULE.rankInk * (this.rank() - 1);
   };
 
-  /** 同类型取最高：攻/守/粮各取所有己方据点里的最大值，再各自生效。 */
+  /** 同类型取最高：攻/守/粮/驿/医各取所有己方据点里的最大值，再各自生效。 */
   Battle.prototype.recomputeBuffs = function () {
     var self = this;
     ['blue', 'red'].forEach(function (id) {
       var side = self.sides[id];
-      var atk = 0, def = 0, ink = 0, count = 0;
+      var atk = 0, def = 0, ink = 0, speed = 0, regen = 0, count = 0;
       for (var i = 0; i < self.nodes.length; i++) {
         var n = self.nodes[i];
         if (n.owner !== id) continue;
@@ -127,8 +188,10 @@
         if (n.buff && n.buff.atk) atk = Math.max(atk, n.buff.atk);
         if (n.buff && n.buff.def) def = Math.max(def, n.buff.def);
         if (n.buff && n.buff.ink) ink = Math.max(ink, n.buff.ink);
+        if (n.buff && n.buff.speed) speed = Math.max(speed, n.buff.speed);
+        if (n.buff && n.buff.regen) regen = Math.max(regen, n.buff.regen);
       }
-      side.buffs = { atk: 1 + atk, def: 1 + def, inkBonus: ink, nodeCount: count };
+      side.buffs = { atk: 1 + atk, def: 1 + def, inkBonus: ink, speed: 1 + speed, regen: regen, nodeCount: count };
       side.inkRate = RULE.baseInk + ink;
       side.nodeCount = count;
     });
@@ -153,40 +216,73 @@
     return best;
   };
 
-  Battle.prototype.spawnSquad = function (sideId, card, x, y) {
+  /** 三路：按落点 x 分左/中/右，出兵先走到本路集结点再前压（路线可预判）。 */
+  Battle.prototype.laneOf = function (nx) {
+    if (nx < 0.36) return 'left';
+    if (nx > 0.64) return 'right';
+    return 'center';
+  };
+
+  Battle.prototype.laneX = function (lane) {
+    if (lane === 'left') return WORLD.w * 0.2;
+    if (lane === 'right') return WORLD.w * 0.8;
+    return WORLD.w * 0.5;
+  };
+
+  Battle.prototype.spawnSquad = function (sideId, card, x, y, spawnOpts) {
+    spawnOpts = spawnOpts || {};
     var side = this.sides[sideId];
     var cls = CLASSES[card.cls];
     var inkMul = this.unitInkMul() * side.buffs.def;
+    var baseInk = card.ink || cls.ink;
+    var baseSpeed = card.speed || 1;
     var foeCore = this.sides[other(sideId)].core;
-    if (dist(x, y, foeCore.x, foeCore.y) < 96) {
+    var spawnAt = !!spawnOpts.spawnAt;
+    if (!spawnAt && dist(x, y, foeCore.x, foeCore.y) < 96) {
       var ang = Math.atan2(y - foeCore.y, x - foeCore.x);
       x = clamp(foeCore.x + Math.cos(ang) * 96, 24, WORLD.w - 24);
       y = clamp(foeCore.y + Math.sin(ang) * 96, 40, WORLD.h - 40);
     }
-    var count = card.count;
+    var count = spawnOpts.count || card.count;
     var cols = Math.ceil(Math.sqrt(count));
     var spawned = [];
     for (var i = 0; i < count; i++) {
       var ox = ((i % cols) - (cols - 1) / 2) * 16;
       var oy = (Math.floor(i / cols) - (cols - 1) / 2) * 16;
+      var ox0 = spawnAt ? x + ox * 1.6 : side.core.x + ox;
+      var oy0 = spawnAt ? y + oy * 1.6 : side.core.y + (sideId === 'blue' ? 26 : -26) + oy;
+      var lane = this.laneOf(x / WORLD.w);
+      var stageX = this.laneX(lane);
+      var stageY = side.core.y + (sideId === 'blue' ? -110 : 110);
       var u = {
         id: this.nextId++,
         side: sideId,
         cls: card.cls,
-        ink: cls.ink * inkMul,
-        maxInk: cls.ink * inkMul,
-        x: side.core.x + ox + this.rng.range(-4, 4),
-        y: side.core.y + (sideId === 'blue' ? 26 : -26) + oy + this.rng.range(-4, 4),
-        tx: x + ox * 0.6,
-        ty: y + oy * 0.6,
-        phase: 'order',
+        ink: baseInk * inkMul,
+        maxInk: baseInk * inkMul,
+        x: ox0 + this.rng.range(-4, 4),
+        y: oy0 + this.rng.range(-4, 4),
+        tx: spawnAt ? x + ox * 0.6 : stageX,
+        ty: spawnAt ? y + oy * 0.6 : stageY,
+        phase: spawnAt ? 'assault' : 'order',
+        stage: spawnAt ? 2 : 1,
+        lane: lane,
+        dropX: x + ox * 0.6,
+        dropY: y + oy * 0.6,
         target: null,
-        speed: cls.speed,
+        speed: cls.speed * baseSpeed * (side.buffs.speed || 1),
         range: cls.range,
         engaged: false,
         flash: 0,
         bob: this.rng.range(0, 6.28),
         born: this.t,
+        wet: 0,
+        slow: 0,
+        slowMul: 0,
+        defT: 0,
+        defMul: 0,
+        speedT: 0,
+        speedMul: 1,
         orderX: x,
         orderY: y
       };
@@ -195,7 +291,7 @@
     }
     side.deployed += count;
     this.stats.deploys++;
-    this.pushFx({ t: 'deploy', side: sideId, x: side.core.x, y: side.core.y, cls: card.cls, n: count });
+    this.pushFx({ t: 'deploy', side: sideId, x: spawnAt ? x : side.core.x, y: spawnAt ? y : side.core.y, cls: card.cls, n: count });
     return spawned;
   };
 
@@ -211,6 +307,7 @@
       range: card.tower.range,
       damage: card.tower.damage,
       interval: card.tower.interval,
+      splash: card.tower.splash || 0,
       cd: 0.2,
       life: RULE.towerLife,
       flash: 0
@@ -220,22 +317,72 @@
     return tower;
   };
 
+  /**
+   * 技卡结算：先算即时效果（灼烧爆发/绊马掉墨/就地征兵），再留一个持续区域。
+   * 协同：火计打在湿身目标上触发「蒸腾」，伤害 ×1.65。
+   */
   Battle.prototype.spawnZone = function (sideId, card, x, y) {
+    var s = card.skill;
+    var self = this;
+    this.stats.skills++;
+    if (s.kind === 'conscript') {
+      var list = this.spawnSquad(sideId, {
+        cls: 'spear', count: s.count, ink: RULE.conscriptInk
+      }, x, y, { spawnAt: true });
+      this.stats.summons += list.length;
+      this.pushFx({ t: 'summon', side: sideId, x: x, y: y, n: list.length });
+      return { kind: s.kind, units: list.length };
+    }
+    if (s.kind === 'fire') {
+      var steam = 0;
+      for (var i = 0; i < this.units.length; i++) {
+        var fu = this.units[i];
+        if (fu.dead || fu.side === sideId) continue;
+        if (dist(fu.x, fu.y, x, y) > s.radius) continue;
+        var slowMult = fu.slow > 0 ? RULE.slowDamage : 1;
+        if (fu.wet > 0) {
+          steam++;
+          fu.wet = 0;
+          this.damageUnit(fu, s.burst * RULE.comboSteam * slowMult, sideId);
+        } else {
+          this.damageUnit(fu, s.burst * slowMult, sideId);
+        }
+      }
+      if (steam > 0) {
+        this.stats.combos++;
+        this.pushFx({ t: 'combo', name: '蒸腾', detail: '墨雨 × 火计', x: x, y: y, side: sideId, n: steam });
+      }
+    }
+    if (s.kind === 'snare') {
+      for (var k = 0; k < this.units.length; k++) {
+        var su = this.units[k];
+        if (su.dead || su.side === sideId) continue;
+        if (dist(su.x, su.y, x, y) > s.radius) continue;
+        su.slow = Math.max(su.slow || 0, s.duration);
+        su.slowMul = s.slow;
+        if (su.cls === 'cav') this.damageUnit(su, 1.3, sideId); // 绊马：骑兵直接掉墨
+      }
+    }
     var zone = {
       id: this.nextId++,
       side: sideId,
-      kind: card.skill.kind,
+      kind: s.kind,
+      target: s.target || 'enemy',
       x: x,
       y: y,
-      radius: card.skill.radius,
-      left: card.skill.duration,
-      total: card.skill.duration,
-      dps: card.skill.dps || 0,
-      atk: card.skill.atk || 0,
+      radius: s.radius,
+      left: s.duration,
+      total: s.duration,
+      dps: s.dps || 0,
+      atk: s.atk || 0,
+      def: s.def || 0,
+      slow: s.slow || 0,
+      wet: !!s.wet,
       tick: 0
     };
     this.zones.push(zone);
     this.pushFx({ t: 'cast', side: sideId, x: x, y: y, kind: zone.kind });
+    void self;
     return zone;
   };
 
@@ -259,6 +406,7 @@
     if (side.deployCd > 0) return { ok: false, reason: 'cd' };
     var p = this.clampPoint(nx, ny);
     side.ink -= card.cost;
+    side.spent = (side.spent || 0) + card.cost;
     side.deployCd = RULE.deployCd;
     side.hand[idx] = side.deck.shift();
     side.deck.push(cardId);
@@ -291,6 +439,11 @@
     return true;
   };
 
+  Battle.prototype.buffsOf = function (sideId) {
+    var side = this.sides[sideId];
+    return side ? side.buffs : { atk: 1, def: 1, inkBonus: 0, speed: 1, regen: 0 };
+  };
+
   Battle.prototype.damageUnit = function (u, amount, bySide) {
     if (u.dead) return;
     u.ink -= amount;
@@ -298,10 +451,12 @@
     if (u.ink <= 0.14) {
       u.ink = 0;
       u.dead = true;
-      var enemy = this.sides[other(u.side)];
-      enemy.kills++;
-      this.sides[u.side].losses++;
-      this.stats.annihilated++;
+      if (u.side !== 'neutral') {
+        var enemy = this.sides[other(u.side)];
+        enemy.kills++;
+        this.sides[u.side].losses++;
+        this.stats.annihilated++;
+      }
       this.pushFx({ t: 'annihilate', x: u.x, y: u.y, side: u.side, cls: u.cls, by: bySide || other(u.side) });
     }
   };
@@ -326,17 +481,23 @@
         var aHit = d <= a.range + 2;
         var bHit = d <= b.range + 2;
         if (!aHit && !bHit) continue;
-        var ba = this.sides[a.side].buffs;
-        var bb = this.sides[b.side].buffs;
+        var ba = this.buffsOf(a.side);
+        var bb = this.buffsOf(b.side);
         if (aHit) {
           a.engaged = true;
           var effA = Config.counterMultiplier(a.cls, b.cls) * ba.atk * (a.buffT > 0 ? (a.buffMul || 1) : 1);
-          b.dmg += RULE.inkDrainRate * dt * effA / Math.max(0.2, bb.def);
+          var wetA = (a.cls === 'bow' && b.wet > 0) ? RULE.bowWetBonus : 1;
+          var slowB = b.slow > 0 ? RULE.slowDamage : 1;
+          var defB = bb.def * (b.defT > 0 ? 1 + (b.defMul || 0) : 1);
+          b.dmg += RULE.inkDrainRate * dt * effA * wetA * slowB / Math.max(0.2, defB);
         }
         if (bHit) {
           b.engaged = true;
           var effB = Config.counterMultiplier(b.cls, a.cls) * bb.atk * (b.buffT > 0 ? (b.buffMul || 1) : 1);
-          a.dmg += RULE.inkDrainRate * dt * effB / Math.max(0.2, ba.def);
+          var wetB = (b.cls === 'bow' && a.wet > 0) ? RULE.bowWetBonus : 1;
+          var slowA = a.slow > 0 ? RULE.slowDamage : 1;
+          var defA = ba.def * (a.defT > 0 ? 1 + (a.defMul || 0) : 1);
+          a.dmg += RULE.inkDrainRate * dt * effB * wetB * slowA / Math.max(0.2, defA);
         }
       }
     }
@@ -352,17 +513,31 @@
     var foeSide = other(u.side);
     var i;
     u.buffT = Math.max(0, (u.buffT || 0) - dt);
+    u.wet = Math.max(0, (u.wet || 0) - dt);
+    u.slow = Math.max(0, (u.slow || 0) - dt);
+    u.defT = Math.max(0, (u.defT || 0) - dt);
+    u.speedT = Math.max(0, (u.speedT || 0) - dt);
     if (u.dead) return;
 
     if (u.engaged) {
       u.bob += dt * 5.2;
       return;
     }
+    if (u.static) {
+      u.bob += dt * 1.6;
+      return;
+    }
 
     if (u.phase === 'order') {
       if (dist2(u.x, u.y, u.tx, u.ty) < 18 * 18) {
-        u.phase = 'assault';
-        u.target = null;
+        if (u.stage === 1) {
+          u.stage = 2;
+          u.tx = u.dropX;
+          u.ty = u.dropY;
+        } else {
+          u.phase = 'assault';
+          u.target = null;
+        }
       }
     }
     if (u.phase === 'assault') {
@@ -390,7 +565,9 @@
 
     var dx = u.tx - u.x, dy = u.ty - u.y;
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    var sp = u.speed * (u.phase === 'order' ? 1.06 : 1);
+    var slowMul = u.slow > 0 ? (1 - (u.slowMul || 0)) : 1;
+    var buffMul = u.speedT > 0 ? (u.speedMul || 1) : 1;
+    var sp = u.speed * slowMul * buffMul * (u.phase === 'order' ? 1.06 : 1);
     if (len > 2) {
       u.x += dx / len * sp * dt;
       u.y += dy / len * sp * dt;
@@ -405,10 +582,16 @@
     dt = Math.min(dt, 0.05);
     this.t += dt;
     var self = this;
+    if (!this.finalPhase && this.duration - this.t <= 30) {
+      this.finalPhase = true;
+      this.pushFx({ t: 'final', at: this.duration - this.t });
+    }
 
     ['blue', 'red'].forEach(function (id) {
       var s = self.sides[id];
-      s.ink = Math.min(s.maxInk, s.ink + s.inkRate * dt);
+      var mul = self.finalPhase ? 1.5 : 1;
+      s.ink = Math.min(s.maxInk, s.ink + s.inkRate * mul * dt);
+      s.income = (s.income || 0) + s.inkRate * mul * dt;
       s.deployCd = Math.max(0, s.deployCd - dt);
       s.coreCd -= dt;
       if (s.queue.length) {
@@ -477,8 +660,19 @@
         }
         if (pickU) {
           tw.cd = tw.interval;
-          this.damageUnit(pickU, tw.damage, tw.side);
-          this.pushFx({ t: 'arrow', x0: tw.x, y0: tw.y, x1: pickU.x, y1: pickU.y, side: tw.side });
+          if (tw.splash > 0) {
+            for (var sj = 0; sj < this.units.length; sj++) {
+              var su = this.units[sj];
+              if (su.dead || su.side === tw.side) continue;
+              if (dist(su.x, su.y, pickU.x, pickU.y) <= tw.splash) {
+                this.damageUnit(su, tw.damage, tw.side);
+              }
+            }
+            this.pushFx({ t: 'boom', x: pickU.x, y: pickU.y, side: tw.side, radius: tw.splash });
+          } else {
+            this.damageUnit(pickU, tw.damage, tw.side);
+            this.pushFx({ t: 'arrow', x0: tw.x, y0: tw.y, x1: pickU.x, y1: pickU.y, side: tw.side });
+          }
         } else {
           tw.cd = 0.2;
         }
@@ -507,30 +701,95 @@
       }
     }
 
+    // 弩楼：占下后自动放箭（比中央要塞弱、射程短）
+    for (i = 0; i < this.nodes.length; i++) {
+      var an = this.nodes[i];
+      if (an.type !== 'archery' || an.owner === 'neutral') continue;
+      an.towerCd = Math.max(0, (an.towerCd || 0) - dt);
+      if (an.towerCd > 0) continue;
+      var aTarget = null, aD = Infinity;
+      for (var ai2 = 0; ai2 < this.units.length; ai2++) {
+        var au2 = this.units[ai2];
+        if (au2.dead || au2.side === an.owner) continue;
+        var add = dist(au2.x, au2.y, an.x, an.y);
+        if (add < 126 && add < aD) { aD = add; aTarget = au2; }
+      }
+      if (aTarget) {
+        an.towerCd = 1.35;
+        this.damageUnit(aTarget, (an.buff.arrow || 0.9) * (1 + 0.1 * (this.rank() - 1)), an.owner);
+        this.pushFx({ t: 'arrow', x0: an.x, y0: an.y, x1: aTarget.x, y1: aTarget.y, side: an.owner });
+      } else {
+        an.towerCd = 0.3;
+      }
+    }
+
+    // 医馆：脱战部队缓慢回墨（据点属性只作用于己方）
+    ['blue', 'red'].forEach(function (id) {
+      var regen = self.sides[id].buffs.regen;
+      if (!regen) return;
+      for (var ri = 0; ri < self.units.length; ri++) {
+        var ru = self.units[ri];
+        if (ru.side !== id || ru.dead || ru.engaged) continue;
+        if (ru.ink < ru.maxInk) ru.ink = Math.min(ru.maxInk, ru.ink + regen * dt);
+      }
+    });
+
     for (i = this.zones.length - 1; i >= 0; i--) {
       var z = this.zones[i];
       z.left -= dt;
       z.tick -= dt;
-      if (z.kind === 'rain') {
-        if (z.tick <= 0) {
-          z.tick = 0.2;
-          for (var m = 0; m < this.units.length; m++) {
+      if (z.tick <= 0) {
+        z.tick = 0.2;
+        var m;
+        if (z.kind === 'rain') {
+          for (m = 0; m < this.units.length; m++) {
             var zu = this.units[m];
             if (zu.dead || zu.side === z.side) continue;
             if (dist(zu.x, zu.y, z.x, z.y) < z.radius) {
               this.damageUnit(zu, z.dps * 0.2, z.side);
+              if (z.wet && !zu.dead) zu.wet = Math.max(zu.wet || 0, RULE.wetTime);
             }
           }
           this.pushFx({ t: 'rainTick', x: z.x, y: z.y, radius: z.radius, side: z.side });
-        }
-      } else if (z.kind === 'drum' && z.tick <= 0) {
-        z.tick = 0.4;
-        for (var q = 0; q < this.units.length; q++) {
-          var du = this.units[q];
-          if (du.dead || du.side !== z.side) continue;
-          if (dist(du.x, du.y, z.x, z.y) < z.radius) {
-            du.buffT = Math.max(du.buffT || 0, 0.7);
-            du.buffMul = 1 + z.atk;
+        } else if (z.kind === 'fire') {
+          for (m = 0; m < this.units.length; m++) {
+            var fu = this.units[m];
+            if (fu.dead || fu.side === z.side) continue;
+            if (dist(fu.x, fu.y, z.x, z.y) < z.radius) {
+              var fm = fu.slow > 0 ? RULE.slowDamage : 1;
+              this.damageUnit(fu, z.dps * 0.2 * (fu.wet > 0 ? 1.3 : 1) * fm, z.side);
+            }
+          }
+          this.pushFx({ t: 'burnTick', x: z.x, y: z.y, radius: z.radius, side: z.side });
+        } else if (z.kind === 'snare') {
+          for (m = 0; m < this.units.length; m++) {
+            var nu = this.units[m];
+            if (nu.dead || nu.side === z.side) continue;
+            if (dist(nu.x, nu.y, z.x, z.y) < z.radius) {
+              nu.slow = Math.max(nu.slow || 0, 0.45);
+              nu.slowMul = z.slow;
+            }
+          }
+        } else if (z.kind === 'drum') {
+          z.tick = 0.4;
+          for (var q = 0; q < this.units.length; q++) {
+            var du = this.units[q];
+            if (du.dead || du.side !== z.side) continue;
+            if (dist(du.x, du.y, z.x, z.y) < z.radius) {
+              du.buffT = Math.max(du.buffT || 0, 0.7);
+              du.buffMul = 1 + z.atk;
+              if (du.cls === 'cav') { du.speedT = Math.max(du.speedT || 0, 0.7); du.speedMul = 1.12; }
+            }
+          }
+        } else if (z.kind === 'wall') {
+          z.tick = 0.4;
+          for (var wq = 0; wq < this.units.length; wq++) {
+            var wu = this.units[wq];
+            if (wu.dead || wu.side !== z.side) continue;
+            if (dist(wu.x, wu.y, z.x, z.y) < z.radius) {
+              wu.defT = Math.max(wu.defT || 0, 0.7);
+              wu.defMul = z.def * (wu.cls === 'shield' ? 1.15 : 1);
+            }
           }
         }
       }
@@ -558,12 +817,19 @@
     for (i = 0; i < this.nodes.length; i++) {
       var n = this.nodes[i];
       n.pulse = Math.max(0, n.pulse - dt);
-      var inkB = 0, inkR = 0;
+      var inkB = 0, inkR = 0, inkN = 0;
       for (var ui = 0; ui < this.units.length; ui++) {
         var cu = this.units[ui];
         if (cu.dead) continue;
         if (dist2(cu.x, cu.y, n.x, n.y) > RULE.captureRadius * RULE.captureRadius) continue;
-        if (cu.side === 'blue') inkB += cu.ink; else inkR += cu.ink;
+        if (cu.side === 'blue') inkB += cu.ink;
+        else if (cu.side === 'red') inkR += cu.ink;
+        else inkN += cu.ink;
+      }
+      // 守军没清完不能占点（攻要塞必须先破守军）
+      if (inkN > 0) {
+        if (n.cap > 0) n.cap = Math.max(0, n.cap - dt * 0.5);
+        continue;
       }
       if (inkB > 0 && inkR === 0) this.captureStep(n, 'blue', inkB, dt);
       else if (inkR > 0 && inkB === 0) this.captureStep(n, 'red', inkR, dt);

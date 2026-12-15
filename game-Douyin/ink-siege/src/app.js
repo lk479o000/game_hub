@@ -73,6 +73,7 @@
       title: Ui.buildTitle(w, h, st, sb),
       home: Ui.buildHome(w, h, st, sb, this.save, Config.levelById(this.levelId)),
       level: Ui.buildLevel(w, h, st, sb, Config.levelById(this.levelId)),
+      deck: Ui.buildDeck(w, h, st, sb),
       matching: Ui.buildMatching(w, h, st, sb),
       vs: Ui.buildVs(w, h, st, sb),
       pause: Ui.buildPause(w, h),
@@ -181,7 +182,11 @@
 
   App.prototype.beginBattle = function () {
     var lv = Config.levelById(this.levelId);
-    this.battle = BattleMod.create({ level: lv, seed: 'battle-' + this.levelId + '-' + Date.now() % 100000 });
+    this.battle = BattleMod.create({
+      level: lv,
+      seed: 'battle-' + this.levelId + '-' + Date.now() % 100000,
+      blueDeck: this.save.deck()
+    });
     this.field.reset();
     this.finishT = 0;
     this.resultInfo = null;
@@ -260,8 +265,24 @@
       this.platform.vibrate(18);
     } else if (f.t === 'arrow') this.audio.play('arrow');
     else if (f.t === 'build') this.audio.play('build');
-    else if (f.t === 'cast') this.audio.play('skill');
-    else if (f.t === 'gateHit') {
+    else if (f.t === 'cast') {
+      this.audio.play('skill');
+      if (f.kind === 'fire') this.audio.play('fire');
+    } else if (f.t === 'combo') {
+      this.audio.play('combo');
+      this.lastCombo = f.name;
+      this.setAnnounce(f.name, f.detail + ' · 敌军 ' + (f.n || 1) + ' 队受创', 2.2);
+      this.platform.vibrate(20);
+    } else if (f.t === 'summon') {
+      this.audio.play('deploy');
+    } else if (f.t === 'final') {
+      this.lastPhase = 'final';
+      this.setAnnounce('决战', '最后三十秒 · 双方回墨 +50%', 3);
+      this.audio.play('match');
+      this.platform.vibrate(26);
+    } else if (f.t === 'boom') {
+      this.audio.play('fire');
+    } else if (f.t === 'gateHit') {
       this.audio.play('gate');
       this.platform.vibrate(24);
     } else if (f.t === 'end') {
@@ -290,6 +311,8 @@
       timeText: Math.floor(sim.t / 60) + ':' + pad2(Math.floor(sim.t % 60)),
       captures: sim.stats.captures,
       kills: sim.sides.blue.kills,
+      combos: sim.stats.combos,
+      skills: sim.stats.skills,
       hp: sim.sides.blue.coreHp,
       hpMax: sim.sides.blue.coreMax,
       hasNext: win && this.levelId < Config.LEVELS.length
@@ -442,6 +465,51 @@
       this.setToast('该模式需更高军阶，暂未开放');
       return;
     }
+    if (this.hitRect(lay.deck, x, y)) {
+      this.deckDraft = this.save.deck();
+      this.modal = 'deck';
+      this.audio.play('tap');
+    }
+  };
+
+  /** 卡组编辑：点卡上/下阵（草稿态），凑满 8 张且至少 3 张兵卡才能出征。 */
+  App.prototype.handleDeckDown = function (x, y) {
+    var lay = this.layouts.deck;
+    if (!this.deckDraft) this.deckDraft = this.save.deck();
+    if (Math.abs(x - lay.back.x) < 26 && Math.abs(y - lay.back.y) < 26) {
+      this.deckDraft = null;
+      this.modal = null;
+      this.audio.play('tap');
+      return;
+    }
+    if (this.hitRect(lay.done, x, y)) {
+      if (!Config.validateDeck(this.deckDraft)) {
+        this.setToast('卡组需 8 张、且至少 3 张兵卡');
+        return;
+      }
+      this.save.setDeck(this.deckDraft);
+      this.deckDraft = null;
+      this.setToast('卡组已更新');
+      this.modal = null;
+      this.audio.play('tap');
+      return;
+    }
+    for (var i = 0; i < lay.cards.length; i++) {
+      var c = lay.cards[i];
+      if (x < c.x - 4 || x > c.x + c.w + 4 || y < c.y - 4 || y > c.y + c.h + 4) continue;
+      var at = this.deckDraft.indexOf(c.id);
+      if (at >= 0) {
+        this.deckDraft.splice(at, 1);
+      } else {
+        if (this.deckDraft.length >= Config.RULE.deckSize) {
+          this.setToast('卡组已满，先下阵一张');
+          return;
+        }
+        this.deckDraft.push(c.id);
+      }
+      this.audio.play('tap');
+      return;
+    }
   };
 
   App.prototype.setToast = function (text) {
@@ -450,6 +518,10 @@
 
   App.prototype.handleModalDown = function (x, y) {
     var lay = this.layouts;
+    if (this.modal === 'deck') {
+      this.handleDeckDown(x, y);
+      return;
+    }
     if (this.modal === 'pause') {
       var p = lay.pause;
       if (this.hitRect(p.resume, x, y)) { this.modal = null; this.audio.play('tap'); return; }
@@ -544,7 +616,8 @@
     ctx.clearRect(0, 0, this.w, this.h);
     var state = {
       platform: this.platform, save: this.save, today: this.today,
-      logLines: this.logLines, rankRows: this.rankRows, dailyCardId: this.dailyCardId
+      logLines: this.logLines, rankRows: this.rankRows, dailyCardId: this.dailyCardId,
+      deckDraft: this.deckDraft
     };
     if (this.screen === 'title') {
       Ui.renderTitle(ctx, this.layouts.title, state, this.time);
@@ -566,6 +639,7 @@
     }
 
     if (this.modal === 'pause') Ui.renderPause(ctx, this.layouts.pause, state);
+    else if (this.modal === 'deck') Ui.renderDeck(ctx, this.layouts.deck, state);
     else if (this.modal === 'result' && this.resultInfo) Ui.renderResult(ctx, this.layouts.result, state, this.resultInfo);
     else if (this.modal === 'daily') Ui.renderDaily(ctx, this.layouts.daily, state, this.time);
     else if (this.modal === 'settings') Ui.renderSettings(ctx, this.layouts.settings, state);
@@ -595,11 +669,20 @@
       var w = FieldMod.toWorld(lay.field, this.drag.x, this.drag.y);
       var card = Config.CARDS[this.drag.cardId];
       var ok = sim.sides.blue.ink + 1e-6 >= card.cost;
+      var lane = sim.laneOf(w.x / Config.WORLD.w);
+      var laneName = lane === 'left' ? '左路' : (lane === 'right' ? '右路' : '中路');
       preview = {
         x: clamp(w.x, 20, Config.WORLD.w - 20),
         y: clamp(w.y, 20, Config.WORLD.h - 20),
         ok: ok,
-        label: ok ? (card.name + ' → 落点') : (card.name + ' · 墨不足入队')
+        lane: lane,
+        laneName: laneName,
+        route: [
+          { x: sim.sides.blue.core.x, y: sim.sides.blue.core.y },
+          { x: sim.laneX(lane), y: sim.sides.blue.core.y - 110 },
+          { x: clamp(w.x, 20, Config.WORLD.w - 20), y: clamp(w.y, 20, Config.WORLD.h - 20) }
+        ],
+        label: card.name + ' → ' + laneName + (ok ? '' : ' · 墨不足入队')
       };
     } else if (this.selectedIndex >= 0) {
       preview = null;

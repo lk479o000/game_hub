@@ -228,7 +228,9 @@ function drawActionRow(ctx, app, L) {
   actionBtn('btn-flip', row.x + btnW + gap, btnW, '⇋', '翻面', 'blue', !canAdjust, function () {
     app.actions.flipPreview();
   });
-  var hintLabel = state.adBusy ? '广告…' : state.hintFreeUsed ? '提示 · 广告' : '提示 · 免费';
+  var freeBudget = state.profile.matches < gameConfig.NEW_PLAYER_MATCHES ? gameConfig.NEW_PLAYER_FREE_HINTS : 1;
+  var freeLeft = Math.max(0, freeBudget - (state.hintFreeUsed || 0));
+  var hintLabel = state.adBusy ? '广告…' : freeLeft > 0 ? '提示 · 免费' + freeLeft : '提示 · 广告';
   actionBtn('btn-hint', row.x + (btnW + gap) * 2, btnW, '✦', hintLabel, 'gold', !isHumanTurn || state.adBusy, function () {
     app.actions.requestHint();
   });
