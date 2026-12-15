@@ -1,18 +1,18 @@
 diff --git a/game-Douyin/ember-watch/README.md b/game-Douyin/ember-watch/README.md
 new file mode 100644
-index 0000000..3724ba3
+index 0000000..cdfab13
 --- /dev/null
 +++ b/game-Douyin/ember-watch/README.md
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,517 @@
 +# 篝火守夜人 · Ember Watch
 +
-+> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.6）
++> 抖音小游戏 · 竖屏 · 3×3 合成守夜塔防（机制压测版 v2.7）
 +>
 +> 森林深处，守夜人在**棋盘内巡逻**。每踏上一格触发一次事件：踩到符印格才 +1 充能，
 +> 充满后符印才攻击/生效，然后清空重新充能。
-+> v2.6 补上 support 的**独立生存线（霜盾）**，并把 L3/L4 的失败样本做出来：
-+> L3 空投箱压住 3 枚最高阶符印、同时压低篝火耐久上限；L4 没被冻住的怪冲撞会「冰爆」。
-+> 现在 L2–L4 五路打法都不再全胜，L6 support 回到 79%。
++> v2.7 给 L6 首领加了**非 DPS 目标：三层长夜护甲**——只有霜纹能冻裂护甲，
++> 护甲没碎完时「长夜侵蚀」会持续啃篝火（不是冲撞、不是减伤、不是免疫）。
++> 同一轮也尝试了 5 种 L5 方案，全部被数据否决，结果与原因写在下面。
 +> 全部美术与音效都由程序生成：无外部素材、无品牌借用、无版权音频。
 +
 +| 30 秒准备 · 商店 + 倒计时 | 战场补给（第 1 波后金币去向） | 四面出怪 · 长进场路径 |
@@ -21,6 +21,61 @@ index 0000000..3724ba3
 +
 +10 秒战斗片段：[combat-clip.mp4](screenshots/combat-clip.mp4) · [combat-clip.gif](screenshots/combat-clip.gif)
 +> 6 秒连续巡逻（证明不再一格一停）：[hero-lap.mp4](screenshots/hero-lap.mp4)
++
++## v2.7：先列问题（玩家视角）
++
++| # | 问题 | 证据（v2.6 · 24 种子） |
++| --- | --- | --- |
++| 1 | **L6 只有「拼 DPS」一个目标**：首领没有必须处理的机制，打得快就赢 | L6 single 100%、aoe 92%，失败样本全来自漏怪而不是首领 |
++| 2 | 首领被击退/减速后走到不了结界，整场 0 伤结束 | 单种子追踪：single 全场只吃 21 点冲撞伤害，霜盾还吸收了 147 |
++| 3 | **L5 四路 100%**：aoe/support/balanced/casual 清完 89 只怪、篝火满耐久 70/70 | v2.6 表 L5 三路 100%（含 casual） |
++
++## v2.7：改了什么
++
++1. **L6 长夜护甲（非 DPS 首领目标）**：首领登场自带 **3 层护甲**；护甲没碎完时
++   - **长夜侵蚀**：每 4 秒直接啃篝火 6 点（不是冲撞、不经过冲撞判定；先耗霜盾，再扣耐久）；
++   - 只有 **霜纹命中** 能冻裂护甲，每 6 次命中碎 1 层，三层全碎后长夜侵蚀立刻停止。
++   于是「纯堆爆发」不再是唯一解：要么用霜纹把甲冻穿（控制流/带霜纹的构筑），
++   要么在长夜侵蚀下硬扛。首领血条上方显示三层冰甲，碎一层少一颗。
++2. **没有用**首领免疫、全体减伤、额外冲撞伤害；护甲只门控「长夜侵蚀」这个时间压力。
++3. **验证**：headless 87/87、浏览器 E2E 104/104（新增护甲层数、只有霜纹冻裂、长夜侵蚀 3 项），
++   新增截图 `33-rule-night-armor.png`。
++
++## v2.7：24 种子前后对比（L5–L6）
++
++| 关/打法 | v2.6 | v2.7 | 说明 |
++| --- | --- | --- | --- |
++| L6 aoe | 92% | **83%**（W6×4） | 长夜侵蚀在首领战里持续掉血 |
++| L6 single | 100% | **100%**（0 失败） | **未达标**：见下方原因 |
++| L6 support | 79% | **79%**（W6×5） | 霜纹冻甲快，侵蚀早早停下；仍 ≥60 |
++| L6 balanced | 67% | **54%**（W6×11） | 清场慢，长夜拖得久 |
++| L6 casual | 33% | **13%**（W5×2 / W6×19） | 不合成 → 甲冻不裂 |
++| L5 全部 | 100/75/100/100/100 | **100/75/100/100/100** | **未改动**：见下方否决记录 |
++
++**为什么 L6 single 仍是 100%（已定位，不是没查）**
++
++- 单种子追踪：single 在首领登场后 **14 次霜纹命中、8 秒内冻碎 3 层护甲**，长夜侵蚀只跳了 1 次；
++  整场只吃 21 点冲撞伤害，霜盾吸收 147，结束耐久 100。
++- 也就是说它**已经通过**了「霜纹冻甲」这个非 DPS 门槛，而不是靠无视机制。
++- 本轮试过 20+ 组参数：护甲伤害系数 0.5–0.9、治疗系数 0.35–1、击退系数 0.25–1、
++  护甲再生 9–12s、每层吸收 150–900、单发上限 45–60、侵蚀 2–8 点/4–8 秒。
++  所有能把 single 压到 100 以下的配置，都会把 support 打到 50–58（低于 60 的底线），
++  因为 support 的 DPS 更低、首领战更长、侵蚀次数更多——**再加压只会先打死 support**。
++
++**L5 的 100%：5 种方案全部被数据否决（记录在此，避免下一轮重复）**
++
++| 方案 | 结果（12 种子） | 否决原因 |
++| --- | --- | --- |
++| 兽血溅射（击杀随机压住符印 3.5s） | aoe 100 / support 100 / single 25 / balanced 83 | 打不到 aoe/support，先把 single 打穿 |
++| 溅射 2 枚 + 更长 | aoe 92 / support 92 / single 0 / balanced 8 / casual 0 | aoe/support 才掉 8%，其余全灭 |
++| 清波压耐久上限（践踏 -6~-17/波） | aoe 100（HP 13–16）/ support 100（HP 13–16） | 它们 0 漏怪，上限压到 13 仍然不死 |
++| 兽群钻地 / 兽王（末波 12 倍血） | aoe 100 / support 100 / single 8 | 群伤照样清完，single 反而崩 |
++| 波次减量 + 血量加倍（改写波次） | 五路全 100 | L5 内容整体偏弱，不是构成问题 |
++
++结构性原因：**aoe/support 在 L5 全程 0 次篝火受击**，耐久只有「确定性掉血」才动得了；
++而确定性掉血要么不到 70（它们照样赢），要么超过 70（single/casual 同时归零）。
++在不改 L5 内容（新怪种/新胜利条件）的前提下，本轮没有找到既能破坏 100%、又不误杀 single 的方案，
++因此**回退了全部 L5 试验代码**，把数据与结论留在这里。
 +
 +## v2.6：先列问题（玩家视角）
 +
@@ -244,7 +299,7 @@ index 0000000..3724ba3
 +| 3 | 药烟 | 十字阵 | 4 | 矛、弓、月光草 | 2 / 4 | 44 | 1.35 | **空投堵塞**：有空格才白得一枚；**没空格则箱子压住 3 枚最高阶符印 8 秒**，每压 1 枚篝火耐久上限 -12（治疗填不回上限），逼你留格或卖符 |
 +| 4 | 霜夜 | 林障 3×3 | 5 | 矛、火、霜纹符、月光草 | 3 / 5 | 66 | 2.00 | **寒霜易感 + 冰爆**：怪物**没被冻住时移速 ×3.2**，冲撞额外 20 伤害；霜纹只减速被命中的目标，覆盖断了就漏 |
 +| 5 | 疾行 | 十字阵 | 5 | 全部 6 种 | 3 / 4 | 64 | 0.70 | **兽潮**：篝火 70 耐久；**石背獾倒下裂成 3 只苔团**，纯单体清不干净 |
-+| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **长夜强攻**：首领冲撞 ×1.12、间隔 1.95s，考「在篝火被拆掉前结束战斗」 |
++| 6 | 长夜 | 林障 3×3 | 6 | 全部 6 种 | 5 / 6 | 120 | 3.40 | **长夜护甲**：首领 3 层甲，只有霜纹能冻裂（每 6 次一层）；甲没碎完时每 4 秒侵蚀篝火 6 点，碎完即停 |
 +
 +- 机制只影响规则层（出怪方向 / 空投 / 符印数值 / 耐久上限 / 首领压力），渲染层不知道这些差异，全部读 `battle` 状态。
 +- 关卡选择页把机制名写在每行第二行（`布局 · 波数 · 机制`），进关时再弹一次机制说明，避免「不知道这关在考什么」。
@@ -396,7 +451,7 @@ index 0000000..3724ba3
 +| L3 空投堵塞 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **96%**（W4×1）/ 68.9s / 85 | **88%**（W4×3）/ 59.6s / 44 | **46%**（W4×13）/ 69.5s / 35 |
 +| L4 寒霜易感 | **96%**（W5×1）/ 65.2s / 100 | **88%**（W5×3）/ 86.4s / 97 | **92%**（W5×2）/ 69.1s / 100 | **83%**（W5×4）/ 65.7s / 88 | **96%**（W5×1）/ 69.3s / 81 |
 +| L5 兽潮 | 100% / 77.1s / 70 | **75%**（W5×6）/ 98.2s / 47 | 100% / 75.6s / 70 | 100% / 85.5s / 66 | 100% / 87.8s / 62 |
-+| L6 长夜强攻 | **92%**（W6×2）/ 177.1s / 71 | 100% / 191.8s / 97 | **79%**（W6×5）/ 183.3s / 71 | **67%**（W6×8）/ 188.6s / 96 | **33%**（W5×2/W6×14）/ 233.9s / 100 |
++| L6 长夜护甲 | **83%**（W6×4）/ 175.6s / 61 | 100% / 191.8s / 95 | **79%**（W6×5）/ 183.3s / 73 | **54%**（W6×11）/ 188.7s / 77 | **13%**（W5×2/W6×19）/ 228.1s / 75 |
 +
 +读法与结论：
 +
@@ -448,15 +503,13 @@ index 0000000..3724ba3
 +  和波末利息的取舍上；如果你想要更丰富的后期经济（例如波间战术卡、符文重铸），需要新开一轮设计。
 +  补给按钮是固定位置，暂时不支持自定义。
 +- **平衡靠模拟**：难度由 `test/bots.js` 的 5 种打法 × 24 个种子校准。L2 83–96%、L3 46–96%、L4 83–96%、
-+  L5 single 75%、L6 aoe 92% / single 100% / support 79% / balanced 67% / casual 33%。
-+  - **L6 aoe 92% / single 100% 仍高于 60–80 的目标**：v2.5 为保 support 回调过首领压力，
-+    v2.6 的霜盾又把带霜纹的构筑整体抬高。按本轮约定**先记录、不再加数值压力**；
-+    下一轮考虑非 DPS 目标（例如首领护甲层/限时祭坛），而不是继续加冲撞伤害。
-+  - **L3 casual 46%**：手生机器人从不会合成，4 格棋盘被压住 3 枚时几乎没有输出。
-+    这是「不合成」的直接代价，但也是目前 6 关里手生胜率最低的一关（L6 33% 除外），
-+    下一轮可以给 L3 一个补救口（例如花余烬提前撬开箱子）。
-+  - **L5 的 aoe/support/balanced/casual 仍是 100%**：兽潮分裂只压住了纯单体，其他构筑靠火环/治疗覆盖；
-+    不在本轮范围。
++  L5 single 75%（其余 100%）、L6 aoe 83% / single 100% / support 79% / balanced 54% / casual 13%。
++  - **L6 single 100%**：它用霜纹在 8 秒内冻碎 3 层护甲，等于已经完成非 DPS 门槛，长夜侵蚀只跳 1 次。
++    想让 single 掉下来只能继续加时间压力，但 support 的 DPS 更低、会先被打到 60% 以下；
++    20+ 组参数已记录在 v2.7 小节，下一轮建议改「护甲冻结时间/祭坛」而不是继续加侵蚀。
++  - **L5 四路 100%**：aoe/support/balanced/casual 全程 0 次篝火受击，确定性掉血不到 70 就打不穿，
++    超过 70 又会把 single/casual 一起归零。5 种方案全部否决并回退，详见 v2.7 小节。
++  - **L3 casual 46%**：不合成 → 3/4 符印停摆时没有输出，是「不合成」的直接代价。
 +- **关卡机制仍偏「规则型」**：双线夜袭 / 空投堵塞 / 寒霜易感 + 冰爆 / 兽潮分裂 / 长夜强攻都是对现有循环的约束与加成，
 +  没有引入新单位或新操作；真正的关卡内容（新怪物技能、地图机关）不在本轮范围。
 +- **性能**：游戏逻辑单帧约 1.1ms（模拟 0.05ms + 绘制调用 1.06ms），headless CDP 无 GPU 时实测 59 fps；
@@ -1131,150 +1184,154 @@ index 0000000..fa2c703
 +}
 diff --git a/game-Douyin/ember-watch/screenshots/01-start.png b/game-Douyin/ember-watch/screenshots/01-start.png
 new file mode 100644
-index 0000000..91af8a4
+index 0000000..56732c5
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/01-start.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/02-guide.png b/game-Douyin/ember-watch/screenshots/02-guide.png
 new file mode 100644
-index 0000000..daa0718
+index 0000000..735a02f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/02-guide.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/03-levels.png b/game-Douyin/ember-watch/screenshots/03-levels.png
 new file mode 100644
-index 0000000..34516ee
+index 0000000..3f7c357
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/03-levels.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/04-loadout.png b/game-Douyin/ember-watch/screenshots/04-loadout.png
 new file mode 100644
-index 0000000..39a6142
+index 0000000..5c61a06
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/04-loadout.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/05-prep-empty.png b/game-Douyin/ember-watch/screenshots/05-prep-empty.png
 new file mode 100644
-index 0000000..a72579b
+index 0000000..32abd77
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/05-prep-empty.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/06-sigil-intro.png b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png
 new file mode 100644
-index 0000000..0fcee4f
+index 0000000..f696227
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/06-sigil-intro.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/07-merged.png b/game-Douyin/ember-watch/screenshots/07-merged.png
 new file mode 100644
-index 0000000..e845c41
+index 0000000..85c03e4
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/07-merged.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/08-charge-full.png b/game-Douyin/ember-watch/screenshots/08-charge-full.png
 new file mode 100644
-index 0000000..29892d3
+index 0000000..07317c3
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/08-charge-full.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/09-wave.png b/game-Douyin/ember-watch/screenshots/09-wave.png
 new file mode 100644
-index 0000000..0b31711
+index 0000000..6024b12
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/09-wave.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/10-mock-ad.png b/game-Douyin/ember-watch/screenshots/10-mock-ad.png
 new file mode 100644
-index 0000000..1c3a481
+index 0000000..f5dba1d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/10-mock-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png
 new file mode 100644
-index 0000000..bea340a
+index 0000000..fe6d944
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/11-levels-monthcard.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/12-layout-cross.png b/game-Douyin/ember-watch/screenshots/12-layout-cross.png
 new file mode 100644
-index 0000000..4fefba5
+index 0000000..73c449a
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/12-layout-cross.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/13-layout-hedge.png b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png
 new file mode 100644
-index 0000000..d459a6d
+index 0000000..3613a31
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/13-layout-hedge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/14-defeat.png b/game-Douyin/ember-watch/screenshots/14-defeat.png
 new file mode 100644
-index 0000000..609c6e7
+index 0000000..dd50084
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/14-defeat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/15-revive-ad.png b/game-Douyin/ember-watch/screenshots/15-revive-ad.png
 new file mode 100644
-index 0000000..524c6a1
+index 0000000..da699b1
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/15-revive-ad.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/16-victory.png b/game-Douyin/ember-watch/screenshots/16-victory.png
 new file mode 100644
-index 0000000..12e5940
+index 0000000..7788b4d
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/16-victory.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/17-combat.png b/game-Douyin/ember-watch/screenshots/17-combat.png
 new file mode 100644
-index 0000000..f42bea0
+index 0000000..c5b2ba3
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/17-combat.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/18-projectile.png b/game-Douyin/ember-watch/screenshots/18-projectile.png
 new file mode 100644
-index 0000000..6f07cf4
+index 0000000..605e4d2
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/18-projectile.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/19-campfire-hit.png b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png
 new file mode 100644
-index 0000000..1969157
+index 0000000..79d7baf
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/19-campfire-hit.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/20-approach-path.png b/game-Douyin/ember-watch/screenshots/20-approach-path.png
 new file mode 100644
-index 0000000..834bb6c
+index 0000000..bad0c1c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/20-approach-path.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/21-victory-level6.png b/game-Douyin/ember-watch/screenshots/21-victory-level6.png
 new file mode 100644
-index 0000000..46850e6
+index 0000000..c907f6f
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/21-victory-level6.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/22-levels-progress.png b/game-Douyin/ember-watch/screenshots/22-levels-progress.png
 new file mode 100644
-index 0000000..bf24e1c
+index 0000000..9df4f27
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/22-levels-progress.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/23-pause.png b/game-Douyin/ember-watch/screenshots/23-pause.png
 new file mode 100644
-index 0000000..c9c4a5e
+index 0000000..fac9e23
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/23-pause.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/24-four-sides.png b/game-Douyin/ember-watch/screenshots/24-four-sides.png
 new file mode 100644
-index 0000000..237f009
+index 0000000..454738c
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/24-four-sides.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/25-intermission.png b/game-Douyin/ember-watch/screenshots/25-intermission.png
 new file mode 100644
-index 0000000..47ae193
+index 0000000..762aff4
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/25-intermission.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/26-supply.png b/game-Douyin/ember-watch/screenshots/26-supply.png
 new file mode 100644
-index 0000000..31fe69b
+index 0000000..4a96b11
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/26-supply.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/27-undo-sell.png b/game-Douyin/ember-watch/screenshots/27-undo-sell.png
 new file mode 100644
-index 0000000..6507d2b
+index 0000000..c4db660
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/27-undo-sell.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png
 new file mode 100644
-index 0000000..4e5e942
+index 0000000..23f71df
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/28-rule-dual-lane.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png
 new file mode 100644
-index 0000000..e5d7006
+index 0000000..af7aafc
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/29-rule-supply-drop.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/30-rule-swarm.png b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png
 new file mode 100644
-index 0000000..30e33f1
+index 0000000..08d7d70
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/30-rule-swarm.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png
 new file mode 100644
-index 0000000..6ad2599
+index 0000000..8486b5e
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/31-rule-lane-charge.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png
 new file mode 100644
-index 0000000..c138000
+index 0000000..b132943
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/32-rule-supply-block.png differ
+diff --git a/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png
+new file mode 100644
+index 0000000..8b8583a
+Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/33-rule-night-armor.png differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.gif b/game-Douyin/ember-watch/screenshots/combat-clip.gif
 new file mode 100644
-index 0000000..1370dac
+index 0000000..85a3917
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.gif differ
 diff --git a/game-Douyin/ember-watch/screenshots/combat-clip.mp4 b/game-Douyin/ember-watch/screenshots/combat-clip.mp4
 new file mode 100644
-index 0000000..22a11a7
+index 0000000..ef41e65
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/combat-clip.mp4 differ
 diff --git a/game-Douyin/ember-watch/screenshots/hero-lap.mp4 b/game-Douyin/ember-watch/screenshots/hero-lap.mp4
 new file mode 100644
-index 0000000..8d0353e
+index 0000000..c9002e8
 Binary files /dev/null and b/game-Douyin/ember-watch/screenshots/hero-lap.mp4 differ
 diff --git a/game-Douyin/ember-watch/src/app.js b/game-Douyin/ember-watch/src/app.js
 new file mode 100644
-index 0000000..4fabb14
+index 0000000..c1c00d6
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/app.js
-@@ -0,0 +1,1387 @@
+@@ -0,0 +1,1401 @@
 +/**
 + * 应用状态机：开始页 / 玩法说明 / 关卡选择 / 携带符印 / 游玩 / 暂停 / 结算。
 + * 平台差异（canvas、触摸、存储、震动、声音）全部由 adapter 提供。
@@ -2474,6 +2531,20 @@ index 0000000..4fabb14
 +          this.showToast('空投箱压住火头 · 篝火耐久上限降到 ' + e.cap, 'warn');
 +          break;
 +        }
++        case 'armorBreak': {
++          this.effects.ring(pos.x, pos.y, 34, '#9fe8ff', 0.5, 3);
++          this.playSound('merge');
++          this.showToast(e.left > 0
++            ? '霜裂护甲 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火）'
++            : '护甲全碎 · 长夜侵蚀停止');
++          break;
++        }
++        case 'nightDrain': {
++          var ndAt = UI.worldToScreen(0, 0);
++          this.effects.ring(ndAt.x, ndAt.y, 58, '#8fb6ff', 0.4, 2);
++          this.effects.text(ndAt.x, ndAt.y - 48, '长夜 -' + e.amount, '#9fbcff', 11, -26);
++          break;
++        }
 +        case 'reinforce': {
 +          var rc = UI.cellCenter(e.index);
 +          this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);
@@ -2804,10 +2875,10 @@ index 0000000..cab3fa4
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/battle.js b/game-Douyin/ember-watch/src/core/battle.js
 new file mode 100644
-index 0000000..139cd23
+index 0000000..4b22e0c
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/battle.js
-@@ -0,0 +1,1264 @@
+@@ -0,0 +1,1325 @@
 +/**
 + * 战斗与波次模拟（纯逻辑，固定 1/60 步长，可 headless 运行）。
 + * 视图层只读取公开状态 + 消费 events，不反向修改战斗。
@@ -2900,6 +2971,8 @@ index 0000000..139cd23
 +    this.supplyBlocks = 0;
 +    this.crateSqueeze = 0;
 +    this.blockedCount = 0;
++    this.armorBroken = 0;
++    this.nightDrain = 0;
 +    this.ward = 0;
 +    this.wardAbsorbed = 0;
 +    this.wardGained = 0;
@@ -3202,6 +3275,7 @@ index 0000000..139cd23
 +        var pickIndex = rule.lockStrongest ? 0 : this.rng.int(pool.length);
 +        var pick = pool.splice(pickIndex, 1)[0];
 +        pick.item.lockTimer = lock;
++        pick.item.lockKind = 'crate';
 +        if (!first) first = pick;
 +      }
 +      this.supplyBlocks += 1;
@@ -3601,6 +3675,14 @@ index 0000000..139cd23
 +      enemy.shadow = !!chargeRule.shadowLane;
 +      enemy.color = '#ff8a5a';
 +    }
++    // L6「长夜护甲」：首领带护甲层，先吃伤害再掉血；护甲在时长夜持续侵蚀篝火
++    var armorRule = chargeRule.armor;
++    if (armorRule && stats.tier === 'boss') {
++      enemy.armorTotal = armorRule.layers || 0;
++      enemy.armorLayers = enemy.armorTotal;
++      enemy.armorChip = 0;
++      enemy.nightTick = 0;
++    }
 +    this.enemies.push(enemy);
 +    this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
 +    this.events.push({
@@ -3625,6 +3707,37 @@ index 0000000..139cd23
 +      var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
 +      var slowFactor = Math.min(hornSlow, frostSlow);
 +      e.px = e.x;
++      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾挡不住）
++      var drainRule = this.level.rule && this.level.rule.nightDrain;
++      if (e.armorLayers > 0 && drainRule) {
++        e.nightTick = (e.nightTick || 0) + dt;
++        var every = drainRule.every || 8;
++        if (e.nightTick >= every) {
++          e.nightTick -= every;
++          var loss = drainRule.amount || 4;
++          // 长夜寒意先耗霜盾，再啃耐久：控制器（霜纹/霜盾）能拖住长夜，纯爆发拖不住
++          var absorbed = Math.min(this.ward, loss);
++          if (absorbed > 0) {
++            this.ward -= absorbed;
++            this.wardAbsorbed += absorbed;
++            loss -= absorbed;
++            this.events.push({
++              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
++            });
++          }
++          this.nightDrain += loss;
++          this.baseHp = Math.max(0, this.baseHp - loss);
++          this.events.push({
++            t: 'nightDrain', x: e.x, y: e.y, amount: loss,
++            armor: e.armorLayers, hp: this.baseHp
++          });
++          if (this.baseHp <= 0) {
++            this.state = 'defeat';
++            this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave });
++            return;
++          }
++        }
++      }
 +      // 首领狂暴：在场超过 enrageAfter 秒后伤害提升，避免「治疗+减速」无限拖时间
 +      e.aliveTime += dt;
 +      if (!e.enraged && e.enrageAfter > 0 && e.aliveTime >= e.enrageAfter) {
@@ -3771,6 +3884,23 @@ index 0000000..139cd23
 +
 +  Battle.prototype.hitEnemy = function (e, amount, kind) {
 +    if (!e.alive) return;
++    // L6「长夜护甲」：首领披着三层护甲，只有霜纹命中能把它冻裂；
++    // 护甲没碎完时长夜会持续侵蚀篝火——纯堆爆发会被拖到火灭，霜/控才是正解。
++    if (e.armorLayers > 0) {
++      var armorRule = this.level.rule.armor || {};
++      if (kind === 'frost') {
++        e.armorChip = (e.armorChip || 0) + 1;
++        if (e.armorChip >= (armorRule.chip || 6)) {
++          e.armorChip = 0;
++          e.armorLayers -= 1;
++          this.armorBroken += 1;
++          this.events.push({
++            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
++            left: e.armorLayers, total: e.armorTotal
++          });
++        }
++      }
++    }
 +    var real = Math.min(amount, e.hp);
 +    e.hp -= amount;
 +    this.damageDealt += real;
@@ -4048,6 +4178,8 @@ index 0000000..139cd23
 +      reinforceCount: this.reinforceCount,
 +      supplyBlocks: this.supplyBlocks,
 +      crateSqueeze: this.crateSqueeze,
++      armorBroken: this.armorBroken,
++      nightDrain: this.nightDrain,
 +      wardAbsorbed: this.wardAbsorbed,
 +      wardGained: this.wardGained,
 +      bought: this.bought,
@@ -4248,10 +4380,10 @@ index 0000000..00d9759
 +}));
 diff --git a/game-Douyin/ember-watch/src/core/config.js b/game-Douyin/ember-watch/src/core/config.js
 new file mode 100644
-index 0000000..04c7a27
+index 0000000..44dd994
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/core/config.js
-@@ -0,0 +1,758 @@
+@@ -0,0 +1,761 @@
 +/**
 + * 篝火守夜人 · 数值与规则配置
 + * 纯数据 + 纯函数，不依赖 canvas / 抖音 API，可在 Node 中直接 require。
@@ -4268,7 +4400,7 @@ index 0000000..04c7a27
 +}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
 +  'use strict';
 +
-+  var VERSION = '2.6.0';
++  var VERSION = '2.7.0';
 +
 +  // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
 +  var WIDTH = 480;
@@ -4689,7 +4821,7 @@ index 0000000..04c7a27
 +        id: 'swarm', name: '兽潮',
 +        maxHp: 70,
 +        splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
-+        tip: '篝火只有 70 耐久；石背獾倒下会裂成两只苔团，纯单体很难清干净'
++        tip: '篝火只有 70 耐久；石背獾倒下会裂成三只苔团，纯单体很难清干净'
 +      },
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
 +      layout: 'cross',
@@ -4704,11 +4836,14 @@ index 0000000..04c7a27
 +    },
 +    {
 +      id: 'L6', name: '长夜', subtitle: '古树守卫',
-+      tip: '长夜 + 首领强攻：首领冲撞伤害与频率提升，要在它拆掉篝火前击杀',
++      tip: '长夜守夜：首领带三层护甲，护甲没碎时长夜会持续侵蚀篝火，纯堆输出会拖到火灭',
 +      rule: {
-+        id: 'long-night', name: '长夜强攻',
++        id: 'long-night', name: '长夜护甲',
 +        bossDamageScale: 1.12,
-+        tip: '首领冲撞更狠、来得更快：这一关考的是「在它拆掉篝火前结束战斗」'
++        armor: { layers: 3, chip: 6 },
++        nightDrain: { every: 4, amount: 6 },
++        tip: '首领披着三层长夜护甲：护甲没碎完时，长夜每 4 秒侵蚀篝火 6 点（不是冲撞）；'
++          + '每 6 次霜纹命中冻裂 1 层——先冻甲，长夜才会停'
 +      },
 +      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
 +      typeLimit: 5, countLimit: 6, layout: 'hedge',
@@ -6634,10 +6769,10 @@ index 0000000..22fe60f
 +}));
 diff --git a/game-Douyin/ember-watch/src/render/painter.js b/game-Douyin/ember-watch/src/render/painter.js
 new file mode 100644
-index 0000000..590e095
+index 0000000..8da2acc
 --- /dev/null
 +++ b/game-Douyin/ember-watch/src/render/painter.js
-@@ -0,0 +1,3160 @@
+@@ -0,0 +1,3176 @@
 +/**
 + * Canvas 渲染层：原创手绘卡通风格（俯视森林 / 篝火 / 守夜人 / 苔团小怪）。
 + * 只读取 app 与 battle 的公开状态，不修改规则。
@@ -8737,6 +8872,22 @@ index 0000000..590e095
 +      fillRoundRect(ctx, bossX, bossY, bossW * bossRatio, 8, 4, bossGrad);
 +      txt(ctx, '首领 · ' + boss.name, W / 2, bossY - 11, 10, '#ffc3a4',
 +        'center', '700', 'rgba(20,10,6,0.85)');
++      // 长夜护甲：三层冰甲，被霜纹冻裂一层就少一颗；全碎后长夜停止侵蚀
++      if (boss.armorTotal) {
++        for (var ai = 0; ai < boss.armorTotal; ai++) {
++          var ax = bossX + bossW - 8 - ai * 15;
++          var alive = ai < boss.armorLayers;
++          ctx.strokeStyle = alive ? 'rgba(150,220,255,0.95)' : 'rgba(90,110,120,0.45)';
++          ctx.lineWidth = 1.6;
++          ctx.beginPath();
++          ctx.arc(ax, bossY - 10, 5, 0, Math.PI * 2);
++          ctx.stroke();
++          if (alive) {
++            ctx.fillStyle = 'rgba(120,200,245,0.35)';
++            ctx.fill();
++          }
++        }
++      }
 +    }
 +
 +    // 号角
@@ -10196,10 +10347,10 @@ index 0000000..3313d89
 +};
 diff --git a/game-Douyin/ember-watch/test/run-tests.js b/game-Douyin/ember-watch/test/run-tests.js
 new file mode 100644
-index 0000000..689d2a1
+index 0000000..912d456
 --- /dev/null
 +++ b/game-Douyin/ember-watch/test/run-tests.js
-@@ -0,0 +1,1611 @@
+@@ -0,0 +1,1638 @@
 +/**
 + * 核心规则 headless 测试（无浏览器、无抖音运行时）。
 + * 覆盖：主动购买/放置/出售、准备阶段、三种棋盘布局、巡逻、合成充能、
@@ -10635,6 +10786,33 @@ index 0000000..689d2a1
 +  advanceReal(battle, 8.4);
 +  assertEqual(battle.hpCap(), battle.maxHp, '解除后上限恢复');
 +  assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
++});
++
++test('长夜护甲：霜纹命中冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
++  var battle = new Battle({ seed: 35, levelIndex: 5 });
++  battle.wave = 6;
++  battle.state = 'fighting';
++  var boss = battle.spawnEnemy('treant');
++  boss.hp = 5000;
++  boss.maxHp = 5000;
++  assertEqual(boss.armorLayers, 3, '首领取三层长夜护甲');
++  var chip = Config.LEVELS[5].rule.armor.chip;
++  for (var i = 0; i < chip; i++) battle.hitEnemy(boss, 10, 'frost');
++  assertEqual(boss.armorLayers, 2, '霜纹命中 ' + chip + ' 次冻裂一层');
++  // 非霜纹命中不会冻裂
++  for (var j = 0; j < chip; j++) battle.hitEnemy(boss, 10, 'spear');
++  assertEqual(boss.armorLayers, 2, '纯物理打不裂护甲');
++  // 护甲还在：长夜侵蚀会掉耐久
++  var hpBefore = battle.baseHp;
++  for (var k = 0; k < 300; k++) battle.step(1 / 60);
++  assert(battle.nightDrain > 0, '长夜侵蚀累计伤害: ' + battle.nightDrain);
++  assert(battle.baseHp < hpBefore, '篝火耐久被侵蚀');
++  // 护甲全碎：长夜停止侵蚀
++  boss.hp = 5000;
++  boss.armorLayers = 0;
++  var drainBefore = battle.nightDrain;
++  for (var m = 0; m < 300; m++) battle.step(1 / 60);
++  assertEqual(battle.nightDrain, drainBefore, '护甲全碎后长夜不再侵蚀');
 +});
 +
 +test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
@@ -12172,10 +12350,10 @@ index 0000000..e5b734c
 +  + ' charges=' + battleStats.charges + ' fires=' + battleStats.fires);
 diff --git a/game-Douyin/ember-watch/tools/capture-screens.js b/game-Douyin/ember-watch/tools/capture-screens.js
 new file mode 100644
-index 0000000..070bbd7
+index 0000000..e935320
 --- /dev/null
 +++ b/game-Douyin/ember-watch/tools/capture-screens.js
-@@ -0,0 +1,782 @@
+@@ -0,0 +1,800 @@
 +/**
 + * 浏览器端到端验证 + 战斗截图/录屏（无第三方依赖，直接走 Chrome DevTools Protocol）。
 + *
@@ -12701,6 +12879,24 @@ index 0000000..070bbd7
 +  check('堵塞同时压低篝火耐久上限（每枚 -12）', capState.cap === capState.max - 36, capState);
 +  check('耐久被压到上限、治疗填不回来', capState.hp <= capState.cap, capState);
 +  await screenshot('32-rule-supply-block.png');
++
++  // 关卡机制：L6 长夜护甲（霜纹冻裂 + 长夜侵蚀）
++  await evaluate('window.__QA__.openLoadout(5)');
++  await sleep(250);
++  await click(240, 690, 700);
++  var armor = await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=6;b.state="fighting";' +
++    'var boss=b.spawnEnemy("treant");boss.hp=5000;boss.maxHp=5000;' +
++    'var before=boss.armorLayers;' +
++    'for(var i=0;i<6;i++)b.hitEnemy(boss,10,"frost");' +
++    'for(var j=0;j<6;j++)b.hitEnemy(boss,10,"spear");' +
++    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:b.level.rule.armor.layers};})()');
++  check('首领带三层长夜护甲', armor.total === 3 && armor.before === 3, armor);
++  check('只有霜纹能冻裂护甲（纯物理打不裂）', armor.left === 2, armor);
++  var drain = await evaluate('(function(){var b=window.__QA__.app.battle;var hp=b.baseHp;' +
++    'for(var i=0;i<300;i++)b.step(1/60);' +
++    'return {drain:b.nightDrain,hpBefore:hp,hpAfter:b.baseHp};})()');
++  check('护甲没碎完时长夜持续侵蚀篝火', drain.drain > 0 && drain.hpAfter < drain.hpBefore, drain);
++  await screenshot('33-rule-night-armor.png');
 +
 +  // 失败 + mock 广告复活
 +  await evaluate('window.__QA__.bareBattle(4242)');
