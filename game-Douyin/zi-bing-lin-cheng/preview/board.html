@@ -45,9 +45,6 @@ window.onerror = function (m, u, l, c) { document.title = 'ERR: ' + m + ' @' + l
   if (q('screen', 'battle') === 'result') app.goto('result');
   app.render();
   window.__READY__ = true;
-  var c = app.ctx.canvas;
-  var mid = app.ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
-  document.title = 'DBG ' + JSON.stringify({canvas: [c.width, c.height], win: [window.innerWidth, window.innerHeight], dpr: app.view.dpr, scale: app.view.scale, off: [app.view.offX, app.view.offY], mid: [mid[0], mid[1], mid[2]]});
 })();
 </script>
 </body>
