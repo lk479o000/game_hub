@@ -557,6 +557,33 @@ python3 -m http.server 8090
 5. **工程根目录就是 `miniprogramRoot`**：开发者工具会把根目录下的脚本一起编译，所以 `project.config.json` 里用 `packOptions.ignore` 排除了 `tests/`、`scripts/`、`node_modules/` 等 Node 专用目录；改目录结构后跑一次 `npm run check:pack` 再导入。
 6. 启动自检：`npm test` 里的 `tests/pack.test.js` 会拦下任何「被打进包里的 `node:` 协议 / Node 内置模块」引用——这类引用在 tt 运行时无法解析，会直接编译失败。
 
+## 宣传素材（封面 / 动态图 / 视频）
+
+不是示意图，也不是贴图合成：三件素材都来自**真实运行画面**（canvas 直出 + 真实输入），
+`node scripts/make-promo.mjs` 一条命令重新生成。
+
+| 素材 | 规格 | 说明 |
+| --- | --- | --- |
+| 封面 | `promo/cover-1080x1920.png`（1080×1920） | 第 6 波首领战真实帧 + 标题排版；画面里能看到督战旗、冲锋红扇预警、兵符稀有度 |
+| 动态图 | `promo/gameplay.gif`（420 宽 · 10fps · 约 3.4MB） | 10 秒连续对局：走位、挥枪、重击「重」字、盾卫/轻骑、首领进场 |
+| 视频 | `promo/trailer.mp4`（720×1280 · 20fps · H.264） | 与动态图同源，可作竖屏投放素材 |
+
+做法（`scripts/make-promo.mjs`）：
+
+1. 起本地静态服务，用 Playwright + 本机 Chrome 打开 `index.html`，视口 720×1280。
+2. 通过正式调试接口（`__CBH_DEBUG__`）开局：normal、三件友军（不同稀有度）、补兵符钱。
+3. 用真实鼠标拖拽当摇杆，绕圈走位 200 帧（约 10 秒）；每 15 帧把阿斗命数与赵云血量补满，保证全程是战斗中而不是结算页。
+4. 第 96 帧强制一次重击（抬枪读招 → 「重」字伤害），第 150 帧放首领进场。
+5. `ffmpeg` 编码：PNG 序列 → `trailer.mp4`（libx264 / yuv420p / faststart）与 `gameplay.gif`（palettegen + bayer 抖动）。
+6. 封面用 `promo/poster.html`（真实帧做底 + 标题/卖点排版）截图，保证中文字体与游戏内一致。
+
+重新生成：
+
+```bash
+npm i playwright@1.66.0
+node scripts/make-promo.mjs      # 需要本机 Chrome（CHROME_PATH 可覆盖）与 ffmpeg
+```
+
 ## 本轮：修掉小游戏启动时的 `Can't resolve 'node:assert'`
 
 ### 现象

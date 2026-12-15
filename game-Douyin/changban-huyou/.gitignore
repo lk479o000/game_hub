@@ -1,3 +1,7 @@
 node_modules/
 screenshots/.video/
 .DS_Store
+
+# 宣传素材中间产物（可用 npm run promo 重新生成）
+promo/_frames/
+promo/cover-base-*.png
