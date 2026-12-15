@@ -225,7 +225,16 @@
         { name: '试锋', hint: '横扫：红圈缩紧前向外走' },
         { name: '怒战', hint: '环形箭：贴边绕行，别停在原地' },
         { name: '决死', hint: '冲锋：看到直线预警就向侧后闪' }
-      ]
+      ],
+      // 阶段读招：每个阶段解锁哪些招式 + 间隔倍率（对标 Brotato 首领 50% 血「变异」后换招）
+      phasePatterns: {
+        1: ['sweep', 'volley', 'charge'],
+        2: ['sweep', 'charge', 'volley', 'charge'],
+        3: ['charge', 'sweep', 'charge', 'volley']
+      },
+      phaseCdMul: { 1: 1, 2: 0.92, 3: 0.8 },
+      // 阶段切换的「亮相」时间：首领取这个窗口不攻击，给玩家看清阶段名与提示
+      phaseStop: 0.4
     }
   };
 
@@ -508,6 +517,43 @@
 
   var UPGRADE_CATS = ['attack', 'defense', 'escort'];
 
+  // 路线质变：同一条线累计 3 张牌 → 收尾质变。
+  // 对标《Vampire Survivors》的武器进化：满级武器 + 对应被动 + 首领宝箱，条件明确、兑现集中。
+  // 这里把「宝箱」换成「第 3 张牌」，让每局中段就有一次可预期的质变节点。
+  var EVOLUTIONS = {
+    attack: {
+      id: 'evo-attack', cat: 'attack', need: 3, name: '青釭', glyph: '釭',
+      title: '破阵 · 青釭', short: '破阵',
+      up: '横扫溅射：命中敌人把 35% 伤害溅到 70px 内其他敌军；暴击率 +10%',
+      apply: function (s) {
+        s.splashMul = 0.35;
+        s.splashRadius = 70;
+        s.critChance = Math.min(0.85, s.critChance + 0.1);
+      }
+    },
+    defense: {
+      id: 'evo-defense', cat: 'defense', need: 3, name: '长坂壁', glyph: '壁',
+      title: '铁壁 · 长坂壁', short: '铁壁',
+      up: '护盾量 +30、冷却 -20%；护盾碎裂时冲击波（70 伤害 / 95px）',
+      apply: function (s) {
+        s.shieldAmount += 30;
+        s.shieldCdMul *= 0.8;
+        s.shieldBurst = { damage: 70, radius: 95 };
+      }
+    },
+    escort: {
+      id: 'evo-escort', cat: 'escort', need: 3, name: '长坂令', glyph: '令',
+      title: '护幼 · 长坂令', short: '护幼',
+      up: '营地守军改双箭、射速 +60%；守营友军开火间隔 -35%；挡刀硬直再 -25%',
+      apply: function (s) {
+        s.campArrows += 1;
+        s.campFireMul *= 0.62;
+        s.companionFireMul *= 0.65;
+        s.guardStaggerMul *= 0.75;
+      }
+    }
+  };
+
   var CAT_META = {
     attack: { name: '进攻', color: '#a3342a', route: '破阵' },
     defense: { name: '生存', color: '#3d6484', route: '铁壁' },
@@ -558,7 +604,14 @@
       adouAuraBreak: false,
       campVolley: 1,        // 威喝时营地守军的齐射箭数，襁褓每张 +1
       guardStaggerMul: 1,   // 守营友军挡刀后的硬直倍率，护佑 -40%
-      guardEnabled: false   // 拿到任意护幼牌才解锁「守营挡刀」
+      guardEnabled: false,  // 拿到任意护幼牌才解锁「守营挡刀」
+      // 路线质变（同一条线选满 3 张）解锁的收尾能力
+      splashMul: 0,         // 破阵·青釭：横扫溅射比例
+      splashRadius: 0,      // 破阵·青釭：溅射半径
+      shieldBurst: null,    // 铁壁·长坂壁：护盾碎裂冲击波 { damage, radius }
+      campArrows: 1,        // 护幼·长坂令：营地守军每次射几箭
+      campFireMul: 1,       // 护幼·长坂令：营地守军射击间隔倍率
+      companionFireMul: 1   // 护幼·长坂令：友军开火间隔倍率
     };
   }
 
@@ -635,6 +688,7 @@
     ENEMIES: ENEMIES,
     WAVES: WAVES,
     UPGRADES: UPGRADES,
+    EVOLUTIONS: EVOLUTIONS,
     UPGRADE_CATS: UPGRADE_CATS,
     CAT_META: CAT_META,
     DIFFICULTIES: DIFFICULTIES,

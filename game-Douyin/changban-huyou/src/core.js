@@ -16,6 +16,8 @@
   var Rng = hasNode ? require('./rng.js') : root.CBH.Rng;
 
   var TAU = Math.PI * 2;
+  // 首领出招名：读招时直接写在红圈/直线上，玩家不用猜这一下是什么
+  var BossMoveName = { sweep: '横扫', volley: '箭雨', charge: '冲锋' };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function dist2(ax, ay, bx, by) {
@@ -108,6 +110,9 @@
     this.tauntTimer = 0;
     this.adouDanger = false;
     this.buildTags = { attack: 0, defense: 0, escort: 0 };
+    this.evolutions = { attack: false, defense: false, escort: false };
+    this.bossBanner = 0;
+    this.bossBannerText = '';
     this.enemySeq = 0;
     this.companionSeq = 0;
     this.interceptCount = 0;
@@ -428,14 +433,18 @@
       if (d <= limit && score < best) { best = score; target = e; }
     }
     if (!target) { this.campCd = 0.2; return; }
-    this.campCd = 1.6;
-    var ang = Math.atan2(target.y - (camp.y - 10), target.x - camp.x);
-    this.projectiles.push({
-      x: camp.x, y: camp.y - 10,
-      vx: Math.cos(ang) * 430, vy: Math.sin(ang) * 430,
-      damage: 8, life: 1.2, ally: true, kind: 'camp'
-    });
-    this.emit('campShot', { x: camp.x, y: camp.y - 10 });
+    this.campCd = 1.6 * (this.stats.campFireMul || 1);
+    var arrows = Math.max(1, this.stats.campArrows || 1);
+    for (var n = 0; n < arrows; n++) {
+      var spread = arrows > 1 ? (n - (arrows - 1) / 2) * 0.09 : 0;
+      var ang = Math.atan2(target.y - (camp.y - 10), target.x - camp.x) + spread;
+      this.projectiles.push({
+        x: camp.x, y: camp.y - 10,
+        vx: Math.cos(ang) * 430, vy: Math.sin(ang) * 430,
+        damage: 8, life: 1.2, ally: true, kind: 'camp'
+      });
+    }
+    this.emit('campShot', { x: camp.x, y: camp.y - 10, arrows: arrows });
   };
 
   GameCore.prototype.updateCompanions = function (dt) {
@@ -503,7 +512,7 @@
       }
       this.clampEntity(c);
       if (target && c.cd <= 0 && bestDist <= def.range) {
-        c.cd = def.interval;
+        c.cd = def.interval * (this.stats.companionFireMul || 1);
         c.flash = 0.14;
         var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel);
         if (def.speed > 0) {
@@ -821,13 +830,44 @@
     if (!upgrade) return false;
     upgrade.apply(this.stats, this);
     if (this.buildTags[upgrade.cat] != null) this.buildTags[upgrade.cat] += 1;
+    var evolved = this.checkEvolution(upgrade.cat);
     this.player.maxHp = this.stats.maxHp;
     this.player.hp = Math.min(this.stats.maxHp, this.player.hp);
     this.upgradeChoices = [];
     this.state = 'battle';
     this.emit('upgradeChosen', { id: id, name: upgrade.name, cat: upgrade.cat, route: this.buildRoute().name });
+    if (evolved) {
+      this.emit('evolution', {
+        cat: upgrade.cat, id: evolved.id, name: evolved.name, title: evolved.title,
+        glyph: evolved.glyph, up: evolved.up, count: this.buildTags[upgrade.cat]
+      });
+    }
     this.startWave(this.wave + 1);
     return true;
+  };
+
+  /** 同一条路线选满 3 张 → 收尾质变（每局每条线只触发一次） */
+  GameCore.prototype.checkEvolution = function (cat) {
+    var evo = Config.EVOLUTIONS && Config.EVOLUTIONS[cat];
+    if (!evo) return null;
+    if (this.evolutions[cat]) return null;
+    if ((this.buildTags[cat] || 0) < evo.need) return null;
+    this.evolutions[cat] = true;
+    evo.apply(this.stats, this);
+    return evo;
+  };
+
+  /** 质变进度：给 UI 显示「2/3」 */
+  GameCore.prototype.evolutionProgress = function (cat) {
+    var evo = Config.EVOLUTIONS && Config.EVOLUTIONS[cat];
+    if (!evo) return null;
+    return {
+      need: evo.need,
+      count: this.buildTags[cat] || 0,
+      done: !!this.evolutions[cat],
+      name: evo.name,
+      title: evo.title
+    };
   };
 
   GameCore.prototype.update = function (dt, input) {
@@ -838,6 +878,7 @@
     this.time += dt;
     this.waveTime += dt;
     if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt);
+    if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt);
 
     this.updatePlayer(dt, input);
     this.updateAdou(dt);
@@ -969,9 +1010,26 @@
         angle: angle,
         source: 'spear'
       });
+      // 破阵·青釭：横扫把一部分伤害溅到命中目标周围
+      if (st.splashMul > 0 && st.splashRadius > 0) {
+        this.splashDamage(enemy, dmg * st.splashMul, st.splashRadius);
+      }
       hits++;
     }
     this.emit('slash', { x: p.x, y: p.y, angle: angle, range: range, arc: arc, hits: hits });
+  };
+
+  /** 溅射：只打「被命中目标周围」的其他敌人，不回溅、不再触发溅射 */
+  GameCore.prototype.splashDamage = function (center, amount, radius) {
+    var r2 = radius * radius;
+    var idx = this.enemies.indexOf(center);
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e === center || e.dead || e.spawning > 0) continue;
+      if (dist2(e.x, e.y, center.x, center.y) > r2) continue;
+      this.damageEnemy(e, amount, { crit: false, knockback: 0, source: 'splash' });
+    }
+    if (idx >= 0) this.emit('splash', { x: center.x, y: center.y, radius: radius, source: center.id });
   };
 
   GameCore.prototype.useSkill = function (name) {
@@ -1406,12 +1464,28 @@
     var newPhase = ratio < 0.3 ? 3 : ratio < 0.6 ? 2 : 1;
     if (newPhase > e.phase) {
       e.phase = newPhase;
-      e.patternCd = 0.8;
+      var stop = e.def.phaseStop || 0;
+      e.patternCd = Math.max(0.8, stop);
+      e.phaseStop = stop;
+      e.windup = 0;
+      e.patternType = '';
+      e.chargeTimer = 0;
       var info = (e.def.phases && e.def.phases[e.phase - 1]) || { name: '', hint: '' };
-      this.emit('bossPhase', { x: e.x, y: e.y, phase: e.phase, name: info.name, hint: info.hint });
+      this.bossBanner = 1.8;
+      this.bossBannerText = '第 ' + e.phase + ' 阶段 · ' + (info.name || '');
+      this.emit('bossPhase', {
+        x: e.x, y: e.y, phase: e.phase, name: info.name, hint: info.hint,
+        stop: stop, patterns: (e.def.phasePatterns && e.def.phasePatterns[e.phase]) || []
+      });
       if (e.phase === 2) {
-        for (var i = 0; i < 2; i++) this.spawnEnemy('spear');
+        for (var s2 = 0; s2 < 2; s2++) this.spawnEnemy('spear');
       }
+    }
+
+    // 阶段亮相：这段时间首领取招收手、站着念白，给玩家看清阶段名与提示
+    if (e.phaseStop > 0) {
+      e.phaseStop -= dt;
+      return;
     }
 
     if (e.chargeTimer > 0) {
@@ -1436,21 +1510,25 @@
 
     e.patternCd -= dt;
     if (e.patternCd <= 0) {
-      var idx = e.patternIndex % 3;
+      // 每个阶段解锁的出招表：1 阶段只有横扫/箭雨，2 阶段解锁冲锋，3 阶段连环冲锋
+      var list = (e.def.phasePatterns && e.def.phasePatterns[e.phase]) || ['sweep', 'volley', 'charge'];
+      var kind = list[e.patternIndex % list.length];
       e.patternIndex++;
-      if (idx === 0) e.windup = e.def.sweep.windup;
-      else if (idx === 1) e.windup = 0.55;
+      if (kind === 'sweep') e.windup = e.def.sweep.windup;
+      else if (kind === 'volley') e.windup = 0.55;
       else e.windup = 0.62;
       e.windupTotal = e.windup;
-      e.patternType = idx === 0 ? 'sweep' : idx === 1 ? 'volley' : 'charge';
-      e.telegraphRadius = idx === 0 ? e.def.sweep.radius : idx === 1 ? 90 : 80;
+      e.patternType = kind;
+      e.telegraphRadius = kind === 'sweep' ? e.def.sweep.radius : kind === 'volley' ? 90 : 80;
+      e.telegraphName = BossMoveName[kind] || '';
       var tel = {
         x: e.x, y: e.y,
         radius: e.telegraphRadius,
         time: e.windup,
-        kind: e.patternType
+        kind: kind,
+        name: e.telegraphName
       };
-      if (idx === 2) {
+      if (kind === 'charge') {
         // 冲锋方向在蓄力开始时锁定并画成直线，给玩家侧闪窗口
         var ang = Math.atan2(p.y - e.y, p.x - e.x);
         e.chargeDirX = Math.cos(ang);
@@ -1489,7 +1567,7 @@
         this.damageAdou(1, 'sweep');
       }
       this.emit('bossSlam', { x: e.x, y: e.y, radius: e.def.sweep.radius });
-      e.patternCd = 3.6;
+      e.patternCd = 3.6 * this.bossCdMul(e);
     } else if (kind === 'volley') {
       var n = e.def.volley.count;
       for (var i = 0; i < n; i++) {
@@ -1497,7 +1575,7 @@
         this.spawnArrow(e.x, e.y, ang, e.def.volley, e.dmgMul, e);
       }
       this.emit('bossVolley', { x: e.x, y: e.y, count: n });
-      e.patternCd = 3.4;
+      e.patternCd = 3.4 * this.bossCdMul(e);
     } else if (kind === 'charge') {
       var dx = e.chargeDirX || 0;
       var dy = e.chargeDirY || 0;
@@ -1510,8 +1588,14 @@
       e.chargeY = dy / d;
       e.chargeTimer = e.def.charge.duration;
       this.emit('bossCharge', { x: e.x, y: e.y, angle: Math.atan2(dy, dx) });
-      e.patternCd = 3.2;
+      e.patternCd = 3.2 * this.bossCdMul(e);
     }
+  };
+
+  /** 阶段越高，出招间隔越短（读招窗口本身不变，逼玩家更快判断） */
+  GameCore.prototype.bossCdMul = function (e) {
+    var m = e.def.phaseCdMul || {};
+    return m[e.phase] || 1;
   };
 
   GameCore.prototype.spawnArrow = function (x, y, angle, cfg, dmgMul, shooter) {
@@ -1596,6 +1680,20 @@
         p.shieldHp = 0;
         p.shieldTimer = 0;
         this.emit('shieldBreak', { x: p.x, y: p.y });
+        // 铁壁·长坂壁：护盾碎裂时掀一圈冲击波
+        var burst = this.stats.shieldBurst;
+        if (burst) {
+          for (var i = 0; i < this.enemies.length; i++) {
+            var e = this.enemies[i];
+            if (e.dead || e.spawning > 0) continue;
+            if (dist(e.x, e.y, p.x, p.y) > burst.radius) continue;
+            this.damageEnemy(e, burst.damage, {
+              crit: false, knockback: 180,
+              angle: Math.atan2(e.y - p.y, e.x - p.x), source: 'shield'
+            });
+          }
+          this.emit('shieldBurst', { x: p.x, y: p.y, radius: burst.radius });
+        }
       }
     }
     if (left > 0) {
@@ -1845,6 +1943,18 @@
       shopUsed: this.shopUsed,
       buildTags: { attack: this.buildTags.attack, defense: this.buildTags.defense, escort: this.buildTags.escort },
       buildRoute: this.buildRoute(),
+      evolutions: {
+        attack: !!this.evolutions.attack,
+        defense: !!this.evolutions.defense,
+        escort: !!this.evolutions.escort
+      },
+      evolutionProgress: {
+        attack: this.evolutionProgress('attack'),
+        defense: this.evolutionProgress('defense'),
+        escort: this.evolutionProgress('escort')
+      },
+      bossBanner: +(this.bossBanner || 0).toFixed(2),
+      bossBannerText: this.bossBannerText || '',
       rating: rating,
       loseSource: this.lastAdouSource,
       winInfo: this.winInfo || null

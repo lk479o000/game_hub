@@ -206,6 +206,7 @@
     if (this.vfx) this.vfx.drawWorld(ctx);
     app.fx.drawWorld(ctx);
     this.drawWaveBanner(core);
+    this.drawBossPhaseBanner(core);
     ctx.restore();
 
     app.fx.drawOverlay(ctx, Config.LOGICAL.width, Config.LOGICAL.height);
@@ -722,6 +723,14 @@
         ctx.font = 'bold 16px ' + SANS;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        var tag = e.type === 'shield' ? '盾击' : (e.telegraphName || '');
+        if (tag) {
+          ctx.fillStyle = 'rgba(246,228,198,0.95)';
+          ctx.font = 'bold 17px ' + FONT;
+          ctx.fillText(tag, e.x, e.y - radius - 34);
+          ctx.fillStyle = 'rgba(120,32,24,0.95)';
+          ctx.font = 'bold 16px ' + SANS;
+        }
         ctx.fillText(Math.max(0, e.windup).toFixed(1) + 's', e.x, e.y - radius - 14);
         ctx.restore();
       }
@@ -1238,9 +1247,15 @@
     ctx.fillText(core.waveName || '', 400, 84);
     var route = core.buildRoute();
     var picks = route.counts.attack + route.counts.defense + route.counts.escort;
-    ctx.fillStyle = 'rgba(196,166,120,0.72)';
-    ctx.font = '12px ' + FONT;
-    ctx.fillText(picks ? ('路线 ' + route.name + ' · ' + route.counts.attack + '/' + route.counts.defense + '/' + route.counts.escort) : '路线 未定 · 破阵 / 铁壁 / 护幼', 400, 110);
+    var evolved = core.evolutions && (core.evolutions.attack || core.evolutions.defense || core.evolutions.escort);
+    var evoName = '';
+    if (evolved) {
+      var evoCat = core.evolutions.attack ? 'attack' : core.evolutions.defense ? 'defense' : 'escort';
+      evoName = ' · 质变 ' + ((Config.EVOLUTIONS[evoCat] || {}).name || '');
+    }
+    ctx.fillStyle = evolved ? 'rgba(226,190,110,0.95)' : 'rgba(196,166,120,0.72)';
+    ctx.font = (evolved ? 'bold ' : '') + '12px ' + FONT;
+    ctx.fillText(picks ? ('路线 ' + route.name + ' · ' + route.counts.attack + '/' + route.counts.defense + '/' + route.counts.escort + evoName) : '路线 未定 · 破阵 / 铁壁 / 护幼', 400, 110);
     ctx.restore();
 
     // 赵云血条
@@ -1308,6 +1323,21 @@
       ctx.fillText('都督 · 第 ' + boss.phase + ' 阶段 ' + (phaseInfo.name || ''), 360, 126);
       fillRound(ctx, bx, by, bw, 7, 3.5, 'rgba(20,12,8,0.5)');
       fillRound(ctx, bx, by, bw * clamp(boss.hp / boss.maxHp, 0, 1), 7, 3.5, '#a3342a');
+      // 阶段刻度：60% / 30% 两处，血条一过线就知道读招表要变
+      ctx.strokeStyle = 'rgba(246,236,214,0.75)';
+      ctx.lineWidth = 1.5;
+      [0.6, 0.3].forEach(function (q) {
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * q, by - 2);
+        ctx.lineTo(bx + bw * q, by + 9);
+        ctx.stroke();
+      });
+      // 当前阶段高亮那一段
+      var lo = boss.phase === 3 ? 0 : boss.phase === 2 ? 0.3 : 0.6;
+      var hi = boss.phase === 3 ? 0.3 : boss.phase === 2 ? 0.6 : 1;
+      ctx.strokeStyle = 'rgba(240,196,110,0.9)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx + bw * lo, by - 3, bw * (hi - lo), 13);
       ctx.restore();
     }
 
@@ -1881,8 +1911,37 @@
     ctx.restore();
   };
 
-  /* ------------------------------ 菜单 / 引导 ------------------------------ */
+  /** 首领阶段转场：大字横幅 + 阶段名 + 下一招提示（对标 Brotato 首领变异播报） */
+  Renderer.prototype.drawBossPhaseBanner = function (core) {
+    if (!core.bossBanner || core.bossBanner <= 0) return;
+    var ctx = this.ctx;
+    var t = core.bossBanner;
+    var alpha = clamp(t > 1.5 ? (1.8 - t) / 0.3 : Math.min(1, t / 0.5), 0, 1);
+    var boss = null;
+    for (var i = 0; i < core.enemies.length; i++) {
+      if (core.enemies[i].type === 'boss') { boss = core.enemies[i]; break; }
+    }
+    var info = (Config.ENEMIES.boss.phases || [])[(boss ? boss.phase : 2) - 1] || { name: '', hint: '' };
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // 上下两道墨线，压在棋盘中部，不挡住读招红圈
+    ctx.fillStyle = 'rgba(24,14,10,0.55)';
+    ctx.fillRect(0, 372, 720, 96);
+    ctx.fillStyle = 'rgba(198,151,63,0.55)';
+    ctx.fillRect(0, 372, 720, 2);
+    ctx.fillRect(0, 466, 720, 2);
+    ctx.fillStyle = '#f0d8a8';
+    ctx.font = 'bold 40px ' + FONT;
+    ctx.fillText(core.bossBannerText || '阶段转换', 360, 406);
+    ctx.fillStyle = 'rgba(226,196,146,0.9)';
+    ctx.font = '15px ' + FONT;
+    ctx.fillText('读招：' + (info.hint || ''), 360, 444);
+    ctx.restore();
+  };
 
+  /* ------------------------------ 菜单 / 引导 ------------------------------ */
   Renderer.prototype.drawMenu = function (app) {
     var ctx = this.ctx;
     this.drawBackdrop(app.core);
@@ -2343,7 +2402,7 @@
     var routeNow = core.buildRoute();
     ctx.fillStyle = 'rgba(232,200,140,0.7)';
     ctx.font = '12px ' + FONT;
-    ctx.fillText('当前路线 ' + routeNow.name + '（进 ' + routeNow.counts.attack + ' / 守 ' + routeNow.counts.defense + ' / 护 ' + routeNow.counts.escort + '）', 360, 364);
+    ctx.fillText('当前路线 ' + routeNow.name + '（进 ' + routeNow.counts.attack + ' / 守 ' + routeNow.counts.defense + ' / 护 ' + routeNow.counts.escort + '）· 同线满 3 张触发质变', 360, 364);
 
     var catNames = { attack: '进攻', defense: '生存', escort: '护幼' };
     var catColors = { attack: '#a3342a', defense: '#3d6484', escort: '#8a6a20' };
@@ -2393,6 +2452,24 @@
       ctx.fillStyle = 'rgba(150,52,40,0.92)';
       ctx.font = '14px ' + FONT;
       ctx.fillText('－ ' + up.down, r.x + 140, r.y + 134);
+      // 路线质变进度：让「再拿一张就质变」在选牌前就能看见
+      var prog = core.evolutionProgress ? core.evolutionProgress(up.cat) : null;
+      if (prog) {
+        var evoTxt;
+        var evoColor = 'rgba(130,96,62,0.75)';
+        if (prog.done) {
+          evoTxt = '已质变 · ' + prog.name;
+          evoColor = 'rgba(150,112,42,0.85)';
+        } else if (prog.count + 1 >= prog.need) {
+          evoTxt = '选此牌 → 立即质变 · ' + prog.name;
+          evoColor = 'rgba(141,43,33,0.95)';
+        } else {
+          evoTxt = '质变 ' + prog.count + '/' + prog.need + ' → ' + prog.name;
+        }
+        ctx.fillStyle = evoColor;
+        ctx.font = 'bold 13px ' + FONT;
+        ctx.fillText(evoTxt, r.x + 140, r.y + r.h - 14);
+      }
       ctx.textAlign = 'right';
       ctx.fillStyle = 'rgba(130,96,62,0.6)';
       ctx.font = '12px ' + FONT;

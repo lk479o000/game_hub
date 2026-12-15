@@ -103,6 +103,7 @@
     this.moveMode = null;
     this.adCoinsUsed = false;
     this.toast = { text: '', t: 0 };
+    this.evolutionToast = '';
     this.pressedSkill = { dash: 0, shield: 0, taunt: 0 };
     this.hoverUpgrade = -1;
     this.frameDt = 0.016;
@@ -519,9 +520,12 @@
       case 'chooseUpgrade':
         var id = this.core.upgradeChoices[arg];
         if (id && this.core.chooseUpgrade(id)) {
+          this.evolutionToast = '';
           this.handleEvents(this.core.drainEvents());
           this.play('upgrade', 0);
-          this.toastMsg('已获得强化：' + this.upgradeName(id), 2);
+          // 质变播报优先：别被后续的波次提示或普通强化提示盖掉
+          if (this.evolutionToast) this.toastMsg(this.evolutionToast, 3.4);
+          else this.toastMsg('已获得强化：' + this.upgradeName(id), 2);
         }
         break;
       case 'recruit':
@@ -873,8 +877,15 @@
           this.platform.vibrate('heavy');
           break;
         case 'bossPhase':
-          this.play('boss', 0);
+          this.play('phase', 0);
+          this.platform.vibrate('heavy');
           this.toastMsg('都督第 ' + ev.phase + ' 阶段 · ' + (ev.name || '') + '：' + (ev.hint || ''), 3);
+          break;
+        case 'evolution':
+          this.play('evolve', 0);
+          this.platform.vibrate('medium');
+          this.evolutionToast = '路线质变 · ' + ev.title + '：' + ev.up;
+          this.toastMsg(this.evolutionToast, 3.4);
           break;
         case 'bossDown':
           this.play('win', 0);

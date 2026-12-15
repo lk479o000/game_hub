@@ -121,6 +121,7 @@ function run(seed, route, opts) {
   const maxFrames = Math.round((opts.maxSeconds || 300) / dt);
   let frames = 0;
   let manageTimer = 0;
+  let evoWave = null;
 
   while (frames < maxFrames && core.state === 'battle') {
     core.update(dt, botInput(core));
@@ -140,6 +141,8 @@ function run(seed, route, opts) {
       });
       const pick = found || core.upgradeChoices[Math.floor(rng() * core.upgradeChoices.length)];
       core.chooseUpgrade(pick);
+      // 记录路线质变在第几波后触发（用来验证「build 有收尾节点」）
+      if (evoWave == null && core.evolutions[route]) evoWave = core.wave - 1;
     }
   }
 
@@ -155,6 +158,7 @@ function run(seed, route, opts) {
     hp: Math.round(core.player.hp),
     score: core.score,
     kills: core.killCount,
+    evoWave: evoWave,
     intercepts: core.interceptCount,
     deaths: core.companionDeaths || 0,
     companions: core.companions.length,

@@ -223,6 +223,25 @@
       addTone(b, sr, { freq: 252, sweep: -20, dur: 0.3, gain: 0.12, type: 'square', start: 0.04, release: 0.24 });
       addNoise(b, sr, { dur: 0.28, gain: 0.15, lowpass: 0.2, decay: 2.6 });
       return b;
+    },
+    // 路线质变：比三选一更「厚」的一记上行五度，让质变听得出是质变
+    evolve: function (sr) {
+      var b = makeBuffer(1.0, sr);
+      var notes = [392, 523, 659, 784];
+      for (var i = 0; i < notes.length; i++) {
+        addTone(b, sr, { freq: notes[i], dur: 0.3, gain: 0.17, type: 'triangle', start: i * 0.1, release: 0.26 });
+      }
+      addTone(b, sr, { freq: 196, dur: 0.8, gain: 0.14, type: 'sine', release: 0.7 });
+      addNoise(b, sr, { dur: 0.18, gain: 0.08, lowpass: 0.3, decay: 2.2 });
+      return b;
+    },
+    // 首领阶段切换：低音炮 + 金属噪声，配合大字横幅
+    phase: function (sr) {
+      var b = makeBuffer(0.85, sr);
+      addTone(b, sr, { freq: 110, sweep: -34, dur: 0.7, gain: 0.34, type: 'saw', release: 0.6, attack: 0.02 });
+      addTone(b, sr, { freq: 165, sweep: 20, dur: 0.32, gain: 0.14, type: 'square', start: 0.06, release: 0.26 });
+      addNoise(b, sr, { dur: 0.5, gain: 0.16, lowpass: 0.16, decay: 1.6 });
+      return b;
     }
   };
 

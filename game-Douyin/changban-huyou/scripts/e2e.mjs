@@ -498,6 +498,35 @@ try {
   s = await state();
   check('选择强化后进入第 2 波', s.state === 'battle' && s.wave === 2, `wave=${s.wave}`);
 
+  // 路线质变：同一条线选满 3 张（卡面先显示进度，第 3 张触发）
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    core.buildTags = { attack: 0, defense: 0, escort: 0 };
+    core.evolutions = { attack: false, defense: false, escort: false };
+    const pick = (id) => {
+      core.state = 'upgrade';
+      core.upgradeChoices = [id];
+      app.action('chooseUpgrade', 0);
+    };
+    pick('dragon');
+    pick('swift');
+    core.state = 'upgrade';
+    core.upgradeChoices = ['reach', 'armor', 'swaddle'];
+  });
+  await page.waitForTimeout(280);
+  s = await state();
+  check('三选一卡面显示质变进度', s.evolutionProgress.attack.count === 2 && s.evolutions.attack === false,
+    JSON.stringify(s.evolutionProgress.attack));
+  await shot('23-evolution-progress.png');
+
+  await page.evaluate(() => window.__CBH_APP__.action('chooseUpgrade', 0));
+  await page.waitForTimeout(320);
+  s = await state();
+  check('同线 3 张触发路线质变并播报', s.evolutions.attack === true && /质变/.test(s.toast),
+    `${JSON.stringify(s.evolutions)} toast=${s.toast}`);
+  await shot('24-evolution.png');
+
   // 第 5 波：轻骑冲锋预警
   // 波次预告：中段加压后的实际构成（含追加组）
   await page.evaluate(() => window.__CBH_APP__.core.debugSkipToWave(5));
@@ -562,6 +591,20 @@ try {
   check('第六波首领登场', s.wave === 6 && s.waveComposition.some((x) => x.type === 'boss'), `wave=${s.wave}`);
   await shot('10-boss.png');
 
+  // 首领阶段：横幅 + 亮相暂停 + 阶段出招表
+  await page.evaluate(() => {
+    const c = window.__CBH_APP__.core;
+    const boss = c.enemies.find((e) => e.type === 'boss');
+    boss.hp = boss.maxHp * 0.5;
+    boss.phase = 1;
+    c.update(0.016, {});
+  });
+  await page.waitForTimeout(220);
+  s = await state();
+  check('首领进二阶段有横幅与亮相', s.bossBanner > 0 && /第 2 阶段/.test(s.bossBannerText),
+    `banner=${s.bossBanner} ${s.bossBannerText}`);
+  await shot('25-boss-phase.png');
+
   // 暂停 + 音效开关
   await clickLogical(646, 56);
   s = await state();
@@ -623,6 +666,41 @@ try {
   s = await state();
   check('结算后一键重开（保留难度）', s.state === 'battle' && s.wave === 1 && s.difficultyId === 'hard',
     `state=${s.state} wave=${s.wave} diff=${s.difficultyId}`);
+
+  // 失败重试：质变后再输，重开必须从头开始且不残留强化
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const core = app.core;
+    const pick = (id) => {
+      core.state = 'upgrade';
+      core.upgradeChoices = [id];
+      app.action('chooseUpgrade', 0);
+    };
+    pick('dragon');
+    pick('swift');
+    pick('reach');
+  });
+  await page.waitForTimeout(200);
+  s = await state();
+  check('重开后的新一局仍能质变', s.evolutions.attack === true, JSON.stringify(s.evolutions));
+
+  await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    app.core.player.invuln = 0;
+    app.core.player.hp = 1;
+    app.core.damagePlayer(999, null);
+    app.handleEvents(app.core.drainEvents());
+  });
+  await page.waitForTimeout(400);
+  s = await state();
+  check('失败结算可一键重试', s.state === 'lose', s.state);
+
+  await clickLogical(360, 936);
+  s = await state();
+  check('失败重试从第一波重来（不残留质变）',
+    s.state === 'battle' && s.wave === 1 && s.difficultyId === 'hard' &&
+    s.evolutions.attack === false && s.buildTags.attack === 0,
+    `state=${s.state} wave=${s.wave} evo=${s.evolutions.attack} tags=${s.buildTags.attack}`);
 
   check('页面无运行时错误', pageErrors.length === 0, pageErrors.join(' | '));
 

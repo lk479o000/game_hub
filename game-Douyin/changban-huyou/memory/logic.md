@@ -36,6 +36,17 @@
 - `waveComposition(index, diff)` 与 `startWave` 必须共用同一份 `WAVE_EXTRAS`，否则预告与实际出怪会不一致（E2E 第 5 波断言依赖它）。
 - 对照组要跑 `auto` 落位：中段压力落在站位上的证据是「进攻 auto 37.5% vs chosen 81.3%」，只看 chosen 会误以为只是变难。
 
+## 本轮（路线质变 / 首领读招）
+
+- 质变判定只在 `core.chooseUpgrade` → `checkEvolution(cat)`：以 `buildTags[cat] >= 3` 为条件、`evolutions[cat]` 幂等，别在 `applyUpgrade`（调试后门）里补，否则 E2E 与真实链路会不一致。
+- 三套质变都只是往 `stats` 写字段（`splashMul/splashRadius`、`shieldBurst`、`campArrows/campFireMul/companionFireMul`），消费点在 `performAttack`、`damagePlayer`、`updateCamp`、`updateCompanions`；不要在渲染层做效果。
+- 溅射走 `splashDamage(center, amount, radius)`，只打「被命中目标周围」其他人，不回溅、不递归。
+- 护盾冲击波写在 `damagePlayer` 的 `shieldHp <= 0` 分支，且要在置零之后取 `stats.shieldBurst`，否则会重复触发。
+- 首领出招表在 `Config.ENEMIES.boss.phasePatterns`（按阶段数组），间隔倍率 `phaseCdMul` 由 `bossCdMul(e)` 统一乘；不要在 `executeBossPattern` 里写死 3.6/3.4/3.2。
+- `phaseStop` 期间 `updateBoss` 直接 return（不动、不出招、不接触伤害），这是「读招窗口」，也是唯一能让大字横幅看清的时间；改动时要同步 `bossBanner` 时长。
+- `bossBanner / bossBannerText` 由 core 维护、renderer 只读，`getSnapshot` 已暴露；别在渲染层自己计时。
+- 质变播报必须独占：`main.js` 的 `chooseUpgrade` 分支会在 `handleEvents` 之后重新播一次 `evolutionToast`，否则会被同帧的 `waveStart` 波次提示盖掉（这个坑踩过一次）。
+
 ## 坑
 
 - `damage` 事件原本没有敌人 id，补 id 前所有受击特效只能落在玩家/阿斗身上。

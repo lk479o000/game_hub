@@ -1,16 +1,18 @@
 # Task Board
 
-## 当前任务（本轮：压 W3–W5 中段）
+## 当前任务（本轮：对标动作肉鸽 + 路线质变 + 首领读招）
 
-- [x] #design 复现问题：normal 翻车全在 W6（进攻 W6×2 / 生存 W6×3 / 护幼 W6×1），W1–W5 零失败
-- [x] #design 定位三个原因：追加组只有普通兵、猎幼靠 38% 随机、波次恢复 12/55 把中段失误抹平
-- [x] #logic 新增 `NORMAL_MID`：W3–W5 各补「成簇远程 + 强制猎幼小队」，只 normal 生效
-- [x] #logic `hunter: true` 强制猎幼（`expandWave` → `spawnEnemy` 直接 `preferAdou`），不在概率上加码
-- [x] #logic 追加组拆 `EXTRA_BASE` / `NORMAL_MID` / `HARD_ADD` + `mergeWaves`，预告与出怪同源
-- [x] #logic 波次恢复按难度分档：`waveHeal` 12/6/4、`companionHeal` 55/35/25（easy 保持 12/55）
-- [x] #qa 单元：`normal 用出怪构成与节奏加压` 覆盖 W3/W4/W5 密度、`hunter` 数量、easy 不受影响
-- [x] #qa E2E：第 5 波预告构成断言 + 截图 `22-wave5-composition.png`（54 项）
-- [x] #qa 机器人重测（同一 16 种子）：normal 失败分布摊到 W3/W4/W5，W6 仍最高；easy 逐项不变
+- [x] #design 对标 3 款可核验作品（Vampire Survivors / Brotato / Archero），提炼 5 条可迁移优点并附公开链接
+- [x] #design 量化三个问题：build 无收尾节点、首领阶段反馈弱、护幼「阿斗 100% 但赵云 hp=0」
+- [x] #design 选 2 条落地：收尾质变、读招与阶段反馈（含阶段换招）
+- [x] #logic `Config.EVOLUTIONS` + `core.checkEvolution`：同线 3 张、每线一次、广播 `evolution`
+- [x] #logic 破阵溅射 / 铁壁盾爆 / 护幼双箭三套质变效果接入 `performAttack`、`damagePlayer`、`updateCamp`、`updateCompanions`
+- [x] #logic 首领 `phasePatterns` / `phaseCdMul` / `phaseStop`：阶段换招 + 0.4s 亮相暂停 + 横幅
+- [x] #engine 卡面质变进度、顶栏金色路线、阶段大字横幅、血条 60%/30% 刻度、读招招名
+- [x] #audio 新增 `evolve` / `phase` 程序化音效
+- [x] #qa 单测 3 项（质变幂等/溅射/盾爆/阶段出招表）、E2E 6 项（假进度→质变→播报→阶段横幅→失败重试）
+- [x] #qa 机器人三档 × 两策略 × 三路线 × 16 种子，产出 baseline / 只加质变 / 最终 三份数据
+- [x] #qa 检查 UI 提示、音效开关、失败重试、规则层性能
 
 ## 阻塞
 
@@ -18,14 +20,14 @@
 
 ## 最近通过
 
-- 三线 W3–W5 均有失败样本：进攻 W3+W5、生存 W3、护幼 W4+W5
-- W6 仍是最终考验：护幼 4 局失败里 2 局在 W6，三线 W6 合计 4 局为单波最高
-- easy 未被误伤：胜率/阿斗/时间与本轮开工前逐项相同（93.8/100/100，97.6/106.4/135.9s）
-- hard 因 `waveHeal/companionHeal` 收紧而变难一档（75/62.5/62.5），出怪构成未变
-- 单元 63 项、E2E 54 项、汉字特效 21 项全通过
+- 护幼线 75% → 87.5%，阿斗仍 100%，斩敌 98.6 → 101.2（补输出而不是苟活）
+- normal 三线合计仍 81.3%，W3–W5 各有失败样本，W6 仍是单波最高
+- easy 三线 93.8 / 100 / 100，出怪与恢复参数未改
+- hard 合计 66.7% → 75%（质变收益），首领换招把进攻/生存压回 81.3 / 62.5
+- 单测 66 项、E2E 60 项、汉字特效 21 项全通过
 
 ## 备注
 
-- VFX、单位种类、5×5 棋盘、合成/征兵/商人主循环结构均未改；未加 1v1。
-- 敌人血量与敌人属性本轮一个没动。
-- `WAVE_EXTRAS` 是唯一加压入口；改平衡先跑 `node scripts/bot-report.mjs` 看 `failHist` 分布。
+- 5×5 棋盘、换位、友军血条、VFX 契约与单位种类均未改；未加 1v1。
+- 质变不消耗资源，只由「同线 3 张」触发；如需削弱，先调 `Config.EVOLUTIONS[cat].apply` 的倍率，不要动触发条件。
+- hard 护幼现在偏松（81.3%），下一轮收紧优先动 `WAVE_EXTRAS.hard`，不要再加强质变。

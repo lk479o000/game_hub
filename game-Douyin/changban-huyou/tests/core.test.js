@@ -827,3 +827,107 @@ test('normal 用出怪构成与节奏加压，而不是加敌人血量', () => {
   assert.equal(easy.gapMul, 1);
   assert.equal(Config.expandWave(Config.WAVES[2], easy).filter((x) => x.hunter).length, 0);
 });
+
+/* ------------------------- 路线质变（收尾质变） ------------------------- */
+
+function forcePick(core, cat) {
+  const up = findUpgrade(cat);
+  core.state = 'upgrade';
+  core.upgradeChoices = [up.id];
+  return core.chooseUpgrade(up.id);
+}
+
+test('同一条线选满 3 张触发质变，且每局每条线只触发一次', () => {
+  const c = new GameCore({ seed: 33 });
+  c.startRun();
+  forcePick(c, 'escort');
+  forcePick(c, 'escort');
+  assert.equal(c.evolutions.escort, false, '两张还不质变');
+  assert.deepEqual(c.evolutionProgress('escort'), {
+    need: 3, count: 2, done: false, name: '长坂令', title: '护幼 · 长坂令'
+  });
+  c.events.length = 0;
+  forcePick(c, 'escort');
+  assert.equal(c.evolutions.escort, true);
+  const evo = c.events.filter((e) => e.type === 'evolution');
+  assert.equal(evo.length, 1, '质变应广播一次');
+  assert.equal(evo[0].title, '护幼 · 长坂令');
+  // 护幼质变：营地双箭 + 更快开火
+  assert.equal(c.stats.campArrows, 2);
+  assert.ok(c.stats.campFireMul < 0.7, `营地射速倍率 ${c.stats.campFireMul}`);
+  assert.ok(c.stats.companionFireMul < 0.7, `友军射速倍率 ${c.stats.companionFireMul}`);
+  const arrowsBefore = c.stats.campArrows;
+  forcePick(c, 'escort');
+  assert.equal(c.stats.campArrows, arrowsBefore, '已质变后不再叠加');
+});
+
+test('破阵质变给横扫加溅射，铁壁质变给护盾加冲击波', () => {
+  const c = new GameCore({ seed: 35 });
+  c.startRun();
+  forcePick(c, 'attack');
+  forcePick(c, 'attack');
+  forcePick(c, 'attack');
+  assert.equal(c.evolutions.attack, true);
+  assert.ok(c.stats.splashMul > 0 && c.stats.splashRadius > 0);
+  // 溅射：中心敌人挨打，旁边 40px 的敌人也掉血，80px 外的没事
+  c.enemies = [];
+  const mid = c.debugSpawnAt('spear', 360, 600);
+  const near = c.debugSpawnAt('spear', 396, 600);
+  const far = c.debugSpawnAt('spear', 460, 600);
+  const hpNear = near.hp;
+  const hpFar = far.hp;
+  c.splashDamage(mid, 20, c.stats.splashRadius);
+  assert.ok(near.hp < hpNear, '溅射应打到旁边的人');
+  assert.equal(far.hp, hpFar, '80px 外不该被溅射');
+
+  const d = new GameCore({ seed: 36 });
+  d.startRun();
+  forcePick(d, 'defense');
+  forcePick(d, 'defense');
+  forcePick(d, 'defense');
+  assert.equal(d.evolutions.defense, true);
+  assert.ok(d.stats.shieldBurst && d.stats.shieldBurst.damage > 0);
+  d.enemies = [];
+  const foe = d.debugSpawnAt('spear', d.player.x + 40, d.player.y);
+  const hpFoe = foe.hp;
+  d.player.shieldHp = 8;
+  d.player.invuln = 0;
+  d.damagePlayer(30, null);
+  assert.ok(foe.hp < hpFoe, '护盾碎裂的冲击波应伤到贴身敌人');
+});
+
+/* ------------------------- 首领阶段读招 ------------------------- */
+
+test('首领阶段切换：亮相暂停 + 阶段出招表解锁 + 横幅播报', () => {
+  const c = new GameCore({ seed: 41 });
+  c.startRun();
+  c.debugSkipToWave(6);
+  const boss = c.spawnEnemy('boss');
+  boss.spawning = 0;
+  assert.equal(boss.phase, 1);
+  const p1 = Config.ENEMIES.boss.phasePatterns[1];
+  const p2 = Config.ENEMIES.boss.phasePatterns[2];
+  const p3 = Config.ENEMIES.boss.phasePatterns[3];
+  assert.deepEqual(p1, ['sweep', 'volley', 'charge'], '一阶段保留三招，不削弱开局首领');
+  assert.ok(p2.filter((k) => k === 'charge').length >= 2, '二阶段更多冲锋');
+  assert.ok(p3.indexOf('charge') === 0, '三阶段以冲锋起手');
+  assert.ok(Config.ENEMIES.boss.phaseCdMul[3] < Config.ENEMIES.boss.phaseCdMul[1], '阶段越高出招越密');
+
+  // 打到 55% → 进二阶段：横幅 + 暂停
+  c.events.length = 0;
+  boss.hp = boss.maxHp * 0.55;
+  c.update(0.016, {});
+  assert.equal(boss.phase, 2);
+  assert.ok(boss.phaseStop > 0, '阶段切换应有亮相暂停');
+  assert.ok(c.bossBanner > 0 && /第 2 阶段/.test(c.bossBannerText), c.bossBannerText);
+  assert.equal(c.events.filter((e) => e.type === 'bossPhase').length, 1);
+  // 暂停期间不移动、不出招
+  const x0 = boss.x;
+  const y0 = boss.y;
+  for (let i = 0; i < 12; i++) c.update(0.016, {});
+  assert.equal(boss.x, x0, '亮相期间首领不动');
+  assert.equal(boss.y, y0, '亮相期间首领不动');
+  // 暂停结束后继续追人
+  for (let i = 0; i < 40; i++) c.update(0.016, {});
+  assert.ok(Math.abs(boss.x - x0) + Math.abs(boss.y - y0) > 1, '亮相结束后恢复行动');
+});
