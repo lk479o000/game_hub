@@ -12,7 +12,7 @@
   'use strict';
 
   var CONFIG = {
-    version: '1.1.0',
+    version: '1.2.0',
     saveKey: 'slap-storm.save.v1',
     debugKey: '__SLAP_DEBUG__',
 
@@ -138,6 +138,29 @@
       rewards: [200, 320, 480, 700, 950, 1300, 1800],
       labels: ['开张', '回头客', '熟客', '金牌', '大主顾', '镇场', '风暴']
     },
+
+    // 新手 3 步：前 60 秒就给即时目标与金币，避免只会看自动巴掌
+    tutorial: [
+      { id: 'light', name: '补一掌', desc: '点按地台打出轻掌', reward: 100 },
+      { id: 'heavy', name: '蓄力重掌', desc: '长按 0.28 秒再松手', reward: 150 },
+      { id: 'clear1', name: '拿下首胜', desc: '通关第 1 关', reward: 250 }
+    ],
+
+    // 星途：按星星总数的一次性长线奖励（45★ 全收集）
+    starRoad: [
+      { stars: 8, gold: 600, name: '玄铁启程' },
+      { stars: 16, gold: 1500, name: '霓虹之上' },
+      { stars: 24, gold: 4000, name: '雨棚称王' },
+      { stars: 32, gold: 9000, name: '金库之主' },
+      { stars: 45, gold: 25000, name: '巨掌传说' }
+    ],
+
+    // 连击里程碑：只做表现反馈，不改经济公式
+    comboMilestones: [
+      { combo: 10, title: '手感来了', sub: '连击金币 ×1.15' },
+      { combo: 25, title: '拍到手软', sub: '连击金币 ×1.37' },
+      { combo: 50, title: '巴掌风暴', sub: '连击金币 ×1.75' }
+    ],
 
     // 抖音广告位：上线前把三个 adUnitId 换成后台真实值；本地 / 未发布走 Mock
     ads: {

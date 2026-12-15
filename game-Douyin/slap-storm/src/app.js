@@ -67,6 +67,7 @@
       nowMs: nowMs(),
       selectedLevel: 0,
       levelResult: null,
+      comboBanner: null,
       aim: null,
       mute: false,
       freeze: 0,
@@ -154,6 +155,7 @@
     this.state.screen = 'home';
     this.state.toasts = [];
     this.state.flash = {};
+    this.state.comboBanner = null;
     this.state.selectedLevel = 0;
     this.state.levelResult = null;
     this.state.offline = null;
@@ -314,6 +316,16 @@
         this.consumeEvents();
         this.save();
       }
+    } else if (b.action === 'claimStar') {
+      var starClaim = this.game.claimStarReward(Number(b.data));
+      if (starClaim.ok) {
+        this.audio.play('clear');
+        this.pushToast('星途奖励 · ' + starClaim.name, '+' + Economy.formatNumber(starClaim.gold) + ' 金币');
+        this.consumeEvents();
+        this.save();
+      } else if (starClaim.reason === 'locked') {
+        this.pushToast('星星还不够', '还差 ' + (starClaim.need - starClaim.stars) + ' 颗星');
+      }
     } else if (b.action === 'adDouble') {
       this.doubleClearReward();
     } else if (b.action === 'adOffline') {
@@ -405,6 +417,7 @@
     this.state.screen = 'home';
     this.state.modal = null;
     this.state.levelResult = null;
+    this.state.comboBanner = null;
     this.state.offline = null;
     this.state.offlineDoubled = false;
     this.state.aim = null;
@@ -518,6 +531,7 @@
     this.state.screen = 'play';
     this.state.modal = null;
     this.state.levelResult = null;
+    this.state.comboBanner = null;
     this.state.selectedLevel = index;
     this.state.aim = null;
     this.pointers = {};
@@ -676,6 +690,23 @@
       } else if (e.type === 'daily') {
         this.pushToast('第 ' + e.streak + ' 天签到 · ' + e.label,
           '+' + Economy.formatNumber(e.reward) + ' 金币');
+      } else if (e.type === 'tutorial') {
+        if (this.state.screen === 'play' && !this.state.modal) {
+          this.pushToast('新手任务 ' + e.done + '/' + e.total + ' · ' + e.name,
+            '+' + Economy.formatNumber(e.reward) + ' 金币' + (e.complete ? ' · 全部完成' : ''));
+        }
+        this.audio.play('upgrade');
+      } else if (e.type === 'comboMilestone') {
+        this.state.comboBanner = {
+          title: e.title, sub: e.sub, combo: e.combo, t: 0, life: 1.6
+        };
+        this.audio.play('crit');
+        this.state.freeze = Math.max(this.state.freeze, 0.06);
+      } else if (e.type === 'starRoadReady') {
+        this.pushToast('星途奖励可领 · ' + e.stars + '★',
+          '回首页「星途」领 ' + Economy.formatNumber(e.gold) + ' 金币');
+      } else if (e.type === 'starRoad') {
+        this.pushToast('星途 · ' + e.name, '+' + Economy.formatNumber(e.gold) + ' 金币');
       } else if (e.type === 'slap') {
         if (!e.empty) this.audio.play('slap');
       } else if (e.type === 'manual') {
@@ -718,6 +749,10 @@
     for (i = this.state.toasts.length - 1; i >= 0; i--) {
       this.state.toasts[i].t += dt;
       if (this.state.toasts[i].t >= this.state.toasts[i].life) this.state.toasts.splice(i, 1);
+    }
+    if (this.state.comboBanner) {
+      this.state.comboBanner.t += dt;
+      if (this.state.comboBanner.t >= this.state.comboBanner.life) this.state.comboBanner = null;
     }
     if (this.hold) {
       this.hold.t += dt;
@@ -810,6 +845,9 @@
         return v;
       },
       setSkin: function (id) { return self.game.setSkin(id); },
+      tutorial: function () { return self.game.tutorialStatus(); },
+      starRoad: function () { return self.game.starRoadStatus(); },
+      claimStar: function (stars) { return self.game.claimStarReward(stars); },
       save: function () { self.save(); return true; },
       reset: function () { self.resetProgress(); },
       snapshot: function () { return self.game.snapshot(); },

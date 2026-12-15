@@ -143,6 +143,32 @@
     return out;
   }
 
+  // 升级推荐：优先“现在买得起”，同档取最便宜的一行；都买不起时推荐最接近的。
+  // 只做 UI 引导，不改变任何数值与购买逻辑。
+  function recommend(upgrades, gold) {
+    var best = null;
+    for (var i = 0; i < ORDER.length; i++) {
+      var key = ORDER[i];
+      var level = upgrades ? upgrades[key] : 1;
+      if (isMax(key, level)) continue;
+      var price = cost(key, level);
+      var item = {
+        key: key,
+        price: price,
+        can: Number(gold) >= price,
+        gap: Math.max(0, price - Number(gold || 0))
+      };
+      if (!best) {
+        best = item;
+      } else if (item.can && !best.can) {
+        best = item;
+      } else if (item.can === best.can && item.price < best.price) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
   function formatNumber(input) {
     var n = Math.floor(Number(input) || 0);
     if (n < 0) return '-' + formatNumber(-n);
@@ -179,6 +205,7 @@
     value: value,
     isMax: isMax,
     freshUpgrades: freshUpgrades,
+    recommend: recommend,
     formatNumber: formatNumber,
     formatRate: formatRate
   };
