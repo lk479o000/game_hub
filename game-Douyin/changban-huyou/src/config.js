@@ -294,6 +294,21 @@
         cooldown: 3.4
       }
     },
+    // 号角兵：不输出，负责把周围敌军「催」起来（速度光环），逼玩家先点掉它
+    horn: {
+      key: 'horn',
+      name: '曹号角兵',
+      glyph: '号',
+      hp: 40,
+      speed: 52,
+      radius: 19,
+      score: 7,
+      color: '#7a5a2a',
+      contactPlayer: 5,
+      contactAdou: 1,
+      contactCd: 1.2,
+      aura: { radius: 128, speedMul: 1.08 }
+    },
     boss: {
       key: 'boss',
       name: '曹军都督',
@@ -359,7 +374,7 @@
       waveHeal: 12,
       companionHeal: 55,
       scoreMul: 0.8,
-      eliteChance: 0.06,
+      eliteChance: 0.08,
       ratingBonus: -6
     },
     {
@@ -376,7 +391,7 @@
       waveHeal: 6,
       companionHeal: 35,
       scoreMul: 1,
-      eliteChance: 0.11,
+      eliteChance: 0.22,
       ratingBonus: 0
     },
     {
@@ -393,7 +408,7 @@
       waveHeal: 4,
       companionHeal: 25,
       scoreMul: 1.4,
-      eliteChance: 0.15,
+      eliteChance: 0.20,
       ratingBonus: 6
     }
   ];
@@ -410,6 +425,7 @@
       { t: 14.5, type: 'archer', count: 2, gap: 0.8 }
     ],
     6: [
+      { t: 12.0, type: 'horn', count: 1 },
       { t: 13.0, type: 'shield', count: 2, gap: 1.2 },
       { t: 15.0, type: 'archer', count: 4, gap: 0.45 },
       { t: 18.0, type: 'charge', count: 3, gap: 0.5 },
@@ -428,14 +444,14 @@
     ],
     4: [
       { t: 8.0, type: 'archer', count: 4, gap: 0.45 },
-      { t: 10.0, type: 'spear', count: 4, gap: 0.35, hunter: true },
+      { t: 10.0, type: 'spear', count: 6, gap: 0.3, hunter: true },
       { t: 12.0, type: 'charge', count: 2, gap: 0.6 },
       // 本轮补偿：重击/眩晕给所有路线加了一份通用保命收益，用「多一队猎幼兵」补回来（不加敌人血量）
       { t: 13.5, type: 'spear', count: 3, gap: 0.35, hunter: true }
     ],
     5: [
-      { t: 15.5, type: 'spear', count: 6, gap: 0.25, hunter: true },
-      { t: 17.5, type: 'charge', count: 2, gap: 0.5 }
+      { t: 15.5, type: 'spear', count: 7, gap: 0.25, hunter: true },
+      { t: 17.5, type: 'charge', count: 3, gap: 0.5 }
     ]
   };
   var HARD_ADD = {

@@ -492,6 +492,20 @@
     this.emit('campShot', { x: camp.x, y: camp.y - 10, arrows: arrows });
   };
 
+  /** 列阵：不同兵种上下左右相邻即互相成阵，成阵越多伤害/射速越高（可读：连线 + 阵字） */
+  GameCore.prototype.updateFormations = function () {
+    var list = this.companions;
+    for (var i = 0; i < list.length; i++) list[i].formation = 0;
+    for (var a = 0; a < list.length; a++) {
+      for (var b = a + 1; b < list.length; b++) {
+        var A = list[a], B = list[b];
+        if (A.kind === B.kind) continue;
+        var dc = Math.abs(A.col - B.col), dr = Math.abs(A.row - B.row);
+        if (dc + dr === 1) { A.formation++; B.formation++; }
+      }
+    }
+  };
+
   GameCore.prototype.updateCompanions = function (dt) {
     if (!this.companions.length) return;
     var a = this.adou;
@@ -560,9 +574,10 @@
       }
       this.clampEntity(c);
       if (target && c.cd <= 0 && bestDist <= def.range) {
-        c.cd = def.interval * (this.stats.companionFireMul || 1);
+        c.cd = def.interval * (this.stats.companionFireMul || 1) / (1 + 0.06 * (c.formation || 0));
         c.flash = 0.14;
-        var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel) * (c.statMul || 1);
+        var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel) * (c.statMul || 1)
+          * (1 + 0.10 * (c.formation || 0));
         if (def.speed > 0) {
           var ang = Math.atan2(target.y - c.y, target.x - c.x);
           this.projectiles.push({
@@ -1679,7 +1694,7 @@
         continue;
       }
 
-      var speed = e.def.speed * (e.speedMul || 1);
+      var speed = e.def.speed * (e.speedMul || 1) * this.hornAuraMul(e);
       // 督战圈：圈内的敌军伤害更高——压力来自「圈」，不是血量
       if (this.banners && this.banners.length) {
         e.dmgMul = this.bannerNear(e) ? Config.BANNER.dmgMul : 1;
@@ -1698,6 +1713,20 @@
       this.hitCompanions(e);
     }
     this.enemies = this.enemies.filter(function (x) { return !x.dead; });
+  };
+
+  /** 号角兵光环：半径内的敌军移速加成（打掉号角=解除催促） */
+  GameCore.prototype.hornAuraMul = function (e) {
+    if (!e || e.type === 'horn') return 1;
+    var aura = Config.ENEMIES.horn && Config.ENEMIES.horn.aura;
+    if (!aura) return 1;
+    var r2 = aura.radius * aura.radius;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var h = this.enemies[i];
+      if (h.type !== 'horn' || h.dead || h.spawning > 0) continue;
+      if (dist2(h.x, h.y, e.x, e.y) < r2) return aura.speedMul;
+    }
+    return 1;
   };
 
   GameCore.prototype.targetIsAdou = function (e) {
