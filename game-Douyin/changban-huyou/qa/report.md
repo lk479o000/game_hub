@@ -1,6 +1,6 @@
 # 汉字特效 QA 报告 · 弓攻击
 
-- 生成时间：2026-12-15T02:47:32.517Z
+- 生成时间：2026-12-15T03:32:26.604Z
 - 结论：**PASS**（通过 21 / 失败 0）
 - 契约：`spec/vfx-contract.json`（`units.gong.states.attack`）
 - 复现：`NODE_PATH=<playwright> node scripts/qa-vfx.mjs`
@@ -27,8 +27,8 @@
 | 同屏同类特效不超过 20 | active=20 | active=20, after=20 | PASS | qa/shots/cap-20.png |
 | 第 21 个不新增（回收最旧实例） | recycled>=1 | recycled=1 | PASS | - |
 | 20 个特效的更新耗时 < 2ms | <2ms | 0.012ms | PASS | - |
-| 20 个特效的整帧耗时 < 33ms(30fps) | <33ms | 0.59ms | PASS | - |
-| 20 个同类特效真实帧率 >= 30 | >=30fps | 60fps (16.67ms) | PASS | - |
+| 20 个特效的整帧耗时 < 33ms(30fps) | <33ms | 0.89ms | PASS | - |
+| 20 个同类特效真实帧率 >= 30 | >=30fps | 54fps (18.52ms) | PASS | - |
 | 页面无运行时错误 | 0 errors | 0 | PASS | - |
 
 ## 截图
@@ -46,8 +46,8 @@
 ## 性能
 
 - 单帧特效更新（20 个同类）：0.012 ms
-- 整帧（含 Canvas 重绘）：0.59 ms
-- 真实帧率（持续 20 个同类特效）：60 fps（16.67 ms/帧）
+- 整帧（含 Canvas 重绘）：0.89 ms
+- 真实帧率（持续 20 个同类特效）：54 fps（18.52 ms/帧）
 - 对象池余量：arrow=1 / ink=6 / dust=0
 
 ## 复现命令

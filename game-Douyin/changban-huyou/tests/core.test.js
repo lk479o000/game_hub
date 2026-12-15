@@ -931,3 +931,121 @@ test('首领阶段切换：亮相暂停 + 阶段出招表解锁 + 横幅播报',
   for (let i = 0; i < 40; i++) c.update(0.016, {});
   assert.ok(Math.abs(boss.x - x0) + Math.abs(boss.y - y0) > 1, '亮相结束后恢复行动');
 });
+
+/* ---------------- 本轮：动作状态机 / 重击 / 眩晕 / 稀有度 ---------------- */
+
+function battle(seed) {
+  const c = new GameCore({ seed: seed || 909 });
+  c.startRun(seed || 909);
+  c.enemies = [];
+  c.projectiles = [];
+  c.spawnPlan = [{ t: 999, type: 'spear' }];
+  c.spawnIndex = 0;
+  c.player.x = 360; c.player.y = 700;
+  return c;
+}
+
+test('移动状态机：走 / 跑 / 转身 / 攻击 / 重击 都是独立状态且能切回来', () => {
+  const c = battle();
+  const p = c.player;
+  assert.equal(p.motion, 'idle');
+  sim(c, 0.2, { moveX: 1, moveY: 0 });
+  assert.equal(p.motion, 'walk', '默速移动 = 走');
+  // 加速 → 跑
+  c.stats.moveMul = 1.3;
+  sim(c, 0.3, { moveX: 1, moveY: 0 });
+  assert.equal(p.motion, 'run', '加速后 = 跑');
+  // 反向 → 转身（姿势立刻切，不插值）
+  sim(c, 1 / 60, { moveX: -1, moveY: 0 });
+  assert.equal(p.motion, 'turn', '朝向差 > 109° 播转身');
+  assert.ok(p.motionT < Config.MOTION.turnTime);
+  // 转身两步走完自动回走
+  sim(c, Config.MOTION.turnTime + 0.05, { moveX: -1, moveY: 0 });
+  assert.notEqual(p.motion, 'turn', '转身不应卡住');
+  // 停下 → 待机
+  sim(c, 0.5, {});
+  assert.equal(p.motion, 'idle');
+});
+
+test('重击：每 4 次抬枪一次，落点更大、带顿帧与眩晕', () => {
+  const c = battle();
+  const p = c.player;
+  const e = c.debugSpawnAt('spear', 360, 620);
+  e.spawning = 0;
+  e.hp = e.maxHp = 9999;
+  e.def = Object.assign({}, e.def, { speed: 0 });
+  const heavyEvents = [];
+  const slashEvents = [];
+  const stunEvents = [];
+  for (let i = 0; i < 60 * 8; i++) {
+    c.update(1 / 60, {});
+    c.drainEvents().forEach((ev) => {
+      if (ev.type === 'heavyWindup') heavyEvents.push(ev);
+      if (ev.type === 'heavySlash') slashEvents.push(ev);
+      if (ev.type === 'stun') stunEvents.push(ev);
+    });
+  }
+  assert.ok(slashEvents.length >= 1, `8 秒内至少一次重击，实际 ${slashEvents.length}`);
+  const h = Config.PLAYER.attack.heavy;
+  assert.equal(heavyEvents.length, slashEvents.length, '读招与落点一一对应');
+  assert.ok(slashEvents[0].arc > Config.PLAYER.attack.arc, '重击扇面更宽');
+  assert.ok(slashEvents[0].range > Config.PLAYER.attack.range, '重击射程更远');
+  assert.ok(slashEvents[0].stunned >= 1, '重击应打出眩晕');
+  assert.ok(stunEvents.length >= 1 && stunEvents[0].duration > 0, '眩晕有可读时长');
+  // 眩晕期间敌人不动
+  assert.ok(c.applyStun(e, h.stun));
+  const x0 = e.x, y0 = e.y;
+  for (let i = 0; i < 20; i++) c.update(1 / 60, {});
+  assert.equal(e.x, x0, '眩晕期间不移动');
+  assert.equal(e.y, y0, '眩晕期间不移动');
+});
+
+test('眩晕可打断盾卫盾击读招；首领只吃短硬直、不吃打断', () => {
+  const c = battle(1234);
+  const shield = c.debugSpawnAt('shield', 360, 640);
+  shield.spawning = 0;
+  shield.windup = shield.def.slam.windup;
+  assert.ok(c.applyStun(shield, 1.2), '盾卫可被眩晕');
+  assert.equal(shield.windup, 0, '读招被打断');
+  assert.ok(shield.stun > 0 && shield.stun < 1.2, '重甲只吃部分眩晕');
+
+  const boss = c.debugSpawnAt('boss', 360, 300);
+  boss.spawning = 0;
+  boss.phaseStop = 1;
+  assert.equal(c.applyStun(boss, 2), false, '亮相期间免疫控制');
+  boss.phaseStop = 0;
+  assert.ok(c.applyStun(boss, 2));
+  assert.ok(boss.stun <= Config.PLAYER.attack.heavy.bossStun, '首领取硬直而非完全眩晕');
+});
+
+test('稀有度：白绿蓝橙红彩 六档，出阵加军功、伤害更高、合成取较高档', () => {
+  const tiers = Config.RARITY.tiers;
+  assert.equal(tiers.length, 6);
+  assert.deepEqual(tiers.map((t) => t.short), ['白', '绿', '蓝', '橙', '红', '彩']);
+  for (let i = 1; i < tiers.length; i++) {
+    assert.ok(tiers[i].stat > tiers[i - 1].stat, '品阶越高伤害越高');
+    assert.ok(tiers[i].score > tiers[i - 1].score, '品阶越高军功越高');
+  }
+  // 掉落权重随波次上移：高阶概率递增
+  const high = (w) => w[4] + w[5];
+  assert.ok(high(Config.RARITY.weights[6]) > high(Config.RARITY.weights[1]), '后期更容易出高阶');
+
+  const c = battle();
+  c.coins = 999;
+  c.tray = [null, null, null, null];
+  c.addTile('dao');
+  c.tray[0].level = 2;
+  c.tray[0].rarity = 4;
+  const score0 = c.score;
+  const ok = c.placeCompanion(0, 2, 3);
+  assert.ok(ok.ok);
+  assert.equal(c.companions[0].rarity, 4);
+  assert.equal(c.score, score0 + tiers[4].score, '出阵即加军功');
+  assert.ok(c.companions[0].maxHp > Config.COMPANION.hp, '高阶血量略高');
+
+  // 合成取较高稀有度，但不额外升阶
+  c.tray = [{ kind: 'dao', level: 1, rarity: 1 }, { kind: 'dao', level: 1, rarity: 3 }, null, null];
+  assert.ok(c.mergeTray(0, 1));
+  assert.equal(c.tray[1].rarity, 3, '合成取较高档');
+  assert.equal(c.tray[1].level, 2, '合成只升等级');
+});

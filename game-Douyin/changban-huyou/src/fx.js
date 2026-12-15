@@ -88,7 +88,7 @@
   };
 
   /** 伤害数字：同目标短时间内的数字合并，并限制同屏数量，避免刷屏 */
-  Fx.prototype.addDamageFloater = function (x, y, amount, crit) {
+  Fx.prototype.addDamageFloater = function (x, y, amount, crit, heavy) {
     if (this.settings && this.settings.damage === false) return;
     var i;
     for (i = this.floaters.length - 1; i >= 0; i--) {
@@ -96,9 +96,10 @@
       if (f.kind !== 'damage' || f.life < 0.25) continue;
       if (Math.hypot(f.x - x, f.y - y) > 34) continue;
       f.amount += amount;
-      f.text = String(f.amount);
+      f.heavy = f.heavy || heavy;
+      f.text = (f.heavy ? '重' : '') + f.amount;
       f.crit = f.crit || crit;
-      f.size = Math.min(38, (f.crit ? 30 : 23) + Math.min(8, f.amount / 45));
+      f.size = Math.min(44, (f.heavy ? 34 : f.crit ? 30 : 23) + Math.min(8, f.amount / 45));
       f.life = f.maxLife = 0.7;
       return;
     }
@@ -107,10 +108,10 @@
       if (this.floaters[i].kind === 'damage') count++;
     }
     if (count >= 6) return;
-    this.addFloater(x, y, String(amount), {
-      color: crit ? '#b13a24' : '#2c211a',
-      size: crit ? 32 : 23,
-      bold: crit,
+    this.addFloater(x, y, (heavy ? '重' : '') + amount, {
+      color: heavy ? '#8f2c20' : crit ? '#b13a24' : '#2c211a',
+      size: heavy ? 34 : crit ? 32 : 23,
+      bold: crit || heavy,
       kind: 'damage',
       amount: amount,
       crit: crit
@@ -142,12 +143,42 @@
           if (ev.hits) this.addShake(2.5);
           break;
         case 'damage':
-          this.addDamageFloater(ev.x, ev.y, ev.amount, ev.crit);
-          this.addParticles(ev.x, ev.y + 10, ev.crit ? 7 : 3, {
-            color: ev.crit ? '#8f2c20' : 'rgba(52,38,28,0.7)',
-            speedMax: 120, sizeMax: 5, lifeMax: 0.4, gravity: 240
+          this.addDamageFloater(ev.x, ev.y, ev.amount, ev.crit, ev.heavy);
+          this.addParticles(ev.x, ev.y + 10, ev.heavy ? 11 : ev.crit ? 7 : 3, {
+            color: ev.heavy ? '#8f2c20' : ev.crit ? '#8f2c20' : 'rgba(52,38,28,0.7)',
+            speedMax: ev.heavy ? 210 : 120, sizeMax: ev.heavy ? 8 : 5,
+            lifeMax: 0.4, gravity: 240
           });
-          if (ev.crit) this.addShake(4);
+          if (ev.heavy) {
+            this.addRing(ev.x, ev.y + 6, 8, 46, { color: 'rgba(163,52,42,0.65)', life: 0.26, width: 5 });
+            this.addShake(8);
+          } else if (ev.crit) this.addShake(4);
+          break;
+        case 'heavyWindup':
+          this.addRing(ev.x, ev.y, 20, 34, { color: 'rgba(224,181,88,0.55)', life: 0.18, width: 3 });
+          break;
+        case 'heavySlash':
+          this.slashes.push({
+            x: ev.x, y: ev.y, angle: ev.angle, range: ev.range || 120,
+            arc: ev.arc || 2.6, life: 0.26, maxLife: 0.26, heavy: true
+          });
+          this.addParticles(ev.x + Math.cos(ev.angle) * 46, ev.y + Math.sin(ev.angle) * 46,
+            ev.hits ? 12 : 4, {
+              color: 'rgba(120,60,30,0.7)', speedMax: 240, sizeMax: 7, lifeMax: 0.4, gravity: 60
+            });
+          this.addRing(ev.x, ev.y, 26, 108, { color: 'rgba(198,151,63,0.7)', life: 0.32, width: 6 });
+          if (ev.hits) this.addShake(12);
+          break;
+        case 'stun':
+          this.addRing(ev.x, ev.y, 16, 44, { color: 'rgba(200,161,58,0.8)', life: 0.3, width: 4 });
+          this.addParticles(ev.x, ev.y - 14, 4, {
+            color: 'rgba(200,161,58,0.9)', speedMax: 90, sizeMax: 4, lifeMax: 0.45, gravity: -40
+          });
+          break;
+        case 'footstep':
+          this.addParticles(ev.x, ev.y + 16, 1, {
+            color: 'rgba(120,96,70,0.45)', speedMax: ev.run ? 52 : 30, sizeMax: 3.4, lifeMax: 0.26, gravity: -6
+          });
           break;
         case 'enemyDeath':
           this.addParticles(ev.x, ev.y, ev.boss ? 34 : ev.enemyType === 'shield' ? 16 : 10, {
@@ -353,15 +384,15 @@
       ctx.translate(s.x, s.y);
       ctx.rotate(s.angle);
       ctx.globalAlpha = (1 - t) * 0.85;
-      ctx.strokeStyle = '#fbf2dc';
-      ctx.lineWidth = 9 * (1 - t * 0.5);
+      ctx.strokeStyle = s.heavy ? '#f6dfa4' : '#fbf2dc';
+      ctx.lineWidth = (s.heavy ? 14 : 9) * (1 - t * 0.5);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(0, 0, s.range * (0.72 + t * 0.35), -s.arc / 2, s.arc / 2);
       ctx.stroke();
       ctx.globalAlpha = (1 - t) * 0.5;
-      ctx.strokeStyle = '#8fa9bd';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = s.heavy ? '#c8901f' : '#8fa9bd';
+      ctx.lineWidth = s.heavy ? 5 : 3;
       ctx.beginPath();
       ctx.arc(0, 0, s.range * (0.62 + t * 0.34), -s.arc / 2, s.arc / 2);
       ctx.stroke();

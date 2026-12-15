@@ -36,6 +36,8 @@
     options = options || {};
     this.seed = options.seed || 20260307;
     this.rng = Rng.create(this.seed);
+    // 稀有度用独立随机流：不让「掉落品阶」的变化扰动战斗随机（出怪列、暴击）
+    this.rarityRng = Rng.create((this.seed ^ 0x5bd1e995) >>> 0);
     this.events = [];
     this.state = 'menu';
     this.time = 0;
@@ -142,7 +144,14 @@
       shieldCd: 0,
       tauntCd: 0,
       moveX: 0, moveY: 0,
-      walkPhase: 0
+      walkPhase: 0,
+      // 移动状态机（idle / walk / run / sprint / turn / attack / heavy）
+      motion: 'idle', prevMotion: 'idle', motionT: 0,
+      stepPhase: 0, stepIndex: 0,
+      attackPose: 0,
+      heavyStrikeT: 0,
+      heavy: null,
+      attackSeq: 0
     };
     this.adou = {
       x: Config.ADOU.camp.x, y: Config.ADOU.camp.y, radius: Config.ADOU.radius,
@@ -150,9 +159,9 @@
       invuln: 0, regenCd: Config.ADOU.regenInterval || 35
     };
     // 开局给两张兵符，玩家第一眼就能看懂合成
-    this.tray[0] = { kind: this.rngTileKind(), level: 1 };
-    this.tray[1] = { kind: this.tray[0].kind, level: 1 };
-    this.tray[2] = { kind: this.rngTileKind(), level: 1 };
+    this.tray[0] = { kind: this.rngTileKind(), level: 1, rarity: this.rollRarity() };
+    this.tray[1] = { kind: this.tray[0].kind, level: 1, rarity: this.tray[0].rarity };
+    this.tray[2] = { kind: this.rngTileKind(), level: 1, rarity: this.rollRarity() };
   };
 
   GameCore.prototype.emit = function (type, data) {
@@ -188,12 +197,33 @@
   GameCore.prototype.addTile = function (kind) {
     for (var i = 0; i < this.tray.length; i++) {
       if (!this.tray[i]) {
-        this.tray[i] = { kind: kind || this.rngTileKind(), level: 1 };
-        this.emit('tileAdd', { slot: i, kind: this.tray[i].kind });
+        var rarity = this.rollRarity();
+        this.tray[i] = { kind: kind || this.rngTileKind(), level: 1, rarity: rarity };
+        this.emit('tileAdd', { slot: i, kind: this.tray[i].kind, rarity: rarity });
         return i;
       }
     }
     return -1;
+  };
+
+  /** 稀有度抽取：权重随波次上移，第 6 波才可能见到传说/无双 */
+  GameCore.prototype.rollRarity = function () {
+    var table = Config.RARITY.weights;
+    var w = table[clamp(this.wave || 1, 1, 6)] || table[1];
+    var total = 0;
+    var i;
+    for (i = 0; i < w.length; i++) total += w[i];
+    var r = (this.rarityRng || this.rng).next() * total;
+    for (i = 0; i < w.length; i++) {
+      r -= w[i];
+      if (r <= 0) return i;
+    }
+    return 0;
+  };
+
+  GameCore.prototype.rarityTier = function (idx) {
+    var tiers = Config.RARITY.tiers;
+    return tiers[clamp(idx || 0, 0, tiers.length - 1)];
   };
 
   GameCore.prototype.updateTray = function (dt) {
@@ -211,9 +241,12 @@
     var a = this.tray[i], b = this.tray[j];
     if (!a || !b || a.kind !== b.kind) return false;
     if (a.level !== b.level || a.level >= Config.MERGE.maxLevel) return false;
-    this.tray[j] = { kind: a.kind, level: a.level + 1 };
+    // 合成只升等级、稀有度取两者较高者：Brotato 把「同阶合成」和「升阶」绑在一起，
+    // 我们已经有等级这条线，再把稀有度也往上推会变成双重收益。
+    var rarity = Math.max(a.rarity || 0, b.rarity || 0);
+    this.tray[j] = { kind: a.kind, level: a.level + 1, rarity: rarity };
     this.tray[i] = null;
-    this.emit('tileMerge', { slot: j, kind: a.kind, level: a.level + 1 });
+    this.emit('tileMerge', { slot: j, kind: a.kind, level: a.level + 1, rarity: rarity });
     return true;
   };
 
@@ -279,11 +312,16 @@
     var t = this.tray[slotIndex];
     var def = Config.TILE_KINDS[t.kind];
     var pos = this.cellCenter(col, row);
+    var tier = this.rarityTier(t.rarity || 0);
+    var baseHp = Config.COMPANION.hp + (t.level - 1) * Config.COMPANION.hpPerLevel;
+    var maxHp = Math.round(baseHp * (1 + (tier.stat - 1) * Config.RARITY.hpStatFactor));
     var companion = {
       id: ++this.companionSeq,
       kind: t.kind,
       glyph: def.glyph,
       level: t.level,
+      rarity: t.rarity || 0,
+      statMul: tier.stat,
       col: col, row: row,
       role: check.role,
       x: pos.x, y: pos.y,
@@ -294,17 +332,23 @@
       flash: 0,
       stagger: 0,
       interceptCd: 0,
-      maxHp: Config.COMPANION.hp + (t.level - 1) * Config.COMPANION.hpPerLevel,
-      hp: Config.COMPANION.hp + (t.level - 1) * Config.COMPANION.hpPerLevel,
+      maxHp: maxHp,
+      hp: maxHp,
       hitFlash: 0,
       lastHurt: 99,
-      down: 0
+      down: 0,
+      // 友军移动状态机：idle / advance / run / turn / attack / hurt / stagger
+      motion: 'idle', prevMotion: 'idle', motionT: 0,
+      stepPhase: 0, stepIndex: 0
     };
     this.companions.push(companion);
     this.tray[slotIndex] = null;
+    // 稀有度接入军功：高阶兵符出阵当场加军功，让「颜色变好」不只体现在伤害上
+    if (tier.score > 0) this.score += tier.score;
     this.emit('tileDeploy', {
       kind: t.kind, level: t.level, x: pos.x, y: pos.y,
       col: col, row: row, role: check.role,
+      rarity: companion.rarity, rarityName: tier.name, rarityScore: tier.score,
       roleName: Config.COMPANION.roleMeta[check.role].name
     });
     return { ok: true, reason: 'ok', role: check.role, companion: companion };
@@ -452,6 +496,7 @@
     var a = this.adou;
     for (var i = this.companions.length - 1; i >= 0; i--) {
       var c = this.companions[i];
+      var prevX = c.x, prevY = c.y, prevFace = c.face;
       // 溃散：短暂停留后离场，格子空出来
       if (c.down) {
         c.down -= dt;
@@ -478,6 +523,8 @@
       // 挡刀之后会踉跄一小段，这段时间不能射击，也不能再挡
       if (c.stagger > 0) {
         c.stagger = Math.max(0, c.stagger - dt);
+        this.setMotion(c, 'stagger');
+        this.advanceMotion(c, dt);
         continue;
       }
       c.cd -= dt;
@@ -514,7 +561,7 @@
       if (target && c.cd <= 0 && bestDist <= def.range) {
         c.cd = def.interval * (this.stats.companionFireMul || 1);
         c.flash = 0.14;
-        var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel);
+        var dmg = def.damage * (1 + (c.level - 1) * Config.COMPANION.damagePerLevel) * (c.statMul || 1);
         if (def.speed > 0) {
           var ang = Math.atan2(target.y - c.y, target.x - c.x);
           this.projectiles.push({
@@ -535,6 +582,19 @@
           });
         }
       }
+      // 友军状态机：受击 > 开火 > 转身 > 推进 > 待机（顺序即优先级）
+      var moved = Math.abs(c.x - prevX) + Math.abs(c.y - prevY);
+      var M = Config.MOTION;
+      if (c.hitFlash > 0) this.setMotion(c, 'hurt');
+      else if (c.flash > 0) this.setMotion(c, 'attack');
+      else if (angleDiff(c.face, prevFace) > M.turnAngle) this.setMotion(c, 'turn');
+      else if (moved > M.advanceEps) this.setMotion(c, moved / Math.max(0.0001, dt) >= Config.PLAYER.speed * M.runSpeedMul ? 'run' : 'advance');
+      else if (c.motion !== 'turn') this.setMotion(c, 'idle');
+      if (c.motion === 'turn' && c.motionT >= M.turnTime) {
+        c.motion = 'idle';
+        c.motionT = 0;
+      }
+      this.advanceMotion(c, dt);
     }
   };
 
@@ -651,6 +711,7 @@
     if (seed != null) {
       this.seed = seed;
       this.rng = Rng.create(seed);
+      this.rarityRng = Rng.create((seed ^ 0x5bd1e995) >>> 0);
     }
     this.resetRunState();
     this.state = 'battle';
@@ -875,6 +936,12 @@
     if (!(dt > 0)) return;
     if (dt > 0.05) dt = 0.05;
     input = input || {};
+    // 顿帧：重击命中时整场停 3~4 帧，把「这一下比平时重」写进时间轴
+    // （Guilty Gear Xrd 轻攻击停 7 帧、重攻击停 10 帧，这里按 60fps 折算成 0.07s）
+    if (this.hitStop > 0) {
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      return;
+    }
     this.time += dt;
     this.waveTime += dt;
     if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt);
@@ -894,11 +961,50 @@
     this.checkProgress(dt);
   };
 
+  /**
+   * 切换动作状态：不做过渡插值，切过去就是新姿势（切换零卡顿）。
+   * 返回 true 表示真的换了态，调用方据此播一次性反馈。
+   */
+  GameCore.prototype.setMotion = function (unit, next) {
+    if (!unit || unit.motion === next) return false;
+    unit.prevMotion = unit.motion || 'idle';
+    unit.motion = next;
+    unit.motionT = 0;
+    if (next === 'walk' || next === 'run' || next === 'advance') {
+      unit.stepPhase = 0;
+      unit.stepIndex = 0;
+    }
+    return true;
+  };
+
+  /** 步伐推进：走到第 N 步时发一次 footstep（尘土/脚印由表现层消费） */
+  GameCore.prototype.advanceMotion = function (unit, dt) {
+    if (!unit) return;
+    unit.motionT = (unit.motionT || 0) + dt;
+    var m = unit.motion;
+    if (m !== 'walk' && m !== 'run' && m !== 'advance') return;
+    var M = Config.MOTION;
+    var run = m === 'run';
+    var iv = run ? M.stepIntervalRun : M.stepIntervalWalk;
+    var total = run ? M.runSteps : M.walkSteps;
+    unit.stepPhase = (unit.stepPhase || 0) + dt;
+    if (unit.stepPhase >= iv) {
+      unit.stepPhase -= iv;
+      unit.stepIndex = ((unit.stepIndex || 0) + 1) % total;
+      this.emit('footstep', {
+        x: unit.x, y: unit.y, step: unit.stepIndex, run: run,
+        unit: unit.kind || 'player'
+      });
+    }
+  };
+
   GameCore.prototype.updatePlayer = function (dt, input) {
     var p = this.player;
     var st = this.stats;
 
     p.attackCd -= dt;
+    p.attackPose = Math.max(0, (p.attackPose || 0) - dt);
+    p.heavyStrikeT = Math.max(0, (p.heavyStrikeT || 0) - dt);
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.shieldCd = Math.max(0, p.shieldCd - dt);
     p.tauntCd = Math.max(0, p.tauntCd - dt);
@@ -923,6 +1029,18 @@
     var len = Math.sqrt(ax * ax + ay * ay);
     if (len > 1) { ax /= len; ay /= len; len = 1; }
 
+    // 重击抬枪：读招期间不能出手，但可以走位——所以「重击」是有代价的强招
+    if (p.heavy) {
+      p.heavy.t -= dt;
+      this.setMotion(p, 'heavy');
+      this.advanceMotion(p, dt);
+      if (p.heavy.t <= 0) {
+        var heavyAngle = p.heavy.angle;
+        p.heavy = null;
+        this.executeHeavy(heavyAngle);
+      }
+    }
+
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
       var step = Config.PLAYER.dash.speed * dt;
@@ -931,6 +1049,7 @@
       this.dashDamage();
       this.emit('dashTrail', { x: p.x, y: p.y, angle: Math.atan2(p.dashDirY, p.dashDirX) });
       this.clampEntity(p);
+      this.setMotion(p, 'sprint');
       if (p.dashTimer <= 0) {
         p.dashTimer = 0;
         p.dashHits = null;
@@ -944,14 +1063,35 @@
       p.moveX = ax;
       p.moveY = ay;
       p.walkPhase += dt * 9;
-      if (p.attackCd > 0.05) p.face = Math.atan2(ay, ax);
+      var wantFace = Math.atan2(ay, ax);
+      if (p.attackPose <= 0 && !p.heavy) {
+        // 转身：朝向差超过 109° 才播，且姿势立即切过去（不做插值）
+        if (angleDiff(wantFace, p.face) > Config.MOTION.turnAngle) {
+          p.face = wantFace;
+          if (this.setMotion(p, 'turn')) this.emit('turn', { x: p.x, y: p.y, from: p.prevMotion });
+        } else {
+          p.face = wantFace;
+        }
+      }
+      if (!p.heavy && p.attackPose <= 0 && p.motion !== 'turn') {
+        var ratio = speed / Config.PLAYER.speed;
+        this.setMotion(p, ratio >= Config.MOTION.runSpeedMul ? 'run' : 'walk');
+      }
       this.clampEntity(p);
     } else {
       p.moveX = 0;
       p.moveY = 0;
+      if (!p.heavy && p.attackPose <= 0 && p.motion !== 'turn') this.setMotion(p, 'idle');
     }
+    // 转身两步走完自动回到走/跑/待机，避免卡在转身姿势
+    if (p.motion === 'turn' && p.motionT >= Config.MOTION.turnTime) {
+      p.motion = 'idle';
+      p.motionT = 0;
+      if (len > 0.08) this.setMotion(p, Config.PLAYER.speed * st.moveMul / Config.PLAYER.speed >= Config.MOTION.runSpeedMul ? 'run' : 'walk');
+    }
+    if (p.motion !== 'heavy' && p.motion !== 'attack' && p.motion !== 'sprint') this.advanceMotion(p, dt);
 
-    if (p.attackCd <= 0) this.autoAttack();
+    if (!p.heavy && p.attackCd <= 0) this.autoAttack();
   };
 
   GameCore.prototype.clampEntity = function (e) {
@@ -993,6 +1133,22 @@
     var angle = Math.atan2(target.y - p.y, target.x - p.x);
     p.face = angle;
     p.attackCd = Config.PLAYER.attack.interval / st.attackSpeedMul;
+    p.attackSeq = (p.attackSeq || 0) + 1;
+
+    // 重击：每 4 次横扫抬一次枪。先亮读招弧，再打出「大数字 + 长顿帧 + 眩晕」。
+    var hcfg = Config.PLAYER.attack.heavy;
+    if (hcfg && p.attackSeq % hcfg.every === 0) {
+      p.heavy = { t: hcfg.windup, angle: angle, targetId: target.id };
+      this.setMotion(p, 'heavy');
+      this.emit('heavyWindup', {
+        x: p.x, y: p.y, angle: angle,
+        range: range * hcfg.rangeMul, arc: arc + hcfg.arcBonus, time: hcfg.windup
+      });
+      return;
+    }
+
+    this.setMotion(p, 'attack');
+    p.attackPose = Config.MOTION.attackPose;
 
     var hits = 0;
     for (var j = 0; j < this.enemies.length; j++) {
@@ -1030,6 +1186,83 @@
       this.damageEnemy(e, amount, { crit: false, knockback: 0, source: 'splash' });
     }
     if (idx >= 0) this.emit('splash', { x: center.x, y: center.y, radius: radius, source: center.id });
+  };
+
+  /**
+   * 重击落点：更宽的扇面 + 更高伤害 + 强制击退 + 对小兵附加眩晕。
+   * 表现上必须比普通横扫更「重」：专属事件、更长顿帧、更大的伤害数字。
+   */
+  GameCore.prototype.executeHeavy = function (angle) {
+    var p = this.player;
+    var st = this.stats;
+    var h = Config.PLAYER.attack.heavy;
+    var range = Config.PLAYER.attack.range * st.rangeMul * h.rangeMul;
+    var arc = Config.PLAYER.attack.arc + st.arcBonus + h.arcBonus;
+    var hits = 0;
+    var stunned = 0;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (e.spawning > 0 || e.dead) continue;
+      var d = dist(p.x, p.y, e.x, e.y);
+      if (d > range + e.radius) continue;
+      var ea = Math.atan2(e.y - p.y, e.x - p.x);
+      if (d > 46 && angleDiff(ea, angle) > arc / 2) continue;
+      var crit = this.rng.next() < st.critChance;
+      var dmg = Config.PLAYER.attack.damage * st.damageMul * h.mul * (crit ? st.critMul : 1);
+      this.damageEnemy(e, dmg, {
+        crit: crit, heavy: true,
+        knockback: h.knockback, angle: angle, source: 'heavy'
+      });
+      if (this.applyStun(e, h.stun)) stunned++;
+      if (st.splashMul > 0 && st.splashRadius > 0) {
+        this.splashDamage(e, dmg * st.splashMul, st.splashRadius);
+      }
+      hits++;
+    }
+    p.attackPose = Config.MOTION.heavyPose;
+    p.heavyStrikeT = Config.MOTION.heavyPose;
+    this.setMotion(p, 'attack');
+    // 顿帧只在真的打到人时给，避免空挥也卡一下
+    if (hits > 0) this.hitStop = Math.max(this.hitStop, h.hitStop);
+    this.emit('heavySlash', {
+      x: p.x, y: p.y, angle: angle, range: range, arc: arc,
+      hits: hits, stunned: stunned, crit: false
+    });
+    return { hits: hits, stunned: stunned };
+  };
+
+  /**
+   * 眩晕：小兵完全停手，盾卫因重甲只吃 60%，首领只吃短硬直且不吃打断。
+   * 打断是这一招最可读的收益——盾卫盾击/轻骑冲锋的读招会被当场取消。
+   */
+  GameCore.prototype.applyStun = function (e, seconds) {
+    if (!e || e.dead || !(seconds > 0)) return false;
+    if (e.type === 'boss' && (e.phaseStop || 0) > 0) return false;
+    var h = Config.PLAYER.attack.heavy;
+    var dur = e.type === 'boss' ? Math.min(seconds, h.bossStun) : seconds;
+    if (e.def.armor) dur *= h.armorStunMul;
+    var interrupted = false;
+    if (e.type !== 'boss') {
+      if (e.windup > 0) { e.windup = 0; interrupted = true; }
+      if (e.chargeState === 'windup') {
+        e.chargeState = '';
+        e.chargeWindup = 0;
+        e.chargeCd = Math.max(e.chargeCd || 0, 1.2);
+        interrupted = true;
+      }
+    }
+    if (!(e.stun > 0)) {
+      e.stun = dur;
+      e.stunMax = dur;
+    } else {
+      e.stun = Math.max(e.stun, dur);
+      e.stunMax = Math.max(e.stunMax || 0, e.stun);
+    }
+    this.emit('stun', {
+      x: e.x, y: e.y, eid: e.id, enemyType: e.type,
+      duration: +dur.toFixed(2), interrupted: interrupted
+    });
+    return true;
   };
 
   GameCore.prototype.useSkill = function (name) {
@@ -1217,6 +1450,8 @@
       preferAdou: !!hunter || this.rng.next() < (diff.hunterChance != null ? diff.hunterChance : 0.25),
       phase: 1,
       dead: false,
+      stun: 0,
+      stunMax: 0,
       banner: type === 'boss' ? 1 : 0
     };
     this.enemies.push(e);
@@ -1257,6 +1492,14 @@
       }
 
       if (e.banner > 0) e.banner = Math.max(0, e.banner - dt);
+
+      // 眩晕：不动、不出招；击退余速仍会把人推出去，读起来就是「被砸停了」
+      if (e.stun > 0) {
+        e.stun = Math.max(0, e.stun - dt);
+        e.stunMax = Math.max(0, (e.stunMax || 0) - dt);
+        this.clampEntity(e);
+        continue;
+      }
 
       var speed = e.def.speed * (e.speedMul || 1);
       if (st.slowAura > 0 && dist2(e.x, e.y, a.x, a.y) < 170 * 170) {
@@ -1753,6 +1996,7 @@
       eid: e.id,
       amount: Math.max(1, Math.round(dealt)),
       crit: !!opts.crit,
+      heavy: !!opts.heavy,
       enemyType: e.type,
       dead: e.hp <= 0
     });
@@ -1920,13 +2164,24 @@
       tauntCd: this.player ? this.player.tauntCd : 0,
       tauntActive: this.tauntTimer > 0,
       coins: this.coins,
-      tray: this.tray.map(function (t) { return t ? { kind: t.kind, level: t.level } : null; }),
+      tray: this.tray.map(function (t) {
+        if (!t) return null;
+        var tier = Config.RARITY.tiers[clamp(t.rarity || 0, 0, Config.RARITY.tiers.length - 1)];
+        return { kind: t.kind, level: t.level, rarity: t.rarity || 0, rarityName: tier.name, rarityColor: tier.border };
+      }),
       trayTimer: this.trayTimer,
+      playerMotion: this.player ? this.player.motion : 'idle',
+      playerHeavy: this.player && this.player.heavy ? +this.player.heavy.t.toFixed(2) : 0,
+      heavySeq: this.player ? (this.player.attackSeq || 0) % Config.PLAYER.attack.heavy.every : 0,
+      stunnedEnemies: this.enemies.filter(function (e) { return !e.dead && e.stun > 0; }).length,
       companions: this.companions.map(function (c) {
+        var tier = Config.RARITY.tiers[clamp(c.rarity || 0, 0, Config.RARITY.tiers.length - 1)];
         return {
           id: c.id, kind: c.kind, level: c.level,
           col: c.col, row: c.row, role: c.role,
           roleName: (Config.COMPANION.roleMeta[c.role] || {}).name || '',
+          rarity: c.rarity || 0, rarityName: tier.name, rarityColor: tier.border,
+          motion: c.motion || 'idle',
           stagger: +(c.stagger || 0).toFixed(2),
           hp: Math.round(c.hp), maxHp: c.maxHp,
           hpPct: +(c.hp / c.maxHp).toFixed(3),

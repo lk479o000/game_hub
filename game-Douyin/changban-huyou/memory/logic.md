@@ -54,3 +54,12 @@
 - `e.speedMul = 0` 会被 `(e.speedMul || 1)` 当成 1；测试里要「原地敌人」得用 `0.0001`。
 - 营地格 = `core.campCell()`（阿斗站位所在格），出阵要判非法；不要用固定 `(2,4)` 写死。
 - 机器人经营策略必须和测试共用 `tests/bot-lib.js`，否则「路线对比」会混入操作差异。
+
+## 已确认（动作/手感轮）
+
+- 移动状态机：`core.setMotion(unit, next)` 只做「立即切换 + 重置 motionT/stepPhase」，不做插值；`core.advanceMotion(unit, dt)` 负责推进 motionT 并在走/跑的第 N 步发 `footstep`。
+- 玩家状态在 `updatePlayer` 里按「突刺 > 重击 > 转身 > 走/跑/待机」的优先级落定；转身 0.14s 后必须自动回退，否则会卡在转身姿势。
+- 重击：`autoAttack` 里 `attackSeq % heavy.every === 0` 时只发 `heavyWindup` 并挂 `p.heavy`，真正伤害在 `executeHeavy`；`p.heavy` 存在期间 `updatePlayer` 不再调用 `autoAttack`（读招不能出手，但可以走位）。
+- 眩晕：`applyStun` 只改 `e.stun/stunMax` 并打断 windup/chargeWindup；`updateEnemies` 在推进 AI 前 `if (e.stun > 0) continue`，所以眩晕天然「不动不出招」，不需要在各 AI 函数里各加一份判断。
+- `hitStop` 是 `update()` 开头的早退（整场冻结 3~4 帧），只在重击真的命中时设置。
+- 稀有度：`rarityRng` 独立随机流；`RARITY` 只改友军伤害/血量与出阵军功，不碰赵云；合成取 `max(rarity)`。

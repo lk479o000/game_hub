@@ -242,6 +242,23 @@
       addTone(b, sr, { freq: 165, sweep: 20, dur: 0.32, gain: 0.14, type: 'square', start: 0.06, release: 0.26 });
       addNoise(b, sr, { dur: 0.5, gain: 0.16, lowpass: 0.16, decay: 1.6 });
       return b;
+    },
+    // 重击：更低更闷的一记，前面留一小段「抬枪」的空拍，听感上比普通横扫重一档
+    heavy: function (sr) {
+      var b = makeBuffer(0.34, sr);
+      addNoise(b, sr, { dur: 0.1, gain: 0.1, lowpass: 0.9, decay: 5 });
+      addThump(b, sr, 0.05, 0.6);
+      addTone(b, sr, { freq: 96, sweep: -46, dur: 0.24, gain: 0.34, type: 'saw', start: 0.05, release: 0.2 });
+      addTone(b, sr, { freq: 620, sweep: -380, dur: 0.12, gain: 0.12, type: 'triangle', start: 0.05, release: 0.1 });
+      return b;
+    },
+    // 眩晕：短促的金属「铛」，和重击区分开，玩家能听出「这一下打停了」
+    stun: function (sr) {
+      var b = makeBuffer(0.26, sr);
+      addTone(b, sr, { freq: 1180, dur: 0.22, gain: 0.14, type: 'sine', release: 0.2 });
+      addTone(b, sr, { freq: 1770, dur: 0.16, gain: 0.08, type: 'sine', start: 0.01, release: 0.14 });
+      addNoise(b, sr, { dur: 0.05, gain: 0.1, lowpass: 0.9, decay: 8 });
+      return b;
     }
   };
 

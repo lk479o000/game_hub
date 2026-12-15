@@ -46,6 +46,54 @@
     qi: { key: 'qi', glyph: '骑', name: '骑兵', color: '#3d6484', weight: 20, damage: 16, range: 150, interval: 1.3, speed: 360 }
   };
 
+  /**
+   * 兵符稀有度：白 / 绿 / 蓝 / 橙 / 红 / 彩。
+   * 只作用在「兵符」这一层（掉落与军功），不动棋盘结构：
+   *   stat  → 友军伤害倍率，hpStatFactor → 血量只吃一半收益（避免纯数值膨胀）
+   *   score → 出阵时的一次性军功
+   * 参考 Brotato 的四档稀有度（白/蓝/紫/红，按波次逐步解锁），这里扩到六档并把
+   * 「颜色 + 边框」当成唯一识别手段，不做图标，保证 106px 兵符槽也能一眼读出。
+   */
+  var RARITY = {
+    tiers: [
+      { key: 'white', name: '普通', short: '白', color: '#f5edda', border: '#6b5844', text: '#4a3a2d', stat: 1.00, score: 0 },
+      { key: 'green', name: '精良', short: '绿', color: '#eaf1e3', border: '#4f7a58', text: '#3d6647', stat: 1.03, score: 5 },
+      { key: 'blue', name: '稀有', short: '蓝', color: '#e6eef6', border: '#37688f', text: '#2c577a', stat: 1.06, score: 11 },
+      { key: 'orange', name: '史诗', short: '橙', color: '#f8eddc', border: '#b8752a', text: '#95581a', stat: 1.10, score: 20 },
+      { key: 'red', name: '传说', short: '红', color: '#f7e3de', border: '#a3342a', text: '#8a2118', stat: 1.14, score: 32 },
+      { key: 'rainbow', name: '无双', short: '彩', color: '#faf3e0', border: '#c8a13a', text: '#7d6118', stat: 1.18, score: 48 }
+    ],
+    // 每波掉落权重：越往后高阶越常见，让「颜色变好」本身成为可感知的成长
+    weights: {
+      1: [62, 24, 9, 4, 1, 0],
+      2: [55, 26, 11, 5.4, 1.8, 0.4],
+      3: [48, 27, 13, 7, 2.6, 0.6],
+      4: [42, 28, 15, 9, 3.8, 1],
+      5: [36, 28, 17, 11, 5.4, 1.4],
+      6: [32, 27, 18, 13, 7, 2]
+    },
+    hpStatFactor: 0.5
+  };
+
+  /**
+   * 移动状态机：idle / walk / run / sprint / turn / attack / heavy。
+   * 每个状态只用「姿势 + 步伐」表达，不做补间——对标 One Finger Death Punch 的
+   * 「直接切姿势」做法（该作在 44 款动作游戏里切换手感评分最高），切换零卡顿。
+   */
+  var MOTION = {
+    turnAngle: 1.9,          // 朝向差 > 109° 才算转身，避免小抖动一直播转身
+    turnTime: 0.14,          // 转身两步：0.07 收步 + 0.07 出步
+    runSpeedMul: 1.12,       // 移动速度 ≥ 基础 1.12 倍 → 跑（疾步等加速）
+    sprintSpeedMul: 1.5,     // 突刺 = 快跑
+    walkSteps: 3,            // 走：3 步一循环
+    runSteps: 2,             // 跑：2 步一循环（步频更快、幅度更大）
+    stepIntervalWalk: 0.17,
+    stepIntervalRun: 0.115,
+    attackPose: 0.13,
+    heavyPose: 0.2,
+    advanceEps: 0.35         // 友军单帧位移超过这个值才算「推进」
+  };
+
   var COMPANION = {
     damagePerLevel: 0.6,   // 伤害 = base * (1 + (level-1)*0.6)
     max: 4,
@@ -103,7 +151,20 @@
       range: 108,
       arc: 2.25,          // 弧度，约 129°
       damage: 15,
-      knockback: 90
+      knockback: 90,
+      // 重击：每 4 次横扫抬一次枪（0.18s 读招），打出更大伤害、更长顿帧与眩晕
+      heavy: {
+        every: 4,
+        windup: 0.18,
+        mul: 1.7,
+        rangeMul: 1.12,
+        arcBonus: 0.4,
+        knockback: 235,
+        hitStop: 0.07,
+        stun: 0.4,        // 小兵眩晕时长（0.4s：够打断读招，不够把整队定住）
+        bossStun: 0.3,    // 首领取「硬直」而不是完全眩晕
+        armorStunMul: 0.6 // 盾卫重甲，眩晕只吃 60%
+      }
     },
     dash: {
       cooldown: 6.5,
@@ -307,7 +368,10 @@
       { t: 15.0, type: 'archer', count: 4, gap: 0.45 },
       { t: 18.0, type: 'charge', count: 3, gap: 0.5 },
       { t: 20.0, type: 'spear', count: 5, gap: 0.35 },
-      { t: 23.0, type: 'charge', count: 2, gap: 0.6 }
+      { t: 23.0, type: 'charge', count: 2, gap: 0.6 },
+      // 本轮补偿：W6 仍是最终考验——前半段补一队猎幼兵、后半段再补一队轻骑
+      { t: 24.5, type: 'spear', count: 3, gap: 0.35, hunter: true },
+      { t: 26.5, type: 'charge', count: 2, gap: 0.6 }
     ]
   };
   // 中段加压（仅 normal）：W3–W5 各补一组「猎幼兵小队 + 远程/轻骑」，逼玩家在营地与前线之间做取舍
@@ -319,7 +383,9 @@
     4: [
       { t: 8.0, type: 'archer', count: 4, gap: 0.45 },
       { t: 10.0, type: 'spear', count: 4, gap: 0.35, hunter: true },
-      { t: 12.0, type: 'charge', count: 2, gap: 0.6 }
+      { t: 12.0, type: 'charge', count: 2, gap: 0.6 },
+      // 本轮补偿：重击/眩晕给所有路线加了一份通用保命收益，用「多一队猎幼兵」补回来（不加敌人血量）
+      { t: 13.5, type: 'spear', count: 3, gap: 0.35, hunter: true }
     ],
     5: [
       { t: 15.5, type: 'spear', count: 6, gap: 0.25, hunter: true },
@@ -328,8 +394,15 @@
   };
   var HARD_ADD = {
     3: [{ t: 12.0, type: 'charge', count: 1 }],
-    4: [{ t: 12.5, type: 'spear', count: 2, gap: 0.6 }],
-    5: [{ t: 16.5, type: 'spear', count: 2, gap: 0.5 }],
+    4: [
+      { t: 12.5, type: 'spear', count: 2, gap: 0.6 },
+      // 本轮补偿：重击/眩晕把「生存流」托得太稳，hard 中段再补一队猎幼兵
+      { t: 14.5, type: 'spear', count: 3, gap: 0.4, hunter: true }
+    ],
+    5: [
+      { t: 16.5, type: 'spear', count: 2, gap: 0.5 },
+      { t: 18.5, type: 'charge', count: 2, gap: 0.6 }
+    ],
     6: [{ t: 25.0, type: 'shield', count: 1 }, { t: 26.5, type: 'spear', count: 2, gap: 0.5 }]
   };
   function mergeWaves(a, b) {
@@ -680,6 +753,8 @@
     TOOLS: TOOLS,
     MERGE: MERGE,
     TILE_KINDS: TILE_KINDS,
+    RARITY: RARITY,
+    MOTION: MOTION,
     COMPANION: COMPANION,
     SHOP: SHOP,
     COLORS: COLORS,

@@ -274,6 +274,23 @@
         self.core.player.shieldCd = 0;
         self.core.player.tauntCd = 0;
       },
+      // ---- 动作状态机 / 重击 / 稀有度（E2E 走真实接口）----
+      forceHeavy: function () {
+        var p = self.core.player;
+        p.attackCd = 0;
+        p.attackSeq = Config.PLAYER.attack.heavy.every - 1;
+        return true;
+      },
+      setTrayRarity: function (slot, rarity) {
+        var t = self.core.tray[slot];
+        if (!t) return false;
+        t.rarity = rarity;
+        return true;
+      },
+      setMotion: function (next) {
+        self.core.setMotion(self.core.player, next || 'idle');
+        return self.core.player.motion;
+      },
       clickLogical: function (x, y) {
         self.input.handleDown(9001, x, y);
       },
@@ -802,6 +819,16 @@
       switch (ev.type) {
         case 'slash': this.play('slash', 45); break;
         case 'damage': this.play(ev.crit ? 'crit' : 'hit', 40); break;
+        // 重击：只有命中才播重音，空挥不占听觉
+        case 'heavySlash':
+          if (ev.hits) {
+            this.play('heavy', 0);
+            this.platform.vibrate('medium');
+          } else {
+            this.play('slash', 120);
+          }
+          break;
+        case 'stun': this.play('stun', 140); break;
         case 'playerHurt':
           this.play('hurt', 120);
           this.platform.vibrate('heavy');
@@ -857,7 +884,9 @@
         case 'tileDeploy':
           this.play('shout', 60);
           this.toastMsg('友军出阵：Lv.' + ev.level + ' ' + Config.TILE_KINDS[ev.kind].name +
-            (ev.roleName ? ' · ' + ev.roleName : ''), 1.8);
+            (ev.rarityName ? ' · ' + ev.rarityName : '') +
+            (ev.roleName ? ' · ' + ev.roleName : '') +
+            (ev.rarityScore ? '（军功 +' + ev.rarityScore + '）' : ''), 1.8);
           break;
         case 'recruit':
           this.play('pickup', 60);

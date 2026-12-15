@@ -458,6 +458,74 @@ try {
     JSON.stringify(wired));
   await shot('06-merge.png');
 
+  // 动作状态机 + 重击 + 眩晕：全部从 snapshot / 事件读出，不靠像素比对
+  const feel = await page.evaluate(async () => {
+    const app = window.__CBH_APP__;
+    const d = window.__CBH_DEBUG__;
+    const core = app.core;
+    core.enemies = [];
+    core.spawnPlan = [{ t: 999, type: 'spear' }];
+    core.spawnIndex = 0;
+    const e = core.debugSpawnAt('spear', core.player.x + 70, core.player.y);
+    e.spawning = 0;
+    e.hp = e.maxHp = 9999;
+    d.forceHeavy();
+    const motions = [];
+    let heavy = 0;
+    let stun = 0;
+    let heavyHits = 0;
+    let stunned = 0;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const s = d.getState();
+      if (motions.indexOf(s.playerMotion) < 0) motions.push(s.playerMotion);
+      heavy = Math.max(heavy, s.playerHeavy || 0);
+      stun = Math.max(stun, s.stunnedEnemies || 0);
+      if (s.stunnedEnemies > 0) stunned++;
+      if (core.player.heavyStrikeT > 0) heavyHits++;
+    }
+    return {
+      motions, heavy, stun, heavyHits, stunned,
+      enemyStun: +(e.stun || 0).toFixed(2)
+    };
+  });
+  check('移动状态机：待机/走/攻击/重击 都是独立状态',
+    feel.motions.indexOf('idle') >= 0 && feel.motions.length >= 2 &&
+    feel.motions.every((m) => ['idle', 'walk', 'run', 'turn', 'attack', 'heavy', 'sprint'].indexOf(m) >= 0),
+    JSON.stringify(feel.motions));
+  check('重击：有抬枪读招、落点与眩晕',
+    feel.heavy > 0 && feel.heavyHits > 0 && feel.stun > 0,
+    JSON.stringify({ heavy: feel.heavy, strike: feel.heavyHits, stun: feel.stun, enemyStun: feel.enemyStun }));
+  await shot('26-action-states.png');
+
+  // 稀有度：六档颜色/边框，出阵加军功并继承到友军
+  const rarity = await page.evaluate(() => {
+    const app = window.__CBH_APP__;
+    const d = window.__CBH_DEBUG__;
+    const core = app.core;
+    core.companions = [];
+    core.enemies = [];
+    core.tray[0] = { kind: 'dao', level: 2, rarity: 5 };
+    core.tray[1] = { kind: 'gong', level: 1, rarity: 3 };
+    const tray = core.getSnapshot().tray;
+    const before = core.score;
+    const ok = d.placeTray(0, 0, 0);
+    const c = core.companions.find((x) => x.rarity === 5);
+    return {
+      ok,
+      tray: tray.map((t) => t && t.rarityName),
+      gained: core.score - before,
+      rarity: c ? c.rarity : -1,
+      hp: c ? c.maxHp : 0,
+      toast: d.getState().toast
+    };
+  });
+  check('兵符六档稀有度可读（品阶名 + 军功 + 继承到友军）',
+    rarity.ok && rarity.tray[0] === '无双' && rarity.tray[1] === '史诗' &&
+    rarity.rarity === 5 && rarity.gained === 48,
+    JSON.stringify(rarity));
+  await shot('27-rarity.png');
+
   // 征兵（先清场，避免友军击杀产生的兵符钱干扰精确断言）
   await page.evaluate(() => {
     const app = window.__CBH_APP__;

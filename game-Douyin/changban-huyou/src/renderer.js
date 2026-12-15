@@ -944,8 +944,8 @@
       }
 
       this.drawUnitTile(e.x, e.y, size, def.glyph, {
-        fill: e.type === 'boss' ? '#e6c9a4' : '#f1ddc4',
-        border: def.color,
+        fill: e.type === 'boss' ? '#e6c9a4' : e.stun > 0 ? '#f6e6c0' : '#f1ddc4',
+        border: e.stun > 0 ? '#c8a13a' : def.color,
         glyphColor: e.type === 'boss' ? '#4a130f' : '#6d3521',
         thick: e.type === 'boss' ? 5 : 3,
         hp: e.hp,
@@ -953,9 +953,37 @@
         flash: e.flash,
         level: e.type === 'boss' ? e.phase : null,
         levelColor: '#5a1f1b',
+        lean: e.stun > 0 ? Math.sin(this.time * 7) * 0.09 : 0,
         key: 'e' + e.id,
         unit: this.unitOfEnemy(e.type)
       });
+
+      // 眩晕：头顶转「眩」+ 金色碎星，和「被打停」这件事一一对应
+      if (e.stun > 0) {
+        var ratio = (e.stunMax || 1) > 0 ? clamp(e.stun / e.stunMax, 0, 1) : 1;
+        var markY = e.y - size * 0.62 - 30;
+        ctx.save();
+        ctx.translate(e.x, markY - 12);
+        ctx.rotate(-this.time * 3.2);
+        ctx.globalAlpha = 0.5 + ratio * 0.5;
+        ctx.fillStyle = '#8a6a1c';
+        ctx.beginPath();
+        for (var k = 0; k < 3; k++) {
+          var ang2 = (k / 3) * TAU;
+          ctx.arc(Math.cos(ang2) * 13, Math.sin(ang2) * 13, 3, 0, TAU);
+        }
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.fillStyle = 'rgba(66,46,14,0.92)';
+        fillRound(ctx, e.x - 15, markY, 30, 20, 6, 'rgba(66,46,14,0.92)');
+        ctx.fillStyle = '#f4d98a';
+        ctx.font = 'bold 13px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('眩', e.x, markY + 10);
+        ctx.restore();
+      }
 
       // 猎幼兵标记
       if (e.preferAdou && e.type !== 'boss') {
@@ -1048,6 +1076,53 @@
     var ctx = this.ctx;
     var p = core.player;
     var size = 54;
+    var M = Config.MOTION;
+    var m = p.motion || 'idle';
+    var t = this.time;
+
+    // 每个动作状态只改「姿势 + 位置」，不做补间：切过去就是新姿势
+    var bob = 0;      // 上下起伏
+    var tilt = 0;     // 身体倾斜
+    var sx = 1, sy = 1;
+    var lunge = 0;    // 沿朝向的前压
+    var spearLen = 52;
+    if (m === 'walk') {
+      var wp = p.walkPhase || 0;
+      bob = Math.sin(wp) * 1.8;
+      tilt = Math.sin(wp) * 0.035;
+    } else if (m === 'run') {
+      bob = Math.sin((p.walkPhase || 0) * 1.55) * 3.4;
+      tilt = 0.075;
+      sx = 1.04;
+    } else if (m === 'sprint') {
+      tilt = 0.12;
+      sx = 1.15; sy = 0.93;
+      spearLen = 60;
+    } else if (m === 'turn') {
+      // 转身两步：前半收步（压低），后半出步（弹回并轻微过冲）
+      var tp = clamp((p.motionT || 0) / M.turnTime, 0, 1);
+      tilt = tp < 0.5 ? -0.13 : 0.09 * (1 - (tp - 0.5) * 2);
+      sx = tp < 0.5 ? 1.07 : 0.97;
+      sy = tp < 0.5 ? 0.92 : 1.04;
+    } else if (m === 'attack') {
+      var heavyStrike = (p.heavyStrikeT || 0) > 0;
+      lunge = heavyStrike ? 13 : 7;
+      spearLen = heavyStrike ? 92 : 74;
+      sx = heavyStrike ? 1.1 : 1.05;
+      sy = heavyStrike ? 0.96 : 0.99;
+    } else if (m === 'heavy') {
+      // 抬枪蓄力：枪身收回、身体后坐，读招弧由 drawHeavyTelegraph 画
+      var hp2 = clamp((p.motionT || 0) / M.heavyPose, 0, 1);
+      lunge = -5;
+      spearLen = 40;
+      sx = 0.96; sy = 1.04;
+      void hp2;
+    } else {
+      bob = Math.sin(t * 2) * 0.6;
+    }
+
+    var px = p.x + Math.cos(p.face) * lunge;
+    var py = p.y + Math.sin(p.face) * lunge + bob;
 
     // 影子
     ctx.save();
@@ -1057,39 +1132,45 @@
     ctx.fill();
     ctx.restore();
 
+    // 重击读招：金色弧从外侧向内侧收，收满即落
+    if (m === 'heavy') this.drawHeavyTelegraph(p);
+
     // 长枪
     ctx.save();
-    ctx.translate(p.x, p.y);
+    ctx.translate(px, py);
     ctx.rotate(p.face);
     ctx.strokeStyle = 'rgba(72,46,28,0.9)';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(14, 0);
-    ctx.lineTo(52, 0);
+    ctx.lineTo(spearLen, 0);
     ctx.stroke();
     ctx.fillStyle = '#e4dccb';
     ctx.beginPath();
-    ctx.moveTo(66, 0);
-    ctx.lineTo(50, -7);
-    ctx.lineTo(50, 7);
+    ctx.moveTo(spearLen + 14, 0);
+    ctx.lineTo(spearLen - 2, -7);
+    ctx.lineTo(spearLen - 2, 7);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = 'rgba(163,52,42,0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(48, -6);
-    ctx.lineTo(44, -12);
+    ctx.moveTo(spearLen - 4, -6);
+    ctx.lineTo(spearLen - 8, -12);
     ctx.stroke();
     ctx.restore();
 
     ctx.save();
     if (p.invuln > 0) ctx.globalAlpha = 0.8 + Math.sin(this.time * 24) * 0.2;
-    this.drawUnitTile(p.x, p.y, size, '云', {
-      fill: '#f7e6be',
-      border: '#8a6a20',
+    this.drawUnitTile(px, py, size, '云', {
+      fill: m === 'heavy' ? '#f6e2b6' : '#f7e6be',
+      border: m === 'heavy' ? '#b8752a' : '#8a6a20',
       glyphColor: '#5a3a12',
-      thick: 4,
+      thick: m === 'heavy' ? 5 : 4,
       seal: '赵',
+      lean: tilt,
+      scaleX: sx,
+      scaleY: sy,
       key: 'player',
       unit: 'yun'
     });
@@ -1111,6 +1192,32 @@
       ctx.fill();
       ctx.restore();
     }
+  };
+
+  /** 重击读招：金色扇面 + 从外圈向枪尖收束的弧，收满即落（自己的招也要读得出来） */
+  Renderer.prototype.drawHeavyTelegraph = function (p) {
+    var ctx = this.ctx;
+    var cfg = Config.PLAYER.attack.heavy;
+    var t = clamp((p.motionT || 0) / cfg.windup, 0, 1);
+    var range = Config.PLAYER.attack.range * cfg.rangeMul;
+    var arc = Config.PLAYER.attack.arc + cfg.arcBonus;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.face);
+    ctx.globalAlpha = 0.12 + t * 0.22;
+    ctx.fillStyle = '#e0b558';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, range, -arc / 2, arc / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.5 + t * 0.45;
+    ctx.strokeStyle = '#f0d18a';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, range * (1.12 - t * 0.12), -arc / 2, arc / 2);
+    ctx.stroke();
+    ctx.restore();
   };
 
   Renderer.prototype.drawProjectiles = function (core) {
@@ -1369,11 +1476,12 @@
       var r = Layout.traySlotRect(i);
       var t = core.tray[i];
       var selected = app.traySel === i;
+      var tier = t ? Config.RARITY.tiers[clamp(t.rarity || 0, 0, Config.RARITY.tiers.length - 1)] : null;
       ctx.save();
-      fillRound(ctx, r.x, r.y, r.w, r.h, 8, t ? 'rgba(242,230,205,0.95)' : 'rgba(70,50,38,0.75)');
-      var border = selected ? '#e8c878' : 'rgba(150,112,70,0.8)';
+      fillRound(ctx, r.x, r.y, r.w, r.h, 8, t ? tier.color : 'rgba(70,50,38,0.75)');
+      var border = selected ? '#e8c878' : t ? tier.border : 'rgba(150,112,70,0.8)';
       ctx.strokeStyle = border;
-      ctx.lineWidth = selected ? 4 : 2.5;
+      ctx.lineWidth = selected ? 4 : t ? 3 : 2.5;
       roundRect(ctx, r.x, r.y, r.w, r.h, 8);
       ctx.stroke();
       if (selected) {
@@ -1412,6 +1520,14 @@
         }
         ctx.fillText(def.glyph, 0, 0);
         ctx.restore();
+        // 稀有度：左侧色条 + 顶部品阶名，颜色与文字互为冗余
+        ctx.fillStyle = tier.border;
+        fillRound(ctx, r.x + 4, r.y + 10, 5, r.h - 36, 2.5, tier.border);
+        ctx.fillStyle = tier.text;
+        ctx.font = 'bold 11px ' + FONT;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tier.name, r.x + 13, r.y + 16);
         // 等级角标
         ctx.fillStyle = t.level >= 3 ? '#a3342a' : t.level >= 2 ? '#8a6a20' : 'rgba(60,42,30,0.55)';
         ctx.font = 'bold 13px ' + SANS;
@@ -1583,6 +1699,7 @@
       if (fx.rot) ctx.rotate(fx.rot);
     }
     if (opt.lean) ctx.rotate(opt.lean);
+    if (opt.scaleX || opt.scaleY) ctx.scale(opt.scaleX || 1, opt.scaleY || 1);
     // 投影
     ctx.fillStyle = 'rgba(40,26,16,0.16)';
     fillRound(ctx, -half + 3, -half + 5, size, size, 7, 'rgba(40,26,16,0.16)');
@@ -1623,6 +1740,21 @@
     }
     ctx.fillText(glyph, 0, 0);
     ctx.restore();
+    // 稀有度角标：白/绿/蓝/橙/红/彩，颜色 + 单字，44px 字块也读得出来
+    if (opt.rarity) {
+      ctx.beginPath();
+      ctx.arc(-half + 8, -half + 8, 8, 0, TAU);
+      ctx.fillStyle = opt.rarity.border;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(24,16,10,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#fbf3df';
+      ctx.font = 'bold 9px ' + SANS;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(opt.rarity.short, -half + 8, -half + 9);
+    }
     // 等级角标
     if (opt.level) {
       ctx.fillStyle = opt.levelColor || '#8d2b21';
@@ -1653,9 +1785,39 @@
 
   Renderer.prototype.drawCompanions = function (core) {
     var ctx = this.ctx;
+    var M = Config.MOTION;
     for (var i = 0; i < core.companions.length; i++) {
       var c = core.companions[i];
       var def = Config.TILE_KINDS[c.kind];
+      var tier = Config.RARITY.tiers[clamp(c.rarity || 0, 0, Config.RARITY.tiers.length - 1)];
+      var m = c.motion || 'idle';
+      // 动作状态 → 姿势（推进 2 步 / 开火前压 / 转身压低 / 受击抖）
+      var bob = 0;
+      var tilt = 0;
+      var sx = 1, sy = 1;
+      var lunge = 0;
+      if (m === 'advance') {
+        bob = Math.sin((c.stepPhase || 0) * 20) * 2;
+        tilt = 0.04;
+      } else if (m === 'run') {
+        bob = Math.sin((c.stepPhase || 0) * 24) * 3;
+        tilt = 0.07;
+        sx = 1.04;
+      } else if (m === 'attack') {
+        lunge = 4;
+        sx = 1.09; sy = 0.96;
+      } else if (m === 'turn') {
+        var tp = clamp((c.motionT || 0) / M.turnTime, 0, 1);
+        sx = tp < 0.5 ? 1.06 : 0.97;
+        sy = tp < 0.5 ? 0.93 : 1.03;
+        tilt = tp < 0.5 ? -0.1 : 0.07;
+      } else if (m === 'hurt') {
+        tilt = 0.09;
+        sy = 0.94;
+      } else if (m === 'stagger') {
+        sy = 0.92; sx = 1.06;
+        tilt = Math.sin(this.time * 9) * 0.1;
+      }
       // 受击时短促抖动，配合血条告诉玩家「谁在挨打」
       var shakeX = 0;
       var shakeY = 0;
@@ -1663,16 +1825,21 @@
         shakeX = Math.sin(this.time * 60) * 2.2;
         shakeY = Math.cos(this.time * 52) * 2.2;
       }
+      var cx = c.x + Math.cos(c.face) * lunge + shakeX;
+      var cy = c.y + Math.sin(c.face) * lunge + bob + shakeY;
       ctx.save();
-      ctx.translate(shakeX, shakeY);
       if (c.down) ctx.globalAlpha = Math.max(0.15, c.down / 0.6) * 0.7;
-      this.drawUnitTile(c.x, c.y, 44, def.glyph, {
-        fill: c.hitFlash > 0 ? '#e8bfa8' : '#f6ead0',
+      this.drawUnitTile(cx, cy, 44, def.glyph, {
+        fill: c.hitFlash > 0 ? '#e8bfa8' : tier.color,
         border: c.level >= 3 ? '#a3342a' : c.level >= 2 ? '#8a6a20' : '#4a3327',
         glyphColor: def.color,
         level: c.level,
         levelColor: c.level >= 3 ? '#a3342a' : '#8a6a20',
         flash: c.flash,
+        lean: tilt,
+        scaleX: sx,
+        scaleY: sy,
+        rarity: tier,
         key: c.id != null ? 'c' + c.id : null,
         unit: c.kind
       });
