@@ -43,16 +43,20 @@
       key: 'blade', glyph: '刀', name: '刀盾兵', family: 'blade',
       // 盾：唯一带减伤的前排（竞品《保卫萝卜》的炮塔职责分工——刀=抗线，不靠数值堆）
       // 减伤 28% + 横斩相邻两路 + 受击反击 35%：越挨打输出越高，被成列敌人围攻时才值钱。
-      dmg: 7.2, rate: 1.15, range: 1.05, hp: 62, blocks: true, anim: 'slash',
+      // 射程 1.05 → 1.3 格（欧氏距离）：正好够到「同列邻路」的敌人，
+      // 刀不再只能守自己那一行，但隔两路依然砍不到（1.3 < 2）。
+      dmg: 7.2, rate: 1.15, range: 1.3, hp: 62, blocks: true, anim: 'slash',
+      role: 'melee',
       shield: 0.28, thorns: 0.35,
       cleave: { count: 2, mult: 0.5 },
-      color: '#2f2a24', accent: '#a8342a', desc: '扛线减伤，横斩三路，挨打反击'
+      color: '#2f2a24', accent: '#a8342a', desc: '扛线减伤，横斩邻路，挨打反击'
     },
     spear: {
       key: 'spear', glyph: '枪', name: '长枪兵', family: 'spear',
       // 突刺穿透：目标身后 3.4 格内最多 3 名排队敌人吃 55%（同《保卫萝卜》的「直线穿透」风扇塔）。
       // 配合敌人 1.05 格排队，枪是清理「一列」的廉价手段；对游骑额外 30%（枪克骑）。
       dmg: 6.4, rate: 0.95, range: 2.1, hp: 54, blocks: true, anim: 'thrust',
+      role: 'melee',
       pierce: { count: 3, reach: 3.4, mult: 0.60 },
       // 突刺定身：主目标被戳中后短暂僵直（0.35s / 攻速 0.9s ≈ 四成时间定住），
       // 这是枪的第二个职责——「把这一列按在原地」，刀是扛、弓是射、骑是撞。
@@ -63,17 +67,19 @@
     },
     bow: {
       key: 'bow', glyph: '弓', name: '弓手', family: 'bow',
-      // 射程 6.4 → 5.0（64 局矩阵：6.4 时弓占 56.6% 伤害、近战只有 43.4%；
-      // 5.0 时弓降到 45.7%、近战升到 54.3%，贪心胜率 46.9% → 40.6%；
-      // 4.5 时胜率跌到 26.6%，等于全局崩盘，不取。）
-      dmg: 4.8, rate: 0.72, range: 5.0, hp: 34, blocks: false, anim: 'shoot',
-      color: '#2f2a24', accent: '#3f6f4a', desc: '全排抛射，不拦人但输出稳'
+      // 射程 6.4 → 5.0（同行直线）→ 3.0（欧氏圆）：
+      // 换成圆形射程后，5.0 会覆盖半块棋盘，弓重新变成唯一解；
+      // 3.0 格 = 左右各两路、第三路只在同一列够得到，是「短弓抛射」而不是狙击。
+      dmg: 5.8, rate: 0.78, range: 3.0, hp: 34, blocks: false, anim: 'shoot',
+      role: 'ranged',
+      color: '#2f2a24', accent: '#3f6f4a', desc: '圆形抛射邻路，不拦人但输出稳'
     },
     rider: {
       key: 'rider', glyph: '骑', name: '轻骑', family: 'rider',
       // 射程 2.3 → 2.8：正好压过敌方弓手的 2.7 站位。刀/枪都够不到的敌弓手，
       // 只有轻骑能先手踩掉——这是「禁骑」真正掉胜率的地方（64 局：禁骑 −32.8pt，禁刀/禁枪 −18.7/−17.2pt）。
-      dmg: 12.5, rate: 0.66, range: 2.8, hp: 76, blocks: true, anim: 'charge',
+      dmg: 12.5, rate: 0.66, range: 2.6, hp: 76, blocks: true, anim: 'charge',
+      role: 'charge',
       // 冲锋周期：每 3.5 秒（按攻击次数折算）一次冲锋，贯穿 + 击退整列敌人
       chargeCd: 3.5,
       // 贯穿：冲锋主目标身后 reach 格内最多 count 名敌人吃 mult 伤害。
@@ -86,6 +92,28 @@
   };
 
   var UNIT_ORDER = ['blade', 'spear', 'bow', 'rider'];
+
+  /*
+   * 空间规则（第七轮）：
+   *   —— 目标选择用欧氏距离（圆），但最多跨一路（maxLaneSpread）。
+   *      只按圆算会让一个弓覆盖四五条路，7 路防守被压成 2 路，全部机器人 100% 通关；
+   *      只按同行算又回到「一行打一行」。折中是「自己的路 + 左右各一路」。
+   *   —— 隔路支援只打 crossLaneMult（0.75）：斜射不是主输出，是补位。
+   */
+  var COMBAT = { maxLaneSpread: 1, crossLaneMult: 0.70 };
+
+  /*
+   * 职责：汉字棋子读不出「走/跑」动作，但读得出「这个字负责什么」。
+   * 战斗目标选择一律按欧氏距离（见 game._unitAttackTarget），射程以格为单位，
+   * 所以职责 = 射程 + 命中方式 + 一个不可替代的动作，而不是又一个倍率。
+   */
+  var ROLES = {
+    melee: { key: 'melee', name: '近战', desc: '贴身拦截，顺手打邻路' },
+    ranged: { key: 'ranged', name: '远程', desc: '圆形抛射，不拦人' },
+    charge: { key: 'charge', name: '冲锋', desc: '贯穿一列并击退' },
+    support: { key: 'support', name: '辅助', desc: '光环回血，弱输出' },
+    summon: { key: 'summon', name: '召唤', desc: '召出临时友军' }
+  };
 
   /*
    * 稀有度：白 / 绿 / 蓝 / 橙 四档。
@@ -112,21 +140,56 @@
   };
 
   // ---- 武将：单字碎片凑全名（左字+右字，落同一格合体） ----
+  // 每位武将都必须能回答两个问题：站多远、打什么。range 覆盖基础兵的射程，
+  // role 决定它不可替代的动作（近战/远程/辅助/召唤），desc 直接写进牌面说明。
   var HEROES = {
     zhaoyun: {
       key: 'zhaoyun', name: '赵云', chars: ['赵', '云'], type: 'spear',
+      role: 'melee', range: 2.1,
       color: '#2f6f8f', hpMult: 2.6, dmgMult: 1.5,
+      desc: '2.1 格突刺整列，七进七出清一条路',
       skill: { name: '七进七出', kind: 'lane', dmg: 22, hits: 3, cd: 7.5 }
     },
     guanyu: {
       key: 'guanyu', name: '关羽', chars: ['关', '羽'], type: 'blade',
+      role: 'melee', range: 1.5,
       color: '#a8342a', hpMult: 3.0, dmgMult: 1.35,
-      skill: { name: '青龙偃月', kind: 'cleave', dmg: 52, hits: 1, cd: 8 },
+      desc: '1.5 格横斩三路，青龙偃月范围击晕',
+      skill: { name: '青龙偃月', kind: 'cleave', dmg: 52, hits: 1, stun: 0.8, cd: 8 },
     },
     huangzhong: {
       key: 'huangzhong', name: '黄忠', chars: ['黄', '忠'], type: 'bow',
+      role: 'ranged', range: 3.4,
       color: '#7a5a22', hpMult: 2.2, dmgMult: 1.45,
+      desc: '3.4 格圆形抛射，比弓手多半个身位',
       skill: { name: '乱箭齐发', kind: 'volley', dmg: 20, hits: 1, cd: 9 }
+    },
+    // 张飞：近战爆发 + 击退。不给新系统，只是把「刀盾的横斩」换成一巴掌把敌人拍回去。
+    zhangfei: {
+      key: 'zhangfei', name: '张飞', chars: ['张', '飞'], type: 'blade',
+      role: 'melee', range: 1.5,
+      color: '#7a2a1c', hpMult: 3.6, dmgMult: 1.4,
+      knock: 1.0,
+      desc: '1.5 格近战，命中把敌人顶回 1 格（首领免疫）',
+      skill: { name: '当阳怒吼', kind: 'cleave', dmg: 46, hits: 1, stun: 1.0, cd: 8 }
+    },
+    // 刘备：辅助。攻击很弱，价值是每 4 秒给 2.0 格内的残血友军回血。
+    liubei: {
+      key: 'liubei', name: '刘备', chars: ['刘', '备'], type: 'blade',
+      role: 'support', range: 2.0,
+      color: '#3f6f4a', hpMult: 2.8, dmgMult: 0.55,
+      aura: { radius: 2.0, heal: 6, interval: 4, max: 3 },
+      desc: '2.0 格弱攻击，每 4 秒为半径内至多 3 名友军回 6 血',
+      skill: { name: '仁德', kind: 'support', heal: 18, radius: 2.6, cd: 9 }
+    },
+    // 曹操：召唤。每 8 秒召 1 名临时虎豹骑（14 秒后离场），本人不冲锋。
+    caocao: {
+      key: 'caocao', name: '曹操', chars: ['曹', '操'], type: 'rider',
+      role: 'summon', range: 2.2,
+      color: '#2f4f7a', hpMult: 2.2, dmgMult: 0.9,
+      summon: { cd: 8, kind: 'rider', level: 1, life: 14, radius: 2 },
+      desc: '2.2 格，每 8 秒召 1 名虎豹骑（存在 14 秒）',
+      skill: { name: '挟天子令', kind: 'summon', count: 2, cd: 11 }
     }
   };
 
@@ -144,16 +207,16 @@
   // 前 20 秒几乎空场。整体上调约 20%，把「等待」压回 12~15 秒。
   var ENEMIES = {
     foot: {
-      key: 'foot', glyph: '卒', name: '步卒', hp: 46, speed: 33, dmg: 9, rate: 1.0,
+      key: 'foot', glyph: '卒', name: '步卒', hp: 46, speed: 40, dmg: 9, rate: 1.0,
       range: 1.0, bounty: 2, color: '#5b2b22', tone: '#8d3a2b'
     },
     raider: {
-      key: 'raider', glyph: '骑', name: '游骑', hp: 34, speed: 60, dmg: 7, rate: 0.75,
+      key: 'raider', glyph: '骑', name: '游骑', hp: 34, speed: 72, dmg: 7, rate: 0.75,
       range: 1.0, bounty: 2, color: '#5b2b22', tone: '#9a4a22'
     },
     archer: {
-      key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 30, dmg: 7, rate: 1.25,
-      range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
+      key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 36, dmg: 7, rate: 1.25,
+      range: 2.4, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
     },
     // 精英督军：第 8 波（精英波）末尾登场的单个低速单位。
     // 第 6 轮把它从「100% 清波的白送波」改成真正的取舍点：
@@ -162,7 +225,7 @@
     // 于是选择变成：把近战（最好长枪）调去堵它，还是用弓硬磨、丢命且拿不到赏格。
     // 击杀仍掉铲子 + 军功，作为蛮王之前的补给。
     elite: {
-      key: 'elite', glyph: '督', name: '督军', hp: 220, speed: 18, dmg: 16, rate: 0.9,
+      key: 'elite', glyph: '督', name: '督军', hp: 280, speed: 18, dmg: 16, rate: 0.9,
       range: 1.15, bounty: 14, elite: true,
       armor: { bow: 0.5, blade: 0.8, rider: 0.8, spear: 1.8 },
       // 撞墙后不消失：像蛮王一样停在城下每 6 秒砸掉 1 命，直到被清掉。
@@ -171,7 +234,7 @@
       color: '#3d1a14', tone: '#b07a2a'
     },
     boss: {
-      key: 'boss', glyph: '王', name: '蛮王', hp: 1100, speed: 20, dmg: 26, rate: 1.15,
+      key: 'boss', glyph: '王', name: '蛮王', hp: 5200, speed: 20, dmg: 26, rate: 1.15,
       range: 1.15, bounty: 40, boss: true, color: '#3d1a14', tone: '#a8342a',
       // windup：践踏前 0.9 秒定身并显示红圈，玩家可以拖走单位闪避
       stomp: { cd: 6.5, dmg: 18, radius: 1.6, windup: 0.9 }, summon: { cd: 9, kind: 'foot', count: 2 }
@@ -195,7 +258,7 @@
       reward: { gold: 20, merit: 1 }, tip: '拖动底部兵牌，拖到战场方格布阵'
     },
     {
-      id: 2, title: '轻骑来袭', scale: 1.05, firstDelay: 2.6, gap: [1.9, 2.5], stack: 0, pack: 0.2,
+      id: 2, title: '轻骑来袭', scale: 1.35, firstDelay: 2.6, gap: [1.9, 2.5], stack: 0, pack: 0.2,
       lanes: [2, 3, 4], plan: [{ kind: 'foot', count: 7 }, { kind: 'raider', count: 3 }],
       reward: { gold: 22, merit: 1 }, tip: '游骑会成队冲同一路，轻骑的冲锋能把整队顶回去'
     },
@@ -205,12 +268,12 @@
       reward: { gold: 42, merit: 2, shovel: 1, fragLeft: true }, tip: '喘息之机：补给丰厚，可从容扩张'
     },
     {
-      id: 4, title: '弓手压阵', scale: 1.1, firstDelay: 2.2, gap: [1.2, 1.6], stack: 0, pack: 0,
+      id: 4, title: '弓手压阵', scale: 1.4, firstDelay: 2.2, gap: [1.2, 1.6], stack: 0, pack: 0,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 5 }, { kind: 'archer', count: 4 }],
       reward: { gold: 24, merit: 1 }, tip: '这一波敌人摊得最开：我方弓手吃满射程，敌弓手只有轻骑够得到'
     },
     {
-      id: 5, title: '三面合围', scale: 1.05, firstDelay: 2.0, gap: [1.6, 2.1], stack: 0, pack: 0.5,
+      id: 5, title: '三面合围', scale: 2.8, firstDelay: 2.0, gap: [1.6, 2.1], stack: 0, pack: 0.5,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 8 }, { kind: 'raider', count: 4 }],
       reward: { gold: 28, merit: 2 }, tip: '纯近战成队压上：等小队挤在一路再放烽火，一刀一片'
     },
@@ -220,12 +283,12 @@
       reward: { gold: 44, merit: 2, fragRight: true }, tip: '喘息之机：升级三条方向，蓄力迎战'
     },
     {
-      id: 7, title: '倾巢而出', scale: 1.25, firstDelay: 1.8, gap: [1.3, 1.8], stack: 0, pack: 0.2,
+      id: 7, title: '倾巢而出', scale: 3.6, firstDelay: 1.8, gap: [1.0, 1.4], stack: 0, pack: 0.2,
       lanes: [1, 2, 3, 4, 5], plan: [{ kind: 'foot', count: 10 }, { kind: 'raider', count: 6 }, { kind: 'archer', count: 4 }],
       reward: { gold: 30, merit: 2 }, tip: '决战前夜：留一次烽火给下一波'
     },
     {
-      id: 8, title: '精英压阵', scale: 1.0, firstDelay: 2.2, gap: [1.7, 2.2], stack: 0, pack: 0.3,
+      id: 8, title: '精英压阵', scale: 2.6, firstDelay: 2.2, gap: [1.7, 2.2], stack: 0, pack: 0.3,
       lanes: [2, 3, 4],
       // 督军单独走最外侧两路（玩家通常不布防）：要么抽一个近战去堵，要么放它破城掉 2 命。
       // 它排在所有杂兵之后出场，所以「先清杂兵、再并火」仍然成立。
@@ -309,6 +372,8 @@
     UNLOCK: UNLOCK,
     UNITS: UNITS,
     UNIT_ORDER: UNIT_ORDER,
+    ROLES: ROLES,
+    COMBAT: COMBAT,
     LEVELS: LEVELS,
     RARITY: RARITY,
     HEROES: HEROES,

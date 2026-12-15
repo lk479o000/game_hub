@@ -1,12 +1,12 @@
-/* 战场绘制：木框棋盘 / 汉字兵牌 / 敌兵 / 阿斗城墙 / 攻击笔触 */
+/* 战场绘制：木框棋盘 / 汉字兵牌 / 敌兵 / 阿斗城墙 / 帧动画武器 */
 ;(function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('../core/config.js'), require('./art.js'));
+    module.exports = factory(require('../core/config.js'), require('./art.js'), require('./anim.js'));
   } else {
     root.BMD = root.BMD || {};
-    root.BMD.World = factory(root.BMD.Config, root.BMD.Art);
+    root.BMD.World = factory(root.BMD.Config, root.BMD.Art, root.BMD.Anim);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, A, Anim) {
   'use strict';
 
   var B = C.LAYOUT.board;
@@ -17,26 +17,25 @@
   }
 
   function createWorld() {
-    var attacks = [];   // 攻击笔触
     var ripples = [];   // 技能/合成涟漪（世界层）
-
-    function addAttack(ev) {
-      attacks.push({
-        kind: ev.anim || 'slash',
-        from: ev.from, to: ev.to,
-        life: 0.2, maxLife: 0.2, hero: ev.hero
-      });
-    }
+    var swaps = [];     // 换位笔触
+    var anim = Anim.create();
 
     function addRipple(x, y, color, maxR) {
       ripples.push({ x: x, y: y, r: 8, maxR: maxR || 180, life: 0.7, maxLife: 0.7, color: color || 'rgba(168,52,42,0.55)' });
     }
 
+    // 换位：两格之间一道双向笔触，配合 app 层的两个涟漪，读起来就是「换了」
+    function addSwap(a, b) {
+      swaps.push({ a: a, b: b, life: 0.6, maxLife: 0.6 });
+    }
+
     function update(dt) {
+      anim.update(dt);
       var i;
-      for (i = attacks.length - 1; i >= 0; i--) {
-        attacks[i].life -= dt;
-        if (attacks[i].life <= 0) attacks.splice(i, 1);
+      for (i = swaps.length - 1; i >= 0; i--) {
+        swaps[i].life -= dt;
+        if (swaps[i].life <= 0) swaps.splice(i, 1);
       }
       for (i = ripples.length - 1; i >= 0; i--) {
         var r = ripples[i];
@@ -177,11 +176,19 @@
       var w = isHero ? 78 : 70;
       var h = isHero ? 74 : 68;
 
+      var pose = anim.pose(u);
+      var tr = anim.transform(pose);
       A.inkWash(ctx, cx, cy + 16, isHero ? 36 : 28, 0.15);
       ctx.save();
       ctx.translate(cx, cy);
       var breathe = isHero ? 1 + Math.sin(time * 2.2) * 0.018 : 1;
       ctx.scale(breathe, breathe);
+      // 攻击帧的轻微前冲 / 旋转：字仍然读得清，但能看出「这一下在动」
+      if (tr.ox || tr.oy || tr.rot || tr.sx !== 1 || tr.sy !== 1) {
+        ctx.translate(tr.ox, tr.oy);
+        ctx.rotate(tr.rot);
+        ctx.scale(tr.sx, tr.sy);
+      }
 
       // 兵牌底
       ctx.save();
@@ -228,8 +235,8 @@
       }
       ctx.restore();
 
-      // 武器笔触
-      drawWeapon(ctx, u.type, accent, fighting ? u.flash / 0.22 : 0, time);
+      // 武器笔触：交给帧动画（刀/枪/骑 3 帧，弓 拉弓 3 帧 + 射出 2 帧）
+      anim.drawWeapon(ctx, u, accent, pose);
 
       // 阶数徽标（右上角，避免压住字）
       if (!isHero) {
@@ -243,8 +250,11 @@
         ctx.stroke();
         A.text(ctx, String(u.level), bx, by + 0.5, 13, '#fdf3da');
       } else {
-        A.text(ctx, def.name, 0, h / 2 - 17, 11, '#7a5a22');
+        var heroRole = C.ROLES[def.role];
+        A.text(ctx, def.name + (heroRole ? '·' + heroRole.name : ''), 0, h / 2 - 17, 11, '#7a5a22');
       }
+      // 召唤物标记：让玩家一眼看出这是曹操召来的临时兵
+      if (u.summoned) A.text(ctx, '召', -w / 2 + 9, h / 2 - 15, 12, '#2f4f7a');
 
       // 血条：放在牌子上方，避免与字冲突
       if (u.hp < u.maxHp) {
@@ -253,55 +263,6 @@
         ctx.fillRect(-bw / 2, -h / 2 - 8, bw, 4.5);
         ctx.fillStyle = '#4f7a52';
         ctx.fillRect(-bw / 2, -h / 2 - 8, bw * Math.max(0, u.hp / u.maxHp), 4.5);
-      }
-      ctx.restore();
-    }
-
-    function drawWeapon(ctx, type, color, k, time) {
-      if (!type) return;
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineCap = 'round';
-      if (type === 'blade') {
-        ctx.lineWidth = 3.2;
-        ctx.globalAlpha = 0.5 + k * 0.5;
-        ctx.beginPath();
-        ctx.arc(0, 2, 30, -2.5 + k * 0.5, -0.6 + k * 0.5);
-        ctx.stroke();
-      } else if (type === 'spear') {
-        ctx.lineWidth = 3;
-        ctx.globalAlpha = 0.55 + k * 0.45;
-        var off = k * 10;
-        ctx.beginPath();
-        ctx.moveTo(-26 + off, 24);
-        ctx.lineTo(30 + off, -26);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(30 + off, -26);
-        ctx.lineTo(21 + off, -22);
-        ctx.moveTo(30 + off, -26);
-        ctx.lineTo(26 + off, -17);
-        ctx.stroke();
-      } else if (type === 'bow') {
-        ctx.lineWidth = 2.6;
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.arc(-18, 0, 24, -1.15, 1.15);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(-10, -21);
-        ctx.lineTo(-10, 21);
-        ctx.globalAlpha = 0.45;
-        ctx.stroke();
-      } else if (type === 'rider') {
-        ctx.lineWidth = 3.4;
-        ctx.globalAlpha = 0.45 + k * 0.5;
-        for (var i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.moveTo(-38 - i * 6, -14 + i * 13);
-          ctx.lineTo(-18 - i * 6, -16 + i * 13);
-          ctx.stroke();
-        }
       }
       ctx.restore();
     }
@@ -409,49 +370,81 @@
       if (elite) A.text(ctx, '督军', x, hy - 14, 14, '#7a5218', { stroke: 'rgba(250,240,220,0.85)', strokeWidth: 3 });
     }
 
-    function drawAttacks(ctx) {
-      for (var i = 0; i < attacks.length; i++) {
-        var a = attacks[i];
-        var k = a.life / a.maxLife;
+    // 换位笔触：两格之间一条双向弧线 + 两端箭头，0.6s 淡出
+    function drawSwaps(ctx) {
+      for (var i = 0; i < swaps.length; i++) {
+        var s = swaps[i];
+        var k = s.life / s.maxLife;
+        var a = cellRect(s.a.lane, s.a.col);
+        var b = cellRect(s.b.lane, s.b.col);
+        var ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+        var bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        var mx = (ax + bx) / 2, my = (ay + by) / 2 - 26;
         ctx.save();
-        ctx.globalAlpha = Math.min(1, k * 1.4);
-        ctx.strokeStyle = a.hero ? '#a8342a' : 'rgba(43,33,24,0.8)';
-        ctx.lineCap = 'round';
-        if (a.kind === 'shoot') {
-          ctx.lineWidth = 2;
-          ctx.setLineDash([7, 6]);
-          ctx.beginPath();
-          ctx.moveTo(a.from.x, a.from.y);
-          ctx.lineTo(a.to.x, a.to.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = '#3f6f4a';
-          ctx.beginPath();
-          ctx.arc(a.to.x, a.to.y, 3.4, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (a.kind === 'thrust') {
-          ctx.lineWidth = 3;
-          var tx = a.from.x + (a.to.x - a.from.x) * (1 - k * 0.4);
-          ctx.beginPath();
-          ctx.moveTo(a.from.x - 6, a.from.y + 6);
-          ctx.lineTo(tx, a.to.y);
-          ctx.stroke();
-        } else if (a.kind === 'charge') {
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(a.from.x - 18, a.from.y - 6);
-          ctx.lineTo(a.to.x, a.to.y);
-          ctx.stroke();
-        } else {
-          ctx.lineWidth = 3.4;
-          ctx.beginPath();
-          var mid = { x: (a.from.x + a.to.x) / 2, y: (a.from.y + a.to.y) / 2 };
-          ctx.moveTo(a.from.x, a.from.y - 14);
-          ctx.quadraticCurveTo(mid.x, mid.y - 22, a.to.x, a.to.y);
-          ctx.stroke();
-        }
+        ctx.globalAlpha = Math.min(1, k * 1.5);
+        // 先铺一条浅色底线，保证在深色兵牌上也看得见
+        ctx.strokeStyle = 'rgba(255,248,232,0.95)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(47,111,90,0.95)';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        var ang = Math.atan2(by - my, bx - mx);
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - Math.cos(ang - 0.45) * 13, by - Math.sin(ang - 0.45) * 13);
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - Math.cos(ang + 0.45) * 13, by - Math.sin(ang + 0.45) * 13);
+        ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // 选中单位：射程圈画在兵牌下面（under=true），选中框与职责文字画在兵牌上面
+    function drawSelection(ctx, game, sel, time, under) {
+      if (!sel) return;
+      var idx = sel.lane * B.cols + sel.col;
+      var u = game.board[idx];
+      if (!u || u.isFrag) return;
+      var r = cellRect(sel.lane, sel.col);
+      var cx0 = r.x + r.w / 2, cy0 = r.y + r.h / 2;
+      if (under) {
+        var rad = (u.range || 0) * B.cell;
+        ctx.save();
+        ctx.globalAlpha = 0.34 + Math.abs(Math.sin(time * 3)) * 0.12;
+        ctx.fillStyle = 'rgba(63,111,90,0.12)';
+        ctx.beginPath();
+        ctx.arc(cx0, cy0, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(63,111,90,0.85)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      ctx.save();
+      ctx.strokeStyle = '#3f6f5a';
+      ctx.lineWidth = 3.5;
+      A.roundRect(ctx, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 6);
+      ctx.stroke();
+      ctx.restore();
+      var def = u.hero ? C.HEROES[u.hero] : C.UNITS[u.type];
+      var role = C.ROLES[def.role];
+      // 写在棋子内部左上角（而不是格子外面），避免盖住邻格的汉字
+      var label = (role ? role.name : '') + ' ' + (u.range || 0).toFixed(1) + '格';
+      A.text(ctx, label, r.x + 7, r.y + 34, 11.5, '#2b4a3c', {
+        align: 'left', stroke: 'rgba(255,248,232,0.92)', strokeWidth: 3.5, weight: '700'
+      });
     }
 
     function drawRipples(ctx) {
@@ -477,10 +470,16 @@
         var ok = drag.valid;
         ctx.save();
         ctx.globalAlpha = 0.5 + Math.sin(time * 8) * 0.14;
-        ctx.strokeStyle = ok ? '#3f6f5a' : '#a8342a';
+        ctx.strokeStyle = !ok ? '#a8342a' : (drag.mode === 'swap' ? '#c08a32' : '#3f6f5a');
         ctx.lineWidth = 4;
         A.roundRect(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 6);
         ctx.stroke();
+        if (drag.mode === 'swap') {
+          ctx.globalAlpha = 0.85;
+          A.text(ctx, '换', r.x + r.w / 2, r.y + r.h / 2 + 8, 26, '#8a5a18', {
+            stroke: 'rgba(255,248,232,0.9)', strokeWidth: 5
+          });
+        }
         ctx.restore();
       }
       // 跟随手指的兵牌
@@ -501,9 +500,16 @@
     }
 
     return {
-      cellRect: cellRect, update: update, addAttack: addAttack, addRipple: addRipple,
+      cellRect: cellRect, update: update, addRipple: addRipple, addSwap: addSwap,
       drawBoard: drawBoard, drawWall: drawWall, drawUnit: drawUnit, drawEnemy: drawEnemy,
-      drawAttacks: drawAttacks, drawRipples: drawRipples, drawDragGhost: drawDragGhost
+      drawRipples: drawRipples, drawSwaps: drawSwaps, drawSelection: drawSelection,
+      drawDragGhost: drawDragGhost,
+      info: function () { return { swaps: swaps.length, ripples: ripples.length }; },
+      // 帧动画：攻击由 app 转发 unitAttack 事件，箭矢/命中由这里统一画
+      anim: anim,
+      playAttack: function (ev) { anim.attack(ev); },
+      drawProjectiles: function (ctx) { anim.drawArrows(ctx); },
+      drawMarks: function (ctx) { anim.drawMarks(ctx); }
     };
   }
 
