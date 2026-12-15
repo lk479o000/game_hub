@@ -40,6 +40,11 @@
 
     var camera = makeCamera(W, arenaTop, arenaBottom);
 
+    var bannerH = 48;
+    var home = {
+      banner: { x: 12, y: H - safeBottom - bannerH - 8, w: W - 24, h: bannerH }
+    };
+
     var actionSize = 44;
     var actionGap = 6;
     var actionRight = 10;
@@ -72,7 +77,8 @@
         rowW: W - 18,
         firstRowY: panelTop + headerH + pad
       },
-      camera: camera
+      camera: camera,
+      home: home
     };
   }
 

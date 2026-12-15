@@ -12,7 +12,7 @@
   'use strict';
 
   var CONFIG = {
-    version: '1.0.0',
+    version: '1.1.0',
     saveKey: 'slap-storm.save.v1',
     debugKey: '__SLAP_DEBUG__',
 
@@ -131,7 +131,34 @@
         palm: '#ffc25e', palmDark: '#c97a18', palmLight: '#fff3c4',
         sleeve: '#8c2f1e', sleeveDark: '#4e160c', glow: '#ffe9a8'
       }
-    ]
+    ],
+
+    // 每日登录：7 天一轮，断签从第 1 天重新开始
+    daily: {
+      rewards: [200, 320, 480, 700, 950, 1300, 1800],
+      labels: ['开张', '回头客', '熟客', '金牌', '大主顾', '镇场', '风暴']
+    },
+
+    // 抖音广告位：上线前把三个 adUnitId 换成后台真实值；本地 / 未发布走 Mock
+    ads: {
+      enabled: true,
+      mock: false,
+      mockSeconds: 1.6,
+      mockInterstitialSeconds: 1.1,
+      rewarded: {
+        doubleGold: true,
+        offlineDouble: true,
+        skinTrial: true
+      },
+      interstitialCooldownMs: 60000,
+      interstitialEveryClears: 2,
+      bannerReserve: 48,
+      units: {
+        rewarded: 'adunit-rewarded-0000000000',
+        interstitial: 'adunit-interstitial-0000000000',
+        banner: 'adunit-banner-0000000000'
+      }
+    }
   };
 
   return CONFIG;

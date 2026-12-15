@@ -349,7 +349,7 @@ test('存档序列化 / 读取保持进度，坏档安全降级', function () {
   g.achievements.kills25 = true;
   g.stats.bestCombo = 17;
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 2);
+  assert.strictEqual(data.v, 3);
   var h = fresh(99);
   h.loadObject(data);
   assert.strictEqual(h.gold, g.gold);
@@ -702,7 +702,7 @@ test('Boss 关手动重掌能有效削减 Boss 血量', function () {
   assert.strictEqual(boss.hp, before - CONFIG.manual.heavyDamage);
 });
 
-test('存档 v2 保留关卡进度 / 星级 / 成就 / 皮肤；v1 老档安全迁移', function () {
+test('存档 v3 保留关卡进度 / 星级 / 成就 / 皮肤；v1/v2 老档安全迁移', function () {
   var g = fresh(40);
   g.progress.unlocked = 4;
   g.progress.cleared[1] = { stars: 3, bestTime: 12 };
@@ -715,7 +715,7 @@ test('存档 v2 保留关卡进度 / 星级 / 成就 / 皮肤；v1 老档安全�
   g.achievements = { kills25: true, clear1: true };
   g.skin = 'iron';
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 2);
+  assert.strictEqual(data.v, 3);
   assert.strictEqual(data.progress.unlocked, 4);
   assert.strictEqual(data.currentLevel, 3);
 
@@ -788,6 +788,101 @@ test('四种手机尺寸 + 桌面 9:16：面板 / 热区 / 安全区都不越界
     assert.ok(layout.hud.level.w > 0 && layout.hud.combo.y > layout.hud.level.y);
     assert.ok(layout.camera.project(0, 0, 0).y > layout.arena.y);
   }
+});
+
+
+test('首页演示场景只播表现，不产生金币 / 击杀 / 成就', function () {
+  var g = fresh();
+  g.demo = true;
+  clearWorld(g);
+  put(g, 'normal', 0, 2.2);
+  forceSlap(g, 0, 2.2);
+  assert.strictEqual(g.gold, 0, '首页演示不应加金币');
+  assert.strictEqual(g.stats.kills, 0, '首页演示不应累计击杀');
+  var events = g.drainEvents();
+  var kill = events.filter(function (e) { return e.type === 'kill'; })[0];
+  assert.ok(kill && kill.demo === true, '首页演示仍应发出击杀表现事件');
+  g.demo = false;
+  put(g, 'normal', 0, 2.2);
+  forceSlap(g, 0, 2.2);
+  assert.ok(g.gold > 0 && g.stats.kills === 1, '退出演示后恢复经济');
+});
+
+
+test('每日登录：7 天循环 / 断签重置 / 重复领取被拒绝', function () {
+  var g = fresh();
+  var day1 = new Date(2026, 11, 16, 9, 5, 0).getTime();
+  var s1 = g.dailyStatus(day1);
+  assert.strictEqual(s1.claimable, true);
+  assert.strictEqual(s1.streak, 1);
+  assert.strictEqual(s1.reward, CONFIG.daily.rewards[0]);
+  var c1 = g.claimDaily(day1);
+  assert.strictEqual(c1.ok, true);
+  assert.strictEqual(g.gold, CONFIG.daily.rewards[0]);
+  assert.strictEqual(g.dailyStatus(day1).claimable, false);
+  assert.strictEqual(g.claimDaily(day1).ok, false, '同一天不能重复领取');
+
+  var day2 = new Date(2026, 11, 17, 8, 0, 0).getTime();
+  var s2 = g.dailyStatus(day2);
+  assert.strictEqual(s2.streak, 2);
+  assert.strictEqual(s2.reward, CONFIG.daily.rewards[1]);
+  g.claimDaily(day2);
+  assert.strictEqual(g.dailyStatus(day1).claimable, false, '本地时钟回拨不能重复领取');
+  assert.strictEqual(g.claimDaily(day1).ok, false);
+
+  var day5 = new Date(2026, 11, 20, 8, 0, 0).getTime();
+  var s5 = g.dailyStatus(day5);
+  assert.strictEqual(s5.streak, 1, '断签后从第 1 天重新开始');
+  assert.strictEqual(s5.claimable, true);
+});
+
+test('每日奖励跨天保存：v3 存档保留签到与试用皮肤', function () {
+  var g = fresh();
+  var day = new Date(2026, 11, 16, 12, 0, 0).getTime();
+  g.claimDaily(day);
+  g.grantSkinTrial('lava');
+  assert.strictEqual(g.skinDef().id, 'lava');
+  var data = g.serialize(day);
+  assert.strictEqual(data.v, 3);
+  assert.strictEqual(data.daily.streak, 1);
+  assert.strictEqual(data.trialSkin, 'lava');
+
+  var h = fresh();
+  h.loadObject(data);
+  assert.strictEqual(h.daily.streak, 1);
+  assert.strictEqual(h.daily.lastDay, '2026-12-16');
+  assert.strictEqual(h.trialSkin, 'lava');
+  assert.strictEqual(h.skinDef().id, 'lava');
+  h.startLevel(0);
+  h.levelState = 'playing';
+  h.failLevel('timeout');
+  assert.strictEqual(h.trialSkin, null, '关卡结束后试用皮肤失效');
+});
+
+test('广告金币发放进入总收益，且不会重复计数成就金币', function () {
+  var g = fresh();
+  var before = g.stats.totalGold;
+  g.grantGold(500, 'adDouble');
+  assert.strictEqual(g.gold, 500);
+  assert.strictEqual(g.stats.totalGold, before + 500);
+  var events = g.drainEvents();
+  assert.ok(events.some(function (e) { return e.type === 'grant' && e.amount === 500; }));
+  assert.strictEqual(g.grantGold(0), 0);
+});
+
+test('失败结算携带 Boss 剩余血量，供“差一点”对比', function () {
+  var g = fresh();
+  g.progress.unlocked = 3;
+  g.startLevel(2);
+  assert.ok(g.boss);
+  g.boss.hp = Math.max(1, g.boss.hp - 6);
+  var hp = g.boss.hp;
+  g.failLevel('timeout');
+  var events = g.drainEvents();
+  var fail = events.filter(function (e) { return e.type === 'levelFail'; })[0];
+  assert.ok(fail);
+  assert.strictEqual(fail.bossMaxHp, Levels.get(2).boss.hp);
+  assert.ok(fail.bossHp > 0 && fail.bossHp <= hp);
 });
 
 

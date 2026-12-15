@@ -12,7 +12,8 @@
       require('./render/geom.js'),
       require('./render/world.js'),
       require('./render/hud.js'),
-      require('./audio.js')
+      require('./audio.js'),
+      require('./ads.js')
     );
   } else {
     root.SlapStorm = root.SlapStorm || {};
@@ -25,14 +26,20 @@
       root.SlapStorm.Geom,
       root.SlapStorm.World,
       root.SlapStorm.HUD,
-      root.SlapStorm.Audio
+      root.SlapStorm.Audio,
+      root.SlapStorm.Ads
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (CONFIG, Economy, Game, Save, Levels, Geom, World, HUD, Audio) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (CONFIG, Economy, Game, Save, Levels, Geom, World, HUD, Audio, Ads) {
   'use strict';
 
   function nowMs() {
     return Date.now();
+  }
+
+  function queryAdsMock() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    return /[?&](ads=mock|debugAds=1)/.test(window.location.search || '');
   }
 
   function App(platform, options) {
@@ -44,19 +51,26 @@
     this.hud = new HUD(platform, this.layout);
     this.game = new Game({ seed: options.seed === undefined ? (nowMs() & 0xffffffff) : options.seed });
     this.audio = new Audio(platform);
+    this.ads = new Ads(platform, {
+      config: CONFIG.ads,
+      mock: options.adsMock !== undefined ? options.adsMock : (CONFIG.ads.mock || queryAdsMock())
+    });
     this.state = {
-      screen: 'title',
+      screen: 'home',
       modal: null,
       pressedId: null,
       flash: {},
       toasts: [],
       offline: null,
+      offlineDoubled: false,
       time: 0,
+      nowMs: nowMs(),
       selectedLevel: 0,
       levelResult: null,
       aim: null,
       mute: false,
-      freeze: 0
+      freeze: 0,
+      ad: this.ads.state()
     };
     this.hold = null;
     this.pointers = {};
@@ -70,10 +84,37 @@
     this.openingSeeded = false;
     this.energyWarnAt = 0;
     this.sessionStart = nowMs();
+    this.bannerShown = false;
+    this.interstitialAt = 0;
+    this.resultsSinceAd = 0;
+    this.pendingInterstitial = false;
 
     this.load();
+    this.game.demo = true;
+    this.seedHomeScene();
     this.bindInput();
   }
+
+  // 首页背景不是静态菜单：直接铺一批小人 + 让巴掌开始巡场
+  App.prototype.seedHomeScene = function () {
+    var game = this.game;
+    if (game.mode !== 'endless') return;
+    var lanes = CONFIG.world.laneX;
+    var types = ['normal', 'normal', 'runner', 'rich', 'normal', 'normal'];
+    if (game.villagers.length >= 6) return;
+    while (game.villagers.length < 6) {
+      var i = game.villagers.length;
+      var v = game.spawnVillager(types[i % types.length]);
+      if (!v) break;
+      v.x = lanes[i % lanes.length] + (i % 2 ? 0.16 : -0.16);
+      v.z = 1.55 + i * 0.6;
+      v.popT = 0.28 + i * 0.04;
+      v.walkPhase = i * 0.7;
+    }
+    for (var p = 0; p < game.palms.length; p++) {
+      game.palms[p].cd = 0.25 + p * 0.16;
+    }
+  };
 
   App.prototype.load = function () {
     var data = null;
@@ -91,6 +132,8 @@
     if (reward) {
       this.game.applyOffline(reward);
       this.offlineReward = reward;
+      this.state.offline = reward;
+      this.state.modal = 'offline';
       this.save();
     }
     this.game.drainEvents();
@@ -108,16 +151,21 @@
     this.game.reset({ seed: nowMs() & 0xffffffff });
     this.world = new World(this.platform, this.layout);
     this.state.modal = null;
-    this.state.screen = 'levels';
+    this.state.screen = 'home';
     this.state.toasts = [];
     this.state.flash = {};
     this.state.selectedLevel = 0;
     this.state.levelResult = null;
+    this.state.offline = null;
+    this.state.offlineDoubled = false;
     this.offlineReward = null;
     this.hold = null;
     this.pointers = {};
     this.openingSeeded = false;
     Save.clear(this.platform.storage, CONFIG.saveKey);
+    this.game.startEndless();
+    this.game.demo = true;
+    this.seedHomeScene();
     this.pushToast('已重新开始', '金币、升级与关卡进度已清空');
     this.save();
   };
@@ -150,6 +198,11 @@
   App.prototype.onDown = function (x, y, id) {
     id = id === undefined ? 1 : id;
     this.audio.unlock();
+    if (this.state.ad && this.state.ad.active) {
+      var adBtn = this.findButton(x, y);
+      if (adBtn && adBtn.action === 'adCancel') this.handleAction(adBtn);
+      return;
+    }
     var b = this.findButton(x, y);
     if (b) {
       this.pointers[id] = { mode: 'ui' };
@@ -246,6 +299,31 @@
       this.openModal(target);
     } else if (b.action === 'start') {
       this.toLevels();
+    } else if (b.action === 'homeStart') {
+      var idx = Math.min(Levels.count - 1, Math.max(0, this.game.progress.unlocked - 1));
+      this.startLevel(idx);
+    } else if (b.action === 'toHome') {
+      this.toHome();
+    } else if (b.action === 'backTitle') {
+      this.toHome();
+    } else if (b.action === 'claimDaily') {
+      var claimed = this.game.claimDaily(nowMs());
+      if (claimed.ok) {
+        this.audio.play('clear');
+        this.pushToast('第 ' + claimed.streak + ' 天签到', '+' + Economy.formatNumber(claimed.reward) + ' 金币');
+        this.consumeEvents();
+        this.save();
+      }
+    } else if (b.action === 'adDouble') {
+      this.doubleClearReward();
+    } else if (b.action === 'adOffline') {
+      this.doubleOfflineReward();
+    } else if (b.action === 'skinTrial') {
+      this.trialSkinByAd(String(b.data || ''));
+    } else if (b.action === 'adCancel') {
+      this.ads.cancel();
+      this.state.ad = this.ads.state();
+      this.pushToast('已取消广告', '奖励没有发放，可继续正常游戏');
     } else if (b.action === 'close') {
       this.closeModal();
     } else if (b.action === 'collect') {
@@ -308,12 +386,125 @@
   };
 
   App.prototype.toLevels = function () {
+    var fromResult = this.state.modal === 'clear' || this.state.modal === 'fail';
     this.state.screen = 'levels';
     this.state.modal = this.offlineReward ? 'offline' : null;
     if (this.offlineReward) this.state.offline = this.offlineReward;
     this.state.selectedLevel = Math.max(0, this.game.progress.unlocked - 1);
     this.game.startEndless();
+    this.game.demo = false;
+    if (fromResult && this.pendingInterstitial) {
+      this.pendingInterstitial = false;
+      this.maybeInterstitial();
+    }
     this.save();
+  };
+
+  App.prototype.toHome = function () {
+    var fromResult = this.state.modal === 'clear' || this.state.modal === 'fail';
+    this.state.screen = 'home';
+    this.state.modal = null;
+    this.state.levelResult = null;
+    this.state.offline = null;
+    this.state.offlineDoubled = false;
+    this.state.aim = null;
+    this.pointers = {};
+    this.hold = null;
+    this.game.startEndless();
+    this.game.demo = true;
+    this.seedHomeScene();
+    if (fromResult && this.pendingInterstitial) {
+      this.pendingInterstitial = false;
+      this.maybeInterstitial();
+    }
+    this.save();
+  };
+
+  /* ------------------------------------------------------------------ *
+   * 广告发奖
+   * ------------------------------------------------------------------ */
+
+  App.prototype.requestRewarded = function (placement, title, rewardText, onOk) {
+    var self = this;
+    if (!CONFIG.ads.enabled) {
+      this.pushToast('广告位已关闭', '直接继续游戏即可');
+      return false;
+    }
+    this.ads.showRewarded({
+      placement: placement,
+      title: title,
+      rewardText: rewardText,
+      onDone: function (ok, info) {
+        self.state.ad = self.ads.state();
+        if (ok) {
+          onOk();
+          self.audio.play('upgrade');
+          self.save();
+        } else if (info && info.reason === 'cancel') {
+          self.pushToast('已取消广告', '奖励没有发放，可继续正常游戏');
+        } else {
+          self.pushToast('广告暂不可用', '已跳过奖励，不影响继续游戏');
+        }
+      }
+    });
+    this.state.ad = this.ads.state();
+    return true;
+  };
+
+  App.prototype.doubleClearReward = function () {
+    var self = this;
+    var r = this.state.levelResult;
+    if (!r || r.adDoubled) return;
+    this.requestRewarded('repeatReward',
+      r.first ? '首通奖励翻倍' : '复刷奖励翻倍',
+      '+' + Economy.formatNumber(r.reward || 0) + ' 金币',
+      function () {
+        self.game.grantGold(r.reward || 0, 'adDouble');
+        r.adDoubled = true;
+        self.pushToast('奖励已翻倍', '+' + Economy.formatNumber(r.reward || 0) + ' 金币到账');
+        self.consumeEvents();
+      });
+  };
+
+  App.prototype.doubleOfflineReward = function () {
+    var self = this;
+    var reward = this.state.offline;
+    if (!reward || this.state.offlineDoubled) return;
+    this.requestRewarded('offlineDouble', '离线收益翻倍',
+      '+' + Economy.formatNumber(reward.gold) + ' 金币',
+      function () {
+        self.game.grantGold(reward.gold, 'adOffline');
+        self.state.offlineDoubled = true;
+        self.pushToast('离线收益已翻倍', '额外 +' + Economy.formatNumber(reward.gold) + ' 金币');
+        self.consumeEvents();
+      });
+  };
+
+  App.prototype.trialSkinByAd = function (id) {
+    var self = this;
+    if (!id) return;
+    this.requestRewarded('skinTrial', '皮肤免费试用', '本关试用，不永久解锁', function () {
+      if (self.game.grantSkinTrial(id)) {
+        var def = self.game.skinDef();
+        self.state.modal = null;
+        self.pushToast('试用 ' + def.name, '本关结束自动失效');
+      }
+    });
+  };
+
+  App.prototype.maybeInterstitial = function () {
+    var self = this;
+    if (!CONFIG.ads.enabled) return;
+    var every = Math.max(1, CONFIG.ads.interstitialEveryClears || 2);
+    if (this.resultsSinceAd < every) return;
+    var now = nowMs();
+    if (now - this.interstitialAt < (CONFIG.ads.interstitialCooldownMs || 60000)) return;
+    this.resultsSinceAd = 0;
+    this.interstitialAt = now;
+    this.ads.showInterstitial({
+      onDone: function () { self.state.ad = self.ads.state(); }
+    });
+    this.state.ad = this.ads.state();
   };
 
   App.prototype.startLevel = function (index) {
@@ -322,6 +513,7 @@
       this.pushToast('关卡未解锁', '先通关上一关');
       return false;
     }
+    this.game.demo = false;
     this.audio.unlock();
     this.state.screen = 'play';
     this.state.modal = null;
@@ -389,7 +581,10 @@
       window.addEventListener('pagehide', function () { self.save(); });
       window.addEventListener('keydown', function (event) {
         if (event.key === ' ' || event.key === 'Enter') {
-          if (self.state.screen === 'title') self.toLevels();
+          if (self.state.screen === 'home' || self.state.screen === 'title') {
+            var idx = Math.min(Levels.count - 1, Math.max(0, self.game.progress.unlocked - 1));
+            self.startLevel(idx);
+          }
           event.preventDefault();
         } else if (event.key === 'Escape' || event.key === 'p' || event.key === 'P') {
           if (self.state.screen === 'play') {
@@ -418,22 +613,39 @@
 
   App.prototype.tick = function (dt) {
     this.state.time += dt;
+    this.state.nowMs = nowMs();
+    this.ads.tick(dt);
+    this.state.ad = this.ads.state();
     if (this.state.freeze > 0) {
       this.state.freeze = Math.max(0, this.state.freeze - dt);
     }
     var canStep = false;
-    if (this.state.screen === 'title') canStep = !this.state.modal;
+    if (this.state.screen === 'home' || this.state.screen === 'title') canStep = !this.state.modal;
     else if (this.state.screen === 'play') canStep = !this.state.modal && this.state.freeze <= 0;
     if (canStep) {
       this.game.step(dt);
       this.consumeEvents();
     }
     this.world.update(canStep ? dt : (this.state.screen === 'play' ? dt : 0), this.game);
+    this.updateBanner();
     this.updateUi(dt);
     this.saveTimer += dt;
     if (this.saveTimer >= 6) {
       this.saveTimer = 0;
       this.save();
+    }
+  };
+
+  App.prototype.updateBanner = function () {
+    var isHome = this.state.screen === 'home' || this.state.screen === 'title';
+    if (isHome && !this.bannerShown) {
+      this.ads.showBanner(this.layout.home.banner);
+      this.bannerShown = true;
+      this.state.ad = this.ads.state();
+    } else if (!isHome && this.bannerShown) {
+      this.ads.hideBanner();
+      this.bannerShown = false;
+      this.state.ad = this.ads.state();
     }
   };
 
@@ -453,6 +665,17 @@
       } else if (e.type === 'kill' && e.crit) {
         this.audio.play('crit');
         this.state.freeze = Math.max(this.state.freeze, 0.045);
+      } else if (e.type === 'kill' && this.game.stats.kills === 1 && this.state.screen === 'play') {
+        this.pushToast('第一只！', '连续拍扁会提高金币倍率');
+      } else if (e.type === 'skinUnlock') {
+        if (this.state.levelResult) this.state.levelResult.unlockSkin = e.name;
+        this.pushToast('解锁皮肤 · ' + e.name, '去皮肤面板装备，或看广告先试用');
+        this.audio.play('clear');
+      } else if (e.type === 'skinTrial') {
+        this.pushToast('试用皮肤 · ' + e.name, '本关结束自动失效');
+      } else if (e.type === 'daily') {
+        this.pushToast('第 ' + e.streak + ' 天签到 · ' + e.label,
+          '+' + Economy.formatNumber(e.reward) + ' 金币');
       } else if (e.type === 'slap') {
         if (!e.empty) this.audio.play('slap');
       } else if (e.type === 'manual') {
@@ -469,12 +692,16 @@
       } else if (e.type === 'levelClear') {
         this.state.modal = 'clear';
         this.state.levelResult = e;
+        this.resultsSinceAd += 1;
+        this.pendingInterstitial = true;
         this.audio.play('clear');
         this.pushToast('通关！', '获得 ' + Economy.formatNumber(e.reward) + ' 金币');
         this.save();
       } else if (e.type === 'levelFail') {
         this.state.modal = 'fail';
         this.state.levelResult = e;
+        this.resultsSinceAd += 1;
+        this.pendingInterstitial = true;
         this.audio.play('fail');
         this.save();
       }
@@ -532,8 +759,11 @@
           var d = Math.min(1 / 60, left);
           self.game.step(d);
           self.consumeEvents();
+          self.ads.tick(d);
+          self.state.ad = self.ads.state();
           self.world.update(d, self.game);
           self.state.time += d;
+          self.state.nowMs = nowMs();
           left -= d;
           guard++;
         }
@@ -542,6 +772,16 @@
       },
       render: function () { self.render(); },
       start: function () { self.toLevels(); },
+      home: function () { self.toHome(); },
+      claimDaily: function () { return self.game.claimDaily(Date.now()); },
+      adsState: function () { return self.ads.state(); },
+      finishAd: function () {
+        if (self.state.ad && self.state.ad.active) {
+          self.ads.tick(5);
+          self.state.ad = self.ads.state();
+        }
+        return self.ads.state();
+      },
       startLevel: function (index) { return self.startLevel(index); },
       toLevels: function () { self.toLevels(); },
       open: function (name) { self.state.modal = name || null; },
