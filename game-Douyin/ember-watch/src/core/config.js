@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.11.0';
+  var VERSION = '2.12.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -216,6 +216,26 @@
       color: '#cfa8e0'
     },
     /**
+     * 壳甲虫（v2.12 新增）：慢、肉、抗击退/减速，专门消耗单体流的爆发窗口。
+     * 对它的解法是「别把矛全打在一只壳上」——用群伤或分裂点杀，或用霜纹把它定在外圈。
+     */
+    shieldling: {
+      id: 'shieldling', name: '壳甲虫', tier: 'normal',
+      hp: 66, speed: 0.5, damage: 6, attackInterval: 2.0,
+      radius: 0.19, reward: 4, standoff: 0, knockResist: 0.9, slowResist: 0.45,
+      color: '#93a68c'
+    },
+    /**
+     * 游魂（v2.12 新增）：快、脆、站得远，逼玩家把射程覆盖拉满，
+     * 而不是只守篝火旁边三格。
+     */
+    wisp: {
+      id: 'wisp', name: '游魂', tier: 'normal',
+      hp: 18, speed: 1.28, damage: 3, attackInterval: 1.1,
+      radius: 0.12, reward: 2, standoff: 0.32, knockResist: 0, slowResist: 0.1,
+      color: '#9fd8e8'
+    },
+    /**
      * 蚀根虫（L5 兽潮新怪种）：慢、血薄、伤害低，但活着够久会结茧羽化成石背獾，
      * 而石背獾倒下又会裂成三只苔团——放着不管会滚成雪球。
      * 被霜纹冻住时结茧进度暂停（控制流是它的解法，纯堆输出不是）。
@@ -247,7 +267,7 @@
     }
   };
 
-  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'grub', 'brute', 'shaman', 'treant'];
+  var ENEMY_ORDER = ['mite', 'runner', 'spore', 'shieldling', 'wisp', 'grub', 'brute', 'shaman', 'treant'];
 
   var HP_SCALE_PER_WAVE = 0.3;
   var SPEED_SCALE_PER_WAVE = 0.045;
@@ -270,24 +290,32 @@
     {
       id: 'cross', name: '十字阵', shape: 'cross', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 2, 6, 8],
-      patrol: [1, 4, 5, 4, 7, 4, 3, 4],
-      note: '四角是石墙，只有十字四臂能放符印，守夜人绕篝火往返各臂'
+      patrol: [1, 5, 7, 3],
+      note: '四角是石墙，只有十字四臂能放符印；守夜人斜跨空角绕场，不经过篝火格'
     },
     {
       // 原来是 4×3（格子只有 38px，图标/充能条/热区都偏小）：
       // 改成 3×3 + 两处灌木障碍，格子回到 48px，四面出怪环也能完整留在安全区内。
       id: 'hedge', name: '林障 3×3', shape: 'rect', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 8],
-      patrol: [1, 2, 5, 4, 7, 6, 3, 4],
-      note: '3×3 对角两处灌木，守夜人绕行；格子与全 3×3 同样大'
+      patrol: [1, 2, 5, 7, 6, 3],
+      note: '3×3 对角两处灌木，守夜人沿外圈斜角绕行（不踏篝火）；格子与全 3×3 同样大'
     },
     {
       // 后期关卡的第二种 3×3 棋盘：只封死上排两角，留出「缺口」，
       // 可放置格是 1/3/5/6/7/8（6 格），巡逻自己绕成一个小环 + 半圈。
       id: 'gap', name: '缺口 3×3', shape: 'notch', cols: 3, rows: 3,
       campfire: 4, blocked: [0, 2],
-      patrol: [1, 4, 5, 8, 7, 6, 3, 4],
-      note: '上排两角是断崖，剩 6 个可放置格；守夜人先绕下圈再回中心'
+      patrol: [1, 5, 8, 7, 6, 3],
+      note: '上排两角是断崖，剩 6 个可放置格；守夜人绕下半圈，斜跨上角回到起点，不进篝火'
+    },
+    {
+      // 后期关卡的窄棋盘：三个角被铁栅封死，只剩 5 格可放，
+      // 守夜人走 U 形（1→5→7→6→3），两次斜跨空角，不经过篝火。
+      id: 'gate', name: '铁栅 3×3', shape: 'gate', cols: 3, rows: 3,
+      campfire: 4, blocked: [0, 2, 8],
+      patrol: [1, 5, 7, 6, 3],
+      note: '上排两角与右下角是铁栅（5 格可放），守夜人走 U 形'
     }
   ];
 
@@ -330,7 +358,9 @@
       cells: cells,
       passable: passable,
       placeable: placeable,
-      patrol: raw.patrol.slice(),
+      // 巡逻路线永远不含篝火格：守夜人只走棋盘格，绝不踏进火里。
+      // 历史数据里为了「绕到对侧」会在中间写一个 4，这里统一剔除（并配 validatePatrol 断言）。
+      patrol: raw.patrol.filter(function (index) { return index !== raw.campfire; }),
       origin: { col: originCol, row: originRow },
       // 结界半径：棋盘最远格心 + 0.75，保证怪物绕在棋盘外侧
       leakRadius: maxDist + 0.75
@@ -395,7 +425,7 @@
     return { x: col - lay.origin.col, y: row - lay.origin.row };
   }
 
-  /** 巡逻路线自检：相邻、不穿障碍、覆盖所有合法格（供测试与调试用） */
+  /** 巡逻路线自检：不踏篝火、不穿障碍、相邻（含对角）、覆盖所有合法格（供测试与调试用） */
   function validatePatrol(layout) {
     var lay = layout && layout.patrol ? layout : layoutOf(layout);
     var issues = [];
@@ -406,19 +436,21 @@
         issues.push('越界: ' + index);
         continue;
       }
+      if (index === lay.campfire) issues.push('踏入篝火格: ' + index);
       if (lay.blockedMap[index]) issues.push('穿过障碍: ' + index);
       covered[index] = true;
       if (i === 0) continue;
       var prev = lay.patrol[i - 1];
       var dx = Math.abs(prev % lay.cols - index % lay.cols);
       var dy = Math.abs(Math.floor(prev / lay.cols) - Math.floor(index / lay.cols));
-      if (dx + dy !== 1) issues.push('不连续: ' + prev + '→' + index);
+      // 允许正交一步，也允许对角一步（十字/林障这类布局必须绕开篝火，只能斜着跨过空角）
+      if (!(dx + dy === 1 || (dx === 1 && dy === 1))) issues.push('不连续: ' + prev + '→' + index);
     }
     var first = lay.patrol[0];
     var last = lay.patrol[lay.patrol.length - 1];
     var fx = Math.abs(first % lay.cols - last % lay.cols);
     var fy = Math.abs(Math.floor(first / lay.cols) - Math.floor(last / lay.cols));
-    if (fx + fy !== 1) issues.push('首尾不闭合: ' + last + '→' + first);
+    if (!(fx + fy === 1 || (fx === 1 && fy === 1))) issues.push('首尾不闭合: ' + last + '→' + first);
     // 覆盖所有可放置格（篝火格本身不是合法放置格，允许只在部分布局中穿过）
     for (var k = 0; k < lay.placeable.length; k++) {
       if (!covered[lay.placeable[k]]) issues.push('漏掉合法格: ' + lay.placeable[k]);
@@ -632,6 +664,104 @@
         { brute: 3, shaman: 2, spore: 5 },
         { brute: 2, shaman: 2, runner: 8, mite: 6 },
         { treant: 1, brute: 2, shaman: 2, runner: 5, spore: 4 }
+      ]
+    },
+    {
+      id: 'L7', name: '铁栅', subtitle: '祭坛与窄盘',
+      tip: '铁栅只剩 5 格：把核心符印放到「余烬祭坛」上，直接以 2 阶起步',
+      rule: {
+        id: 'altar', name: '余烬祭坛',
+        altar: { index: 5 },
+        chargeChance: 0.5,
+        chargeSpeed: 1.3,
+        chargeDamage: 1.3,
+        resist: { spear: 0.15 },
+        perks: ['critEdge'],
+        tip: '棋盘只剩 5 格，祭坛格（右中）上买下的符印直接是 2 阶；每 2 波会有一侧夜袭冲锋'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 4, countLimit: 4, layout: 'gate',
+      startCoins: 60, hpScale: 5.6, flow: '升压',
+      waves: [
+        { mite: 12, runner: 6 },
+        { spore: 8, runner: 8, mite: 6, shieldling: 3 },
+        { brute: 3, shaman: 2, mite: 9 },
+        { runner: 12, spore: 9, brute: 3, shieldling: 3 },
+        { brute: 4, shaman: 3, mite: 12, runner: 6 }
+      ]
+    },
+    {
+      id: 'L8', name: '育巢', subtitle: '兽潮再临',
+      tip: '育巢夜：蚀根虫会结茧羽化，石背獾倒下裂成苔团——先冻住或点杀，别让它们滚起来',
+      rule: {
+        id: 'brood', name: '育巢',
+        splitOnDeath: { type: 'brute', into: 'mite', count: 2, hpScale: 0.5 },
+        evolve: { from: 'grub', into: 'brute', after: 7, hpScale: 0.75, freezePause: true },
+        resist: { flame: 0.35 },
+        perks: ['bowPower', 'chillEdge'],
+        tip: '蚀根虫 7 秒结茧羽化成石背獾，獾倒下裂 2 只苔团；抗火 35%，火环清场会越清越多'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 5, countLimit: 6, layout: 'hedge',
+      startCoins: 84, hpScale: 6.0, flow: '升压',
+      waves: [
+        { mite: 11, runner: 7, grub: 1 },
+        { spore: 7, runner: 8, grub: 2 },
+        { brute: 3, shaman: 2, mite: 9, grub: 2 },
+        { runner: 12, spore: 8, grub: 3 },
+        { brute: 4, shaman: 3, grub: 3, mite: 8 },
+        { brute: 5, shaman: 3, runner: 8, spore: 5, grub: 2 }
+      ]
+    },
+    {
+      id: 'L9', name: '逆风', subtitle: '上下夹击',
+      tip: '逆风夜：上下两线轮流夜袭（只有同侧符印能命中），祭坛格帮你把核心提前拉起来',
+      rule: {
+        id: 'crosswind', name: '上下夜袭',
+        spawnSides: ['top', 'bottom'],
+        chargeChance: 0.6,
+        chargeSpeed: 1.35,
+        chargeDamage: 1.3,
+        altar: { index: 8 },
+        resist: { bow: 0.3, frost: 0.2 },
+        perks: ['critEdge', 'chillEdge'],
+        tip: '只从上下出怪，每隔两波会有一侧带冲锋（移速/伤害提升）。祭坛格（右下）买下即 2 阶'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 5, countLimit: 5, layout: 'gap',
+      startCoins: 138, hpScale: 3.3, flow: '峰值',
+      waves: [
+        { mite: 9, runner: 5 },
+        { spore: 6, runner: 6, brute: 1 },
+        { brute: 2, shaman: 2, mite: 8, wisp: 5 },
+        { runner: 10, spore: 7, shaman: 1, wisp: 5 },
+        { brute: 4, shaman: 2, spore: 6, runner: 6, wisp: 7 },
+        { brute: 3, shaman: 3, runner: 10, mite: 8, wisp: 8 }
+      ]
+    },
+    {
+      id: 'L10', name: '长夜尽头', subtitle: '最后的守夜',
+      tip: '终夜：古树守卫带着三层冰甲压过来，黎明时篝火必须剩 30% 以上才算守住',
+      rule: {
+        id: 'long-night', name: '霜封长夜',
+        armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
+        nightDrain: { every: 2.5, amount: 5, perLayer: 3, wardBlock: 0 },
+        resist: { flame: 0.35 },
+        perks: ['bowPower', 'critEdge'],
+        finishHp: 0.28,
+        tip: '终夜首领披着长夜冰甲（每层累计冻结 3 秒才裂），副首领随后压上；黎明时篝火剩 ≥30% 才算赢'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 4, countLimit: 4, layout: 'cross',
+      startCoins: 190, hpScale: 3.0, flow: '终局',
+      waves: [
+        { mite: 9, runner: 6 },
+        { spore: 6, runner: 8, brute: 1 },
+        { brute: 3, shaman: 2, mite: 8 },
+        { runner: 11, spore: 7, shaman: 2 },
+        { brute: 4, shaman: 3, spore: 6, runner: 7 },
+        { treant: 1, brute: 2, shaman: 2, runner: 8 },
+        { treant: 1, brute: 3, shaman: 2, spore: 6, runner: 6 }
       ]
     }
   ];

@@ -28,11 +28,16 @@
   Hero.prototype.reset = function (layout) {
     if (layout) this.layout = C.layoutOf(layout);
     var path = this.layout.patrol;
+    if (!path.length) path = [this.layout.placeable[0]];
     this.path = path;
     this.pathPos = 0;                       // 当前走向 path 的哪一段
-    this.index = path[0];                   // 最近一次进入的格子
-    this.from = cellCenter(path[0], this.layout);
-    this.to = cellCenter(path[1 % path.length], this.layout);
+    // 守夜人只走棋盘格：起点若被写成篝火格（旧数据）直接跳过去
+    var start = 0;
+    while (start < path.length && path[start] === this.layout.campfire) start++;
+    this.pathPos = start % path.length;
+    this.index = path[this.pathPos];         // 最近一次进入的格子
+    this.from = cellCenter(path[this.pathPos], this.layout);
+    this.to = cellCenter(path[(this.pathPos + 1) % path.length], this.layout);
     this.x = this.from.x;
     this.y = this.from.y;
     this.prevX = this.x;                    // 上一逻辑步的位置（渲染插值用）
@@ -121,7 +126,12 @@
 
   /** 走向路径上的下一格（不做任何停顿） */
   Hero.prototype.advance = function () {
-    this.pathPos = (this.pathPos + 1) % this.path.length;
+    // 防御：巡逻数据里若残留篝火格，跳过它（英雄绝不踏入火中）
+    var guard = 0;
+    do {
+      this.pathPos = (this.pathPos + 1) % this.path.length;
+      guard++;
+    } while (this.path[this.pathPos] === this.layout.campfire && guard <= this.path.length);
     this.index = this.path[this.pathPos];
     this.from = { x: this.x, y: this.y };
     this.to = cellCenter(this.index, this.layout);

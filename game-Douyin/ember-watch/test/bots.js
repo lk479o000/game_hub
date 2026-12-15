@@ -229,6 +229,16 @@ function tickStrategy(strategy, battle, options) {
   options = options || {};
   if (battle.isTerminal()) return;
   if (battle.state === 'prep') {
+    // 祭坛优先：L7/L9 的第一枚放在祭坛格上直接 2 阶（机器人也会这么做）
+    if (battle.altarIndex >= 0 && !battle.altarUsed
+      && battle.board.isEmpty(battle.altarIndex)) {
+      var altarType = strategy.cheapest
+        ? pickCheapest(battle)
+        : pickAffordable(battle, strategyPrefer(strategy, battle));
+      if (altarType && battle.coins >= Config.priceOf(altarType)) {
+        battle.buy(altarType, battle.altarIndex);
+      }
+    }
     // 准备阶段：反复「合成 → 买 → 放」，直到钱花不出去或格子满了
     var acted = false;
     var guard = 0;

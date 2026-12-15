@@ -630,6 +630,9 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
         var bought = battle.buy(this.shopType, index);
         if (bought.ok) {
           this.playSound('buy');
+          if (bought.altar) {
+            this.showToast('余烬祭坛 · ' + C.SIGILS[bought.type].name + ' 直接 2 阶');
+          }
           // 第一关引导的第一枚：放好后固定，开战前不允许再调整
           if (this.tutorialActive() && this.tutorialCurrent()
             && this.tutorialCurrent().id === 'place' && bought.item) {
@@ -744,9 +747,25 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
     return -1;
   };
 
+  /**
+   * 关卡行热区：6 关以内单列；10 关改成两列网格，
+   * 否则第 7 行会画到月卡入口和底栏下面。
+   */
   App.prototype.levelRow = function (index) {
     var row = UI.levels.row;
-    return { x: row.x, y: row.y + index * row.spacing, w: row.w, h: row.h };
+    if (C.LEVELS.length <= 6) {
+      return { x: row.x, y: row.y + index * row.spacing, w: row.w, h: row.h };
+    }
+    var col = index % 2;
+    var line = Math.floor(index / 2);
+    var w = 204;
+    var h = 78;
+    return {
+      x: 30 + col * 216,
+      y: 190 + line * (h + 8),
+      w: w,
+      h: h
+    };
   };
 
   App.prototype.loadoutCard = function (index) {
