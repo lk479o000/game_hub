@@ -614,7 +614,8 @@
    * 返回剩余秒数；没有黎明规则的关卡返回 null。
    */
   Battle.prototype.dawnLeft = function () {
-    var limit = (this.level.rule && this.level.rule.timeLimit) || 0;
+    // v2.13：怪走得慢了，黎明限时按同样的比例放宽，否则「放慢」会平白变成「限时更紧」
+    var limit = ((this.level.rule && this.level.rule.timeLimit) || 0) * C.PACE_TIME;
     if (!limit) return null;
     if (!this.dawnStarted) return limit;
     return Math.max(0, limit - (this.elapsed - this.dawnBase));
@@ -626,7 +627,7 @@
     this.realElapsed += dt;
 
     // 关卡机制「黎明限时」：天亮前没清完兽潮，火就守不住了（不是耐久耗尽，是天亮）
-    var dawnLimit = (this.level.rule && this.level.rule.timeLimit) || 0;
+    var dawnLimit = ((this.level.rule && this.level.rule.timeLimit) || 0) * C.PACE_TIME;
     if (dawnLimit > 0 && this.dawnStarted && this.dawnLeft() <= 0 && this.state !== 'victory') {
       // 「撑到天亮」：天亮时如果只剩零星几只、火还没灭，就算守住了
       // （给清场慢的流派一条非 DPS 的过关口径，而不是只有「全清」一条线）
@@ -1057,14 +1058,16 @@
       spawnSide: point.side,
       hp: stats.hp,
       maxHp: stats.hp,
-      speed: stats.speed,
+      // 节奏（v2.13）：怪物推进与冲撞间隔一起放慢，避免「走得慢但打得一样快」的错位
+      speed: stats.speed * C.PACE.enemyMove,
       damage: stats.damage * (stats.tier === 'boss' && this.level.rule && this.level.rule.bossDamageScale
         ? this.level.rule.bossDamageScale : 1),
-      attackInterval: stats.attackInterval,
+      attackInterval: stats.attackInterval * C.PACE.enemyAttack,
       standoff: stats.standoff,
       knockResist: stats.knockResist,
       slowResist: stats.slowResist || 0,
-      enrageAfter: stats.enrageAfter || 0,
+      // 狂暴是「在场多久」的计时，怪走得慢了要同步放宽，否则等于提前狂暴
+      enrageAfter: (stats.enrageAfter || 0) * (stats.enrageAfter ? C.PACE_TIME : 1),
       // 蚀根虫用根须从土里钻火，霜盾拦不住（只对本怪生效，不是全局穿透）
       wardPierce: !!stats.wardPierce,
       aliveTime: 0,
@@ -1107,7 +1110,7 @@
     var evolveRule = chargeRule.evolve;
     if (evolveRule && evolveRule.from === type) {
       enemy.evolveInto = evolveRule.into;
-      enemy.evolveAfter = evolveRule.after || 0;
+      enemy.evolveAfter = (evolveRule.after || 0) * C.PACE_TIME;
       enemy.evolveHpScale = evolveRule.hpScale || 1;
       enemy.evolvePause = evolveRule.freezePause !== false;
       enemy.evolveTimer = 0;
@@ -1175,7 +1178,7 @@
       var drainRule = this.level.rule && this.level.rule.nightDrain;
       if (e.armorLayers > 0 && drainRule) {
         e.nightTick = (e.nightTick || 0) + dt;
-        var every = drainRule.every || 8;
+        var every = (drainRule.every || 8) * C.PACE_TIME;
         if (e.nightTick >= every) {
           e.nightTick -= every;
           // 甲越厚，长夜啃得越狠：碎一层就明显轻一点，玩家能感到「冻结有回报」

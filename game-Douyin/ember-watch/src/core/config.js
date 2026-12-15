@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.12.0';
+  var VERSION = '2.13.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -31,6 +31,24 @@
    * 0.78 ≈ 原来的 78% 速度，接近「一格约 0.3 秒」的可读节奏。
    */
   var TIME_SCALE = 0.78;
+
+  /**
+   * 节奏（v2.13）：英雄与怪物一起放慢（英雄 −11.5%、怪物 −10%），给后续「快进」留出加速余量。
+   *   heroSpeed    = 守夜人巡逻速度（世界单位/秒）
+   *   enemyMove    = 怪物推进速度倍率
+   *   enemyAttack  = 到达结界后的冲撞间隔倍率（>1 更慢，和位移同步）
+   *   enemyAnim    = 怪物走路摆动的动画时钟倍率（必须与位移同步，否则会「打滑」）
+   * 英雄的走路动画来自实际位移（walk 累计），所以改速度会自动同步，不需要额外倍率。
+   * 另配 PACE_TIME 把「按秒计」的战斗计时一起放宽，见下。
+   */
+  var PACE = { heroSpeed: 4.6, enemyMove: 0.9, enemyAttack: 1.12, enemyAnim: 0.9 };
+
+  /**
+   * 时间补偿：怪走得慢了，所有「按秒计」的战斗计时都要跟着放宽同样的比例，
+   * 否则同一段路要多走几秒，限时、长夜啃火、狂暴、结茧都会平白变严。
+   * 用法：Battle 里对 timeLimit / nightDrain.every / enrageAfter / evolveAfter 乘这个系数。
+   */
+  var PACE_TIME = 1 / PACE.enemyMove;
 
   var PREP_FIRST = 30;     // 第一波前的准备倒计时（真实秒，仅此一次，商店可用）
   var INTERMISSION = 2.5;  // 之后波次之间的自动间隔（真实秒，无商店）
@@ -316,6 +334,21 @@
       campfire: 4, blocked: [0, 2, 8],
       patrol: [1, 5, 7, 6, 3],
       note: '上排两角与右下角是铁栅（5 格可放），守夜人走 U 形'
+    },
+    {
+      // 错位 3×3：与铁栅镜像的另一组封角，只剩 5 格，巡逻换一个方向绕
+      id: 'stagger', name: '错位 3×3', shape: 'stagger', cols: 3, rows: 3,
+      campfire: 4, blocked: [0, 2, 6],
+      patrol: [1, 5, 8, 7, 3],
+      note: '左下角被落石封死（5 格可放），守夜人从左下绕向上方'
+    },
+    {
+      // 环廊 5×3：四角封死，中间留一圈 10 个可放置格。
+      // 棋盘变宽后格子会缩水，所以把出生距离 spawnClear 收到 1.2，换回 47px 的格子。
+      id: 'ring', name: '环廊 5×3', shape: 'ring', cols: 5, rows: 3,
+      campfire: 7, blocked: [0, 4, 10, 14], spawnClear: 1.2,
+      patrol: [1, 2, 3, 8, 9, 13, 12, 11, 6, 5],
+      note: '四角断崖，中间一圈 10 格；守夜人绕整圈环廊，不经过篝火'
     }
   ];
 
@@ -363,7 +396,9 @@
       patrol: raw.patrol.filter(function (index) { return index !== raw.campfire; }),
       origin: { col: originCol, row: originRow },
       // 结界半径：棋盘最远格心 + 0.75，保证怪物绕在棋盘外侧
-      leakRadius: maxDist + 0.75
+      leakRadius: maxDist + 0.75,
+      // 大棋盘（5×3 环廊）用更小的进场距离，把省下的空间还给格子尺寸
+      spawnClear: raw.spawnClear || SPAWN_CLEAR
     };
     // 大棋盘的结界更远，符印射程/范围按比例放大，保证不同布局的覆盖面一致
     layout.reachScale = +(layout.leakRadius / 1.75).toFixed(3);
@@ -386,7 +421,8 @@
 
   /** 出生方环的半边长（世界单位）：结界半径 + 进场距离 */
   function spawnHalf(layout) {
-    return layoutOf(layout).leakRadius + SPAWN_CLEAR;
+    var lay = layoutOf(layout);
+    return lay.leakRadius + (lay.spawnClear || SPAWN_CLEAR);
   }
 
   /**
@@ -396,7 +432,7 @@
    */
   function spawnPoint(layout, rng, side) {
     var lay = layoutOf(layout);
-    var half = lay.leakRadius + SPAWN_CLEAR;
+    var half = lay.leakRadius + (lay.spawnClear || SPAWN_CLEAR);
     var pick = (side === undefined || side === null)
       ? rng.int(SPAWN_SIDES.length)
       : ((side % SPAWN_SIDES.length) + SPAWN_SIDES.length) % SPAWN_SIDES.length;
@@ -763,6 +799,55 @@
         { treant: 1, brute: 2, shaman: 2, runner: 8 },
         { treant: 1, brute: 3, shaman: 2, spore: 6, runner: 6 }
       ]
+    },
+    {
+      id: 'L11', name: '环廊', subtitle: '大棋盘',
+      tip: '环廊夜：10 格大棋盘，怪从四面绕远路进场——铺满外圈，别只守篝火旁',
+      rule: {
+        id: 'ring', name: '环廊回响',
+        chargeChance: 0.55,
+        chargeSpeed: 1.35,
+        chargeDamage: 1.3,
+        resist: { bow: 0.25 },
+        perks: ['bowPower', 'critEdge'],
+        tip: '棋盘扩到 5×3、四角封死，10 个可放置格；怪从四面绕行，外圈覆盖比中心堆叠更重要'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 5, countLimit: 6, layout: 'ring',
+      startCoins: 150, hpScale: 4.1, flow: '峰值',
+      waves: [
+        { mite: 12, runner: 7 },
+        { spore: 8, runner: 9, wisp: 5 },
+        { brute: 3, shaman: 2, mite: 10, shieldling: 2 },
+        { runner: 14, spore: 9, wisp: 8 },
+        { brute: 5, shaman: 3, spore: 8, runner: 8 },
+        { treant: 1, brute: 4, shaman: 3, runner: 10, wisp: 8 }
+      ]
+    },
+    {
+      id: 'L12', name: '错位', subtitle: '最后一盏灯',
+      tip: '错位夜：只有 5 格、祭坛在右上，落石把左下封死；这一夜只奖励精准的阵容',
+      rule: {
+        id: 'stagger', name: '错位夜',
+        altar: { index: 5 },
+        chargeChance: 0.55,
+        chargeSpeed: 1.3,
+        chargeDamage: 1.3,
+        resist: { spear: 0.25, frost: 0.15 },
+        perks: ['critEdge', 'chillEdge'],
+        tip: '只有 5 格，祭坛在右上（买下即 2 阶）；抗矛 25% / 抗霜 15%，用群伤与减速补'
+      },
+      pool: ['spear', 'bow', 'flame', 'frost', 'herb', 'haste'],
+      typeLimit: 4, countLimit: 4, layout: 'stagger',
+      startCoins: 118, hpScale: 4.4, flow: '终局',
+      waves: [
+        { mite: 10, runner: 6, shieldling: 2 },
+        { spore: 7, runner: 8, wisp: 4 },
+        { brute: 3, shaman: 2, mite: 9 },
+        { runner: 12, spore: 8, wisp: 6, shieldling: 2 },
+        { brute: 4, shaman: 3, grub: 2, runner: 8 },
+        { treant: 1, brute: 3, shaman: 2, spore: 6, runner: 8 }
+      ]
     }
   ];
 
@@ -771,7 +856,7 @@
    * 只有「进入格子」事件会触发反应与符印充能。
    */
   var HERO = {
-    speed: 5.2,         // 世界单位 / 秒（连续移动不停顿；提高基础踩格频率，减弱疾行符的独大）
+    speed: PACE.heroSpeed, // 世界单位 / 秒（v2.13 从 5.2 放到 4.5，随 PACE 统一调整）
     reactionTime: 0.26, // 进入格子后的反应动作时长（只影响表现）
     stepEvery: 1.0,     // 每走多少世界单位触发一次脚步（约 0.25 秒）
     reactRange: 2.2     // 与怪物的相邻判定距离（怪物在结界外也能被察觉）
@@ -1052,6 +1137,8 @@
     HORN_SLOW_FACTOR: HORN_SLOW_FACTOR,
     LEAK_RADIUS: LEAK_RADIUS,
     SPAWN_CLEAR: SPAWN_CLEAR,
+    PACE: PACE,
+    PACE_TIME: PACE_TIME,
     SPAWN_JITTER: SPAWN_JITTER,
     SPAWN_SIDES: SPAWN_SIDES,
     spawnHalf: spawnHalf,

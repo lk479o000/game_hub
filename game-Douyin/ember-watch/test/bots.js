@@ -5,7 +5,7 @@
  * 输出胜率 / 通关时间（模拟秒与真实秒）/ 篝火剩余 / 金币花费 / 符印使用 / 失败波次。
  *
  * 用法：
- *   node test/bots.js                # 全量报告（6 策略 × 6 关 × 12 种子）
+ *   node test/bots.js                # 全量报告（6 策略 × 12 关 × 12 种子）
  *   node test/bots.js --seeds 24     # 加大样本
  *   node test/bots.js --level 6      # 只看第 6 关
  *   node test/bots.js --legacy       # 关闭「战斗中购买」（对比旧版行为）
@@ -20,6 +20,9 @@ var Battle = require(path.join(__dirname, '../src/core/battle.js'));
 
 var STEP_DT = 1 / 30;
 var BOT_INTERVAL = 0.4;
+// 每局模拟时长上限（模拟秒）。游戏本身没有总时长上限，这里只是防死循环；
+// v2.13 整体放慢后，后期关卡会长到 200 秒以上，所以上限从 240 提到 320。
+var MAX_SECONDS = 320;
 
 function uniqueCount(list) {
   var seen = {};
@@ -298,7 +301,7 @@ function runOne(strategyName, levelIndex, seed, maxSeconds, options) {
   var intermissions = 0;
   var lastState = battle.state;
 
-  while (!battle.isTerminal() && battle.elapsed < (maxSeconds || 240)) {
+  while (!battle.isTerminal() && battle.elapsed < (maxSeconds || MAX_SECONDS)) {
     timer += STEP_DT;
     if (timer >= BOT_INTERVAL) {
       timer = 0;

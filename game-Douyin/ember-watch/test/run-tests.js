@@ -250,7 +250,7 @@ test('交互：战场补给与撤销按钮的点击热区 ≥36px 且不压波�
 });
 
 test('关卡：10 关、五种布局轮换、符印池逐步解锁', function () {
-  assert(Config.LEVELS.length >= 10, '至少 10 关');
+  assert(Config.LEVELS.length >= 12, '至少 12 关');
   var layouts = {};
   var lastPoolSize = 0;
   Config.LEVELS.forEach(function (level, index) {
@@ -271,7 +271,7 @@ test('关卡：10 关、五种布局轮换、符印池逐步解锁', function ()
     assert(level.pool.length >= lastPoolSize, '符印池只增不减');
     lastPoolSize = level.pool.length;
   });
-  assert(Object.keys(layouts).length >= 5, '关卡里出现 5 种布局');
+  assert(Object.keys(layouts).length >= 7, '关卡里出现 7 种布局');
   // 后期关卡不能只是换皮：种类上限、抗性/优惠、敌人构成都要有差异
   var late = Config.LEVELS.slice(6);
   var lateLayouts = {};
@@ -599,9 +599,9 @@ test('关卡机制 · 兽潮结茧：蚀根虫活够时间羽化成石背獾，�
   battle.state = 'fighting';
   var grub = battle.spawnEnemy('grub');
   assertEqual(grub.evolveInto, 'brute', '蚀根虫会结茧羽化');
-  // 冻住时结茧暂停
+  // 冻住时结茧暂停（v2.13 起 evolveAfter 与怪物节奏同步放宽，取实际值）
   grub.frozen = 99;
-  for (var i = 0; i < Math.ceil(rule.after * 60); i++) {
+  for (var i = 0; i < Math.ceil(grub.evolveAfter * 60); i++) {
     grub.frozen = 99;
     battle.updateEnemies(1 / 60);
   }
@@ -609,7 +609,7 @@ test('关卡机制 · 兽潮结茧：蚀根虫活够时间羽化成石背獾，�
   // 解冻后继续，到点变成精英石背獾
   grub.frozen = 0;
   var events = [];
-  for (var k = 0; k < Math.ceil(rule.after * 60) + 30; k++) {
+  for (var k = 0; k < Math.ceil(grub.evolveAfter * 60) + 30; k++) {
     battle.updateEnemies(1 / 60);
     events = events.concat(battle.drainEvents());
   }
@@ -637,8 +637,8 @@ test('关卡机制 · 兽潮·黎明：蚀根虫根须穿盾，天亮前没清�
   assertEqual(battle.ward, wardBefore, '根须穿盾：霜盾不被消耗');
   assertEqual(hpBefore - battle.baseHp, grub.damage, '耐久照常被啃');
 
-  // 黎明限时：到点直接失败，reason = dawn
-  var limit = Config.LEVELS[4].rule.timeLimit;
+  // 黎明限时：到点直接失败，reason = dawn（v2.13 起限时随怪物节奏同步放宽）
+  var limit = Config.LEVELS[4].rule.timeLimit * Config.PACE_TIME;
   var late = new Battle({ seed: 39, levelIndex: 4 });
   late.state = 'fighting';
   late.spawnEnemy('mite');
@@ -1184,7 +1184,7 @@ test('怪物：至少 5 种，覆盖普通/精英/首领三档且数值不同', 
   assert(Object.keys(seenInterval).length >= 4, '攻击间隔有区分');
 });
 
-test('出怪：四面都有，出生点不在棋盘内 / 不在 UI 下 / 进场 ≥ 2 格', function () {
+test('出怪：四面都有，出生点不在棋盘内 / 不在 UI 下 / 进场够远', function () {
   Config.LAYOUTS.forEach(function (layoutDef) {
     var battle = new Battle({ seed: 5, levelIndex: 0, loadout: ['spear'] });
     battle.board.setLayout(layoutDef.id);
@@ -1214,7 +1214,10 @@ test('出怪：四面都有，出生点不在棋盘内 / 不在 UI 下 / 进场 
     ['top', 'right', 'bottom', 'left'].forEach(function (side) {
       assert(sides[side] >= 10, layoutDef.id + ' ' + side + ' 侧出怪数量够：' + sides[side]);
     });
-    assert(minClear >= 2, layoutDef.id + ' 进场距离 ≥ 2 格，最短=' + minClear.toFixed(2));
+    // 大棋盘（环廊）会把进场距离收窄换取格子尺寸，所以阈值按布局自身配置判断
+    var clearNeed = layoutDef.spawnClear || Config.SPAWN_CLEAR;
+    assert(minClear >= clearNeed - 0.01,
+      layoutDef.id + ' 进场距离 ≥ ' + clearNeed + ' 格，最短=' + minClear.toFixed(2));
     assert(minBoardGap > halfBoard, layoutDef.id + ' 出生点不在棋盘内');
   });
 });
@@ -1256,10 +1259,11 @@ test('怪物：抵达结界后驻留并按攻击间隔冲撞篝火', function ()
   battle.update(SIM_DT);
   assertEqual(enemy.state, 'attack', '抵达结界后停下');
   assertEqual(battle.baseHp, 100, '首次冲撞需要等待攻击间隔');
-  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
+  // v2.13 起冲撞间隔随 PACE.enemyAttack 放慢，断言用怪物实例上的实际间隔
+  advance(battle, enemy.attackInterval + 0.2);
   assert(battle.baseHp < 100, '按间隔造成伤害');
   var hits = battle.campfireHits;
-  advance(battle, Config.ENEMIES.mite.attackInterval);
+  advance(battle, enemy.attackInterval);
   assert(battle.campfireHits > hits, '会持续多次冲撞');
   assertEqual(battle.enemies.length, 1, '冲撞后怪物仍留在场上');
 });
@@ -1274,7 +1278,7 @@ test('篝火耐久归零判负', function () {
   var enemy = battle.spawnEnemy('mite');
   enemy.x = battle.layout.leakRadius - 0.01;
   enemy.y = 0;
-  advance(battle, Config.ENEMIES.mite.attackInterval + 0.2);
+  advance(battle, enemy.attackInterval + 0.4);
   assertEqual(battle.state, 'defeat', '篝火熄灭');
   assertEqual(battle.baseHp, 0, '血量归零');
 });
@@ -1367,7 +1371,7 @@ test('首领狂暴：在场过久后伤害提升并发出事件', function () {
   battle.enemies = [boss];
   var baseDamage = boss.damage;
   assertEqual(boss.enraged, false, '初始未狂暴');
-  battle.updateEnemies(Config.ENEMIES.treant.enrageAfter + 0.2);
+  battle.updateEnemies(Config.ENEMIES.treant.enrageAfter * Config.PACE_TIME + 0.2);
   assert(boss.enraged, '超时后狂暴');
   assert(boss.damage > baseDamage, '冲撞伤害提升');
   var events = battle.drainEvents();
@@ -1789,7 +1793,9 @@ test('平衡：首领关不同买法结果不同（群伤 / 单体 / 控制治�
 
 test('平衡：第 6 关在熟练机器人手里可以通关', function () {
   var bots = require(path.join(__dirname, 'bots.js'));
-  var rows = bots.report({ seeds: 4, level: 5, strategies: ['aoe', 'support', 'casual'] });
+  // 4 个种子太小：v2.13 放慢节奏后单次抽样很容易抽到全胜，
+  // 这里用 12 个种子验证「首领关不是白送」这条统计结论。
+  var rows = bots.report({ seeds: 12, level: 5, strategies: ['aoe', 'support', 'casual'] });
   var best = Math.max.apply(null, rows.map(function (r) { return r.winRate; }));
   assert(best >= 0.5, '首领关最高胜率至少 50%，实际=' + best);
   var avg = rows.reduce(function (acc, r) { return acc + r.winRate; }, 0) / rows.length;
@@ -2289,6 +2295,74 @@ test('难度分布：L7–L10 构成后期压力段，规则互不相同', funct
   assert(Config.LEVELS[9].rule.finishHp > 0, 'L10 有黎明耐久门槛');
 });
 
+
+test('节奏：英雄与怪物同步放慢，位移/冲撞/动画时钟一致', function () {
+  assertEqual(Config.HERO.speed, Config.PACE.heroSpeed, '英雄速度来自 PACE');
+  assert(Config.PACE.heroSpeed < 5.2, '英雄比 v2.12 慢');
+  assert(Config.PACE.enemyMove < 1 && Config.PACE.enemyAttack > 1, '怪物推进变慢、冲撞间隔变长');
+  assertEqual(Config.PACE.enemyAnim, Config.PACE.enemyMove, '走路动画时钟与位移同速（不打滑）');
+  var battle = new Battle({ seed: 601, levelIndex: 0 });
+  battle.coins = 100;
+  battle.startWave();
+  var mite = battle.spawnEnemy('mite');
+  assertClose(mite.speed, Config.ENEMIES.mite.speed * Config.PACE.enemyMove, 1e-9, '怪速按 PACE 缩放');
+  assertClose(mite.attackInterval, Config.ENEMIES.mite.attackInterval * Config.PACE.enemyAttack,
+    1e-9, '冲撞间隔按 PACE 缩放');
+  // 巡逻一圈的耗时 = 路径长度 / 速度：速度降了，单圈时间相应变长
+  var lay = battle.layout;
+  var lap = 0;
+  for (var i = 0; i < lay.patrol.length; i++) {
+    var a = Config.worldOf(lay.patrol[i], lay);
+    var b = Config.worldOf(lay.patrol[(i + 1) % lay.patrol.length], lay);
+    lap += Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  var lapTime = lap / Config.HERO.speed;
+  var oldLapTime = lap / 5.2;
+  assert(lapTime > oldLapTime * 1.1, '单圈时间至少慢 10%（' + oldLapTime.toFixed(1) + 's → ' + lapTime.toFixed(1) + 's）');
+  // 时间补偿：「按秒计」的关卡计时跟着怪物一起放宽，否则放慢会偷偷变成加难度
+  assertClose(Config.PACE_TIME, 1 / Config.PACE.enemyMove, 1e-9, 'PACE_TIME 与怪物速度互补');
+  var L5 = Config.LEVELS[4];
+  var lateBattle = new Battle({ seed: 602, levelIndex: 4 });
+  assertClose(lateBattle.dawnLeft(), L5.rule.timeLimit * Config.PACE_TIME, 0.001,
+    '黎明限时按 PACE_TIME 放宽');
+  var boss = lateBattle.spawnEnemy('treant');
+  assertClose(boss.enrageAfter, Config.ENEMIES.treant.enrageAfter * Config.PACE_TIME, 1e-9,
+    '首领狂暴计时同步放宽');
+});
+
+test('棋盘：7 种形态，环廊/错位真正进入关卡且格子仍可点', function () {
+  var ids = Config.LAYOUTS.map(function (l) { return l.id; });
+  ['full3', 'cross', 'hedge', 'gap', 'gate', 'stagger', 'ring'].forEach(function (id) {
+    assert(ids.indexOf(id) >= 0, '缺棋盘 ' + id);
+  });
+  var ring = Config.layoutOf('ring');
+  assertEqual(ring.cols * ring.rows, 15, '环廊是 5×3');
+  assertEqual(ring.placeable.length, 10, '环廊 10 个可放置格');
+  assertEqual(Config.validatePatrol(ring).length, 0, '环廊巡逻合法（不踏火）');
+  var stagger = Config.layoutOf('stagger');
+  assertEqual(stagger.placeable.length, 5, '错位 5 个可放置格');
+  assertEqual(Config.validatePatrol(stagger).length, 0, '错位巡逻合法（不踏火）');
+  // 大棋盘的格子尺寸：缩了但仍在 44px 以上（竖屏可点）
+  Layout.setLayout('ring');
+  var cell = Layout.cellRect(ring.patrol[0]);
+  assert(cell.w >= 44, '环廊格子 ≥44px（实际 ' + cell.w + '）');
+  Layout.setLayout('cross');
+
+  assertEqual(Config.LEVELS.length, 12, '共 12 关');
+  assertEqual(Config.LEVELS[10].layout, 'ring', 'L11 用环廊');
+  assertEqual(Config.LEVELS[11].layout, 'stagger', 'L12 用错位');
+  assert(Config.LEVELS[11].rule.altar, 'L12 带祭坛');
+  // 12 关里不能有两关配置完全一样
+  var signatures = {};
+  Config.LEVELS.forEach(function (level) {
+    var sig = [level.layout, level.typeLimit, level.countLimit, level.rule.id,
+      JSON.stringify(level.rule.resist || {}), (level.rule.perks || []).join('+')].join('|');
+    signatures[sig] = (signatures[sig] || 0) + 1;
+  });
+  Object.keys(signatures).forEach(function (sig) {
+    assertEqual(signatures[sig], 1, '关卡配置重复: ' + sig);
+  });
+});
 
 cases.forEach(function (item) {
   try {

@@ -677,7 +677,8 @@
     var r = enemy.radius * UI.worldScale;
     var tier = enemy.tier || 'normal';
     var flash = app.hitFlashes && app.hitFlashes[enemy.id] > t;
-    var bob = Math.sin(t * 7 + enemy.id * 1.7) * (enemy.type === 'spore' ? 4 : 1.8);
+    // 走路摆动的时钟与位移同速（v2.13 放慢），否则减速后会「打滑」
+    var bob = Math.sin(t * 7 * C.PACE.enemyAnim + enemy.id * 1.7) * (enemy.type === 'spore' ? 4 : 1.8);
     var lunge = enemy.atkAnim > 0 ? Math.sin((1 - enemy.atkAnim / 0.34) * Math.PI) * 5 : 0;
     var center = UI.worldToScreen(0, 0);
     var ang = Math.atan2(center.y - sy, center.x - sx);

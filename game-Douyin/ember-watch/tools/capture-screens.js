@@ -223,7 +223,7 @@ async function main() {
   s = await state();
   check('引导页进入关卡选择', s.screen === 'levels', s);
   check('初始只解锁第一关', s.unlocked === 0, s.unlocked);
-  check('关卡总数 10（v2.12 新增 L7–L10）', s.levelCount === 10, s.levelCount);
+  check('关卡总数 12（v2.13 新增 L11 环廊 / L12 错位）', s.levelCount === 12, s.levelCount);
   await screenshot('03-levels.png');
 
   // 未解锁关卡不可进入
@@ -582,14 +582,17 @@ async function main() {
   await click(240, 690, 700);
   var evolve = await evaluate('(function(){var b=window.__QA__.app.battle;b.state="fighting";' +
     'var g=b.spawnEnemy("grub");var typeBefore=g.type;var pierce=!!g.wardPierce;' +
-    'for(var i=0;i<Math.ceil(b.level.rule.evolve.after*60)+30;i++)b.updateEnemies(1/60);' +
+    // v2.13：结茧时长与怪物节奏同步放宽（evolveAfter 已乘 PACE_TIME），按实际值推进
+    'for(var i=0;i<Math.ceil(g.evolveAfter*60)+30;i++)b.updateEnemies(1/60);' +
     'return {typeBefore:typeBefore,typeAfter:g.type,tier:g.tier,timer:g.evolveTimer,' +
     'wardPierce:pierce,afterPierce:!!g.wardPierce,rule:b.level.rule.evolve.into};})()');
   check('蚀根虫活够时间羽化成石背獾', evolve.typeAfter === 'brute' && evolve.tier === 'elite', evolve);
   check('蚀根虫根须穿盾（羽化后不再穿盾）',
     evolve.wardPierce === true && evolve.afterPierce === false, evolve);
   await screenshot('34-rule-grub-evolve.png');
-  var dawn = await evaluate('(function(){var b=window.__QA__.app.battle;var limit=b.level.rule.timeLimit;' +
+  var dawn = await evaluate('(function(){var b=window.__QA__.app.battle;' +
+    // v2.13：黎明限时随怪物节奏同步放宽，用 dawnLeft() 反推真实上限
+    'var limit=b.dawnLeft();' +
     'b.state="fighting";b.spawnEnemy("mite");b.dawnStarted=true;b.dawnBase=0;' +
     'b.elapsed=limit-0.05;b.update(0.3);b.update(0.3);' +
     'return {limit:limit,state:b.state,reason:b.defeatReason};})()');
@@ -786,6 +789,23 @@ async function main() {
     check('第 10 关是终局长夜', s.finishHp > 0 && s.finishHp <= 0.3, s.finishHp);
     await evaluate('window.__QA__.autoplay(6)');
     await screenshot('42-long-night.png');
+
+    // 第 11 关：环廊 5×3（10 格大棋盘，格子仍 ≥44px）
+    await evaluate("window.__QA__.app.startBattle(10, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 11 关用环廊 5×3 棋盘', s.layout === 'ring', s.layout);
+    var ringCell = await evaluate('(function(){var r=window.EmberWatch.Layout.cellRect(10);'
+      + 'return {w:r.w,h:r.h};})()');
+    check('环廊格子仍可点（≥44px）', ringCell && ringCell.w >= 44 && ringCell.h >= 44, ringCell);
+    await screenshot('44-ring.png');
+
+    // 第 12 关：错位 3×3（5 格 + 祭坛）
+    await evaluate("window.__QA__.app.startBattle(11, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 12 关用错位棋盘 + 祭坛', s.layout === 'stagger' && s.altarIndex === 5, s.layout);
+    await screenshot('45-stagger.png');
   }
 
   console.log('构造战斗场景…');
