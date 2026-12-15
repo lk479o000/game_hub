@@ -72,11 +72,13 @@
         s.t += dt;
         if (s.t >= s.total) delete states[k];
       }
+      var born = [];
       for (var i = arrows.length - 1; i >= 0; i--) {
         var a = arrows[i];
         a.t += dt;
         if (a.t >= a.dur) {
-          marks.push({ x: a.x1, y: a.y1, t: 0, hero: a.hero });
+          // 命中帧从 0 开始：不要在同一帧就被 dt 推到 fade
+          born.push({ x: a.x1, y: a.y1, t: 0, hero: a.hero });
           arrows.splice(i, 1);
         }
       }
@@ -84,6 +86,7 @@
         marks[m].t += dt;
         if (marks[m].t >= HIT_SPAN) marks.splice(m, 1);
       }
+      for (var b = 0; b < born.length; b++) marks.push(born[b]);
     }
 
     // 当前帧：优先攻击序列；弓在没有攻击序列时按冷却余量推「拉弓」三帧
@@ -311,7 +314,7 @@
       }
     }
 
-    // ---- 命中：三帧扩散的墨点 + 短促放射笔触 ----
+    // ---- 命中：三帧扩散的墨点 + 短促放射笔触（impact 帧额外给一个亮点，保证在深色敌牌上也读得出） ----
     function drawMarks(ctx) {
       for (var i = 0; i < marks.length; i++) {
         var m = marks[i];
@@ -319,21 +322,29 @@
         var idx = m.t < HIT[0][1] ? 0 : (m.t < HIT[0][1] + HIT[1][1] ? 1 : 2);
         ctx.save();
         ctx.translate(m.x, m.y);
-        ctx.strokeStyle = m.hero ? 'rgba(168,52,42,0.9)' : 'rgba(63,111,74,0.9)';
-        ctx.globalAlpha = 1 - k * 0.85;
-        ctx.lineWidth = idx === 0 ? 3 : 2;
-        var r = 6 + k * 16;
+        if (idx === 0) {
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = 'rgba(251,244,226,0.9)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = m.hero ? 'rgba(168,52,42,0.95)' : 'rgba(43,33,24,0.95)';
+        ctx.globalAlpha = 1 - k * 0.8;
+        ctx.lineWidth = idx === 0 ? 4 : idx === 1 ? 3 : 2;
+        var r = 9 + k * 20;
         var bars = idx === 0 ? 4 : idx === 1 ? 5 : 3;
         for (var b = 0; b < bars; b++) {
           var ang = (Math.PI * 2 / bars) * b + k * 0.6;
           ctx.beginPath();
-          ctx.moveTo(Math.cos(ang) * r * 0.5, Math.sin(ang) * r * 0.5);
+          ctx.moveTo(Math.cos(ang) * r * 0.45, Math.sin(ang) * r * 0.45);
           ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
           ctx.stroke();
         }
-        ctx.globalAlpha = (1 - k) * 0.5;
+        ctx.globalAlpha = (1 - k) * 0.6;
+        ctx.strokeStyle = 'rgba(63,111,74,0.95)';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }

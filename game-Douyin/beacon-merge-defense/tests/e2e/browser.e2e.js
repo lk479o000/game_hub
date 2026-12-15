@@ -244,14 +244,17 @@ function serve(port) {
     tapped.a === 'rider' && tapped.b === 'spear' && !tapped.sel, JSON.stringify(tapped));
 
   // ---- 弓的帧动画：拉弓 → 射出（箭矢在飞）→ 命中 ----
+  // 等上一段横幅淡出，避免盖住棋盘；并留一个未出场的队列条目，防止空场被判清波
+  await page.waitForTimeout(2400);
   const bowFrames = await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;
     const g = d.game;
     const an = d.app.world.anim;
     g.enemies.length = 0;
-    g.queue = [];
-    g.spawned = 1;
+    g.queue = [{ t: 999, lane: 3, kind: 'foot' }];
+    g.spawned = 0;
     g.wavePhase = 'fight';
+    g.waveT = 0;
     for (let i = 0; i < g.board.length; i++) g.board[i] = null;
     const bow = g._makeUnit('bow', 1);
     g._place(bow, 3, 1);
@@ -280,41 +283,74 @@ function serve(port) {
     bowFrames.arrows >= 1 && bowFrames.marks >= 1, JSON.stringify(bowFrames));
   await page.screenshot({ path: path.join(OUT, '09-bow-anim.png') });
 
-  // 逐帧截图：同一支弓的拉弓 / 射出 / 命中各截一张，便于肉眼对比
-  const shootShot = await page.evaluate(() => {
+  // 局部放大截屏：临时切到 720×1280（设计分辨率 1:1），只截「弓所在这一行」。
+  // setup 在切换分辨率后执行，用来把动画状态固定在某一帧（否则 rAF 会继续推进）。
+  async function clipShot(name, lane, colFrom, colTo, setup) {
+    await page.setViewportSize({ width: 720, height: 1280 });
+    const info = await page.evaluate(setup);
+    await page.evaluate(() => {
+      window.__BMD_DEBUG__.app.resize();
+      window.__BMD_DEBUG__.render();
+    });
+    const clip = await page.evaluate(({ lane, colFrom, colTo }) => {
+      const L = window.BMD.Config.LAYOUT.board;
+      return {
+        x: L.x + colFrom * L.cell - 6,
+        y: L.y + lane * L.cell - 30,
+        width: (colTo - colFrom) * L.cell + 12,
+        height: L.cell + 44
+      };
+    }, { lane, colFrom, colTo });
+    await page.screenshot({ path: path.join(OUT, name), clip });
+    await page.evaluate(() => {
+      const an = window.__BMD_DEBUG__.app.world.anim;
+      if (window.__animOrig) { an.update = window.__animOrig; delete window.__animOrig; }
+    });
+    await page.setViewportSize({ width: 414, height: 896 });
+    await page.evaluate(() => window.__BMD_DEBUG__.app.resize());
+    return info;
+  }
+
+  const drawPose = await clipShot('09b-bow-draw.png', 3, 1, 4, () => {
     const d = window.__BMD_DEBUG__;
-    const g = d.game;
     const an = d.app.world.anim;
-    const bow = g.board[3 * 7 + 1];
+    const bow = d.game.board[3 * 7 + 1];
     an.clear();
-    bow.cd = 0.34;
-    d.step(1 / 60);
-    d.render();
+    bow.cd = 0.16;
+    // 冻住帧机，避免 rAF 在截图前把拉弓推走
+    window.__animOrig = an.update;
+    an.update = function () {};
     return an.pose(bow).name;
   });
-  await page.screenshot({ path: path.join(OUT, '09b-bow-draw.png') });
-  const looseShot = await page.evaluate(() => {
+  const shootInfo = await clipShot('09c-bow-shoot.png', 3, 1, 4, () => {
     const d = window.__BMD_DEBUG__;
-    const g = d.game;
     const an = d.app.world.anim;
-    const bow = g.board[3 * 7 + 1];
-    for (let i = 0; i < 60 && an.info().arrows === 0; i++) { d.step(1 / 60); g.events.length = 0; }
-    d.render();
-    return { pose: an.pose(bow).name, arrows: an.info().arrows };
+    const bow = d.game.board[3 * 7 + 1];
+    an.clear();
+    an.attack({ uid: bow.uid, anim: 'shoot', from: { x: bow._x, y: bow._y }, to: { x: bow._x + 170, y: bow._y } });
+    an.update(0.05);   // 箭矢飞到一半，截在箭道上
+    window.__animOrig = an.update;
+    an.update = function () {};
+    return an.info();
   });
-  await page.screenshot({ path: path.join(OUT, '09c-bow-shoot.png') });
-  const hitShot = await page.evaluate(() => {
+  const hitInfo = await clipShot('09d-bow-hit.png', 3, 1, 4, () => {
     const d = window.__BMD_DEBUG__;
-    const g = d.game;
     const an = d.app.world.anim;
-    for (let i = 0; i < 60 && an.info().marks === 0; i++) { d.step(1 / 60); g.events.length = 0; }
-    d.render();
-    return { arrows: an.info().arrows, marks: an.info().marks };
+    const bow = d.game.board[3 * 7 + 1];
+    an.clear();
+    an.attack({ uid: bow.uid, anim: 'shoot', from: { x: bow._x, y: bow._y }, to: { x: bow._x + 170, y: bow._y } });
+    an.update(0.113);  // 箭矢到达落点 → 生成 impact 帧
+    an.update(0.02);   // 仍在 impact 的 0.07s 窗口内
+    window.__animOrig = an.update;
+    an.update = function () {};
+    return an.info();
   });
-  await page.screenshot({ path: path.join(OUT, '09d-bow-hit.png') });
-  check('逐帧截图可对比：拉弓帧与射出/命中帧不同',
-    !!shootShot && (looseShot.pose === 'loose' || looseShot.pose === 'recoil') && hitShot.marks >= 1,
-    JSON.stringify({ shootShot, looseShot, hitShot }));
+  check('逐帧截图可对比：拉弓（pull）与射出箭矢、落点命中是不同画面',
+    drawPose === 'pull' && shootInfo.arrows >= 1 && hitInfo.marks >= 1,
+    JSON.stringify({ drawPose, shootInfo, hitInfo }));
+
+  // 回到正常第 1 波，后续「敌人进场 / 技能」用例依赖真实出怪
+  await page.evaluate(() => { window.__BMD_DEBUG__.app.startRun(); window.__BMD_DEBUG__.step(1 / 60); });
 
   // 征兵按钮
   await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
