@@ -268,6 +268,17 @@
         enemyCount: battle ? battle.enemies.length : 0,
         shopTypes: battle ? battle.shopTypes.slice() : [],
         shopType: app.shopType,
+        // v2.9：稀有度 / 护送 / 暴击 / 钉住（供浏览器端到端断言）
+        rarity: battle ? battle.shopTypes.map(function (type) {
+          var r = C.rarityOf(type);
+          return r ? r.name + '·' + r.label : '';
+        }) : [],
+        escorts: battle && battle.escorts ? battle.escorts.length : 0,
+        escortArrived: battle ? battle.escortArrived : 0,
+        escortLost: battle ? battle.escortLost : 0,
+        lanternLit: battle && battle.lanternLit ? battle.lanternLit() : false,
+        crits: battle ? battle.crits : 0,
+        pins: battle ? battle.pins : 0,
         tutorial: {
           active: app.tutorialActive(),
           step: app.tutorialCurrent() ? app.tutorialCurrent().id : null,

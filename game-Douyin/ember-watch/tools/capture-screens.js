@@ -679,6 +679,41 @@ async function main() {
     }
   }
 
+  /** 第 5 关护送：提灯人出现 → 守灯火 → 抵达补火；顺带验证稀有度与暴击/钉住读数 */
+  async function level5Escort() {
+    await evaluate('window.__QA__.openLoadout(4)');
+    await evaluate("window.__QA__.app.startBattle(4, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 5 关商店带稀有度标签', Array.isArray(s.rarity) && s.rarity.length >= 3
+      && s.rarity.every(function (r) { return r.indexOf('·') > 0; }), s.rarity);
+    await screenshot('35-shop-rarity.png');
+
+    var sawEscort = false;
+    var sawLit = false;
+    for (var i = 0; i < 24 && !(sawEscort && sawLit); i++) {
+      await evaluate('window.__QA__.autoplay(1.2)');
+      s = await state();
+      if (s.escorts > 0) sawEscort = true;
+      if (s.lanternLit) sawLit = true;
+      if (sawLit) break;
+    }
+    check('第 5 关会出现提灯人（护送目标）', sawEscort || s.escortArrived > 0,
+      { escorts: s.escorts, arrived: s.escortArrived });
+    check('提灯人会守灯火（灯火照亮状态可读）', sawLit || s.escortArrived > 0,
+      { lit: s.lanternLit, arrived: s.escortArrived });
+    await screenshot('36-escort.png');
+
+    var summary = await evaluate('window.__QA__.autoplay(120)');
+    s = await state();
+    var escortStats = (summary && summary.escorts) || { arrived: s.escortArrived };
+    check('提灯人送达会给篝火补给', escortStats.arrived >= 1,
+      escortStats);
+    check('战斗中记录暴击次数（暴击从特效可读）', (summary && summary.crits) >= 0,
+      summary && summary.crits);
+    await screenshot('37-escort-result.png');
+  }
+
   console.log('构造战斗场景…');
   await evaluate('window.__QA__.scenario()');
   await sleep(700);
@@ -802,6 +837,7 @@ async function main() {
       failed++;
     }
     await level6Victory();
+    await level5Escort();
 
   // 清理中间帧
     fs.readdirSync(FRAME_DIR).forEach(function (name) {

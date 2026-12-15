@@ -94,6 +94,18 @@
     this.armorBroken = 0;
     this.nightDrain = 0;
     this.evolves = 0;
+    // 护送（L5）：抵达/损失计数与累计修补量
+    this.escorts = [];
+    this.escortSeq = 0;
+    this.escortSpawned = 0;
+    this.escortArrived = 0;
+    this.escortLost = 0;
+    this.escortRepair = 0;
+    this.escortMaxGain = 0;
+    // 战斗交互：暴击 / 钉住（定身）统计，供结算与测试读取
+    this.crits = 0;
+    this.critDamage = 0;
+    this.pins = 0;
     this.ward = 0;
     this.wardAbsorbed = 0;
     this.wardGained = 0;
@@ -365,6 +377,13 @@
     });
 
     var rule = this.level.rule || {};
+    // 「护送」：按配置的波次放出一位提灯人（L5 每波一位）
+    if (rule.escort) {
+      var esc = rule.escort;
+      var every = Math.max(1, esc.every || 1);
+      var from = esc.startWave || 1;
+      if (this.wave >= from && (this.wave - from) % every === 0) this.spawnEscort();
+    }
     // L2「夜袭冲锋」：开波时决定这一波哪一侧被点名（左右各 50%，可读但不可躲）
     this.chargeSide = null;
     if (rule.chargeChance && this.wave > 1 && this.rng.range(0, 1) < rule.chargeChance) {
@@ -585,6 +604,8 @@
     this.updateEnemies(dt);
     if (this.isTerminal()) return;
 
+    this.updateEscorts(dt);
+
     // 守夜人巡逻：进入格子时结算充能（核心循环）
     var heroEvents = this.hero.update(dt, { enemies: this.enemies, board: this.board });
     for (var h = 0; h < heroEvents.length; h++) {
@@ -641,6 +662,13 @@
     var range = stats.range * reach;
     var radius = stats.radius * reach;
     if (stats.kind === 'frost') radius *= frostBoost;
+    // 「灯火照亮」：提灯人守在结界边时，单体符印（矛/弓）射程变远——
+    // 群伤符印（火环/霜环）完全不吃这个加成，所以它是补给线专门给单体流的那条腿。
+    var lit = false;
+    if (rule.escort && (stats.kind === 'pierce' || stats.kind === 'volley')) {
+      lit = this.lanternLit();
+      if (lit) range *= (rule.escort.lanternRange || 1.15);
+    }
     var targets;
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
       targets = this.findTargets(origin.x, origin.y, range, stats.shots, false, index);
@@ -658,6 +686,11 @@
     if (stats.kind === 'pierce' || stats.kind === 'volley') {
       for (var i = 0; i < targets.length; i++) {
         var target = targets[i];
+        // 暴击：只有单体符印（矛/弓）会暴击，命中被钉住的目标概率翻倍
+        var crit = false;
+        var chance = C.critChance(item.type, item.level, target.pin > 0);
+        if (chance > 0 && this.rng.next() < chance) crit = true;
+        var raw = stats.damage * damageScale * (crit ? C.CRIT.mult : 1);
         this.projectiles.push({
           x: origin.x,
           y: origin.y,
@@ -665,7 +698,8 @@
           tx: target.x,
           ty: target.y,
           speed: C.SIGILS[item.type].projectileSpeed,
-          damage: stats.damage * damageScale,
+          damage: raw,
+          crit: crit,
           kind: item.type,
           life: 3
         });
@@ -710,11 +744,24 @@
       var slowFactor = Math.max(0.12, stats.slowFactor / frostBoost);
       this.frostTimer = slowTime;
       this.frostFactor = slowFactor;
+      var pinned = 0;
       for (var f = 0; f < targets.length; f++) {
-        targets[f].frozen = slowTime;
-        targets[f].frozenFactor = slowFactor;
+        var ft = targets[f];
+        // 钉住：已经处在冻结里的高威胁目标（精英/首领）会被这一发钉在原地
+        if (C.PIN.needFrozen && ft.frozen > 0 && item.level >= C.PIN.minLevel
+          && (!C.PIN.tiers || C.PIN.tiers.indexOf(ft.tier) >= 0)) {
+          ft.pin = Math.max(ft.pin || 0, C.PIN.time);
+          pinned++;
+          this.pins++;
+          this.events.push({
+            t: 'pin', x: ft.x, y: ft.y, id: ft.id, type: ft.type,
+            seconds: C.PIN.time, tier: ft.tier
+          });
+        }
+        ft.frozen = slowTime;
+        ft.frozenFactor = slowFactor;
         if (stats.damage > 0) {
-          this.hitEnemy(targets[f], stats.damage * damageScale * frostBoost, 'frost');
+          this.hitEnemy(ft, stats.damage * damageScale * frostBoost, 'frost');
         }
       }
       // 霜盾：命中越多叠得越厚（控制流的生存线，不依赖全局减速）
@@ -729,7 +776,8 @@
       this.events.push({
         t: 'sigilFire', index: index, type: item.type, kind: 'frost',
         x: 0, y: 0, radius: radius, seconds: slowTime,
-        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain
+        factor: slowFactor, hits: targets.length, ward: this.ward, wardGain: wardGain,
+        pinned: pinned
       });
     }
     return true;
@@ -880,6 +928,7 @@
   Battle.prototype.updateEnemies = function (dt) {
     var hornSlow = this.slowTimer > 0 ? C.HORN_SLOW_FACTOR : 1;
     var leak = this.layout.leakRadius;
+    // 灯火压制：有提灯人守在结界边时，单体符印吃「灯火照亮」的加成（见 fireSigil）
     for (var i = this.enemies.length - 1; i >= 0; i--) {
       var e = this.enemies[i];
       if (!e.alive) {
@@ -968,6 +1017,25 @@
       if (e.atkAnim > 0) e.atkAnim = Math.max(0, e.atkAnim - dt);
       if (e.knockAnim > 0) e.knockAnim = Math.max(0, e.knockAnim - dt);
       if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
+      if (e.critFlash > 0) e.critFlash = Math.max(0, e.critFlash - dt);
+      if (e.combo) {
+        e.comboTimer = (e.comboTimer || 0) - dt;
+        if (e.comboTimer <= 0) e.combo = 0;
+      }
+      // 「钉住」：被霜纹钉在地上的目标完全不动，也不撞火（控制流给单体集火创造窗口）
+      var rooted = (e.pin || 0) > 0;
+      if (rooted) e.pin = Math.max(0, e.pin - dt);
+
+      // 「护送」拦截点：提灯人经过时，附近的怪会停下来围攻他（Kingdom Rush 的兵营拦住 → 塔集火）
+      var escortRule = this.level.rule && this.level.rule.escort;
+      if (escortRule) {
+        var escort = this.escortNear(e, escortRule.blockRadius || 0.72);
+        if (escort) {
+          this.holdEnemyOnEscort(e, escort, escortRule, dt);
+          if (this.isTerminal()) return;
+          continue;
+        }
+      }
 
       var stopRadius = leak + (e.standoff || 0);
       var ringDist = Math.max(Math.abs(e.x), Math.abs(e.y));
@@ -985,7 +1053,7 @@
         }
         e.atkTimer -= dt;
         if (e.atkTimer <= 0) {
-          this.attackCampfire(e);
+          if (!rooted) this.attackCampfire(e);
           e.atkTimer += e.attackInterval;
           if (this.isTerminal()) return;
         }
@@ -1005,10 +1073,206 @@
       e.rushing = !!(rushRule && e.frozen <= 0 && (e.slowResist || 0) < 0.5);
       var rushScale = e.rushing ? rushRule : 1;
       var dist = Math.sqrt(e.x * e.x + e.y * e.y) || 1;
-      var step = e.speed * rushScale * slowFactor * dt;
+      var step = rooted ? 0 : e.speed * rushScale * slowFactor * dt;
       e.x -= (e.x / dist) * step;
       e.y -= (e.y / dist) * step;
       e.walk += step;
+    }
+  };
+
+  /* ------------------------- 护送（L5 关卡方式） ------------------------- */
+
+  /** 开波时放出一位提灯人：他从树线出发，先到结界边守住灯火，再走回篝火 */
+  Battle.prototype.spawnEscort = function () {
+    var cfg = this.level.rule && this.level.rule.escort;
+    if (!cfg) return null;
+    var point = C.spawnPoint(this.layout, this.rng);
+    var escort = {
+      id: 'L' + (++this.escortSeq),
+      x: point.x,
+      y: point.y,
+      px: point.x,
+      py: point.y,
+      side: point.side,
+      hp: cfg.hp,
+      maxHp: cfg.hp,
+      speed: cfg.speed,
+      phase: 'walk',            // walk（进场）→ hold（守灯火）→ return（回篝火）
+      holdTimer: 0,
+      walk: 0,
+      hitFlash: 0,
+      alive: true
+    };
+    this.escorts.push(escort);
+    this.escortSpawned += 1;
+    this.events.push({
+      t: 'escort', x: escort.x, y: escort.y, id: escort.id,
+      hp: escort.maxHp, side: escort.side, wave: this.wave,
+      hold: cfg.hold || 0
+    });
+    return escort;
+  };
+
+  /**
+   * 提灯人的三段路程：进场 → 在结界边守 hold 秒（怪会停下来围攻他）→ 回到篝火修补。
+   * 守灯火期间他代替篝火吃伤害，所以「护送」既是一条补给线，也是一个拦截点。
+   */
+  Battle.prototype.updateEscorts = function (dt) {
+    var cfg = this.level.rule && this.level.rule.escort;
+    if (!cfg || !this.escorts.length) return;
+    var ring = this.layout.leakRadius;
+    for (var i = this.escorts.length - 1; i >= 0; i--) {
+      var s = this.escorts[i];
+      if (!s.alive) {
+        this.escorts.splice(i, 1);
+        continue;
+      }
+      s.px = s.x;
+      s.py = s.y;
+      if (s.hitFlash > 0) s.hitFlash = Math.max(0, s.hitFlash - dt);
+      var dist = Math.sqrt(s.x * s.x + s.y * s.y) || 1;
+
+      if (s.phase === 'hold') {
+        s.holdTimer = Math.max(0, s.holdTimer - dt);
+        // 火把灼烧：守灯火期间持续烧身边的怪（单体流缺清场，这条补给线自己也是一份输出）
+        if (cfg.burn > 0) {
+          s.burnTimer = (s.burnTimer || 0) + dt;
+          var tick = cfg.burnTick || 0.5;
+          if (s.burnTimer >= tick) {
+            s.burnTimer -= tick;
+            this.burnAroundEscort(s, cfg, tick);
+          }
+        }
+        if (s.holdTimer === 0) {
+          s.phase = 'return';
+          this.events.push({
+            t: 'escortReturn', x: s.x, y: s.y, id: s.id, hp: s.hp, maxHp: s.maxHp
+          });
+        }
+        continue;
+      }
+
+      // 进场：走到结界边就停下守灯火（守完才继续往里走）
+      if (s.phase === 'walk' && dist <= ring + 0.2) {
+        s.phase = 'hold';
+        s.holdTimer = cfg.hold || 8;
+        this.events.push({
+          t: 'escortHold', x: s.x, y: s.y, id: s.id, hp: s.hp, maxHp: s.maxHp,
+          seconds: s.holdTimer
+        });
+        continue;
+      }
+
+      var step = s.speed * dt;
+      if (dist <= Math.max(step, 0.5)) {
+        s.x = 0;
+        s.y = 0;
+        s.alive = false;
+        // 补给分两段：先补当前缺口，补满后剩下的「灯油」把火养旺（提高本关耐久上限）
+        var heal = Math.max(0, Math.min(cfg.repair || 0, this.hpCap() - this.baseHp));
+        this.baseHp += heal;
+        this.healed += heal;
+        var spare = Math.max(0, (cfg.repair || 0) - heal);
+        var gain = 0;
+        if (spare > 0 && cfg.maxGain) {
+          gain = Math.min(spare, cfg.maxGain, Math.max(0, (cfg.maxHpCap || 0) - this.escortMaxGain));
+          if (gain > 0) {
+            this.maxHp += gain;
+            this.baseHp += gain;
+            this.escortMaxGain += gain;
+          }
+        }
+        this.escortRepair += heal + gain;
+        this.escortArrived += 1;
+        this.escorts.splice(i, 1);
+        this.events.push({
+          t: 'escortArrive', x: 0, y: 0, id: s.id, amount: heal, gain: gain,
+          hp: this.baseHp, cap: this.hpCap(), maxHp: this.maxHp, side: s.side, wave: this.wave
+        });
+        continue;
+      }
+      s.x -= (s.x / dist) * step;
+      s.y -= (s.y / dist) * step;
+      s.walk += step;
+    }
+  };
+
+  /** 灯火是否正亮着：有提灯人在结界边守灯火时，蚀根虫不敢结茧 */
+  Battle.prototype.lanternLit = function () {
+    for (var i = 0; i < this.escorts.length; i++) {
+      var s = this.escorts[i];
+      if (s.alive && s.phase === 'hold') return true;
+    }
+    return false;
+  };
+
+  /** 火把灼烧：提灯人守灯火时，身边 burnRadius 内的怪持续掉血 */
+  Battle.prototype.burnAroundEscort = function (s, cfg, tick) {
+    var radius = cfg.burnRadius || 1.6;
+    var amount = (cfg.burn || 0) * tick;
+    var hits = 0;
+    for (var i = 0; i < this.enemies.length; i++) {
+      var e = this.enemies[i];
+      if (!e.alive) continue;
+      var dx = e.x - s.x;
+      var dy = e.y - s.y;
+      if (dx * dx + dy * dy > radius * radius) continue;
+      e.lanternBurn = 0.3;
+      this.hitEnemy(e, amount, 'lantern');
+      hits++;
+    }
+    if (hits) {
+      this.events.push({
+        t: 'lanternBurn', x: s.x, y: s.y, id: s.id, hits: hits, radius: radius
+      });
+    }
+  };
+
+  /** 找一位在拦截半径内的提灯人（没有就返回 null） */
+  Battle.prototype.escortNear = function (e, radius) {
+    if (!this.escorts.length) return null;
+    var best = null;
+    var bestD = radius * radius;
+    for (var i = 0; i < this.escorts.length; i++) {
+      var s = this.escorts[i];
+      if (!s.alive || s.phase === 'return') continue;
+      var dx = s.x - e.x;
+      var dy = s.y - e.y;
+      var d = dx * dx + dy * dy;
+      if (d <= bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  };
+
+  /** 怪停下来围攻提灯人：既不前进也不撞火，掉血按怪物自己的攻击间隔结算 */
+  Battle.prototype.holdEnemyOnEscort = function (e, escort, cfg, dt) {
+    e.state = 'escort';
+    if (e.escortId !== escort.id) {
+      e.escortId = escort.id;
+      e.escortTimer = Math.max(0.2, (e.attackInterval || 1.5) * 0.5);
+    }
+    e.escortTimer = (e.escortTimer || 0) - dt;
+    if (e.escortTimer > 0) return;
+    e.escortTimer = Math.max(0.6, e.attackInterval || 1.5);
+    e.atkAnim = 0.28;
+    var dmg = cfg.hitDamageScale
+      ? Math.max(cfg.minHit || 1, Math.round(e.damage * cfg.hitDamageScale))
+      : (cfg.hitDamage || 4);
+    escort.hp = Math.max(0, escort.hp - dmg);
+    escort.hitFlash = 0.2;
+    this.events.push({
+      t: 'escortHit', x: escort.x, y: escort.y, id: escort.id, type: e.type,
+      amount: dmg, hp: escort.hp, maxHp: escort.maxHp
+    });
+    if (escort.hp <= 0) {
+      escort.alive = false;
+      this.escortLost += 1;
+      this.events.push({
+        t: 'escortLost', x: escort.x, y: escort.y, id: escort.id, wave: this.wave
+      });
     }
   };
 
@@ -1092,7 +1356,14 @@
       var dist = Math.sqrt(dx * dx + dy * dy);
       var step = p.speed * dt;
       if (dist <= Math.max(step, 0.12)) {
-        if (p.target && p.target.alive) this.hitEnemy(p.target, p.damage, p.kind);
+        if (p.target && p.target.alive) {
+          // 连击：单体符印连续打同一目标伤害递增（换目标/停火后清零）
+          var comboMul = 1;
+          if (C.COMBO.types.indexOf(p.kind) >= 0) {
+            comboMul = C.comboMul(p.target.combo || 0);
+          }
+          this.hitEnemy(p.target, p.damage * comboMul, p.kind, { crit: p.crit, combo: comboMul });
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1102,13 +1373,25 @@
     }
   };
 
-  Battle.prototype.hitEnemy = function (e, amount, kind) {
+  Battle.prototype.hitEnemy = function (e, amount, kind, opts) {
     if (!e.alive) return;
+    var crit = !!(opts && opts.crit);
+    var combo = opts && opts.combo ? opts.combo : 1;
     // L6「霜封长夜」：冰甲不吃命中次数，只吃「冻结时长」（见 updateEnemies）。
     // 霜纹命中本身照常掉血，所以纯爆发也能磨血，只是磨甲无效——长夜会一直侵蚀。
     var real = Math.min(amount, e.hp);
     e.hp -= amount;
     this.damageDealt += real;
+    if (kind === 'spear' || kind === 'bow') {
+      e.combo = (e.combo || 0) + 1;
+      e.comboTimer = C.COMBO.window;
+      this.comboHits = (this.comboHits || 0) + (e.combo > 1 ? 1 : 0);
+    }
+    if (crit) {
+      this.crits += 1;
+      this.critDamage += real;
+      e.critFlash = 0.2;
+    }
 
     // 击退：沿远离篝火的方向推开，精英/首领抗性更高
     var push = (C.KNOCKBACK[kind] || 0) * (1 - (e.knockResist || 0));
@@ -1121,7 +1404,8 @@
 
     this.events.push({
       t: 'hit', x: e.x, y: e.y, amount: Math.round(real), kind: kind, id: e.id,
-      tier: e.tier, knock: push, angle: Math.atan2(e.y, e.x)
+      tier: e.tier, knock: push, angle: Math.atan2(e.y, e.x), crit: crit,
+      combo: combo > 1.001 ? combo : 1, chain: e.combo || 0
     });
 
     if (e.hp <= 0) {
@@ -1436,6 +1720,13 @@
       armorBroken: this.armorBroken,
       nightDrain: this.nightDrain,
       evolves: this.evolves,
+      escorts: {
+        spawned: this.escortSpawned, arrived: this.escortArrived,
+        lost: this.escortLost, repair: this.escortRepair
+      },
+      crits: this.crits,
+      critDamage: this.critDamage,
+      pins: this.pins,
       wardAbsorbed: this.wardAbsorbed,
       wardGained: this.wardGained,
       bought: this.bought,

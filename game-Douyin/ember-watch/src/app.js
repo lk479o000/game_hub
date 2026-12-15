@@ -1291,7 +1291,15 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           var hitColor = e.kind === 'flame' ? '#ffb35c'
             : (e.kind === 'ember' ? '#ff9a5a' : (e.kind === 'bow' ? '#ffe3a0' : '#d7efff'));
           this.effects.sparks(pos.x, pos.y, hitColor, e.kind === 'ember' ? 1 : 2, 64);
-          if (e.amount >= 7 || e.kind === 'ember' || Math.random() < 0.3) {
+          if (e.crit) {
+            // 暴击：更大的爆点 + 明确文字，读得出来才叫战斗交互
+            this.effects.ring(pos.x, pos.y, 26, '#ffe27a', 0.32, 3);
+            this.effects.text(pos.x, pos.y - 18, '暴击 ' + e.amount, '#ffe27a', 13, -40);
+            this.effects.shakeBy(1.6);
+          } else if (e.combo && e.combo > 1.1) {
+            this.effects.text(pos.x, pos.y - 14, String(e.amount),
+              e.combo > 1.3 ? '#ffd06a' : '#fff4cc', 11, -34);
+          } else if (e.amount >= 7 || e.kind === 'ember' || Math.random() < 0.3) {
             this.effects.text(pos.x, pos.y - 14, String(e.amount),
               e.kind === 'ember' ? '#ffb07a' : '#fff4cc', e.kind === 'ember' ? 9 : 10.5, -34);
           }
@@ -1386,6 +1394,61 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.heroPulse = {
             x: pos.x, y: pos.y, kind: e.reaction, life: 0.3, maxLife: 0.3
           };
+          break;
+        }
+        case 'escort': {
+          var ep = UI.worldToScreen(e.x, e.y);
+          this.effects.ring(ep.x, ep.y, 34, '#ffd88a', 0.5, 2);
+          this.showToast('提灯人出发 · 护他到篝火就能补火');
+          break;
+        }
+        case 'escortHold': {
+          var hp0 = UI.worldToScreen(e.x, e.y);
+          this.effects.ring(hp0.x, hp0.y, 52, '#ffd88a', 0.6, 3);
+          this.effects.embers(hp0.x, hp0.y, 5);
+          this.showToast('提灯人守住结界边 · 附近怪物被他吸引（' + e.seconds.toFixed(0) + 's）');
+          break;
+        }
+        case 'escortHit': {
+          var eh = UI.worldToScreen(e.x, e.y);
+          this.effects.sparks(eh.x, eh.y, '#ffcf88', 3, 60);
+          break;
+        }
+        case 'escortReturn': {
+          var er = UI.worldToScreen(e.x, e.y);
+          this.effects.ring(er.x, er.y, 30, '#ffe0a0', 0.4, 2);
+          break;
+        }
+        case 'escortLost': {
+          var el0 = UI.worldToScreen(e.x, e.y);
+          this.effects.death(el0.x, el0.y, '#ffb07a', 1.2);
+          this.showToast('提灯人倒下了 · 这一波没有补给', 'warn');
+          this.playSound('error');
+          break;
+        }
+        case 'escortArrive': {
+          var ea = UI.worldToScreen(0, 0);
+          this.effects.heal(ea.x + 10, ea.y - 10);
+          this.effects.ring(ea.x, ea.y, 70, '#ffe0a0', 0.6, 3);
+          if (e.gain > 0) {
+            this.effects.text(ea.x, ea.y - 56, '火更旺 +' + e.gain, '#ffe9a8', 12, -36);
+            this.showToast('提灯人抵达 · 篝火 +' + e.amount + '，耐久上限 +' + e.gain);
+          } else {
+            this.effects.text(ea.x, ea.y - 56, '+' + e.amount, '#a8f0a0', 12, -36);
+            this.showToast('提灯人抵达 · 篝火 +' + e.amount);
+          }
+          this.playSound('herb');
+          break;
+        }
+        case 'lanternBurn': {
+          var lb = UI.worldToScreen(e.x, e.y);
+          this.effects.embers(lb.x, lb.y, 2);
+          break;
+        }
+        case 'pin': {
+          var pp = UI.worldToScreen(e.x, e.y);
+          this.effects.ring(pp.x, pp.y, 26, '#a8c8ff', 0.4, 2);
+          this.effects.text(pp.x, pp.y - 26, '定身', '#cfe4ff', 10, -28);
           break;
         }
         case 'waveStart': {

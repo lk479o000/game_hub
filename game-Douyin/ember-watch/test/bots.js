@@ -157,6 +157,33 @@ var STRATEGIES = {
     waitTicks: 3,
     loadout: function (level) { return loadoutFor(level, this.prefer); }
   },
+  /**
+   * 纯单体：只带守夜矛 + 月牙弓（不带火种/霜纹这类范围符印，也不带月光草），
+   * 用来验证「没有群伤能不能过」。带月光草的老 single 在护送机制下有治疗冗余，
+   * 会把一个输出位浪费掉，所以两者分开统计。
+   */
+  pure: {
+    name: 'pure',
+    prefer: ['spear', 'bow'],
+    merge: true,
+    waitTicks: 3,
+    loadout: function (level) {
+      var out = [];
+      var picks = ['spear', 'bow'];
+      var i = 0;
+      while (out.length < level.countLimit && i < 24) {
+        var type = picks[i % picks.length];
+        if (level.pool.indexOf(type) < 0) { i++; continue; }
+        var used = {};
+        for (var k = 0; k < out.length; k++) used[out[k]] = true;
+        used[type] = true;
+        if (Object.keys(used).length > level.typeLimit) break;
+        out.push(type);
+        i++;
+      }
+      return out;
+    }
+  },
   support: {
     name: 'support',
     prefer: ['frost', 'herb', 'haste', 'spear', 'bow', 'flame'],

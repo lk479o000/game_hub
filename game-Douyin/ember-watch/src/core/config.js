@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.8.0';
+  var VERSION = '2.9.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -74,13 +74,67 @@
   var WARD = { cap: 32, perHit: 3, perLevel: 2 };
 
   /**
+   * 符印稀有度（白 → 绿 → 蓝 → 橙 → 红 → 彩）：
+   * 对标《向僵尸开炮》的装备品质（白绿蓝紫橙红彩，同色再分等）——
+   * 品质不只是颜色：越高品质在「升级成长」上越强（growthBonus 直接叠加到每阶倍率），
+   * 因此高稀有度符印值得为它攒钱、也值得优先合成。边框/底色/抽到提示都按稀有度着色。
+   */
+  var RARITIES = [
+    { id: 'white', name: '白', label: '凡火', color: '#e8e2d2', bg: '#4a453a', growthBonus: 0, ring: '#d8d2c2' },
+    { id: 'green', name: '绿', label: '林息', color: '#8fd177', bg: '#2f4a2c', growthBonus: 0.01, ring: '#a8e08c' },
+    { id: 'blue', name: '蓝', label: '霜行', color: '#7fb6e8', bg: '#243a52', growthBonus: 0.02, ring: '#a6d0f6' },
+    { id: 'orange', name: '橙', label: '炽行', color: '#eda457', bg: '#4c3220', growthBonus: 0.03, ring: '#ffc981' },
+    { id: 'red', name: '红', label: '长夜', color: '#e8736a', bg: '#4d2422', growthBonus: 0.045, ring: '#ff9c92' },
+    { id: 'rainbow', name: '彩', label: '黎明', color: '#c9a6ef', bg: '#3b2a4e', growthBonus: 0.06, ring: '#e3c8ff' }
+  ];
+  var RARITY_ORDER = ['white', 'green', 'blue', 'orange', 'red', 'rainbow'];
+
+  /**
+   * 暴击（战斗交互一）：只有单体符印（守夜矛 / 月牙弓）会暴击。
+   * 对标《向僵尸开炮》的暴击宝石（第一梯队属性、按品质堆暴击率）——
+   * 这里把「稀有度」接进暴击率：稀有度越高，每阶长的暴击率越多。
+   * 命中「被钉住」的目标时暴击率翻倍，形成「定身 → 集火」的连携。
+   */
+  var CRIT = {
+    types: ['spear', 'bow'],
+    base: 0.07,          // 1 阶基础暴击率
+    perLevel: 0.03,      // 每升 1 阶 +3%
+    perRarity: 0.015,    // 稀有度每高 1 档 +1.5%
+    max: 0.45,
+    mult: 1.8,           // 暴击伤害倍率
+    pinMul: 2            // 命中被钉住目标：暴击率 ×2
+  };
+
+  /**
+   * 钉住（战斗交互二）：霜纹符命中「已经被冻住」的高威胁目标时，把它钉在原地。
+   * 对标《保卫萝卜》拳套炮塔的用法（「配合减速、定身，对单体大量伤害」）——
+   * 定身只对精英/首领生效：小怪照常被火环烧掉，重甲单位才吃定身，避免把杂兵钉在火环外。
+   */
+  var PIN = { time: 0.8, needFrozen: true, minLevel: 1, tiers: ['elite'] };
+
+  /**
+   * 连击（单体符印的定位）：守夜矛/月牙弓连续命中同一目标时伤害递增，
+   * 换目标或停火 COMBO.window 秒后清零。群伤符印完全不吃，
+   * 所以「点杀高血目标」是单体流的独立价值，而不是把群伤再放大一遍。
+   */
+  var COMBO = { types: ['spear', 'bow'], step: 0.12, cap: 0.36, window: 1.6 };
+
+  /** 连击倍率：prevHits = 该目标已被单体符印连续命中的次数 */
+  function comboMul(prevHits) {
+    var hits = prevHits || 0;
+    return 1 + Math.min(COMBO.cap, COMBO.step * hits);
+  }
+
+  /**
    * 守夜符池（数据驱动）：新增符印只要在这里补一条定义，即可在关卡池里引用。
    * need   = 充满需要被守夜人踩几次
    * kind   = pierce（穿刺）/ volley（连射）/ aoe（范围）/ heal（治疗）/ haste（加速）/ frost（减速）
+   * rarity = 稀有度（白…彩），决定边框/底色与升级成长
    */
   var SIGILS = {
     spear: {
       id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
+      rarity: 'white',
       damage: 78, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
       effect: '向最近的敌人掷出长矛，贯穿路径上最多 2 个目标',
@@ -88,6 +142,7 @@
     },
     bow: {
       id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
+      rarity: 'blue',
       damage: 18, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
       effect: '连射 3 支月牙箭，优先瞄准不同的敌人',
@@ -95,6 +150,7 @@
     },
     flame: {
       id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
+      rarity: 'rainbow',
       damage: 72, growth: 2.25, radius: 3,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
       effect: '以篝火为中心爆开火环，灼烧范围内的所有敌人',
@@ -102,6 +158,7 @@
     },
     herb: {
       id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
+      rarity: 'green',
       heal: 20, growth: 1.8,
       color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc',
       effect: '向篝火注入月光，恢复篝火耐久',
@@ -109,6 +166,7 @@
     },
     haste: {
       id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
+      rarity: 'orange',
       buffTime: 3.6, buffScale: 1.3,
       color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
       effect: '摇响铃铛，守夜人一段时间内移速提升，踩格更快',
@@ -116,6 +174,7 @@
     },
     frost: {
       id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
+      rarity: 'red',
       radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 60, growth: 2.25,
       color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
       effect: '冻结结界外围，范围内的敌人短时间减速',
@@ -442,16 +501,30 @@
     },
     {
       id: 'L5', name: '疾行', subtitle: '加速连锁',
-      tip: '兽潮 + 70 耐久：天亮前必须清完，蚀根虫会边吸火边结茧，别让它贴着火堆活太久',
+      tip: '兽潮 + 护送 + 70 耐久：天亮前必须清完，每波护一位提灯人回篝火，蚀根虫会边吸火边结茧',
       rule: {
         id: 'swarm', name: '兽潮·黎明',
         maxHp: 70,
         timeLimit: 82,
         splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
         evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
-        tip: '篝火只有 70 耐久，而且必须在 82 秒黎明前清完兽潮；'
-          + '蚀根虫的根须从地下钻火（霜盾挡不住），活着 8 秒还会结茧羽化成石背獾——'
-          + '优先点杀它，或冻住打断结茧'
+        /**
+         * 「护送」（关卡方式）：每波一位提灯人从树线走向篝火，
+         * 路上的怪会停下来围攻他（拦截点），他活着抵达就给篝火补耐久。
+         * 群伤流靠火环清场，单体流靠这个拦截点把怪钉在射程内、靠抵达的补给续命——
+         * 两条路都能过，而不是「没群伤就 0%」。
+         */
+        escort: {
+          every: 1, startWave: 1,
+          hp: 110, speed: 0.5, hold: 8, repair: 12,
+          maxGain: 8, maxHpCap: 24,
+          blockRadius: 0.9, hitDamageScale: 0.55, minHit: 1, lanternRange: 1.15,
+          burn: 9, burnRadius: 1.6, burnTick: 0.5
+        },
+        tip: '篝火只有 70 耐久，82 秒天亮前必须清完兽潮；'
+          + '每波一位提灯人从树线走向篝火——怪会停下来围攻他，他活着抵达会补耐久'
+          + '（补满后把上限养高）；他本身就是补给，别再占位置带月光草。'
+          + '蚀根虫的根须穿盾，活 8 秒会结茧羽化——优先点杀或冻住打断'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
       layout: 'cross',
@@ -572,12 +645,55 @@
     return value < min ? min : (value > max ? max : value);
   }
 
+  /** 稀有度查询：返回稀有度定义（含颜色、成长加成与档位 index） */
+  function rarityOf(type) {
+    var def = SIGILS[type];
+    if (!def) return null;
+    for (var i = 0; i < RARITIES.length; i++) {
+      if (RARITIES[i].id === def.rarity) {
+        var hit = RARITIES[i];
+        return {
+          id: hit.id, name: hit.name, label: hit.label, color: hit.color,
+          bg: hit.bg, ring: hit.ring, growthBonus: hit.growthBonus, index: i,
+          text: hit.name + '·' + hit.label
+        };
+      }
+    }
+    return null;
+  }
+
+  /** 稀有度档位（0 = 白 … 5 = 彩），用于暴击率等数值计算 */
+  function rarityIndex(type) {
+    var rarity = rarityOf(type);
+    return rarity ? rarity.index : 0;
+  }
+
+  /** 符印实际成长倍率：基础 growth + 稀有度加成（升级越多次，稀有度差距越明显） */
+  function growthOf(type) {
+    var def = SIGILS[type];
+    if (!def) return 1;
+    var rarity = rarityOf(type);
+    return def.growth + (rarity ? rarity.growthBonus : 0);
+  }
+
+  /**
+   * 暴击率（只有单体符印吃暴击）：
+   * 基础 + 每阶 + 稀有度档位，命中被钉住的目标再翻倍，最后封顶。
+   */
+  function critChance(type, level, pinned) {
+    if (CRIT.types.indexOf(type) < 0) return 0;
+    var lv = clamp(Math.round(level || 1), 1, MAX_LEVEL);
+    var chance = CRIT.base + CRIT.perLevel * (lv - 1) + CRIT.perRarity * rarityIndex(type);
+    if (pinned) chance *= CRIT.pinMul;
+    return clamp(chance, 0, CRIT.max);
+  }
+
   /** 合成后的单件属性（等级 1..MAX_LEVEL），渲染与战斗共用 */
   function sigilStats(type, level) {
     var def = SIGILS[type];
     if (!def) return null;
     var lv = clamp(Math.round(level || 1), 1, MAX_LEVEL);
-    var mult = Math.pow(def.growth, lv - 1);
+    var mult = Math.pow(growthOf(type), lv - 1);
     var stats = {
       type: type,
       level: lv,
@@ -743,6 +859,12 @@
     BOSS_CORRUPT_HEAL: BOSS_CORRUPT_HEAL,
     BOSS_ENRAGE: BOSS_ENRAGE,
     WARD: WARD,
+    RARITIES: RARITIES,
+    RARITY_ORDER: RARITY_ORDER,
+    CRIT: CRIT,
+    PIN: PIN,
+    COMBO: COMBO,
+    comboMul: comboMul,
     SIGILS: SIGILS,
     SIGIL_ORDER: SIGIL_ORDER,
     TIERS: TIERS,
@@ -769,6 +891,10 @@
     COLORS: COLORS,
     clamp: clamp,
     sigilStats: sigilStats,
+    rarityOf: rarityOf,
+    rarityIndex: rarityIndex,
+    growthOf: growthOf,
+    critChance: critChance,
     enemyStats: enemyStats,
     priceOf: priceOf,
     sellValue: sellValue,

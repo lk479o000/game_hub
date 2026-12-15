@@ -733,6 +733,37 @@
       ctx.restore();
     }
 
+    // 「钉住」：被霜纹钉在地上的精英脚下有冰钉圈（状态可直接读出来）
+    if ((enemy.pin || 0) > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(180,222,255,' + (0.55 + 0.3 * Math.sin(t * 10 + enemy.id)) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.7, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (var pk = 0; pk < 4; pk++) {
+        var ang = Math.PI * 0.25 + pk * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r * 0.5, r * 0.7 + Math.sin(ang) * r * 0.2);
+        ctx.lineTo(Math.cos(ang) * r * 1.15, r * 0.7 + Math.sin(ang) * r * 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 「暴击」瞬间：一层金色闪边
+    if ((enemy.critFlash || 0) > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = C.clamp(enemy.critFlash / 0.2, 0, 1) * 0.55;
+      ctx.strokeStyle = '#ffe27a';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (flash) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.34;
@@ -762,6 +793,97 @@
           tier === 'boss' ? '#ffb49a' : '#ffdd9a', 'center', '700', 'rgba(20,12,6,0.7)');
       }
     }
+  }
+
+  /**
+   * 提灯人（L5 护送目标）：兜帽小人 + 提灯。
+   * 走到结界边会停下「守灯火」——此时脚下画出灼烧范围，怪物围过来打他，
+   * 让玩家一眼看清「护住他 = 有补给 + 有输出」。
+   */
+  function drawEscort(ctx, sx, sy, escort, t) {
+    var lit = escort.phase === 'hold';
+    // 整体放大一点：提灯人是本关的护送目标，必须比小怪更显眼
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(1.22, 1.22);
+    ctx.translate(-sx, -sy);
+    // 灯火范围（守灯火时）
+    if (lit) {
+      var rr = 26;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      var glow = ctx.createRadialGradient(sx, sy - 2, 4, sx, sy - 2, rr);
+      glow.addColorStop(0, 'rgba(255,214,138,0.26)');
+      glow.addColorStop(0.7, 'rgba(255,180,90,0.1)');
+      glow.addColorStop(1, 'rgba(255,160,70,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 2, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,214,140,' + (0.3 + 0.16 * Math.sin(t * 4)) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 5, 20, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 影子
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,14,6,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 7, 8, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 斗篷
+    var g = ctx.createLinearGradient(sx, sy - 12, sx, sy + 8);
+    g.addColorStop(0, '#e8d8a8');
+    g.addColorStop(1, '#9c7c46');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 11);
+    ctx.lineTo(sx + 6.4, sy + 6);
+    ctx.lineTo(sx - 6.4, sy + 6);
+    ctx.closePath();
+    ctx.fill();
+    // 头巾
+    ctx.fillStyle = '#f2e4c0';
+    ctx.beginPath();
+    ctx.arc(sx, sy - 8.4, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    // 提灯
+    var lx = sx + 7;
+    var ly = sy - 6;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var lg = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9);
+    lg.addColorStop(0, 'rgba(255,244,190,' + (lit ? 0.95 : 0.7) + ')');
+    lg.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#ffdf9a';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90,62,28,0.9)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+    // 血条
+    var ratio = C.clamp(escort.hp / escort.maxHp, 0, 1);
+    var bw = 26;
+    fillRoundRect(ctx, sx - bw / 2 - 1, sy - 21, bw + 2, 6, 3, 'rgba(16,12,8,0.75)');
+    fillRoundRect(ctx, sx - bw / 2, sy - 20, bw * ratio, 4, 2,
+      escort.hitFlash > 0 ? '#ffb07a' : (ratio > 0.4 ? '#ffd88a' : '#e2834c'));
+    if (lit) {
+      txt(ctx, '守灯火', sx, sy - 26, 8, '#ffe3a8', 'center', '700', 'rgba(20,12,6,0.62)');
+    }
+    ctx.restore();
+    ctx.restore();
   }
 
   function drawMite(ctx, r, enemy, t) {
@@ -1389,6 +1511,7 @@
     }
 
     var def = C.SIGILS[item.type];
+    var rarity = C.rarityOf(item.type);
     var stats = C.sigilStats(item.type, item.level);
     var grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
     grad.addColorStop(0, def.color);
@@ -1410,8 +1533,11 @@
 
     // 内层高光
     fillRoundRect(ctx, rect.x + 3, rect.y + 3, rect.w - 6, rect.h * 0.3, 10, 'rgba(255,255,255,0.12)');
+    // 稀有度边框：白绿蓝橙红彩各有颜色，一眼能分出品质
     strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 13,
-      mergeable[index] ? 'rgba(255,226,150,0.9)' : alphaColor(def.accent, 0.4), 1.6);
+      mergeable[index] ? 'rgba(255,226,150,0.9)'
+        : alphaColor(rarity ? rarity.ring : def.accent, rarity && rarity.index >= 2 ? 0.8 : 0.5),
+      rarity && rarity.index >= 3 ? 2.2 : 1.6);
 
     // 图标
     drawItemIcon(ctx, item.type, rect.x + rect.w / 2, rect.y + rect.h / 2 - 4,
@@ -1421,12 +1547,14 @@
     var anim = app.attackAnims && app.attackAnims[index];
     if (anim) drawAttackAnim(ctx, rect, anim);
 
-    // 等级
-    var levelW = 25 * k;
+    // 等级 + 稀有度（底色按稀有度着色，白…彩一眼可读）
+    var levelW = 34 * k;
     var levelH = 14 * k;
-    fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k, 'rgba(20,15,9,0.82)');
-    txt(ctx, item.level + '阶', rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6.5, 8.5 * k),
-      def.accent, 'center', '700');
+    fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k,
+      rarity ? alphaColor(rarity.color, 0.28) : 'rgba(20,15,9,0.82)');
+    txt(ctx, (rarity ? rarity.name : '') + item.level + '阶',
+      rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6, 8 * k),
+      rarity ? rarity.ring : def.accent, 'center', '700');
 
     // 充能进度：need 段小格 + 右上角 x/need
     var need = stats.need;
@@ -1888,6 +2016,16 @@
       var ey = (e.py === undefined ? e.y : e.py + (e.y - e.py) * alpha);
       var pos = UI.worldToScreen(ex, ey);
       drawEnemy(ctx, app, e, pos.x, pos.y);
+    }
+
+    // 提灯人（护送目标）：画在怪之上，保证玩家不会看漏「护住他」
+    var escorts = battle.escorts || [];
+    for (var ei = 0; ei < escorts.length; ei++) {
+      var es = escorts[ei];
+      var ex0 = (es.px === undefined ? es.x : es.px + (es.x - es.px) * alpha);
+      var ey0 = (es.py === undefined ? es.y : es.py + (es.y - es.py) * alpha);
+      var epos = UI.worldToScreen(ex0, ey0);
+      drawEscort(ctx, epos.x, epos.y, es, app.time);
     }
 
     var hero = battle.hero;
@@ -2381,6 +2519,18 @@
     fillRoundRect(ctx, w.x - w.barW / 2, w.barY,
       Math.max(0.001, w.barW * C.clamp(progress, 0, 1)), 3.5, 2,
       battle.state === 'fighting' ? '#8fc96b' : '#d4a74e');
+
+    // 护送状态：已送达 / 提灯人是否在场 / 灯火是否亮着（L5）
+    var escortRule = battle.level.rule && battle.level.rule.escort;
+    if (escortRule && !battle.isTerminal()) {
+      var lit = battle.lanternLit ? battle.lanternLit() : false;
+      var alive = (battle.escorts || []).length;
+      var chip = '护送 ' + battle.escortArrived + ' 送达'
+        + (alive ? ' · 提灯人在场' : '')
+        + (lit ? ' · 灯火照亮' : '');
+      txt(ctx, chip, w.x, w.y + 13, 9.5,
+        lit ? '#ffe0a0' : 'rgba(214,196,158,0.78)', 'center', '600', 'rgba(10,8,5,0.62)');
+    }
   }
 
   /** 波次预览：准备阶段写进商店面板，战斗/波间显示在棋盘下方 */
@@ -2475,12 +2625,20 @@
       var affordable = battle.coins >= price;
       var usable = !block;
       var picked = app.shopType === type;
+      var rarity = C.rarityOf(type);
 
+      // 底色按稀有度（白绿蓝橙红彩），边框用稀有度亮色：商店里能直接读出品质
       fillRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12,
-        picked ? alphaColor(def.color, 0.34) : 'rgba(34,28,19,0.9)');
+        picked ? alphaColor(def.color, 0.34)
+          : (rarity ? alphaColor(rarity.bg, 0.92) : 'rgba(34,28,19,0.9)'));
       strokeRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 12,
         picked ? alphaColor(def.accent, 0.95)
-          : (usable ? 'rgba(150,120,70,0.55)' : 'rgba(94,84,64,0.4)'), picked ? 2 : 1);
+          : (usable ? alphaColor(rarity ? rarity.ring : '#967841', 0.55) : 'rgba(94,84,64,0.4)'),
+        picked ? 2 : 1);
+      // 左侧稀有度色条
+      if (rarity) {
+        fillRoundRect(ctx, rect.x + 3, rect.y + 8, 3, rect.h - 20, 1.5, alphaColor(rarity.color, 0.9));
+      }
 
       ctx.save();
       if (!usable) ctx.globalAlpha = 0.5;
@@ -2493,6 +2651,10 @@
         affordable ? '#ffe6a8' : '#e08a70', 'left', '700');
       txt(ctx, '充能 ' + def.need + ' 次', rect.x + rect.w - 8, rect.y + 52, 8.5,
         'rgba(196,182,150,0.7)', 'right', '500');
+      if (rarity) {
+        txt(ctx, rarity.name + '·' + rarity.label, rect.x + rect.w - 8, rect.y + 40, 8.5,
+          alphaColor(rarity.ring, 0.95), 'right', '700');
+      }
       ctx.restore();
 
       if (block) {
@@ -2998,10 +3160,12 @@
 
       fillRoundRect(ctx, rect.x + 8, rect.y + 10, 42, 42, 11, alphaColor(def.dark, 0.92));
       drawItemIcon(ctx, type, rect.x + 29, rect.y + 31, 32, false);
+      var loadRarity = C.rarityOf(type);
       txt(ctx, def.name, rect.x + 58, rect.y + 20, 13, def.accent, 'left', '700');
       txt(ctx, def.tag, rect.x + 58, rect.y + 38, 9.5, 'rgba(202,186,150,0.72)', 'left', '500');
-      txt(ctx, '充能 ' + def.need + ' 次', rect.x + 58, rect.y + 54, 9,
-        'rgba(196,182,150,0.62)', 'left', '500');
+      txt(ctx, '充能 ' + def.need + ' 次' + (loadRarity ? ' · ' + loadRarity.name + loadRarity.label : ''),
+        rect.x + 58, rect.y + 54, 8.5,
+        loadRarity ? alphaColor(loadRarity.ring, 0.9) : 'rgba(196,182,150,0.62)', 'left', '600');
       txt(ctx, def.effect.slice(0, 10), rect.x + 10, rect.y + 74, 9,
         'rgba(196,182,150,0.55)', 'left', '500');
 
@@ -3052,9 +3216,18 @@
     drawPanel(ctx, UI.intro.panel);
 
     txt(ctx, '新符印 · 首次出现', 240, 214, 12, '#e6c479', 'center', '700');
+    var introRarity = C.rarityOf(card.type);
     fillRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.dark, 0.95));
-    strokeRoundRect(ctx, 192, 240, 96, 96, 22, alphaColor(def.accent, 0.6), 1.6);
+    strokeRoundRect(ctx, 192, 240, 96, 96, 22,
+      introRarity ? alphaColor(introRarity.ring, 0.9) : alphaColor(def.accent, 0.6),
+      introRarity && introRarity.index >= 3 ? 3 : 1.6);
     drawItemIcon(ctx, card.type, 240, 288, 74, false);
+    // 抽到提示：稀有度写在最显眼的位置（白/绿/蓝/橙/红/彩）
+    if (introRarity) {
+      fillRoundRect(ctx, 240 - 46, 240 - 13, 92, 24, 12, alphaColor(introRarity.color, 0.92));
+      txt(ctx, introRarity.name + '·' + introRarity.label, 240, 240 - 1, 12,
+        'rgba(24,18,10,0.92)', 'center', '700');
+    }
 
     txt(ctx, def.name, 240, 366, 23, def.accent, 'center', '700', 'rgba(24,18,10,0.85)');
     txt(ctx, def.tag + ' · 充能需求 ' + def.need + ' 次', 240, 392, 11.5,

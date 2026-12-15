@@ -1715,7 +1715,198 @@ test('音频：清单内 WAV 均存在且格式合法', function () {
   });
 });
 
-/* -------------------------------- 执行 -------------------------------- */
+/* --------------------------- v2.9 符印成长 / 战斗交互 / 护送 --------------------------- */
+
+test('稀有度：白绿蓝橙红彩六档齐备，6 种符印各有品质', function () {
+  assertEqual(Config.RARITIES.length, 6, '六档稀有度');
+  assertEqual(Config.RARITY_ORDER.length, 6, '稀有度顺序表');
+  var ids = {};
+  Config.RARITIES.forEach(function (r) {
+    assert(r.id && r.name && r.label && r.color && r.ring, r.id + ' 有名称/颜色');
+    ids[r.id] = true;
+  });
+  var tiers = {};
+  Config.SIGIL_ORDER.forEach(function (type) {
+    var rarity = Config.rarityOf(type);
+    assert(rarity, type + ' 有稀有度');
+    assert(ids[rarity.id], type + ' 稀有度在表内');
+    tiers[rarity.id] = true;
+  });
+  assert(Object.keys(tiers).length >= 5, '池里至少覆盖 5 档品质，实际=' + Object.keys(tiers).length);
+});
+
+test('稀有度：接入升级（越稀有每阶成长越高）', function () {
+  // 稀有度加成直接叠加到每阶倍率：彩（火种）> 白（守夜矛）
+  assert(Config.growthOf('flame') > Config.growthOf('spear'),
+    '彩成长高于白：' + Config.growthOf('flame') + ' vs ' + Config.growthOf('spear'));
+  var flame5 = Config.sigilStats('flame', 5).damage;
+  var base5 = Math.round(Config.SIGILS.flame.damage * Math.pow(Config.SIGILS.flame.growth, 4));
+  assert(flame5 > base5, '5 阶火种吃到稀有度加成: ' + flame5 + ' > ' + base5);
+  assertEqual(Config.rarityIndex('flame'), 5, '彩是最高档');
+  assertEqual(Config.rarityIndex('spear'), 0, '守夜矛是白档');
+});
+
+test('暴击：只有单体符印会暴击，命中被钉住目标概率翻倍', function () {
+  assertEqual(Config.critChance('flame', 1, false), 0, '火种不暴击');
+  assertEqual(Config.critChance('frost', 5, true), 0, '霜纹不暴击');
+  var l1 = Config.critChance('spear', 1, false);
+  var l3 = Config.critChance('spear', 3, false);
+  var pinned = Config.critChance('spear', 1, true);
+  assert(l1 > 0, '矛 1 阶有暴击率');
+  assert(l3 > l1, '升级提高暴击率: ' + l3 + ' > ' + l1);
+  assertClose(pinned, Math.min(Config.CRIT.max, l1 * Config.CRIT.pinMul), 1e-9,
+    '钉住目标暴击率翻倍');
+  assert(Config.critChance('spear', 5, true) <= Config.CRIT.max, '暴击率有上限');
+
+  var setup = soloSigil('spear', 0);
+  var battle = setup.battle;
+  // 固定 rng：必定暴击（next() 返回 0）→ 检查伤害与统计
+  battle.rng = { next: function () { return 0; }, int: function () { return 0; }, range: function (a) { return a; } };
+  var e = target(battle, 0.2, -1.0);
+  var hpBefore = e.hp;
+  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('spear', 1));
+  for (var i = 0; i < 120 && battle.projectiles.length; i++) battle.updateProjectiles(1 / 60);
+  var dealt = hpBefore - e.hp;
+  assert(battle.crits >= 1, '记录到暴击次数');
+  assert(dealt > Config.sigilStats('spear', 1).damage * 1.5,
+    '暴击伤害高于普通伤害: ' + dealt);
+});
+
+test('连击：单体符印连续命中同一目标伤害递增并封顶', function () {
+  assertClose(Config.comboMul(0), 1, 1e-9, '首击无加成');
+  assert(Config.comboMul(1) > 1, '第二击有加成');
+  assert(Config.comboMul(2) > Config.comboMul(1), '连击递增');
+  assertClose(Config.comboMul(99), 1 + Config.COMBO.cap, 1e-9, '连击封顶');
+
+  var setup = soloSigil('spear', 0);
+  var battle = setup.battle;
+  var e = target(battle, 0.2, -1.0);
+  e.tier = 'normal';
+  battle.hitEnemy(e, 10, 'spear', { combo: Config.comboMul(0) });
+  assertEqual(e.combo, 1, '第一次命中记 1 连');
+  battle.hitEnemy(e, 10, 'spear', { combo: Config.comboMul(1) });
+  assertEqual(e.combo, 2, '连续命中叠加');
+  battle.hitEnemy(e, 10, 'flame');
+  assertEqual(e.combo, 2, '范围伤害不计连击');
+  e.comboTimer = 0;
+  battle.updateEnemies(1 / 60);
+  assertEqual(e.combo, 0, '停火后连击清零');
+});
+
+test('钉住：霜纹对已冻结的精英定身，普通怪与首领不吃', function () {
+  var setup = soloSigil('frost', 3);
+  var battle = setup.battle;
+  var elite = battle.spawnEnemy('brute');
+  elite.x = 0.3; elite.y = -1.2; elite.hp = 99999; elite.maxHp = 99999;
+  var mite = battle.spawnEnemy('mite');
+  mite.x = -0.3; mite.y = -1.2; mite.hp = 99999; mite.maxHp = 99999;
+
+  // 第一发只上冻结，不钉
+  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('frost', 1));
+  assertEqual(elite.pin || 0, 0, '第一发不钉住');
+  // 第二发对已冻结目标生效
+  battle.fireSigil(setup.cell, setup.item, Config.sigilStats('frost', 1));
+  assert(elite.pin > 0, '精英被钉住');
+  assertEqual(mite.pin || 0, 0, '普通怪不被钉');
+  assert(battle.pins >= 1, '统计到钉住次数');
+
+  // 首领免疫定身
+  var bossSetup = soloSigil('frost', 5);
+  var bossBattle = bossSetup.battle;
+  var boss = bossBattle.spawnEnemy('treant');
+  boss.x = 0.2; boss.y = -1.2; boss.hp = 999999; boss.maxHp = 999999;
+  bossBattle.fireSigil(bossSetup.cell, bossSetup.item, Config.sigilStats('frost', 1));
+  bossBattle.fireSigil(bossSetup.cell, bossSetup.item, Config.sigilStats('frost', 1));
+  assertEqual(boss.pin || 0, 0, '首领不吃定身');
+});
+
+test('护送：L5 每波放出提灯人，守住灯火后回篝火补耐久并抬高上限', function () {
+  var battle = new Battle({ seed: 5, levelIndex: 4 });
+  var rule = battle.level.rule.escort;
+  assert(rule, 'L5 配置了护送');
+  battle.startWave();
+  assertEqual(battle.escorts.length, 1, '开波放出一位提灯人');
+  assertEqual(battle.escortSpawned, 1, '统计放行数');
+
+  var escort = battle.escorts[0];
+  battle.baseHp = battle.maxHp;             // 满血：补给应该溢出成「火更旺」
+  var maxBefore = battle.maxHp;
+  // 直接推进到「守灯火」阶段
+  var guard = 0;
+  while (escort.phase === 'walk' && guard++ < 600) battle.updateEscorts(1 / 60);
+  assertEqual(escort.phase, 'hold', '走到结界边开始守灯火');
+  assert(battle.lanternLit(), '守灯火时灯火是亮的');
+
+  // 守完 → 回篝火 → 抵达
+  guard = 0;
+  while (battle.escorts.length && guard++ < 3000) battle.updateEscorts(1 / 60);
+  assertEqual(battle.escortArrived, 1, '提灯人抵达');
+  assert(battle.maxHp > maxBefore, '满血送达会把耐久上限养高: ' + maxBefore + ' → ' + battle.maxHp);
+  assert(battle.escortRepair > 0, '记录补给量');
+  assert(!battle.lanternLit(), '离场后灯火熄灭');
+});
+
+test('护送：提灯人被围攻会掉血，倒下后这一波没有补给', function () {
+  var battle = new Battle({ seed: 9, levelIndex: 4 });
+  battle.startWave();
+  var escort = battle.escorts[0];
+  var cfg = battle.level.rule.escort;
+  // 造一只贴脸的怪，直接走「围攻提灯人」分支
+  var e = battle.spawnEnemy('brute');
+  e.x = escort.x;
+  e.y = escort.y;
+  battle.holdEnemyOnEscort(e, escort, cfg, 1 / 60);
+  for (var i = 0; i < 400 && escort.alive; i++) battle.holdEnemyOnEscort(e, escort, cfg, 1);
+  assert(!escort.alive, '提灯人会被打死');
+  assertEqual(battle.escortLost, 1, '记录损失');
+  assertEqual(battle.escortArrived, 0, '倒下不算抵达');
+});
+
+test('护送：灯火照亮让单体符印射程更远，群伤符印不吃加成', function () {
+  var battle = new Battle({ seed: 11, levelIndex: 4 });
+  var rule = battle.level.rule.escort;
+  assert(rule.lanternRange > 1, '配置了灯火射程加成');
+  // 十字阵第 1 格在 (0,-1)：把目标放在正常射程之外、灯火射程之内
+  var cell = battle.layout.placeable[0];
+  var stats = Config.sigilStats('spear', 1);
+  var normalRange = stats.range * battle.layout.reachScale;
+  var litRange = normalRange * rule.lanternRange;
+  var dist = (normalRange + litRange) / 2;
+  battle.board.reset();
+  battle.board.place(cell, battle.board.createItem('spear', 1));
+  var far = target(battle, 0, -1 - dist);
+  var hpBefore = far.hp;
+  assertEqual(battle.fireSigil(cell, battle.board.at(cell), stats), false,
+    '没有灯火时打不到射程外的目标');
+  assertEqual(far.hp, hpBefore, '目标没有掉血');
+
+  battle.escorts = [{ id: 'L1', alive: true, phase: 'hold', x: 1.7, y: 0, hp: 10, maxHp: 10 }];
+  assert(battle.lanternLit(), '灯火亮起');
+  assertEqual(battle.fireSigil(cell, battle.board.at(cell), stats), true,
+    '灯火下能打到更远的目标');
+  for (var i = 0; i < 120 && battle.projectiles.length; i++) battle.updateProjectiles(1 / 60);
+  assert(far.hp < hpBefore, '远处目标进入射程');
+  // 群伤（火环）不吃灯火射程加成
+  assertEqual(Config.SIGILS.flame.kind, 'aoe', '火种是范围符印');
+});
+
+test('平衡：第 5 关纯单体（矛+弓）不再是 0%', function () {
+  var bots = require(path.join(__dirname, 'bots.js'));
+  var pure = bots.STRATEGIES.pure;
+  assert(pure, '存在纯单体打法');
+  var level = Config.LEVELS[4];
+  var loadout = pure.loadout(level);
+  assert(level.pool.indexOf('flame') < 0 || loadout.indexOf('flame') < 0, '不带群伤');
+  var wins = 0;
+  var seeds = 8;
+  for (var s = 0; s < seeds; s++) {
+    var summary = bots.runOne('pure', 4, 1000 + s * 7919);
+    if (summary.victory) wins++;
+  }
+  assert(wins >= 1, '纯单体在 L5 至少能赢一局，实际=' + wins + '/' + seeds);
+});
+
+
 
 cases.forEach(function (item) {
   try {
