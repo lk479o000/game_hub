@@ -47,7 +47,8 @@ function drawTopBar(ctx, app, L) {
   var match = state.match;
   var centerX = bar.x + bar.w / 2;
   theme.text(ctx, '小叠一把', centerX, bar.y + 11 * s, { size: 15 * s, weight: 800, color: C.text, align: 'center' });
-  theme.text(ctx, '第 ' + match.turnCount + ' 手 · 共 ' + match.players.length * gameConfig.DECK_SIZE + ' 张', centerX, bar.y + 26 * s, {
+  var modeInfo = gameConfig.GAME_MODES[app.state.mode] || gameConfig.GAME_MODES.classic;
+  theme.text(ctx, modeInfo.name + ' · 第 ' + match.turnCount + ' 手 · 共 ' + match.players.length * (match.deckSize || gameConfig.DECK_SIZE) + ' 张', centerX, bar.y + 26 * s, {
     size: 9 * s,
     weight: 500,
     color: 'rgba(154, 167, 199, 0.8)',
@@ -264,7 +265,7 @@ function drawHandTray(ctx, app, L) {
   theme.text(ctx, '剩余 ' + player.deck.length + ' 张', remainX + remainW, tray.y + 5 * s, { size: 9 * s, weight: 500, color: 'rgba(154, 167, 199, 0.9)', align: 'right' });
   var barY = tray.y + 13 * s;
   theme.fillRR(ctx, remainX, barY, remainW, 3 * s, 2 * s, 'rgba(255, 255, 255, 0.1)');
-  theme.fillRR(ctx, remainX, barY, remainW * Math.max(0, Math.min(1, player.deck.length / gameConfig.DECK_SIZE)), 3 * s, 2 * s, color.hex);
+  theme.fillRR(ctx, remainX, barY, remainW * Math.max(0, Math.min(1, player.deck.length / (state.match.deckSize || gameConfig.DECK_SIZE))), 3 * s, 2 * s, color.hex);
 
   var cardW = tray.cardW;
   var cardH = tray.cardH;
@@ -384,13 +385,17 @@ function drawCoverFx(ctx, app, L) {
     var t = Math.max(0, Math.min(1, (now - (state.coverFxAt || 0)) / 1250));
     var alpha = t < 0.2 ? t / 0.2 : t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.3) : 1;
     var rise = t * 34 * s;
+    var popT = Math.min(1, (now - (state.coverFxAt || 0)) / 240);
+    var pop = 1 + 0.22 * (1 - popT * popT);
     ctx.save();
     ctx.globalAlpha = alpha;
     var cx = L.board.x + L.board.w / 2;
     var cy = L.board.y + L.board.h * 0.26 - rise;
-    theme.text(ctx, '压制 +' + fx.dots, cx, cy, { size: 26 * s, weight: 900, color: '#ffe08a', align: 'center' });
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+    theme.text(ctx, '压制 +' + fx.dots, 0, 0, { size: 26 * s, weight: 900, color: '#ffe08a', align: 'center' });
     if (fx.combo >= 2) {
-      theme.text(ctx, '叠击 ×' + fx.combo, cx, cy + 20 * s, { size: 13 * s, weight: 900, color: '#ff9f6b', align: 'center' });
+      theme.text(ctx, '叠击 ×' + fx.combo, 0, 20 * s, { size: 13 * s, weight: 900, color: '#ff9f6b', align: 'center' });
     }
     ctx.restore();
   }
@@ -404,6 +409,34 @@ function drawCoverFx(ctx, app, L) {
     theme.strokeRR(ctx, x, y, w, 18 * s, 9 * s, 'rgba(245, 196, 81, 0.4)', 1);
     theme.text(ctx, label, x + w / 2, y + 9 * s, { size: 9 * s, weight: 800, color: C.goldSoft, align: 'center' });
   }
+}
+
+/** 新手引导：用脉冲描边指出「下一步该点哪里」（文案已在引导条里，避免叠加遮挡） */
+function drawGuideHighlight(ctx, app, L) {
+  var state = app.state;
+  var s = L.s;
+  var step = guideStepOf(state);
+  var rect = null;
+  if (step === 0) {
+    rect = { x: L.tray.x, y: L.tray.y + 18 * s, w: L.tray.w, h: L.tray.h - 18 * s };
+  } else if (step === 1) {
+    rect = { x: L.board.x, y: L.board.y, w: L.board.w, h: L.board.h };
+  } else if (step === 2) {
+    rect = { x: L.actionRow.x, y: L.actionRow.y, w: L.actionRow.w, h: L.actionRow.h };
+  } else if (step === 3 && L.buttons) {
+    rect = { x: L.buttons.x, y: L.buttons.y, w: L.buttons.w, h: L.buttons.h };
+  }
+  if (!rect) return;
+
+  var pulse = 0.5 + 0.35 * (0.5 + 0.5 * Math.sin(app.now() / 260));
+  ctx.save();
+  if (ctx.setLineDash) ctx.setLineDash([6 * s, 5 * s]);
+  theme.roundRect(ctx, rect.x - 2 * s, rect.y - 2 * s, rect.w + 4 * s, rect.h + 4 * s, 12 * s);
+  ctx.strokeStyle = 'rgba(245, 196, 81, ' + pulse.toFixed(2) + ')';
+  ctx.lineWidth = 2 * s;
+  ctx.stroke();
+  if (ctx.setLineDash) ctx.setLineDash([]);
+  ctx.restore();
 }
 
 function draw(ctx, app) {
@@ -439,6 +472,7 @@ function draw(ctx, app) {
   drawHandTray(ctx, app, L);
   drawButtons(ctx, app, L);
   drawCoverFx(ctx, app, L);
+  if (state.guideVisible && !state.match.ended && !state.showResult) drawGuideHighlight(ctx, app, L);
 }
 
 module.exports = { draw: draw, layout: layoutMod.layoutGame, GUIDE_TIPS: GUIDE_TIPS };

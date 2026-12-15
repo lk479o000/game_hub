@@ -10,9 +10,19 @@ var DEFAULT_PROFILE = {
   lastInterstitialAt: 0,
   bestCombo: 0,
   onboardingDone: false,
+  daily: { key: '', best: 0, plays: 0, rewarded: false },
+  streak: { count: 0, lastKey: '' },
+  achievements: {},
 };
 
 function normalize(raw) {
+  var daily = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
+  var streak = raw.streak && typeof raw.streak === 'object' ? raw.streak : {};
+  var achievements = raw.achievements && typeof raw.achievements === 'object' ? raw.achievements : {};
+  var cleanAchievements = {};
+  Object.keys(achievements).forEach(function (id) {
+    if (typeof achievements[id] === 'number') cleanAchievements[id] = achievements[id];
+  });
   return {
     starCoins: Number(raw.starCoins) || 0,
     bestScore: Number(raw.bestScore) || 0,
@@ -20,6 +30,17 @@ function normalize(raw) {
     lastInterstitialAt: Number(raw.lastInterstitialAt) || 0,
     bestCombo: Number(raw.bestCombo) || 0,
     onboardingDone: raw.onboardingDone === true,
+    daily: {
+      key: typeof daily.key === 'string' ? daily.key : '',
+      best: Number(daily.best) || 0,
+      plays: Number(daily.plays) || 0,
+      rewarded: daily.rewarded === true,
+    },
+    streak: {
+      count: Number(streak.count) || 0,
+      lastKey: typeof streak.lastKey === 'string' ? streak.lastKey : '',
+    },
+    achievements: cleanAchievements,
   };
 }
 
@@ -30,14 +51,7 @@ function loadProfile(platform) {
   } catch (err) {
     console.warn('[storage] load failed', err);
   }
-  return {
-    starCoins: DEFAULT_PROFILE.starCoins,
-    bestScore: DEFAULT_PROFILE.bestScore,
-    matches: DEFAULT_PROFILE.matches,
-    lastInterstitialAt: DEFAULT_PROFILE.lastInterstitialAt,
-    bestCombo: DEFAULT_PROFILE.bestCombo,
-    onboardingDone: DEFAULT_PROFILE.onboardingDone,
-  };
+  return normalize(DEFAULT_PROFILE);
 }
 
 function saveProfile(platform, profile) {

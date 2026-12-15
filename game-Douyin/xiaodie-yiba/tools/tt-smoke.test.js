@@ -8,6 +8,7 @@
 var assert = require('assert');
 var Platform = require('../src/platform.js');
 var App = require('../src/app.js');
+var meta = require('../src/meta.js');
 
 function FakeContext() {
   this.font = '10px sans-serif';
@@ -158,16 +159,23 @@ async function run() {
   // 2. 人数切换 + 规则弹层
   assert.ok(app.tapById('players-4'), 'tap players-4');
   assert.strictEqual(app.state.playerCount, 4, 'player count should switch to 4');
+  assert.ok(app.tapById('mode-blitz'), 'tap blitz mode');
+  assert.strictEqual(app.state.mode, 'blitz', 'mode should switch to blitz');
+  assert.ok(hasId(app, 'mode-expert'), 'home should expose all modes');
   assert.ok(app.tapById('btn-rules'), 'tap rules');
   assert.strictEqual(app.state.rulesOpen, true, 'rules modal should open');
   assert.ok(hasId(app, 'btn-rules-close'), 'rules modal should expose close button');
   assert.ok(app.tapById('btn-rules-close'), 'tap rules close');
   assert.strictEqual(app.state.rulesOpen, false, 'rules modal should close');
 
-  // 3. 开始对局（默认 4 人，走真实入口）
+  // 3. 开始对局（默认 4 人 + 快攻模式，走真实入口）
   assert.ok(app.tapById('btn-start'), 'tap start');
   assert.strictEqual(app.state.screen, 'playing', 'should enter playing screen');
   assert.ok(app.state.match, 'match should be created');
+  assert.strictEqual(app.state.mode, 'blitz', 'match should keep selected mode');
+  assert.strictEqual(app.state.match.deckSize, 12, 'blitz deck should be 12 cards');
+  assert.strictEqual(app.state.match.players[0].deck.length, 12, 'hand should hold 12 cards');
+  assert.ok(app.state.aiLevel >= 1 && app.state.aiLevel <= 3, 'ai level should be in range');
   assert.ok(app.state.guideVisible, 'first match should show guide');
   assert.ok(hasId(app, 'btn-guide-skip'), 'guide should expose skip');
   assert.ok(app.tapById('btn-guide-skip'), 'tap guide skip');
@@ -273,6 +281,31 @@ async function run() {
   probe.onTouchEnd();
   probe.render();
   assert.ok(hasId(probe, 'zoom-in'), 'board should expose zoom controls');
+
+  // 9. 每日挑战与成就面板
+  var dailyApp = App.createApp(Platform.createPlatform(createFakeHost()), { aiDelayMin: 1, aiDelayMax: 2 });
+  dailyApp.render();
+  assert.ok(hasId(dailyApp, 'btn-daily'), 'home should expose daily challenge');
+  assert.ok(hasId(dailyApp, 'btn-achievements'), 'home should expose achievements entry');
+  assert.ok(dailyApp.tapById('btn-daily'), 'tap daily challenge');
+  dailyApp.render();
+  assert.strictEqual(dailyApp.state.mode, 'daily', 'should enter daily mode');
+  assert.strictEqual(dailyApp.state.match.seed, meta.dailySeed(meta.dateKey(Date.now())), 'daily seed should follow today key');
+  assert.strictEqual(dailyApp.state.match.deckSize, 18, 'daily deck should be 18 cards');
+
+  dailyApp.actions.debugAutoPlayAll();
+  dailyApp.render();
+  assert.ok(dailyApp.state.showResult, 'daily match should settle');
+  assert.ok(dailyApp.state.dailyReport, 'daily report should be produced');
+  assert.ok(dailyApp.state.profile.daily.plays >= 1, 'daily play should be recorded');
+  assert.ok(dailyApp.state.profile.starCoins > 0, 'daily should grant star coins');
+
+  dailyApp.tapById('btn-home');
+  dailyApp.render();
+  assert.ok(dailyApp.tapById('btn-achievements'), 'open achievements panel');
+  assert.ok(hasId(dailyApp, 'btn-achievements-close'), 'achievements panel should expose close');
+  dailyApp.tapById('btn-achievements-close');
+  assert.strictEqual(dailyApp.state.achievementsOpen, false, 'achievements panel should close');
 
   console.log('[smoke] PASS');
 }

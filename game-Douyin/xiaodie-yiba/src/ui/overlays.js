@@ -9,6 +9,7 @@ var layoutMod = require('./layout');
 var adsConfig = require('../ads/adConfig');
 var scenes = require('../ads/scenes');
 var mockAd = require('../ads/mockAd');
+var metaMod = require('../meta');
 
 var C = theme.C;
 
@@ -230,6 +231,7 @@ function drawResult(ctx, app) {
   var rowH = 24 * s;
   var listH = result.ranking.length * rowH + 10 * s;
   var panelW = W - 28 * s;
+  var extraH = (state.dailyReport ? 16 * s : 0) + (state.unlocked && state.unlocked.length ? 18 * s : 0);
   var panelH =
     16 * s +
     (38 * s + 14 * s) +
@@ -238,6 +240,7 @@ function drawResult(ctx, app) {
     (44 * s + 12 * s) +
     (listH + 10 * s) +
     66 * s +
+    extraH +
     (showRevive ? 38 * s + 8 * s : 0) +
     (30 * s + 6 * s) +
     14 * s +
@@ -245,7 +248,13 @@ function drawResult(ctx, app) {
     16 * s;
   var panelX = (W - panelW) / 2;
   var panelY = Math.max(app.platform.safeTop + 10 * s, (H - panelH) / 2);
+  var enterAge = app.now() - (state.resultShownAt || 0);
+  var enterT = enterAge >= 0 && enterAge < 240 ? enterAge / 240 : 1;
+  var enterEase = 1 - Math.pow(1 - enterT, 3);
+  panelY += (1 - enterEase) * 18 * s;
 
+  ctx.save();
+  ctx.globalAlpha = 0.3 + 0.7 * enterEase;
   ctx.fillStyle = C.mask;
   ctx.fillRect(0, 0, W, H);
   app.addHotspot('result-mask', 0, 0, W, H, function () {});
@@ -359,6 +368,33 @@ function drawResult(ctx, app) {
   }
   cursor += 66 * s;
 
+  // 每日挑战战报
+  if (state.dailyReport) {
+    theme.textFit(
+      ctx,
+      '每日挑战 · 最佳 ' + state.dailyReport.best + ' · 连续 ' + state.dailyReport.streak + ' 天 · 首胜奖励 +' + gameConfig.DAILY_REWARD,
+      cx,
+      cursor + 6 * s,
+      panelW - 28 * s,
+      { size: 9 * s, weight: 700, color: C.goldSoft, align: 'center' },
+    );
+    cursor += 16 * s;
+  }
+
+  // 新解锁成就
+  if (state.unlocked && state.unlocked.length > 0) {
+    var names = state.unlocked.map(function (item) {
+      return item.name;
+    }).join(' · ');
+    theme.textFit(ctx, '解锁成就：' + names, cx, cursor + 7 * s, panelW - 28 * s, {
+      size: 9 * s,
+      weight: 700,
+      color: C.green,
+      align: 'center',
+    });
+    cursor += 18 * s;
+  }
+
   if (showRevive) {
     var reviveH = 38 * s;
     var disabled = reviveUsed || state.adBusy || !canRevive;
@@ -446,6 +482,25 @@ function drawResult(ctx, app) {
   app.addHotspot('btn-home', ghostX, cursor, ghostW, actionsH, function () {
     app.actions.goHome();
   });
+  ctx.restore();
+}
+
+/** 点击涟漪：任意点击都有即时反馈，避免「点了没反应」的错觉 */
+function drawTapFx(ctx, app) {
+  var fx = app.state.tapFx;
+  if (!fx) return;
+  var age = app.now() - fx.at;
+  if (age < 0 || age > 260) {
+    app.state.tapFx = null;
+    return;
+  }
+  var t = age / 260;
+  var s = layoutMod.scaleOf(app.platform.width);
+  ctx.beginPath();
+  ctx.arc(fx.x, fx.y, (10 + t * 26) * s, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.38 * (1 - t)).toFixed(3) + ')';
+  ctx.lineWidth = 2 * s;
+  ctx.stroke();
 }
 
 function drawMockAd(ctx, app) {
@@ -529,4 +584,100 @@ function drawToast(ctx, app) {
   theme.textFit(ctx, label, W / 2, y + h / 2, w - 20 * s, { size: 11 * s, weight: 600, color: '#f4f7ff', align: 'center' });
 }
 
-module.exports = { drawRules: drawRules, drawResult: drawResult, drawMockAd: drawMockAd, drawToast: drawToast };
+function drawAchievements(ctx, app) {
+  var state = app.state;
+  var W = app.platform.width;
+  var H = app.platform.height;
+  var s = layoutMod.scaleOf(W);
+  var list = metaMod.achievementList(state.profile);
+  var unlocked = metaMod.unlockedCount(state.profile);
+
+  ctx.fillStyle = C.mask;
+  ctx.fillRect(0, 0, W, H);
+  app.addHotspot('achievements-mask', 0, 0, W, H, function () {
+    app.actions.toggleAchievements(false);
+  });
+
+  var panelW = W - 36 * s;
+  var rowH = 46 * s;
+  var panelH = Math.min(H - app.platform.safeTop - app.platform.safeBottom - 40 * s, 74 * s + list.length * rowH + 52 * s);
+  var panelX = (W - panelW) / 2;
+  var panelY = Math.max(app.platform.safeTop + 16 * s, (H - panelH) / 2);
+
+  theme.fillRR(ctx, panelX, panelY, panelW, panelH, 18 * s, '#101728');
+  theme.strokeRR(ctx, panelX, panelY, panelW, panelH, 18 * s, 'rgba(245, 196, 81, 0.28)', 1);
+
+  var innerX = panelX + 14 * s;
+  var innerW = panelW - 28 * s;
+  theme.text(ctx, '成就', innerX, panelY + 24 * s, { size: 17 * s, weight: 900, color: C.text });
+  theme.text(ctx, unlocked + ' / ' + list.length + ' 已解锁', innerX + innerW, panelY + 24 * s, {
+    size: 10 * s,
+    weight: 700,
+    color: C.gold,
+    align: 'right',
+  });
+  theme.text(ctx, '纯本地里程碑，不影响对局公平与匹配', innerX, panelY + 44 * s, {
+    size: 9 * s,
+    weight: 500,
+    color: 'rgba(154, 167, 199, 0.8)',
+  });
+
+  var listY = panelY + 60 * s;
+  for (var i = 0; i < list.length; i += 1) {
+    var item = list[i];
+    var y = listY + i * rowH;
+    var done = item.unlockedAt > 0;
+    theme.fillRR(ctx, innerX, y, innerW, rowH - 6 * s, 10 * s, done ? 'rgba(61, 220, 151, 0.08)' : 'rgba(255, 255, 255, 0.03)');
+    theme.strokeRR(ctx, innerX, y, innerW, rowH - 6 * s, 10 * s, done ? 'rgba(61, 220, 151, 0.32)' : 'rgba(255, 255, 255, 0.08)', 1);
+
+    var iconR = 11 * s;
+    var iconX = innerX + 18 * s;
+    var iconY = y + (rowH - 6 * s) / 2;
+    ctx.beginPath();
+    ctx.arc(iconX, iconY, iconR, 0, Math.PI * 2);
+    ctx.fillStyle = done ? 'rgba(61, 220, 151, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+    ctx.fill();
+    theme.text(ctx, done ? '✓' : '·', iconX, iconY + 0.5, {
+      size: 11 * s,
+      weight: 900,
+      color: done ? C.green : 'rgba(154, 167, 199, 0.7)',
+      align: 'center',
+    });
+    theme.text(ctx, item.name, innerX + 36 * s, y + 15 * s, {
+      size: 11 * s,
+      weight: 700,
+      color: done ? C.text : 'rgba(223, 230, 245, 0.66)',
+    });
+    theme.textFit(ctx, item.desc, innerX + 36 * s, y + 30 * s, innerW - 48 * s, {
+      size: 9 * s,
+      weight: 500,
+      color: 'rgba(154, 167, 199, 0.85)',
+    });
+    if (done) {
+      theme.text(ctx, '已解锁', innerX + innerW - 10 * s, y + (rowH - 6 * s) / 2, {
+        size: 9 * s,
+        weight: 700,
+        color: C.green,
+        align: 'right',
+      });
+    }
+  }
+
+  var closeH = 38 * s;
+  var closeY = panelY + panelH - closeH - 14 * s;
+  theme.fillRR(ctx, innerX, closeY, innerW, closeH, 11 * s, 'rgba(255, 255, 255, 0.04)');
+  theme.strokeRR(ctx, innerX, closeY, innerW, closeH, 11 * s, C.line, 1);
+  theme.text(ctx, '知道了', innerX + innerW / 2, closeY + closeH / 2, { size: 12 * s, weight: 600, color: '#dfe6f5', align: 'center' });
+  app.addHotspot('btn-achievements-close', innerX, closeY, innerW, closeH, function () {
+    app.actions.toggleAchievements(false);
+  });
+}
+
+module.exports = {
+  drawRules: drawRules,
+  drawResult: drawResult,
+  drawAchievements: drawAchievements,
+  drawMockAd: drawMockAd,
+  drawToast: drawToast,
+  drawTapFx: drawTapFx,
+};

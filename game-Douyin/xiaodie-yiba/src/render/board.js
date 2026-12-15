@@ -84,15 +84,36 @@ function draw(ctx, app, rect, s) {
   var ordered = match.board.slice().sort(function (a, b) {
     return a.z - b.z;
   });
+  var placeAge = app.now() - (state.lastPlaceAt || 0);
+  var placeT = placeAge >= 0 && placeAge < 240 ? placeAge / 240 : 1;
+  var placeEase = 1 - Math.pow(1 - placeT, 3);
 
   for (var i = 0; i < ordered.length; i += 1) {
     var placed = ordered[i];
     var p = tf.toScreen(placed.x, placed.y);
-    cardRenderer.drawCard(ctx, placed.card, colors[placed.owner] || gameConfig.PLAYER_COLORS.blue, p.x, p.y, cardW, cardH, {
+    var isNewest = placed.uid === lastUid && placeT < 1;
+    var drawW = isNewest ? cardW * (1.06 - 0.06 * placeEase) : cardW;
+    var drawH = isNewest ? cardH * (1.06 - 0.06 * placeEase) : cardH;
+    cardRenderer.drawCard(ctx, placed.card, colors[placed.owner] || gameConfig.PLAYER_COLORS.blue, p.x, p.y, drawW, drawH, {
       face: placed.face,
       rotation: placed.rotation,
       recent: placed.uid === lastUid,
+      opacity: isNewest ? 0.35 + 0.65 * placeEase : undefined,
     });
+  }
+
+  // 压制冲击波：从落点向外扩散一圈，强化「压住对手」的即时反馈
+  if (state.coverFx && typeof state.coverFx.x === 'number') {
+    var shockAge = app.now() - (state.coverFxAt || 0);
+    if (shockAge >= 0 && shockAge < 700) {
+      var shockT = shockAge / 700;
+      var shockCenter = tf.toScreen(state.coverFx.x, state.coverFx.y);
+      ctx.beginPath();
+      ctx.arc(shockCenter.x, shockCenter.y, cardW * (0.5 + shockT * 1.7), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 214, 130, ' + (0.75 * (1 - shockT)).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(2, cardW * 0.05);
+      ctx.stroke();
+    }
   }
 
   // 预览幽灵牌

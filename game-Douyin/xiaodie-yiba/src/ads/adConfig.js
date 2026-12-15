@@ -19,7 +19,9 @@
 
 var AD_CONFIG = {
   appId: 'tta0d4d6693ea446b302',
+  /** 占位开关：true 时全部广告走应用内 Mock，绝不下发真实请求；上线前必须改为 false */
   useMock: true,
+  /** 占位广告位 ID（含 xxxxxxxx 视为未配置，仍会回退 Mock） */
   rewardedUnitId: 'adunit-xxxxxxxxxxxxxxxx',
   interstitialUnitId: 'adunit-xxxxxxxxxxxxxxxx',
   /** 至少完成多少局后才展示插屏 */
