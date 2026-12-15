@@ -554,6 +554,97 @@ python3 -m http.server 8090
 2. `project.config.json` 中 `appid` 为占位符 `tt0000000000000000`，请替换为自己的小游戏 appid。
 3. 入口为 `game.js`，`game.json` 已固定竖屏、隐藏状态栏。
 4. CommonJS + Canvas 2D，无构建步骤、无外部资源文件。
+5. **工程根目录就是 `miniprogramRoot`**：开发者工具会把根目录下的脚本一起编译，所以 `project.config.json` 里用 `packOptions.ignore` 排除了 `tests/`、`scripts/`、`node_modules/` 等 Node 专用目录；改目录结构后跑一次 `npm run check:pack` 再导入。
+6. 启动自检：`npm test` 里的 `tests/pack.test.js` 会拦下任何「被打进包里的 `node:` 协议 / Node 内置模块」引用——这类引用在 tt 运行时无法解析，会直接编译失败。
+
+## 宣传素材（封面 / 动态图 / 视频）
+
+不是示意图，也不是贴图合成：三件素材都来自**真实运行画面**（canvas 直出 + 真实输入），
+`node scripts/make-promo.mjs` 一条命令重新生成。
+
+| 素材 | 规格 | 说明 |
+| --- | --- | --- |
+| 封面 | `promo/cover-1080x1920.png`（1080×1920） | 第 6 波首领战真实帧 + 标题排版；画面里能看到督战旗、冲锋红扇预警、兵符稀有度 |
+| 动态图 | `promo/gameplay.gif`（420 宽 · 10fps · 约 3.4MB） | 10 秒连续对局：走位、挥枪、重击「重」字、盾卫/轻骑、首领进场 |
+| 视频 | `promo/trailer.mp4`（720×1280 · 20fps · H.264） | 与动态图同源，可作竖屏投放素材 |
+| 横版封面 | `promo/cover-1920x1080.png`（1920×1080） | 信息流投放用：右侧是现场抓的第 6 波首领战竖屏窗口（含督战旗、冲锋红扇、兵符稀有度），左侧排版标题与卖点 |
+| 低配动态图 | `promo/gameplay-low.gif`（300 宽 · 8fps · **899KB**） | 给「加载慢/流量敏感」的场景：同源连拍降档编码，仍 < 1MB |
+
+做法（`scripts/make-promo.mjs`）：
+
+1. 起本地静态服务，用 Playwright + 本机 Chrome 打开 `index.html`，视口 720×1280。
+2. 通过正式调试接口（`__CBH_DEBUG__`）开局：normal、三件友军（不同稀有度）、补兵符钱。
+3. 用真实鼠标拖拽当摇杆，绕圈走位 200 帧（约 10 秒）；每 15 帧把阿斗命数与赵云血量补满，保证全程是战斗中而不是结算页。
+4. 第 96 帧强制一次重击（抬枪读招 → 「重」字伤害），第 150 帧放首领进场。
+5. `ffmpeg` 编码：PNG 序列 → `trailer.mp4`（libx264 / yuv420p / faststart）与 `gameplay.gif`（palettegen + bayer 抖动）。
+6. 封面用 `promo/poster.html`（真实帧做底 + 标题/卖点排版）截图，保证中文字体与游戏内一致。
+
+重新生成：
+
+```bash
+npm i playwright@1.66.0
+node scripts/make-promo.mjs        # 竖版封面 + GIF + MP4（需要本机 Chrome 与 ffmpeg）
+node scripts/make-promo-extra.mjs  # 16:9 横版封面 + <1MB 低配 GIF（不动上面三件）
+```
+
+`make-promo-extra.mjs` 的两个细节：
+
+- 横版封面里的游戏画面是**现场重新抓帧**（第 6 波 + 都督 + 三件不同稀有度友军），不是拿旧图裁的；
+- 低配 GIF 先读 `promo/_frames/` 的连拍；没有连拍时从已提交的 `promo/trailer.mp4` 回抽帧，所以任何克隆都能重建。编码从 300 宽 / 8fps / 64 色起，超 1MB 会自动降档（280 宽 48 色 → 260 宽 32 色）。
+
+## 本轮：修掉小游戏启动时的 `Can't resolve 'node:assert'`
+
+### 现象
+
+抖音开发者工具导入本目录后，控制台先出现 `tmg-core.js:2 [TMG] use engine: helium`，紧接着：
+
+```
+[Compile JS error] Can't resolve 'node:assert', unknown protocol
+```
+
+游戏卡在启动阶段，画面不进入主菜单。
+
+### 定位
+
+| 事实 | 证据 |
+| --- | --- |
+| `project.config.json` 的 `miniprogramRoot` 是 `./`，**整个工程根目录都是小游戏源码根** | 配置原文 |
+| 根目录里同时放着 Node 专用的 `tests/` 与 `scripts/` | `tests/core.test.js` 等 4 个文件 |
+| 这些文件顶部有 `require('node:test')` / `require('node:assert')` | 修复前扫描：**34 处** `node:` / 内置模块引用 |
+| 小游戏工具链只认相对路径与 npm 包名，`node:` 是 Node 专有协议 | 编译错误原文 `unknown protocol` |
+
+也就是说：**游戏本身（`game.js` → `src/*.js`）从来没有引用过 Node 模块**，报错来自被一起编译进去的测试脚本。`tmg-core.js` 是工具链注入的运行时，它先打印引擎信息，随后编译器在扫描工程文件时命中了 `node:assert`。
+
+### 修复（两层，互相兜底）
+
+1. **打包层**：`project.config.json` 增加 `packOptions.ignore`，显式排除 `tests/`、`scripts/`、`qa/`、`configs/`、`memory/`、`screenshots/`、`node_modules/`、`package*.json`、`*.patch`、`*.zip`、`*.md`，并打开 `setting.ignoreDevUnusedFiles`。
+2. **代码层**：4 个测试文件把静态的 `require('node:test')` / `require('node:assert')` 改成**条件分支里的变量调用**：
+
+```js
+// 打包器无法静态解析变量调用；Node 下行为完全不变（这些文件只在 Node 里跑）
+const nodeRequire = typeof require === 'function' ? require : null;
+const test = nodeRequire('node:test');
+const assert = nodeRequire('node:assert');
+```
+
+这样即使某个版本的工具链无视 `packOptions`、仍然扫描 `tests/`，也不会再出现「静态可解析的 `node:` 引用」而中断编译。
+
+3. **回归检查**：新增 `scripts/check-minigame-pack.mjs`（`npm run check:pack`）与 `tests/pack.test.js`，按 `packOptions.ignore` 还原「会进包的文件集合」，做两阶段扫描：
+
+| 阶段 | 范围 | 规则 |
+| --- | --- | --- |
+| 1 | 真正会被打包的 `.js/.mjs/.html` | 不允许任何 `node:` 协议或 Node 内置模块引用 |
+| 2 | 全量 `.js`（含被排除的 `tests/`、`scripts/`） | 不允许「静态可解析」的 Node 引用；变量调用（条件分支）放行 |
+
+同时校验 `packOptions.ignore` 必须包含 `tests`、`scripts`、`node_modules`——防止以后有人删掉排除规则又踩回去。
+
+### 结果
+
+| 项 | 修复前 | 修复后 |
+| --- | --- | --- |
+| `npm run check:pack` | 34 处命中，退出码 1 | **0 处，退出码 0** |
+| `npm test` | —（新增） | **76 项通过**（含 3 项打包回归） |
+| 包内文件 | `node:assert` 等 34 处 | 0 处（`game.js` → `src/*.js` 全部是 UMD + 相对路径） |
 
 ## 参考对照：它为什么「像一个游戏」
 
@@ -826,6 +917,8 @@ node scripts/bot-report.mjs             # 3 路线 × 16 种子（normal + hard�
 - 机器人是固定策略，不等价于人类；胜率只用于比较路线与版本差异。
 - normal 已回到 81.3%（与本轮 baseline 一致），翻车集中到 W6；如果下一轮还想再压，优先加「旗的读招密度」或 W6 旗的数量，不要动敌人血量，也不要削顿帧/眩晕（那是手感本体）。
 - 机器人不会主动拔旗，所以数据是「完全不拔旗」的下限；人类拔旗后压力明显更低。要让机器人学会拔旗，需要更复杂的分身决策，本轮没做。
+- **工程根目录 = 小游戏 `miniprogramRoot`**：`tests/`、`scripts/` 这类 Node 专用目录必须留在 `packOptions.ignore` 里，否则抖音/微信开发者工具会尝试编译它们并报 `Can't resolve 'node:...'`。新增顶层目录时要同步更新排除表并跑 `npm run check:pack`。
+- 本地没有抖音开发者工具，无法 1:1 复现 `tmg-core.js` 的编译环境；本轮的复现与回归是**按 `miniprogramRoot` + `packOptions` 还原打包集合**做的静态扫描，覆盖同一类失败（`node:` 协议/内置模块进入编译集合），但不覆盖工具链自身的其他问题。
 - 重击是「每 4 次一次」的固定节奏：它会稀释攻速流在孤立实验室里的相对优势（清场比 0.75 → 0.875），所以 `tests/bot.test.js` 的清场阈值相应调到 0.9。
 - 稀有度只作用在「兵符 → 友军」这一层，赵云自身没有品阶；合成只继承较高品阶、不升阶（避免与等级线双重收益）。
 - 守营挡刀、职责前压距离、友军血量是全局一套参数，没有按难度单独调；困难下护幼流通关率 75%，靠的是「阿斗不掉命」换「赵云更脆」。

@@ -1,7 +1,11 @@
 'use strict';
+// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
+// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
+// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
+const nodeRequire = typeof require === 'function' ? require : null;
 
-const test = require('node:test');
-const assert = require('node:assert');
+const test = nodeRequire('node:test');
+const assert = nodeRequire('node:assert');
 const Config = require('../src/config.js');
 const AudioKit = require('../src/audio.js');
 const Fx = require('../src/fx.js');
