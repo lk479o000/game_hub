@@ -1,0 +1,245 @@
+{
+  "art": "neon",
+  "devices": [
+    {
+      "name": "360x640",
+      "width": 360,
+      "height": 640,
+      "note": "安卓入门 16:9",
+      "theme": "neon",
+      "scale": 0.5,
+      "offX": 0,
+      "offY": 0,
+      "logicalH": 1280,
+      "extra": 0,
+      "canvasW": 360,
+      "canvasH": 640,
+      "cssW": 360,
+      "cssH": 640,
+      "build": "20261216a",
+      "usedW": 360,
+      "usedH": 640,
+      "wasteY": 0,
+      "wasteX": 0,
+      "errors": [],
+      "contrast": {
+        "topBar": {
+          "min": 149,
+          "max": 206,
+          "avg": 197,
+          "contrast": 1.9
+        },
+        "waveTitle": {
+          "min": 149,
+          "max": 206,
+          "avg": 195,
+          "contrast": 1.9
+        },
+        "arenaBg": {
+          "min": 18,
+          "max": 139,
+          "avg": 19,
+          "contrast": 1.68
+        },
+        "tray": {
+          "min": 19,
+          "max": 180,
+          "avg": 89,
+          "contrast": 1.31
+        },
+        "recruit": {
+          "min": 19,
+          "max": 194,
+          "avg": 116,
+          "contrast": 1.21
+        },
+        "hint": {
+          "min": 159,
+          "max": 162,
+          "avg": 159,
+          "contrast": 1.64
+        }
+      }
+    },
+    {
+      "name": "375x812",
+      "width": 375,
+      "height": 812,
+      "note": "iPhone X 级",
+      "theme": "neon",
+      "scale": 0.5208333333333334,
+      "offX": 0,
+      "offY": 0,
+      "logicalH": 1559,
+      "extra": 279,
+      "canvasW": 375,
+      "canvasH": 812,
+      "cssW": 375,
+      "cssH": 812,
+      "build": "20261216a",
+      "usedW": 375,
+      "usedH": 812,
+      "wasteY": 0,
+      "wasteX": 0,
+      "errors": [],
+      "contrast": {
+        "topBar": {
+          "min": 149,
+          "max": 206,
+          "avg": 197,
+          "contrast": 1.9
+        },
+        "waveTitle": {
+          "min": 149,
+          "max": 206,
+          "avg": 195,
+          "contrast": 1.9
+        },
+        "arenaBg": {
+          "min": 18,
+          "max": 139,
+          "avg": 19,
+          "contrast": 1.68
+        },
+        "tray": {
+          "min": 19,
+          "max": 204,
+          "avg": 95,
+          "contrast": 1.15
+        },
+        "recruit": {
+          "min": 10,
+          "max": 206,
+          "avg": 90,
+          "contrast": 1.18
+        },
+        "hint": {
+          "min": 154,
+          "max": 201,
+          "avg": 191,
+          "contrast": 1.94
+        }
+      }
+    },
+    {
+      "name": "390x844",
+      "width": 390,
+      "height": 844,
+      "note": "iPhone 14",
+      "theme": "neon",
+      "scale": 0.5416666666666666,
+      "offX": 0,
+      "offY": 0,
+      "logicalH": 1558,
+      "extra": 278,
+      "canvasW": 390,
+      "canvasH": 844,
+      "cssW": 390,
+      "cssH": 844,
+      "build": "20261216a",
+      "usedW": 390,
+      "usedH": 843.9,
+      "wasteY": 0,
+      "wasteX": 0,
+      "errors": [],
+      "contrast": {
+        "topBar": {
+          "min": 149,
+          "max": 206,
+          "avg": 197,
+          "contrast": 1.9
+        },
+        "waveTitle": {
+          "min": 149,
+          "max": 206,
+          "avg": 195,
+          "contrast": 1.9
+        },
+        "arenaBg": {
+          "min": 18,
+          "max": 139,
+          "avg": 19,
+          "contrast": 1.68
+        },
+        "tray": {
+          "min": 19,
+          "max": 204,
+          "avg": 96,
+          "contrast": 1.15
+        },
+        "recruit": {
+          "min": 10,
+          "max": 206,
+          "avg": 91,
+          "contrast": 1.18
+        },
+        "hint": {
+          "min": 154,
+          "max": 201,
+          "avg": 191,
+          "contrast": 1.94
+        }
+      }
+    },
+    {
+      "name": "412x915",
+      "width": 412,
+      "height": 915,
+      "note": "安卓长屏",
+      "theme": "neon",
+      "scale": 0.5722222222222222,
+      "offX": 0,
+      "offY": 0,
+      "logicalH": 1599,
+      "extra": 319,
+      "canvasW": 412,
+      "canvasH": 915,
+      "cssW": 412,
+      "cssH": 915,
+      "build": "20261216a",
+      "usedW": 412,
+      "usedH": 915,
+      "wasteY": 0,
+      "wasteX": 0,
+      "errors": [],
+      "contrast": {
+        "topBar": {
+          "min": 149,
+          "max": 206,
+          "avg": 197,
+          "contrast": 1.9
+        },
+        "waveTitle": {
+          "min": 149,
+          "max": 206,
+          "avg": 195,
+          "contrast": 1.9
+        },
+        "arenaBg": {
+          "min": 18,
+          "max": 139,
+          "avg": 19,
+          "contrast": 1.68
+        },
+        "tray": {
+          "min": 19,
+          "max": 204,
+          "avg": 95,
+          "contrast": 1.15
+        },
+        "recruit": {
+          "min": 10,
+          "max": 206,
+          "avg": 78,
+          "contrast": 1.18
+        },
+        "hint": {
+          "min": 152,
+          "max": 201,
+          "avg": 183,
+          "contrast": 1.9
+        }
+      }
+    }
+  ]
+}

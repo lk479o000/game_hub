@@ -633,9 +633,9 @@
     },
     {
       id: 'ward', cat: 'escort', name: '护佑', glyph: '佑',
-      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%，守营挡刀硬直 -40%',
+      up: '阿斗受击无敌 +0.8s，赵云挡箭伤害 -50%，守营挡刀硬直 -40%，挡刀回血 4',
       down: '攻击力 -8%',
-      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.guardStaggerMul *= 0.6; s.guardEnabled = true; s.damageMul *= 0.92; }
+      apply: function (s) { s.adouInvulnBonus += 0.8; s.blockMul *= 0.5; s.guardStaggerMul *= 0.6; s.guardEnabled = true; s.interceptHeal += 4; s.damageMul *= 0.92; }
     },
     {
       id: 'mirror', cat: 'escort', name: '护心镜', glyph: '镜',
@@ -680,12 +680,14 @@
     escort: {
       id: 'evo-escort', cat: 'escort', need: 3, name: '长坂令', glyph: '令',
       title: '护幼 · 长坂令', short: '护幼',
-      up: '营地守军改双箭、射速 +60%；守营友军开火间隔 -35%；挡刀硬直再 -25%',
+      up: '营地守军改双箭、射速 +60%；守营友军开火间隔 -35%；挡刀回血 5，贴身阿斗时受伤 -22%',
       apply: function (s) {
         s.campArrows += 1;
         s.campFireMul *= 0.62;
         s.companionFireMul *= 0.65;
         s.guardStaggerMul *= 0.75;
+        s.interceptHeal += 5;
+        s.nearAdouArmor *= 0.78;
       }
     }
   };
@@ -747,7 +749,11 @@
       shieldBurst: null,    // 铁壁·长坂壁：护盾碎裂冲击波 { damage, radius }
       campArrows: 1,        // 护幼·长坂令：营地守军每次射几箭
       campFireMul: 1,       // 护幼·长坂令：营地守军射击间隔倍率
-      companionFireMul: 1   // 护幼·长坂令：友军开火间隔倍率
+      companionFireMul: 1,  // 护幼·长坂令：友军开火间隔倍率
+      // 护主回流：守营友军每替阿斗挡下一刀，赵云回多少血（护幼流自己的续航）
+      interceptHeal: 0,
+      // 退守营地：赵云在阿斗身边（ADOU.safeRadius 内）时受到伤害的倍率
+      nearAdouArmor: 1
     };
   }
 

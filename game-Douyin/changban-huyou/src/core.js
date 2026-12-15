@@ -693,6 +693,15 @@
     // 挡住的一瞬间给阿斗一点缓冲，避免同一波敌人连续触发把守军全部耗光
     a.invuln = Math.max(a.invuln, 0.5);
     this.interceptCount = (this.interceptCount || 0) + 1;
+    // 护主回流：挡刀本身就是护幼流的续航来源，赵云在营前越能顶住
+    var back = this.stats.interceptHeal || 0;
+    if (back > 0 && this.player && this.player.hp > 0) {
+      var before = this.player.hp;
+      this.player.hp = Math.min(this.stats.maxHp, this.player.hp + back);
+      if (this.player.hp > before) {
+        this.emit('playerHeal', { x: this.player.x, y: this.player.y, amount: this.player.hp - before });
+      }
+    }
     this.emit('adouGuard', {
       cid: best.id, x: a.x, y: a.y, cx: best.x, cy: best.y,
       source: source || '', stagger: best.stagger, total: this.interceptCount
@@ -2164,6 +2173,12 @@
     if (this.state !== 'battle') return false;
     var p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0) return false;
+    // 退守营地：护幼流站在阿斗身边时要扛得住（只对护幼牌生效，其它路线倍率为 1）
+    var near = this.stats.nearAdouArmor;
+    if (near && near !== 1 && this.adou) {
+      var adx = p.x - this.adou.x, ady = p.y - this.adou.y;
+      if (Math.sqrt(adx * adx + ady * ady) <= Config.ADOU.safeRadius) amount = amount * near;
+    }
     var left = amount;
     if (p.shieldHp > 0) {
       var absorbed = Math.min(p.shieldHp, left);

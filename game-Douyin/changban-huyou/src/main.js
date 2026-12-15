@@ -67,6 +67,8 @@
 
     var s = platform.getSize();
     this.renderer.resize(s.width, s.height, s.dpr);
+    // 长屏会把棋盘整体下移（layout.fit），阿斗的营位必须跟着走
+    this.core.adou.y = Config.ADOU.camp.y;
 
     this.screen = 'menu';
     this.tutorialReturn = 'menu';
@@ -121,6 +123,7 @@
 
     platform.onResize(function (w, h, dpr) {
       self.renderer.resize(w, h, dpr);
+      if (self.core && self.core.adou) self.core.adou.y = Config.ADOU.camp.y;
     });
 
     root.__cbhOnHide = function () {

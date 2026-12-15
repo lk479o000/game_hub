@@ -112,12 +112,29 @@ try {
   await page.waitForFunction(() => window.__CBH_DEBUG__ && window.CBH && window.CBH.Main);
   await page.waitForTimeout(700);
 
-  const scale = Math.min(390 / 720, 844 / 1280);
-  const offX = (390 - 720 * scale) / 2;
-  const offY = (844 - 1280 * scale) / 2;
-  const css = (x, y) => ({ x: x * scale + offX, y: y * scale + offY });
+  // 视口映射一律取渲染层的真实值：长屏会做纵向延展，写死 min(720,1280) 会点空
+  const vp = await page.evaluate(() => {
+    const r = window.__CBH_APP__.renderer;
+    return { scale: r.scale, offX: r.offsetX, offY: r.offsetY };
+  });
+  const css = (x, y) => ({ x: x * vp.scale + vp.offX, y: y * vp.scale + vp.offY });
   const clickLogical = async (x, y) => {
     const p = css(x, y);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(220);
+  };
+  /** 取 layout 矩形的屏幕坐标；fx/fy 是矩形内的相对位置（圆用圆心） */
+  const pointOf = (src, fx = 0.5, fy = 0.5) => page.evaluate(({ code, fx, fy }) => {
+    const r = window.__CBH_APP__.renderer;
+    // eslint-disable-next-line no-new-func
+    const rect = new Function('L', 'Layout', 'return ' + code)(window.CBH.Layout.L, window.CBH.Layout);
+    const lx = rect.w == null ? rect.x : rect.x + rect.w * fx;
+    const ly = rect.h == null ? rect.y : rect.y + rect.h * fy;
+    return { x: lx * r.scale + r.offsetX, y: ly * r.scale + r.offsetY };
+  }, { code: src, fx, fy });
+  /** 按 layout 里的矩形点（避免把设计坐标写死进测试） */
+  const clickRect = async (src, fx, fy) => {
+    const p = await pointOf(src, fx, fy);
     await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(220);
   };
@@ -136,13 +153,13 @@ try {
   await page.waitForTimeout(150);
   await shot('02-settings.png');
   const settingsBefore = (await state()).settings;
-  await clickLogical(492, 535); // 音效
-  await clickLogical(492, 695); // 伤害数字
+  await clickRect('L.settings.audio');
+  await clickRect('L.settings.damage');
   s = await state();
   check('设置面板可关闭音效/伤害数字',
     s.settings.audio === !settingsBefore.audio && s.settings.damage === !settingsBefore.damage,
     JSON.stringify(s.settings));
-  await clickLogical(360, 822); // 完成
+  await clickRect('L.settings.close');
   s = await state();
   check('设置面板可关闭', s.settingsOpen === false);
   await page.evaluate(() => {
@@ -151,19 +168,17 @@ try {
   });
 
   // 难度：切到「都督」
-  const hardPoint = css(560, 849);
-  await page.mouse.click(hardPoint.x, hardPoint.y);
-  await page.waitForTimeout(200);
+  await clickRect('Layout.difficultyRect(2)');
   s = await state();
   check('菜单可切换难度', s.difficultyId === 'hard', s.difficultyId);
   await shot('03-menu-hard.png');
 
   // 开始 → 引导
-  await clickLogical(360, 942);
+  await clickRect('L.menu.start');
   s = await state();
   check('开始按钮进入引导', s.screen === 'tutorial', s.screen);
   await shot('04-tutorial.png');
-  await clickLogical(360, 1075);
+  await clickRect('L.tutorial.go');
   await page.waitForTimeout(900);
   s = await state();
   check('引导后进入战斗', s.screen === 'battle' && s.state === 'battle' && s.wave === 1, `wave=${s.wave} diff=${s.difficultyId}`);
@@ -173,7 +188,9 @@ try {
     `coins=${s.coins} tray=${JSON.stringify(s.tray)}`);
   check('敌军从棋盘上方压下来', s.enemyCount > 0 && await page.evaluate(() => {
     const c = window.__CBH_APP__.core;
-    return c.enemies.every((e) => e.y < 320);
+    const a = window.CBH.Config.ARENA;
+    // 出怪带上沿在棋盘顶部 24~220 之间（含左右两侧切入）
+    return c.enemies.every((e) => e.y < a.top + 260);
   }), `enemies=${s.enemyCount}`);
 
   // 汉字特效：契约加载 + 赵云挥枪走「事件 → 契约绑定 → 特效实例」链路
@@ -216,9 +233,10 @@ try {
     const app = window.__CBH_APP__;
     const canvas = app.platform.canvas;
     const rect = canvas.getBoundingClientRect();
-    const sc = Math.min(rect.width / 720, rect.height / 1280);
-    const ox = (rect.width - 720 * sc) / 2;
-    const oy = (rect.height - 1280 * sc) / 2;
+    const rr = app.renderer;
+    const sc = rr.scale;
+    const ox = rr.offsetX;
+    const oy = rr.offsetY;
     const pt = (x, y) => ({ clientX: rect.left + x * sc + ox, clientY: rect.top + y * sc + oy });
     const ev = (type, id, x, y) => {
       const p = pt(x, y);
@@ -241,10 +259,10 @@ try {
   check('第二根手指不会抢走摇杆', multi.before === 11 && multi.after === 11, JSON.stringify(multi));
 
   // 三个技能
-  await clickLogical(318, 1082);
+  await clickRect('L.dash');
   const dashCd = await page.evaluate(() => window.__CBH_APP__.core.player.dashCd);
   check('突刺按钮触发技能并进入冷却', dashCd > 0, `dashCd=${dashCd.toFixed(2)}`);
-  await clickLogical(90, 1082);
+  await clickRect('L.taunt');
   const tauntCd = await page.evaluate(() => window.__CBH_APP__.core.player.tauntCd);
   check('威喝按钮触发嘲讽并进入冷却', tauntCd > 0, `tauntCd=${tauntCd.toFixed(2)}`);
 
@@ -269,11 +287,12 @@ try {
   // 摆一个能代表实战的画面：敌军从上方压下来，赵云守在营前
   await page.evaluate(() => {
     const app = window.__CBH_APP__;
+    const a = window.CBH.Config.ARENA;
     app.core.enemies = [];
     app.core.player.x = 360;
-    app.core.player.y = 770;
-    [[150, 250], [360, 210], [560, 260], [260, 300]].forEach(([x, y], i) => {
-      const e = app.core.debugSpawnAt(i === 2 ? 'archer' : 'spear', x, y);
+    app.core.player.y = a.bottom - 110;
+    [[150, 80], [360, 40], [560, 90], [260, 130]].forEach(([x, dy], i) => {
+      const e = app.core.debugSpawnAt(i === 2 ? 'archer' : 'spear', x, a.top + dy);
       if (e) e.spawning = 0;
     });
   });
@@ -281,7 +300,7 @@ try {
   await shot('05-battle.png');
 
   // 兵营：点两张同兵符合成 → 再点一次进入放置 → 点棋盘格出阵
-  await clickLogical(93, 967);
+  await clickRect('Layout.traySlotRect(0)');
   s = await state();
   check('点选兵符触发 selected 汉字特效',
     !!(await page.evaluate(() => {
@@ -289,13 +308,13 @@ try {
       return i && i.state === 'selected';
     })),
     JSON.stringify(await page.evaluate(() => window.__CBH_DEBUG__.vfxInstance('t0'))));
-  await clickLogical(207, 967);
+  await clickRect('Layout.traySlotRect(1)');
   s = await state();
   check('点两张同兵符合成 Lv2', !!(s.tray[1] && s.tray[1].level === 2), JSON.stringify(s.tray));
 
   // 放置模式：再点一次 Lv2 兵符，不再由系统分配位置
-  await clickLogical(207, 967);
-  await clickLogical(207, 967);
+  await clickRect('Layout.traySlotRect(1)');
+  await clickRect('Layout.traySlotRect(1)');
   s = await state();
   check('Lv2 兵符进入放置模式（玩家有布局权）', !!s.placeMode && s.placeMode.slot === 1,
     JSON.stringify(s.placeMode));
@@ -321,8 +340,8 @@ try {
 
   // 前排 = 陷阵（放置后能看出前后排差异）
   await page.evaluate(() => { window.__CBH_APP__.core.tray[2] = { kind: 'dao', level: 2 }; });
-  await clickLogical(321, 967);
-  await clickLogical(321, 967);
+  await clickRect('Layout.traySlotRect(2)');
+  await clickRect('Layout.traySlotRect(2)');
   const front = await page.evaluate(() => window.__CBH_DEBUG__.cellCenter(2, 0));
   await clickLogical(front.x, front.y);
   s = await state();
@@ -331,8 +350,12 @@ try {
 
   // 拖拽：从兵符拖到棋盘格也能出阵
   await page.evaluate(() => { window.__CBH_APP__.core.tray[3] = { kind: 'qiang', level: 2 }; });
-  const dragFrom = css(435, 967);
-  const dragTo = css(360, 523);
+  const dragFrom = await pointOf('Layout.traySlotRect(3)');
+  const dragTo = await page.evaluate(() => {
+    const r = window.__CBH_APP__.renderer;
+    const c = window.__CBH_DEBUG__.cellCenter(3, 2);
+    return { x: c.x * r.scale + r.offsetX, y: c.y * r.scale + r.offsetY };
+  });
   await page.mouse.move(dragFrom.x, dragFrom.y);
   await page.mouse.down();
   await page.mouse.move(dragTo.x, dragTo.y, { steps: 10 });
@@ -344,11 +367,11 @@ try {
 
   // 取消：再点同一张兵符退出放置模式，不出阵
   await page.evaluate(() => { window.__CBH_APP__.core.tray[0] = { kind: 'qiang', level: 3 }; });
-  await clickLogical(93, 967);
-  await clickLogical(93, 967);
+  await clickRect('Layout.traySlotRect(0)');
+  await clickRect('Layout.traySlotRect(0)');
   s = await state();
   const hadPlace = !!s.placeMode;
-  await clickLogical(93, 967);
+  await clickRect('Layout.traySlotRect(0)');
   s = await state();
   check('再点兵符可取消出阵', hadPlace && !s.placeMode && s.companions.length === 3,
     JSON.stringify({ hadPlace, placeMode: !!s.placeMode, companions: s.companions.length }));
@@ -539,20 +562,20 @@ try {
     window.__CBH_DEBUG__.setCoins(60);
   });
   const coinsBefore = (await state()).coins;
-  await clickLogical(590, 967);
+  await clickRect('L.recruit');
   s = await state();
   check('征兵消耗兵符钱并补充兵符', s.coins === coinsBefore - 8, `${coinsBefore} -> ${s.coins}（征兵单价 8，本轮从 10 下调）`);
 
   // 神秘商人
-  await clickLogical(560, 1082);
+  await clickRect('L.shop');
   s = await state();
   check('打开神秘商人', s.shopOpen === true, String(s.shopOpen));
   await shot('07-shop.png');
-  await clickLogical(540, 602);
+  await clickRect('Layout.shopItemRect(1)', 0.86); // 第二项「尚药」走兵符钱；第一项是模拟广告
   s = await state();
   check('神秘商人可用兵符钱购买', !!s.shopUsed.shangyao && s.coins < 60,
     JSON.stringify({ used: s.shopUsed, coins: s.coins }));
-  await clickLogical(560, 296);
+  await clickRect('L.shopPanel.close');
   s = await state();
   check('关闭神秘商人', s.shopOpen === false);
 
@@ -562,7 +585,7 @@ try {
   check('清波后进入三选一', s.state === 'upgrade' && s.upgradeChoices.length === 3, JSON.stringify(s.upgradeChoices));
   await shot('08-upgrade.png');
 
-  await clickLogical(360, 457);
+  await clickRect('Layout.upgradeCardRect(0)');
   s = await state();
   check('选择强化后进入第 2 波', s.state === 'battle' && s.wave === 2, `wave=${s.wave}`);
 
@@ -606,18 +629,19 @@ try {
 
   await page.evaluate(() => {
     const app = window.__CBH_APP__;
+    const a = window.CBH.Config.ARENA;
     app.core.debugSkipToWave(5);
     app.core.enemies = [];
     app.core.player.x = 360;
-    app.core.player.y = 780;
+    app.core.player.y = a.bottom - 90;
     app.core.adou.x = 360;
-    app.core.adou.y = 846;
+    app.core.adou.y = window.CBH.Config.ADOU.camp.y;
     app.core.adou.hearts = 2;
     app.core.adouDanger = true;
-    const hunter = app.core.debugSpawnAt('spear', 452, 900);
+    const hunter = app.core.debugSpawnAt('spear', 452, a.bottom - 10);
     hunter.spawning = 0;
     hunter.preferAdou = true;
-    const e = app.core.debugSpawnAt('charge', 290, 540);
+    const e = app.core.debugSpawnAt('charge', 290, a.top + 270);
     e.spawning = 0;
     e.chargeCd = 0;
     e.preferAdou = false;
@@ -634,14 +658,15 @@ try {
   // 首领：阶段播报 + 红圈/直线预警
   await page.evaluate(() => {
     const app = window.__CBH_APP__;
+    const a = window.CBH.Config.ARENA;
     app.core.debugSkipToWave(6);
     app.core.waveBanner = 0;
     app.core.enemies = [];
     app.core.player.x = 360;
-    app.core.player.y = 800;
+    app.core.player.y = a.bottom - 70;
     app.core.adou.x = 360;
-    app.core.adou.y = 846;
-    const boss = app.core.debugSpawnAt('boss', 360, 380);
+    app.core.adou.y = window.CBH.Config.ADOU.camp.y;
+    const boss = app.core.debugSpawnAt('boss', 360, a.top + 110);
     boss.spawning = 0;
     boss.hp = boss.maxHp * 0.55;
     boss.phase = 1;
@@ -674,16 +699,16 @@ try {
   await shot('25-boss-phase.png');
 
   // 暂停 + 音效开关
-  await clickLogical(646, 56);
+  await clickRect('L.pause');
   s = await state();
   check('暂停按钮生效', s.state === 'paused', s.state);
   const audioBefore = s.audioEnabled;
-  await clickLogical(524, 522);
+  await clickRect('L.pauseMenu.audio');
   s = await state();
   check('暂停界面可切换音效', s.audioEnabled === !audioBefore, `audio=${s.audioEnabled}`);
-  await clickLogical(524, 522);
+  await clickRect('L.pauseMenu.audio');
   await shot('11-pause.png');
-  await clickLogical(360, 641);
+  await clickRect('L.pauseMenu.resume');
   s = await state();
   check('继续战斗恢复', s.state === 'battle', s.state);
 
@@ -702,13 +727,13 @@ try {
   check('失败也有评级与本地纪录', !!s.rating && !!s.rating.letter && !!s.records.hard, JSON.stringify(s.rating));
   await shot('12-lose.png');
 
-  await clickLogical(360, 845);
+  await clickRect('L.result.revive');
   s = await state();
   check('Mock 广告开始倒计时', s.mockAd.active === true && s.mockAd.kind === 'revive', JSON.stringify(s.mockAd));
   await shot('13-mock-ad.png');
 
   await page.waitForTimeout(3300);
-  await clickLogical(360, 996);
+  await clickRect('L.mockAd.skip');
   s = await state();
   check('Mock 广告复活回到战斗', s.state === 'battle' && s.reviveUsed === true && s.mockAd.active === false,
     `state=${s.state} reviveUsed=${s.reviveUsed}`);
@@ -730,7 +755,7 @@ try {
     JSON.stringify(s.records.hard));
   await shot('14-win.png');
 
-  await clickLogical(360, 936);
+  await clickRect('L.result.restart');
   s = await state();
   check('结算后一键重开（保留难度）', s.state === 'battle' && s.wave === 1 && s.difficultyId === 'hard',
     `state=${s.state} wave=${s.wave} diff=${s.difficultyId}`);
@@ -763,7 +788,7 @@ try {
   s = await state();
   check('失败结算可一键重试', s.state === 'lose', s.state);
 
-  await clickLogical(360, 936);
+  await clickRect('L.result.restart');
   s = await state();
   check('失败重试从第一波重来（不残留质变）',
     s.state === 'battle' && s.wave === 1 && s.difficultyId === 'hard' &&
