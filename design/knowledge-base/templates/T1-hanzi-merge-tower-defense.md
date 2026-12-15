@@ -111,7 +111,7 @@ target_session: 4–5 分钟
 ## 9. 必选卡与可选卡
 
 **必选（24 张）**：C01、E01、E04、P01、P02、P03、F04、U01、U02、U03、U04、UI01、UI02、UI03、UI04、A01、A02、A03、Q01、Q02、Q03、Q04、M01、M03。
-**可选**：C04（若在波间加三选一）、P04（若首领做多阶段；9 波长度下建议只做 2 阶段）。
+**可选**：C04（若在波间加三选一）、P04（若首领做多阶段；9 波长度下建议只做 2 阶段）、C05（局外成长）、P06（关卡参数化）、UI05（设备适配）、Q05（留存度量）。
 
 > 跨模板扩展（E02/E03/P05/F01–F03/M02）不要直接搬：它们分别依赖「商店关门」「单币利息」「护送目标」「动作单位」「订阅」，与 T1 的静态兵牌 + 9 波结构冲突；如要引入，先重写验证标准。
 
@@ -129,3 +129,15 @@ target_session: 4–5 分钟
 按 [docs-map.md](../docs-map.md) 的 T1 列生成：
 `GDD.md`、`balance-sheet.md`、`wave-pacing.md`、`ui-flow.md`、`vfx-contract.md`、`acceptance.md`、`milestones.md`。
 每份文档必须引用本模板的必选卡 ID，并在 `acceptance.md` 写死第 8 节的测试门槛。
+
+## 12. v1 扩展点（可选）
+
+| 扩展 | 何时加 | 卡片 | 文档骨架 |
+| --- | --- | --- | --- |
+| 局外成长 | 单局跑通后，只做纪录/解锁 | C05 | [meta-liveops.md](../docs-kit/meta-liveops.md) |
+| 内容产能 | 第 2 关起用数据表扩，不复制代码 | P06 | [wave-pacing.md](../docs-kit/wave-pacing.md) |
+| 设备适配 | 上线前必须过 3 种比例 | UI05 | [device-matrix.md](../docs-kit/device-matrix.md) |
+| 留存度量 | 上线前补事件与漏斗 | Q05 | [acceptance.md](../docs-kit/acceptance.md) |
+| 音频契约 | 有音频/音效时 | A01、A03 | [audio-contract.md](../docs-kit/audio-contract.md) |
+
+这些是可选扩展，不改变第 9 节的必选卡与第 8 节测试门槛；新增文档只写设计/验收，不要把游戏代码或素材放进知识库。

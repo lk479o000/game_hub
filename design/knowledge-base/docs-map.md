@@ -2,6 +2,8 @@
 
 > 选好模板后，按本表生成文档。每份文档都要引用卡片 ID，验收标准要能被执行（测试/机器人/截图），不能只写「手感好」。
 > 目录建议：`design/<project>/` 下放 7 份主文档；`spec/` 放 VFX 契约；`qa/` 放报告。
+> 骨架：[docs-kit](docs-kit/README.md) 提供 7 份主文档 + 3 份可选文档的填空模板；本表的「必须包含」列就是骨架的填写要求。
+> 选型前置：先用 [selection-scorecard.md](selection-scorecard.md) 过一票否决，再进入本表。
 
 ## 0. 通用生成顺序
 
@@ -56,6 +58,28 @@
 | `milestones.md` | M1 买/放/合/充能、M2 6 关机制、M3 稀有度/暴击/定身、M4 护送/黎明/冰甲 | 全部必选卡 | 每个里程碑有 24 种子表 |
 
 **T3 额外产物**：`test/bots.js` 报告、`qa/level-report.json`、`screenshots/35-shop-rarity.png`、`36-escort.png`、`37-escort-result.png`。
+
+## 3.5 可选文档（三套通用）
+
+| 文档 | 何时写 | 必须包含 | 输入卡片 | 骨架 |
+| --- | --- | --- | --- | --- |
+| `meta-liveops.md` | 单局验证通过、内容量 ≥6 关后 | 纪录/解锁/货币三层、局外强化 ≤15%、事件与 D1/D7 | C05、Q05 | [meta-liveops.md](docs-kit/meta-liveops.md) |
+| `device-matrix.md` | 上线前必写 | 3 种比例、safeArea、触控原点、DPR、真机 p95 | UI05、UI01 | [device-matrix.md](docs-kit/device-matrix.md) |
+| `audio-contract.md` | 有音频/音效时 | 事件/通道/优先级/并发上限/静默降级 | A01、A03 | [audio-contract.md](docs-kit/audio-contract.md) |
+
+> 这三份不替代 7 份主文档：`device-matrix` 补 `acceptance` 的真机部分，`meta-liveops` 补 `GDD` 的跨局目标，`audio-contract` 补 `vfx-contract` 的音频层。
+
+## 3.6 主文档骨架对应
+
+| 主文档 | 骨架 |
+| --- | --- |
+| `GDD.md` | [gdd.md](docs-kit/gdd.md) |
+| `balance-sheet.md` | [balance-sheet.md](docs-kit/balance-sheet.md) |
+| `wave-pacing.md` / `level-pacing.md` | [wave-pacing.md](docs-kit/wave-pacing.md) |
+| `ui-flow.md` | [ui-flow.md](docs-kit/ui-flow.md) |
+| `vfx-contract.md` | [vfx-contract.md](docs-kit/vfx-contract.md) |
+| `acceptance.md` | [acceptance.md](docs-kit/acceptance.md) |
+| `milestones.md` | [milestones.md](docs-kit/milestones.md) |
 
 ## 4. 文档与卡片的引用规则
 
