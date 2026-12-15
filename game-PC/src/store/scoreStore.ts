@@ -14,22 +14,49 @@ interface ScoreStore {
   getHighScore: (gameId: string) => number;
 }
 
+const SCHEMA_VERSION = 1;
 const STORAGE_KEY = 'gamehub_scores';
 const MAX_SCORES_PER_GAME = 50;
+
+function isValidEntry(value: unknown): value is ScoreEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Partial<ScoreEntry>;
+  return typeof entry.score === 'number' && Number.isFinite(entry.score) &&
+    typeof entry.date === 'number' && Number.isFinite(entry.date);
+}
 
 // 从 localStorage 加载分数
 function loadScores(): Record<string, ScoreEntry[]> {
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
-    return data ? JSON.parse(data) : {};
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    const record = parsed as { version?: unknown; data?: unknown };
+    if (record.version !== SCHEMA_VERSION || typeof record.data !== 'object' || record.data === null) {
+      return {};
+    }
+    const data = record.data as Record<string, unknown>;
+    const result: Record<string, ScoreEntry[]> = {};
+    for (const [gameId, list] of Object.entries(data)) {
+      if (Array.isArray(list)) {
+        const valid = list.filter(isValidEntry)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, MAX_SCORES_PER_GAME);
+        if (valid.length > 0) result[gameId] = valid;
+      }
+    }
+    return result;
   } catch {
     return {};
   }
 }
 
-// 保存分数到 localStorage
+// 保存分数到 localStorage（失败时仅保留内存 state）
 function saveScores(scores: Record<string, ScoreEntry[]>) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: SCHEMA_VERSION, data: scores }));
+  } catch { /* 无痕模式/配额满时降级为内存存储 */ }
 }
 
 // 分数状态管理

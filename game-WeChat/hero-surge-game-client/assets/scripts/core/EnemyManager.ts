@@ -2,7 +2,7 @@ import { Node, v3, Color, Vec3, Sprite, tween } from 'cc'
 import { PoolManager } from './PoolManager'
 import { GAME_CONFIG, ElementType } from '../../config/GameConfig'
 import { EnemyConfig, EnemyTemplate } from '../../config/EnemyConfig'
-import { BossConfig } from '../../config/StageConfig'
+import { BossConfig, EliteModifier, StageConfigManager } from '../../config/StageConfig'
 import { eventBus, GameEvent } from '../utils/EventBus'
 import { PlaceholderFactory } from '../utils/PlaceholderFactory'
 import { HeroController } from '../systems/HeroController'
@@ -16,7 +16,7 @@ export interface ElementStatus {
   tickTimer: number
 }
 
-export type MovePattern = 'straight' | 'sine' | 'stop' | 'dash' | 'charge' | 'mine'
+export type MovePattern = 'straight' | 'sine' | 'stop' | 'dash' | 'charge' | 'mine' | 'chase'
 
 export interface EnemyData {
   node: Node
@@ -48,7 +48,7 @@ export interface EnemyData {
   mineTimer: number
 }
 
-const ENEMY_SIZES: Record<string, number> = {
+export const ENEMY_SIZES: Record<string, number> = {
   normal:     40,
   fast:       28,
   tank:       52,
@@ -80,6 +80,7 @@ export class EnemyManager {
   private mines: MineData[] = []
   private bossConfig: BossConfig | null = null
   private currentStage = 1
+  private stageEliteModifier: EliteModifier = 'none'
 
   setBossConfig(config: BossConfig | null) {
     this.bossConfig = config
@@ -87,6 +88,7 @@ export class EnemyManager {
 
   setStage(stage: number) {
     this.currentStage = stage
+    this.stageEliteModifier = StageConfigManager.get(stage)?.eliteModifier ?? 'none'
   }
 
   setHeroController(hc: HeroController) {
@@ -268,6 +270,12 @@ export class EnemyManager {
         e.node.setPosition(v3(pos.x, pos.y - baseSpeed * dt, 0))
       }
 
+      // Boss 固定在上半屏，避免其缓慢下移出屏被回收后被误判为通关
+      if (e.isBoss) {
+        const p = e.node.position
+        if (p.y < 220) e.node.setPosition(v3(p.x, 220, 0))
+      }
+
       if (e.template.type === 'bomber' && this.heroController && !e.isBoss) {
         const heroPos = this.heroController.state.position
         const bDist = Math.sqrt((pos.x - heroPos.x) ** 2 + (pos.y - heroPos.y) ** 2)
@@ -338,9 +346,26 @@ export class EnemyManager {
         const dx = heroPos.x - pos.x
         const dy = heroPos.y - pos.y
         const dist = Math.sqrt(dx * dx + dy * dy)
-        if (dist < 350) {
+        if (dist > 1) {
           e.shootTimer += dt
-          if (e.shootTimer >= 2.5) {
+          if (this.stageEliteModifier === 'shadow_rush') {
+            // 第 4 关暗影精英：拉开距离时瞬步贴脸，近身后才按原节奏射击
+            if (dist > 350) {
+              if (e.shootTimer >= 3) {
+                e.shootTimer = 0
+                this.shadowRush(e, heroPos, dist)
+              }
+            } else if (e.shootTimer >= 2.2) {
+              e.shootTimer = 0
+              this.fireProjectile(e, dx / dist, dy / dist)
+            }
+          } else if (this.stageEliteModifier === 'thunder_charge') {
+            // 第 5 关雷霆精英：射击间隔缩短 + 三连散射，靠持续弹幕制造压迫感
+            if (dist < 380 && e.shootTimer >= 2.0) {
+              e.shootTimer = 0
+              this.thunderVolley(e, dx / dist, dy / dist)
+            }
+          } else if (dist < 350 && e.shootTimer >= 2.5) {
             e.shootTimer = 0
             this.fireProjectile(e, dx / dist, dy / dist)
           }
@@ -383,7 +408,7 @@ export class EnemyManager {
         }
       }
 
-      if (e.node.position.y < -halfH - 100) {
+      if (!e.isBoss && e.node.position.y < -halfH - 100) {
         if (this.heroController && !this.heroController.isInvincible()) {
           const breachDmg = e.template.type === 'elite' ? 5 : e.template.type === 'tank' ? 3 : e.template.type === 'bomber' ? 3 : e.template.type === 'fast' ? 2 : e.template.type === 'shooter' ? 2 : e.template.type === 'mine_layer' ? 2 : e.template.type === 'laser' ? 2 : e.template.type === 'chaser' ? 2 : e.template.type === 'splitter' ? 1 : e.template.type === 'healer' ? 1 : 1
           this.heroController.takeDamage(breachDmg)
@@ -563,6 +588,101 @@ export class EnemyManager {
         }
         break
       }
+      case 'tidal_wave': {
+        // 最终 Boss 专属：三道带缺口的海墙从上方压下，
+        // 扫到英雄高度时按横向重叠判定，逼玩家在弹幕里找缺口走位
+        this.emitTidalWave()
+        eventBus.emit(GameEvent.DamageNumber, '海啸!', { x: heroPos.x, y: heroPos.y + 40 })
+        eventBus.emit(GameEvent.ScreenShake, 16)
+        break
+      }
+    }
+  }
+
+  /** 生成三道自上方压下的水墙，每道留一个随机缺口，扫过英雄高度时判定一次伤害 */
+  private emitTidalWave() {
+    if (!this.parent || !this.heroController) return
+    const halfW = GAME_CONFIG.DESIGN_WIDTH / 2
+    const topY = GAME_CONFIG.DESIGN_HEIGHT / 2 + 80
+    const bottomY = -GAME_CONFIG.DESIGN_HEIGHT / 2 - 80
+    const travel = 1.6
+    const wallH = 44
+    const rowCount = 3
+    for (let row = 0; row < rowCount; row++) {
+      const gapHalf = 90
+      const gapCenter = (Math.random() * 2 - 1) * (halfW - gapHalf - 40)
+      const gapLeft = gapCenter - gapHalf
+      const gapRight = gapCenter + gapHalf
+      const segments: { x: number; w: number }[] = []
+      if (gapLeft > -halfW + 20) {
+        segments.push({ x: (-halfW + gapLeft) / 2, w: gapLeft + halfW })
+      }
+      if (gapRight < halfW - 20) {
+        segments.push({ x: (gapRight + halfW) / 2, w: halfW - gapRight })
+      }
+      for (const seg of segments) {
+        const width = Math.max(20, seg.w)
+        const wall = PlaceholderFactory.createColoredNode('tidal_wall', width, wallH, new Color(40, 130, 255, 215))
+        wall.setParent(this.parent)
+        wall.setPosition(v3(seg.x, topY, 0))
+        let hit = false
+        tween(wall)
+          .delay(row * 0.5)
+          .to(travel, { position: v3(seg.x, bottomY, 0) }, {
+            easing: 'linear',
+            onUpdate: () => {
+              if (hit || !this.heroController) return
+              const hp = this.heroController.state.position
+              if (Math.abs(hp.x - seg.x) > width / 2 + 16) return
+              if (Math.abs(hp.y - wall.position.y) > wallH / 2 + 10) return
+              hit = true
+              if (!this.heroController.isInvincible()) {
+                this.heroController.takeDamage(12)
+                this.heroController.applySlow(1.2)
+                eventBus.emit(GameEvent.DamageNumber, 12, { x: hp.x, y: hp.y + 30 })
+              }
+              eventBus.emit(GameEvent.ScreenShake, 10)
+            },
+          })
+          .call(() => wall.destroy())
+          .start()
+      }
+    }
+  }
+
+  /** 暗影精英瞬步：直接拉到英雄附近并留下残影，避免与逐帧位移的 tween 抢位置 */
+  private shadowRush(e: EnemyData, heroPos: Vec3, dist: number) {
+    if (!this.parent) return
+    const from = e.node.position.clone()
+    const step = dist - 260
+    if (step <= 0) return
+    const nx = (heroPos.x - from.x) / dist
+    const ny = (heroPos.y - from.y) / dist
+    const target = v3(from.x + nx * step, from.y + ny * step, 0)
+    this.spawnRushTrail(from, new Color(180, 120, 255, 220))
+    e.node.setPosition(target)
+    this.spawnRushTrail(target, new Color(70, 30, 110, 200))
+  }
+
+  private spawnRushTrail(at: Vec3, color: Color) {
+    if (!this.parent) return
+    const trail = createEffectNode('spawn', 12)
+    trail.setParent(this.parent)
+    trail.setPosition(at)
+    const sprite = trail.getComponent(Sprite)
+    if (sprite) sprite.color = color
+    tween(trail).to(0.22, { scale: v3(2.4, 2.4, 1) }).call(() => trail.destroy()).start()
+  }
+
+  /** 雷霆精英三连散射：单发伤害打折，避免三发全中时瞬间秒人 */
+  private thunderVolley(e: EnemyData, nx: number, ny: number) {
+    const spread = 22 * Math.PI / 180
+    const dmg = Math.max(1, Math.round(e.damage * 0.6))
+    for (let i = 0; i < 3; i++) {
+      const offset = (i - 1) * spread
+      const cos = Math.cos(offset)
+      const sin = Math.sin(offset)
+      this.fireProjectile(e, nx * cos - ny * sin, nx * sin + ny * cos, 200, dmg)
     }
   }
 
@@ -684,7 +804,7 @@ export class EnemyManager {
       const y = bossPos.y - 30 - Math.random() * 40
       const template = EnemyConfig.TEMPLATES[minionType]
       if (!template) continue
-      const config = EnemyConfig.getStageEnemyConfig(1, template)
+      const config = EnemyConfig.getStageEnemyConfig(Math.min(this.currentStage, 6), template)
       this.spawn(config, v3(x, y, 0), 'none')
     }
   }
@@ -970,7 +1090,7 @@ export class EnemyManager {
     }
     enemy.node.active = false
     for (let ci = enemy.node.children.length - 1; ci >= 0; ci--) {
-      enemy.node.children[ci].removeFromParent()
+      enemy.node.children[ci].destroy()
     }
     PoolManager.getInstance().put('enemy', enemy.node)
     if (index !== undefined) {
@@ -1036,7 +1156,7 @@ export class EnemyManager {
     for (const e of this.enemies) {
       e.node.active = false
       for (let ci = e.node.children.length - 1; ci >= 0; ci--) {
-        e.node.children[ci].removeFromParent()
+        e.node.children[ci].destroy()
       }
       PoolManager.getInstance().put('enemy', e.node)
     }

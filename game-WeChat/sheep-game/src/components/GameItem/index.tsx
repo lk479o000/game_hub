@@ -1,4 +1,5 @@
 import React from 'react';
+import Taro from '@tarojs/taro';
 import { View, Text } from '@tarojs/components';
 import { ITEM_TYPES, ITEM_SIZE } from '../../utils/levelConfig';
 import { BoardItem, isBlocked } from '../../utils/gameLogic';
@@ -23,10 +24,10 @@ const GameItem: React.FC<GameItemProps> = ({ item, allItems, cellSize, onTap }) 
     <View
       className={`${styles.item} ${blocked ? styles.blocked : styles.active}`}
       style={{
-        left: `${left}rpx`,
-        top: `${top}rpx`,
-        width: `${ITEM_SIZE}rpx`,
-        height: `${ITEM_SIZE}rpx`,
+        left: Taro.pxTransform(left),
+        top: Taro.pxTransform(top),
+        width: Taro.pxTransform(ITEM_SIZE),
+        height: Taro.pxTransform(ITEM_SIZE),
         zIndex,
         backgroundColor: itemType.color,
       }}

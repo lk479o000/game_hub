@@ -21,6 +21,7 @@ export interface SaveData {
     moveSpeed: number
   }
   totalKills: number
+  totalGoldEarned: number
   totalPlayTime: number
   bestCombo: number
   totalGames: number
@@ -43,7 +44,7 @@ export interface SaveData {
   runeLevels: Record<string, number>
 }
 
-const SAVE_VERSION = 14
+const SAVE_VERSION = 15
 const SAVE_KEY_PREFIX = 'hero_surge_save_'
 
 export class SaveManager {
@@ -51,7 +52,8 @@ export class SaveManager {
   private static activeSlot: number = 0
 
   static initialize() {
-    this.load(0)
+    if (this.currentSave) return
+    this.load(this.activeSlot)
   }
 
   static readonly MAX_SLOTS = 3
@@ -151,6 +153,7 @@ export class SaveManager {
       dailyBestScore: 0,
       upgrades: { attackLevel: 1, critRate: 0, goldBoost: 0, diamondRate: 0, maxHp: 0, shieldCap: 0, moveSpeed: 0 },
       totalKills: 0,
+      totalGoldEarned: 0,
       totalPlayTime: 0,
       bestCombo: 0,
       totalGames: 0,
@@ -176,7 +179,7 @@ export class SaveManager {
 
   private static migrate(data: SaveData): SaveData {
     if (data.saveVersion < 2) {
-      data.upgrades = data.upgrades ?? { attackLevel: 1, critRate: 0, goldBoost: 0, diamondRate: 0 }
+      data.upgrades = data.upgrades ?? { attackLevel: 1, critRate: 0, goldBoost: 0, diamondRate: 0, maxHp: 0, shieldCap: 0, moveSpeed: 0 }
       data.totalKills = data.totalKills ?? 0
       data.totalPlayTime = data.totalPlayTime ?? 0
       data.bestCombo = data.bestCombo ?? 0
@@ -246,6 +249,10 @@ export class SaveManager {
     if (data.saveVersion < 14) {
       data.runeLevels = data.runeLevels ?? {}
       data.saveVersion = 14
+    }
+    if (data.saveVersion < 15) {
+      data.totalGoldEarned = data.totalGoldEarned ?? 0
+      data.saveVersion = 15
     }
     return data
   }

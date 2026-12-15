@@ -14,6 +14,7 @@ interface GameState {
   moves: number;
   undoStack: { tubes: Tube[]; moves: number }[];
   tubeCapacity: number;
+  extraTubeCount: number;
 
   startGame: (level: number) => void;
   tapTube: (tubeIndex: number) => void;
@@ -21,6 +22,8 @@ interface GameState {
   undoMove: () => void;
   addExtraTube: () => void;
 }
+
+const MAX_EXTRA_TUBES = 2;
 
 export const useGameStore = create<GameState>((set, get) => ({
   currentLevel: 0,
@@ -30,6 +33,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   moves: 0,
   undoStack: [],
   tubeCapacity: 4,
+  extraTubeCount: MAX_EXTRA_TUBES,
 
   startGame: (level: number) => {
     const levelConfig = LEVELS.find(l => l.id === level) || LEVELS[0];
@@ -42,6 +46,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       moves: 0,
       undoStack: [],
       tubeCapacity: levelConfig.tubeCapacity,
+      extraTubeCount: MAX_EXTRA_TUBES,
     });
   },
 
@@ -50,6 +55,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (state.gameStatus !== 'playing') return;
 
     const { tubes, selectedTube, tubeCapacity } = state;
+    if (!tubes[tubeIndex]) return;
 
     // 没有选中 → 选中当前试管
     if (selectedTube === -1) {
@@ -112,6 +118,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         gameStatus: 'playing',
         moves: 0,
         undoStack: [],
+        extraTubeCount: MAX_EXTRA_TUBES,
       });
     }
   },
@@ -134,12 +141,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   addExtraTube: () => {
     const state = get();
     if (state.gameStatus !== 'playing' && state.gameStatus !== 'stuck') return;
+    if (state.extraTubeCount <= 0) return;
     // 添加一个空试管
     const newTubes = [...state.tubes, []];
     set({
       tubes: newTubes,
       gameStatus: 'playing',
       selectedTube: -1,
+      extraTubeCount: state.extraTubeCount - 1,
     });
   },
 }));

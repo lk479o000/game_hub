@@ -25,55 +25,61 @@ function shuffleArray<T>(array: T[]): T[] {
 
 // 生成棋盘道具
 export function generateBoard(level: LevelConfig): BoardItem[] {
-  // 创建类型池：每种类型出现 groupsPerType*3 次
-  const typePool: number[] = [];
-  for (let t = 0; t < level.types; t++) {
-    for (let g = 0; g < level.groupsPerType * 3; g++) {
-      typePool.push(t);
-    }
-  }
-  const shuffledTypes = shuffleArray(typePool);
-
-  const items: BoardItem[] = [];
-  let itemId = 0;
-  let typeIdx = 0;
-
+  // 先计算每层可用位置（网格尺寸逐层递减）
+  const layerPositions: { col: number; row: number }[][] = [];
+  let totalCapacity = 0;
   for (let layer = 0; layer < level.layers; layer++) {
-    // 每层网格尺寸递减
     const cols = Math.max(2, level.gridCols - layer);
     const rows = Math.max(2, level.gridRows - layer);
-
-    // 奇数层偏移半格，形成交错堆叠
     const offset = layer % 2 === 1 ? 0.5 : 0;
 
-    // 生成该层所有可用位置
     const positions: { col: number; row: number }[] = [];
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
         positions.push({ col: c + offset, row: r + offset });
       }
     }
+    layerPositions.push(positions);
+    totalCapacity += positions.length;
+  }
 
-    const shuffledPositions = shuffleArray(positions);
+  // 总道具数 = min(类型池, 容量取3的倍数)，按整组（3个/组）选取，保证每种类型计数为3的倍数
+  const poolSize = level.types * level.groupsPerType * 3;
+  const totalItems = Math.min(poolSize, totalCapacity - (totalCapacity % 3));
+  const groupsNeeded = totalItems / 3;
 
-    // 计算该层放置多少道具
-    const remaining = shuffledTypes.length - typeIdx;
-    const remainingLayers = level.layers - layer;
-    let itemsOnLayer: number;
-
-    if (layer === level.layers - 1) {
-      // 最后一层放剩余所有
-      itemsOnLayer = remaining;
-    } else {
-      // 按比例分配，底层多、顶层少
-      itemsOnLayer = Math.min(
-        shuffledPositions.length,
-        Math.ceil(remaining * (0.4 - layer * 0.05))
-      );
-      itemsOnLayer = Math.max(itemsOnLayer, Math.ceil(remaining / remainingLayers));
+  const groupList: number[] = [];
+  for (let t = 0; t < level.types; t++) {
+    for (let g = 0; g < level.groupsPerType; g++) {
+      groupList.push(t);
     }
+  }
+  const shuffledGroups = shuffleArray(groupList).slice(0, groupsNeeded);
+  const typePool: number[] = [];
+  for (const t of shuffledGroups) {
+    typePool.push(t, t, t);
+  }
+  const shuffledTypes = shuffleArray(typePool);
 
-    itemsOnLayer = Math.min(itemsOnLayer, shuffledPositions.length, remaining);
+  // 按容量比例把 totalItems 分配到各层（向下取整后补齐余数，且不超过单层容量）
+  const layerCounts: number[] = layerPositions.map(p =>
+    Math.floor((totalItems * p.length) / totalCapacity)
+  );
+  let leftover = totalItems - layerCounts.reduce((s, c) => s + c, 0);
+  for (let i = 0; leftover > 0; i = (i + 1) % layerCounts.length) {
+    if (layerCounts[i] < layerPositions[i].length) {
+      layerCounts[i]++;
+      leftover--;
+    }
+  }
+
+  const items: BoardItem[] = [];
+  let itemId = 0;
+  let typeIdx = 0;
+
+  for (let layer = 0; layer < level.layers; layer++) {
+    const shuffledPositions = shuffleArray(layerPositions[layer]);
+    const itemsOnLayer = Math.min(layerCounts[layer], shuffledPositions.length);
 
     for (let i = 0; i < itemsOnLayer; i++) {
       items.push({

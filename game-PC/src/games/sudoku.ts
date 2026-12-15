@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 难度预设：空白格数量范围
 interface DifficultyRange {
@@ -31,7 +31,7 @@ export class SudokuGame implements GameBase {
   private score = 0;
   private timer = 0;
   private timerInterval: number | null = null;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
   private difficulty: string = 'easy';
   private highScore = 0;
 
@@ -280,8 +280,9 @@ export class SudokuGame implements GameBase {
         // 数值显示
         const valueSpan = document.createElement('span');
         valueSpan.style.cssText = 'position:relative;z-index:1;font-weight:bold;';
+        // 标记在 span 自身上：render() 用 cell.querySelector('[data-value-span]') 查找后代节点
+        valueSpan.dataset.valueSpan = 'true';
         cell.appendChild(valueSpan);
-        cell.dataset.valueSpan = 'true';
 
         // 点击选择
         cell.addEventListener('click', () => this.selectCell(r, c));
@@ -315,12 +316,39 @@ export class SudokuGame implements GameBase {
       [positions[i], positions[j]] = [positions[j], positions[i]];
     }
 
-    for (let i = 0; i < blanks && i < positions.length; i++) {
-      const [r, c] = positions[i];
+    let removed = 0;
+    for (const [r, c] of positions) {
+      if (removed >= blanks) break;
+      const backup = this.puzzle[r][c];
       this.puzzle[r][c] = 0;
+      if (this.countSolutions(this.puzzle) === 1) {
+        removed++;
+      } else {
+        this.puzzle[r][c] = backup;
+      }
     }
 
     this.current = this.puzzle.map(row => [...row]);
+  }
+
+  private countSolutions(board: number[][]): number {
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        if (board[r][c] === 0) {
+          let total = 0;
+          for (let num = 1; num <= 9; num++) {
+            if (this.isValid(board, r, c, num)) {
+              board[r][c] = num;
+              total += this.countSolutions(board);
+              board[r][c] = 0;
+              if (total >= 2) return total;
+            }
+          }
+          return total;
+        }
+      }
+    }
+    return 1;
   }
 
   private generateCompleteBoard(): number[][] {
@@ -527,7 +555,7 @@ export class SudokuGame implements GameBase {
     this.showGameOverMessage(true);
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: true });
     }
   }
 
@@ -543,7 +571,7 @@ export class SudokuGame implements GameBase {
     this.showGameOverMessage(false);
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: false });
     }
   }
 

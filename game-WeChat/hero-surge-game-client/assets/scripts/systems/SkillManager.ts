@@ -13,7 +13,7 @@ export interface SkillData {
 
 export class SkillManager {
   skills: SkillData[] = [
-    { key: 'ultimate', name: '全屏大招', description: '对场上所有敌人造成200%攻击力伤害', cooldown: 30, currentCooldown: 0, unlocked: false },
+    { key: 'ultimate', name: '全屏大招', description: '对场上所有敌人造成其最大生命50%的伤害', cooldown: 30, currentCooldown: 0, unlocked: false },
     { key: 'shield', name: '护盾', description: '3秒内无敌', cooldown: 15, currentCooldown: 0, unlocked: false },
     { key: 'time_slow', name: '时间减慢', description: '5秒内敌人减速50%', cooldown: 20, currentCooldown: 0, unlocked: false },
   ]
@@ -39,6 +39,11 @@ export class SkillManager {
   unlock(key: string) {
     const skill = this.skills.find(s => s.key === key)
     if (skill) skill.unlocked = true
+    this.emitCooldownState()
+  }
+
+  private emitCooldownState() {
+    eventBus.emit(GameEvent.SkillCooldownUpdated, this.skills.map(s => ({ key: s.key, cd: s.currentCooldown, max: s.cooldown })))
   }
 
   useSkill(key: string) {
@@ -46,7 +51,7 @@ export class SkillManager {
     if (!skill || !skill.unlocked || skill.currentCooldown > 0) return
     skill.currentCooldown = skill.cooldown * this.cdrMult
     eventBus.emit(GameEvent.SkillUsed, skill.key)
-    eventBus.emit(GameEvent.SkillCooldownUpdated, this.skills.map(s => ({ key: s.key, cd: s.currentCooldown, max: s.cooldown })))
+    this.emitCooldownState()
 
     if (key === 'ultimate') {
       this.triggerUltimate()
@@ -111,6 +116,7 @@ export class SkillManager {
     for (const skill of this.skills) {
       skill.currentCooldown = 0
     }
+    this.emitCooldownState()
   }
 
   getUnlockedKeys(): string[] {
@@ -121,5 +127,6 @@ export class SkillManager {
     for (const s of this.skills) {
       s.unlocked = keys.includes(s.key)
     }
+    this.emitCooldownState()
   }
 }

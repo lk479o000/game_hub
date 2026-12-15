@@ -197,6 +197,9 @@ export class ReactionGame implements GameBase {
 
   private handleAction(): void {
     if (this.isPaused) return;
+    // 结算后（结束遮罩已弹出）忽略一切输入：键盘事件挂在 window 上，
+    // 否则会在遮罩下层偷偷重开一局并二次上报分数
+    if (this.isGameOver) return;
 
     switch (this.phase) {
       case 'idle':
@@ -216,7 +219,7 @@ export class ReactionGame implements GameBase {
         this.beginRound();
         break;
       case 'foul':
-        // 犯规后重试本轮
+        // 犯规后进入下一轮尝试（保证 5 次尝试内必然结束）
         this.beginRound();
         break;
     }
@@ -278,7 +281,7 @@ export class ReactionGame implements GameBase {
       this.titleEl.textContent = '太早了！';
       this.titleEl.style.color = '#fbbf24';
     }
-    if (this.hintEl) this.hintEl.textContent = '点击重新开始本轮';
+    if (this.hintEl) this.hintEl.textContent = '点击继续下一轮';
   }
 
   private finishGame(): void {
@@ -286,8 +289,9 @@ export class ReactionGame implements GameBase {
     this.isPlaying = false;
     this.isGameOver = true;
 
-    const best = Math.min(...this.times);
-    if (best < this.bestTime) {
+    const hasValid = this.times.length > 0;
+    const best = hasValid ? Math.min(...this.times) : 0;
+    if (hasValid && best < this.bestTime) {
       this.bestTime = best;
       try {
         localStorage.setItem('reaction_best', String(best));
@@ -298,13 +302,13 @@ export class ReactionGame implements GameBase {
 
     if (this.panelEl) this.panelEl.style.background = '#1e293b';
     if (this.titleEl) {
-      this.titleEl.textContent = `平均 ${this.avgTime} ms`;
-      this.titleEl.style.color = this.getRankColor(this.avgTime);
+      this.titleEl.textContent = hasValid ? `平均 ${this.avgTime} ms` : '没有有效反应记录';
+      this.titleEl.style.color = hasValid ? this.getRankColor(this.avgTime) : '#f87171';
     }
     if (this.hintEl) {
-      const rank = this.getRank(this.avgTime);
-      const bestText = `最佳 ${best} ms`;
-      this.hintEl.textContent = `${rank} · ${bestText} · 点击重新开始`;
+      const rank = hasValid ? `${this.getRank(this.avgTime)} · ` : '';
+      const bestText = hasValid ? `最佳 ${best} ms · ` : '';
+      this.hintEl.textContent = `${rank}${bestText}点击重新开始`;
     }
     this.updateRound(true);
     this.updateStats();

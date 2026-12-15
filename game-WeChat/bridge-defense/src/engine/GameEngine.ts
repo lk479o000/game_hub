@@ -14,6 +14,7 @@ const CFG = {
   DEFENSE_LINE_RATIO: 0.82,
   LEFT_LANE_RATIO: 0.28,
   RIGHT_LANE_RATIO: 0.72,
+  MID_LANE_RATIO: 0.5,
   CHEST_W: 56,
   CHEST_H: 44,
   GATE_W: 72,
@@ -49,6 +50,13 @@ function isGateGood(g: Gate): boolean {
   if (g.op === 'multiply' || g.op === 'add') return true;
   if (g.op === 'divide' || g.op === 'subtract') return false;
   return true;
+}
+
+// 攻速封顶：超过这个值只是每帧撞满子弹池，屏幕上的数字就不再说明任何强度
+const MAX_ATTACK_SPEED = 60;
+
+function clampStats(s: PlayerStats): PlayerStats {
+  return s.attackSpeed > MAX_ATTACK_SPEED ? { ...s, attackSpeed: MAX_ATTACK_SPEED } : s;
 }
 
 export class GameEngine {
@@ -87,6 +95,8 @@ export class GameEngine {
   private frameId = 0;
   private lastTs = 0;
   private running = false;
+  private loopSeq = 0;
+  private owner: object | null = null;
   private shakeTimer = 0;
   private shakeMag = 0;
   private pendingLoot: LootItem[] = [];
@@ -98,15 +108,24 @@ export class GameEngine {
   onGateHit: ((label: string, good: boolean) => void) | null = null;
 
   init(source: any) {
-    const node = source?.node ?? source;
+    // 小程序给 { node }，H5 给的是 <taro-canvas-core>：真正能 getContext 的画布藏在它的子节点里，
+    // 不拆这一层的话 init 直接放弃、startLevel 也不会被调用，整关停在 0%
+    let node = source?.node ?? source;
+    if (node && !node.getContext && typeof node.querySelector === 'function') {
+      node = node.querySelector('canvas') || node;
+    }
     if (!node?.getContext) return;
+    const ctx = node.getContext('2d');
+    if (!ctx) return;
     this.canvasNode = node;
-    this.ctx = node.getContext('2d');
-    this.W = source.width || 375;
-    this.H = source.height || 667;
-    this.dpr = source.pixelRatio || (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+    this.ctx = ctx;
+    this.dpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
+    const rect = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+    this.W = (source && source.width) || (rect && rect.width) || node.width / this.dpr || 375;
+    this.H = (source && source.height) || (rect && rect.height) || node.height / this.dpr || 667;
     node.width = this.W * this.dpr;
     node.height = this.H * this.dpr;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.scale(this.dpr, this.dpr);
     this.playerX = this.W / 2;
     this.targetX = this.playerX;
@@ -134,6 +153,8 @@ export class GameEngine {
     this.targetX = this.playerX;
     this.setStatus('playing');
     this.emitStats();
+    // 分数也得立刻广播：不清零的话新关卡的 HUD 和结算面板会挂着上一局的分数
+    this.onScoreChange?.(0, 0);
     this.startLoop();
   }
 
@@ -146,18 +167,47 @@ export class GameEngine {
     this.onStatsChange?.({ ...this.stats });
   }
 
+  // 微信小游戏没有全局 requestAnimationFrame，它挂在画布节点上；H5 才有全局的。
+  // 全局 rAF 必须以 window 为 this 调用，之前统一 fn.call(node) 会抛 Illegal invocation，
+  // H5 下整局直接黑屏（canvas 一帧都没画）
+  private raf(cb: (ts: number) => void) {
+    const node = this.canvasNode as any;
+    if (node && typeof node.requestAnimationFrame === 'function') {
+      return node.requestAnimationFrame(cb);
+    }
+    const g = globalThis as any;
+    return typeof g.requestAnimationFrame === 'function' ? g.requestAnimationFrame(cb) : 0;
+  }
+
+  private cancelRaf(id: number) {
+    if (!id) return;
+    const node = this.canvasNode as any;
+    if (node && typeof node.cancelAnimationFrame === 'function') {
+      node.cancelAnimationFrame(id);
+      return;
+    }
+    const g = globalThis as any;
+    if (typeof g.cancelAnimationFrame === 'function') g.cancelAnimationFrame(id);
+  }
+
   private startLoop() {
+    // 单例引擎会被多个页面对局页共用，旧链路可能还排在 rAF 队列里：编号对不上就自断，
+    // 否则同一局被两条链路推进，画面变成双倍速
+    const seq = ++this.loopSeq;
     this.running = true;
-    this.lastTs = performance.now();
+    const g = globalThis as any;
+    this.lastTs = (typeof g.performance?.now === 'function' ? g.performance.now() : Date.now());
     const loop = (ts: number) => {
-      if (!this.running) return;
-      const dt = Math.min((ts - this.lastTs) / 1000, 0.05);
+      if (!this.running || seq !== this.loopSeq) return;
+      // 画布节点先给、页面卸载后的排队可能后到：后者带的是全局时间轴，混用会把 dt 算成天文数字
+      const raw = (ts - this.lastTs) / 1000;
+      const dt = Math.min(Math.max(raw, 0), 0.05);
       this.lastTs = ts;
       this.update(dt);
       this.render();
-      this.frameId = requestAnimationFrame(loop);
+      this.frameId = this.raf(loop);
     };
-    this.frameId = requestAnimationFrame(loop);
+    this.frameId = this.raf(loop);
   }
 
   setTargetX(clientX: number, canvasLeft: number) {
@@ -177,14 +227,33 @@ export class GameEngine {
   }
 
   applyLootChoice(item: LootItem) {
-    this.stats = item.apply(this.stats);
+    // 一次三选一只能生效一次：面板消失前 React 还不会重渲染，连点会把同一份增益叠好几层，
+    // 攻速/伤害直接爆到不可读
+    if (this.status !== 'pickup') return;
+    this.pendingLoot = [];
+    this.stats = clampStats(item.apply(this.stats));
     this.emitStats();
     this.resumeFromPickup();
   }
 
   destroy() {
     this.running = false;
-    cancelAnimationFrame(this.frameId);
+    this.loopSeq++;
+    this.cancelRaf(this.frameId);
+    this.frameId = 0;
+  }
+
+  // 对局页可能被同时挂两次（重进、redirectTo 后旧页仍在树里）：接管者保证只有一份在推进，
+  // 旧页卸载时也不会把新页刚开起来的局拆掉
+  claim(owner: object) {
+    if (this.owner && this.owner !== owner) this.destroy();
+    this.owner = owner;
+  }
+
+  release(owner: object) {
+    if (this.owner !== owner) return;
+    this.owner = null;
+    this.destroy();
   }
 
   getStatus() { return this.status; }
@@ -258,7 +327,7 @@ export class GameEngine {
       seg.gates?.forEach((g) => {
         const id = genId();
         const gate: Gate = {
-          id, x: this.W * CFG.RIGHT_LANE_RATIO, y: worldY + g.offsetY,
+          id, x: this.W * CFG.MID_LANE_RATIO, y: worldY + g.offsetY,
           width: CFG.GATE_W, height: CFG.GATE_H,
           stat: g.stat, op: g.op, value: g.value,
           label: g.label, triggered: false, isGood: false,
@@ -268,12 +337,18 @@ export class GameEngine {
       });
 
       seg.enemies?.forEach((e) => {
+        // 僵尸群必须整体落在门道右侧、且不超过玩家瞄准极限：
+        // 否则子弹打怪会顺路撞开惩罚门（"打不打由你选"失效），最外侧的僵尸还永远打不到
+        const minX = this.W * CFG.MID_LANE_RATIO + CFG.GATE_W / 2 + 15;
+        const maxX = this.W * 0.88;
+        const gap = Math.min(18, (maxX - minX) / Math.max(1, e.count - 1));
+        const left = (minX + maxX) / 2 - ((e.count - 1) * gap) / 2;
         for (let i = 0; i < e.count; i++) {
           const id = genId();
           this.enemies.set(id, {
             id,
-            x: this.W * CFG.RIGHT_LANE_RATIO + (i - e.count / 2) * 18,
-            y: worldY + e.offsetY + i * 25,
+            x: left + i * gap,
+            y: this.scrollY - this.H * 0.5 - (e.offsetY || 0) - i * 30,
             hp: e.hp ?? this.levelConfig!.enemyHp,
             maxHp: e.hp ?? this.levelConfig!.enemyHp,
             speed: this.levelConfig!.enemySpeed,
@@ -317,13 +392,16 @@ export class GameEngine {
         return;
       }
 
+      let consumed = false;
+
       // gate collision
       this.gates.forEach((g) => {
-        if (g.triggered) return;
+        if (consumed || g.triggered) return;
         const gsy = this.worldToScreenY(g.y);
         if (this.hitRect(b.x, b.y, b.radius, g.x - g.width / 2, gsy - g.height / 2, g.width, g.height)) {
+          consumed = true;
           g.triggered = true;
-          this.stats = applyGateStat(this.stats, g.stat, g.op, g.value);
+          this.stats = clampStats(applyGateStat(this.stats, g.stat, g.op, g.value));
           this.emitStats();
           this.onGateHit?.(g.label, g.isGood);
           this.addFloatText(g.x, g.y - this.scrollY + this.H * 0.5, g.label, g.isGood ? '#2ecc71' : '#e74c3c');
@@ -331,12 +409,17 @@ export class GameEngine {
           if (g.isGood) this.shake(0.15, 3);
         }
       });
+      if (consumed) {
+        toRemove.push(b.id);
+        return;
+      }
 
       // chest collision
       this.chests.forEach((c) => {
-        if (!c.alive) return;
+        if (consumed || !c.alive) return;
         const csy = this.worldToScreenY(c.y);
         if (this.hitRect(b.x, b.y, b.radius, c.x - c.width / 2, csy - c.height / 2, c.width, c.height)) {
+          consumed = true;
           c.hp -= b.damage;
           this.particles.hitSpark(b.x, b.y);
           if (c.hp <= 0) {
@@ -345,12 +428,17 @@ export class GameEngine {
           }
         }
       });
+      if (consumed) {
+        toRemove.push(b.id);
+        return;
+      }
 
       // enemy collision
       this.enemies.forEach((e) => {
-        if (!e.alive) return;
+        if (consumed || !e.alive) return;
         const screenY = this.worldToScreenY(e.y);
         if (Math.hypot(b.x - e.x, b.y - screenY) < 16) {
+          consumed = true;
           e.hp -= b.damage;
           this.particles.hitSpark(b.x, b.y, '#9b59b6');
           if (e.hp <= 0) {
@@ -361,6 +449,7 @@ export class GameEngine {
           }
         }
       });
+      if (consumed) toRemove.push(b.id);
     });
     toRemove.forEach((id) => {
       const b = this.bullets.get(id);
@@ -389,11 +478,11 @@ export class GameEngine {
     this.enemies.forEach((e) => {
       if (!e.alive) return;
       e.wobble += dt * 4;
-      e.y += (this.scrollSpeed - e.speed) * dt;
+      e.y += (this.scrollSpeed + e.speed) * dt;
       const screenY = this.worldToScreenY(e.y);
       if (screenY > defenseY) {
         e.alive = false;
-        this.stats.bridgeHp -= e.damage;
+        this.stats.bridgeHp = Math.max(0, this.stats.bridgeHp - e.damage);
         this.emitStats();
         this.shake(0.3, 6);
         this.addFloatText(e.x, defenseY, `-${e.damage}`, '#e74c3c');
@@ -409,7 +498,7 @@ export class GameEngine {
       const screenY = this.worldToScreenY(g.y);
       if (screenY > this.H + 100 || g.y < cleanupY) this.gates.delete(id);
     });
-    this.enemies.forEach((e, id) => { if (!e.alive || e.y < cleanupY) this.enemies.delete(id); });
+    this.enemies.forEach((e, id) => { if (!e.alive) this.enemies.delete(id); });
   }
 
   private updateFloatTexts(dt: number) {
@@ -443,6 +532,15 @@ export class GameEngine {
   private render() {
     if (!this.ctx) return;
     const ctx = this.ctx as CanvasRenderingContext2D;
+    const node = this.canvasNode as any;
+    // H5 里 Taro 的 <Canvas> 会在自己的渲染回调里把画布重设成 CSS 尺寸，而给 width/height 赋值
+    // 会连带重置 ctx 的变换——不对齐回来，画面就缩在左上角一块且没有高清倍率
+    if (node && node.width !== Math.round(this.W * this.dpr)) {
+      node.width = Math.round(this.W * this.dpr);
+      node.height = Math.round(this.H * this.dpr);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(this.dpr, this.dpr);
+    }
     ctx.save();
 
     let sx = 0; let sy = 0;

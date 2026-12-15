@@ -470,15 +470,23 @@ export class GameEngine {
 
   private updateProjectiles(dt: number) {
     this.projectiles.forEach((proj) => {
+      // 敌人一直在动，落点必须每帧跟着刷新；只按发射瞬间的坐标飞，慢弹道永远打不中
+      const target = this.enemies.get(proj.targetId);
+      if (target) {
+        const pos = this.gridToPixel(target.position);
+        proj.tx = pos.x;
+        proj.ty = pos.y;
+      }
       const dx = proj.tx - proj.x;
       const dy = proj.ty - proj.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < 4) {
+      const move = proj.speed * this.cellSize * dt;
+      // 单帧步长会跨过落点并来回振荡，dist 再也小于 4，这颗弹就永久不结算伤害
+      if (dist <= Math.max(4, move)) {
         this.onProjectileHit(proj);
         proj.alive = false;
         return;
       }
-      const move = proj.speed * this.cellSize * dt;
       proj.x += (dx / dist) * move;
       proj.y += (dy / dist) * move;
     });
@@ -518,7 +526,7 @@ export class GameEngine {
         dmg = Math.floor(dmg * 0.7);
         chainLeft--;
 
-        let next: Enemy | null = null;
+        let next: Enemy | undefined;
         let nextDist = Infinity;
         this.enemies.forEach((e) => {
           if (hit.has(e.id)) return;

@@ -19,10 +19,15 @@ export class PickupItem {
   private pickups: PickupData[] = []
   private heroNode: Node | null = null
   private rootNode: Node | null = null
+  private collectHandler: ((type: PickupType, value: number, pos: { x: number; y: number }) => void) | null = null
   magnetRangeMult = 1
 
   setRootNode(node: Node) {
     this.rootNode = node
+  }
+
+  setCollectHandler(handler: ((type: PickupType, value: number, pos: { x: number; y: number }) => void) | null) {
+    this.collectHandler = handler
   }
 
   setHeroNode(node: Node) {
@@ -175,10 +180,9 @@ export class PickupItem {
 
   private collect(p: PickupData, index: number) {
     p.alive = false
-    eventBus.emit(GameEvent.PickupCollected, p.type, p.value, {
-      x: p.node.position.x,
-      y: p.node.position.y,
-    })
+    const pos = { x: p.node.position.x, y: p.node.position.y }
+    this.collectHandler?.(p.type, p.value, pos)
+    eventBus.emit(GameEvent.PickupCollected, p.type, p.value, pos)
     if (p.type === 'chest') {
       this.spawnChestOpenEffect({
         x: p.node.position.x,

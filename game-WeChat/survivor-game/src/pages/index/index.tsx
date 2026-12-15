@@ -191,9 +191,9 @@ const IndexPage: React.FC = () => {
             const cost = getUpgradeCost(config, level);
             const isMaxed = level >= config.maxLevel;
             const canAfford = gold >= cost;
-            const effectDesc = config.effect.isPercentage
-              ? `${config.name} +${(config.effect.valuePerLevel * 100).toFixed(0)}%`
-              : `${config.name} +${config.effect.valuePerLevel}`;
+            // 用配置里的 description，不拿 name+value 自己拼：critRate 这类属性存的是小数，
+            // 拼出来是 "致命精准 +0.015"，而且这行文字和上面的名称本来就重复
+            const effectDesc = config.description;
 
             return (
               <View key={config.id} className={styles.upgradeRow}>
@@ -235,11 +235,17 @@ const IndexPage: React.FC = () => {
                 hpRegen: '回复', pickupRange: '拾取范围',
                 goldFind: '金币加成', expBoost: '经验加成',
               };
+              // 按属性判断是不是百分比，不能拿数值大小猜：回复是 0.5 HP/s 这种小数点量，
+              // 按大小猜会被显示成 +50%
+              const PCT_STATS = ['attackSpeed', 'critRate', 'critDamage', 'bulletSpeed', 'moveSpeed', 'pickupRange', 'goldFind', 'expBoost'];
+              const trimNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
               return (
                 <View key={key} className={styles.statRow}>
                   <Text className={styles.statLabel}>{labels[key] || key}</Text>
                   <Text className={styles.statValue}>
-                    +{typeof val === 'number' && val < 1 ? `${(val * 100).toFixed(0)}%` : val}
+                    {typeof val === 'number'
+                      ? (PCT_STATS.includes(key) ? `+${trimNum(val * 100)}%` : `+${trimNum(val)}`)
+                      : `+${val}`}
                   </Text>
                 </View>
               );

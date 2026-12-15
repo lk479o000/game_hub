@@ -52,10 +52,20 @@ export class HUD extends Component {
   private statsLabel: Label | null = null
   private weaponSlotLabels: Label[] = []
   private weaponSlotNodes: Node[] = []
+  private hpNormalColor = new Color(80, 220, 80, 255)
 
   onLoad() {
+    // 旧版场景里遗留了一套静态 HUD 节点，隐藏它们避免与脚本生成的 HUD 重叠
+    const parent = this.node.parent
+    if (parent) {
+      for (const name of ['hpLabel', 'hpBar', 'hitBar', 'hitLabel', 'goldLabel', 'diamondLabel', 'waveLabel']) {
+        const legacy = parent.getChildByName(name)
+        if (legacy) legacy.active = false
+      }
+    }
     eventBus.on(GameEvent.HitsUpdated, this.onHitsUpdated)
     eventBus.on(GameEvent.HeroDamaged, this.onHeroDamaged)
+    eventBus.on(GameEvent.HeroHealed, this.onHeroHealed)
     eventBus.on(GameEvent.GoldChanged, this.onGoldChanged)
     eventBus.on(GameEvent.DiamondChanged, this.onDiamondChanged)
     eventBus.on(GameEvent.WaveStart, this.onWaveStart)
@@ -75,9 +85,17 @@ export class HUD extends Component {
   private createDisplay() {
     const stage = StageConfigManager.get(GameContext.get().stage.getCurrentStage())
 
+    // 顶部 / 底部信息条：提升战斗背景上的文字对比度
+    const headerBg = PlaceholderFactory.createColoredNode('hud_header_bg', 750, 92, new Color(5, 8, 20, 120))
+    headerBg.setParent(this.node)
+    headerBg.setPosition(v3(0, 306, 0))
+    const footerBg = PlaceholderFactory.createColoredNode('hud_footer_bg', 750, 84, new Color(5, 8, 20, 100))
+    footerBg.setParent(this.node)
+    footerBg.setPosition(v3(0, -270, 0))
+
     const diffNode = new Node('DifficultyLabel')
     diffNode.setParent(this.node)
-    diffNode.setPosition(v3(0, 318, 0))
+    diffNode.setPosition(v3(0, 336, 0))
     const diffLbl = diffNode.addComponent(Label)
     diffLbl.fontSize = 11
     diffLbl.lineHeight = 15
@@ -88,7 +106,7 @@ export class HUD extends Component {
 
     const timerNode = new Node('TimerLabel')
     timerNode.setParent(this.node)
-    timerNode.setPosition(v3(0, 300, 0))
+    timerNode.setPosition(v3(0, 310, 0))
     const timerLbl = timerNode.addComponent(Label)
     timerLbl.fontSize = 16
     timerLbl.lineHeight = 22
@@ -99,7 +117,7 @@ export class HUD extends Component {
 
     const waveNode = new Node('WaveLabel')
     waveNode.setParent(this.node)
-    waveNode.setPosition(v3(0, 278, 0))
+    waveNode.setPosition(v3(0, 286, 0))
     const waveLbl = waveNode.addComponent(Label)
     waveLbl.fontSize = 14
     waveLbl.lineHeight = 20
@@ -110,7 +128,7 @@ export class HUD extends Component {
 
     const hitNode = new Node('HitCountLabel')
     hitNode.setParent(this.node)
-    hitNode.setPosition(v3(170, 300, 0))
+    hitNode.setPosition(v3(240, 336, 0))
     const hitLbl = hitNode.addComponent(Label)
     hitLbl.fontSize = 18
     hitLbl.lineHeight = 26
@@ -130,12 +148,15 @@ export class HUD extends Component {
     this.createTimeSlowIndicator()
     this.createStatsPanel()
     this.createWeaponDisplay()
+    this.updateSkillDisplay()
+    this.onHeroHealed(GameContext.get().hero.state.hp)
   }
 
   private createStatsPanel() {
     const btn = PlaceholderFactory.createColoredNode('stats_btn', 50, 22, new Color(40, 50, 70, 200))
     btn.setParent(this.node)
-    btn.setPosition(v3(220, 305, 60))
+    // 属性按钮从左上角挪到右侧，给左上角的小地图腾位置，且避开命中进度条
+    btn.setPosition(v3(330, 178, 60))
     const btnLbl = btn.addComponent(Label)
     btnLbl.fontSize = 12
     btnLbl.lineHeight = 16
@@ -189,7 +210,7 @@ export class HUD extends Component {
     for (let i = 0; i < 2; i++) {
       const bg = PlaceholderFactory.createColoredNode(`weapon_slot_${i}`, 120, 22, new Color(30, 40, 60, 200))
       bg.setParent(this.node)
-      bg.setPosition(v3(-210, -260 - i * 26, 0))
+      bg.setPosition(v3(-210, -238 - i * 26, 0))
       const lbl = bg.addComponent(Label)
       lbl.fontSize = 10
       lbl.lineHeight = 14
@@ -213,7 +234,7 @@ export class HUD extends Component {
   private createBulletLabel() {
     const node = new Node('BulletCountLabel')
     node.setParent(this.node)
-    node.setPosition(v3(-210, -280, 0))
+    node.setPosition(v3(-210, -306, 0))
     const label = node.addComponent(Label)
     label.fontSize = 14
     label.lineHeight = 20
@@ -225,7 +246,7 @@ export class HUD extends Component {
   private createElementIndicator() {
     const node = new Node('ElementLabel')
     node.setParent(this.node)
-    node.setPosition(v3(-210, -258, 0))
+    node.setPosition(v3(-210, -282, 0))
     const label = node.addComponent(Label)
     label.fontSize = 13
     label.lineHeight = 18
@@ -237,7 +258,7 @@ export class HUD extends Component {
   private createGoldDisplay() {
     const goldNode = new Node('GoldLabel')
     goldNode.setParent(this.node)
-    goldNode.setPosition(v3(-210, 300, 0))
+    goldNode.setPosition(v3(-285, 336, 0))
     const goldLbl = goldNode.addComponent(Label)
     goldLbl.fontSize = 16
     goldLbl.lineHeight = 22
@@ -247,7 +268,7 @@ export class HUD extends Component {
 
     const diaNode = new Node('DiaLabel')
     diaNode.setParent(this.node)
-    diaNode.setPosition(v3(-210, 278, 0))
+    diaNode.setPosition(v3(-285, 310, 0))
     const diaLbl = diaNode.addComponent(Label)
     diaLbl.fontSize = 14
     diaLbl.lineHeight = 20
@@ -333,11 +354,11 @@ export class HUD extends Component {
     const halfW = 70
     const barBg = PlaceholderFactory.createColoredNode('hit_bar_bg', halfW * 2, 8, new Color(40, 40, 60, 200))
     barBg.setParent(this.node)
-    barBg.setPosition(v3(170, 288, 0))
+    barBg.setPosition(v3(240, 310, 0))
 
     const barFill = PlaceholderFactory.createColoredNode('hit_bar_fill', halfW * 2 - 2, 6, new Color(255, 200, 80, 255))
     barFill.setParent(this.node)
-    barFill.setPosition(v3(170, 288, 1))
+    barFill.setPosition(v3(240, 310, 1))
 
     const bar = barFill.addComponent(ProgressBar)
     bar.barSprite = barFill.getComponent(Sprite)!
@@ -347,7 +368,7 @@ export class HUD extends Component {
 
     const nextLblNode = new Node('NextMilestoneLabel')
     nextLblNode.setParent(this.node)
-    nextLblNode.setPosition(v3(245, 288, 0))
+    nextLblNode.setPosition(v3(240, 292, 0))
     const nextLbl = nextLblNode.addComponent(Label)
     nextLbl.fontSize = 10
     nextLbl.lineHeight = 14
@@ -435,11 +456,11 @@ export class HUD extends Component {
 
     const indicator = new Node('BossIndicator')
     indicator.setParent(this.node)
-    indicator.setPosition(v3(0, 310, 0))
+    indicator.setPosition(v3(0, 262, 0))
     indicator.active = false
     const indLbl = indicator.addComponent(Label)
-    indLbl.fontSize = 22
-    indLbl.lineHeight = 30
+    indLbl.fontSize = 16
+    indLbl.lineHeight = 20
     indLbl.horizontalAlign = 1
     indLbl.color = new Color(255, 80, 80, 200)
     indLbl.string = '▼ BOSS ▼'
@@ -448,8 +469,8 @@ export class HUD extends Component {
   }
 
   private updateBossHpBar() {
-    const enemies = GameContext.get().enemies.enemies
-    const boss = enemies.find(e => e.isBoss && e.alive)
+    const enemies = GameContext.get().enemies.getActiveEnemies()
+    const boss = enemies.find(e => e.isBoss)
     if (boss) {
       if (this.bossNode && !this.bossNode.active) this.bossNode.active = true
       if (this.bossHpBar) this.bossHpBar.progress = Math.max(0, boss.hp / boss.maxHp)
@@ -459,7 +480,7 @@ export class HUD extends Component {
       if (bY > halfH * 0.7 && this.bossIndicator) {
         this.bossIndicator.active = true
         const bX = boss.node.position.x
-        this.bossIndicator.setPosition(v3(Math.max(-330, Math.min(330, bX)), 310, 0))
+        this.bossIndicator.setPosition(v3(Math.max(-330, Math.min(330, bX)), 262, 0))
       } else if (this.bossIndicator) {
         this.bossIndicator.active = false
       }
@@ -470,7 +491,7 @@ export class HUD extends Component {
   }
 
   private createTimeSlowIndicator() {
-    const overlay = PlaceholderFactory.createColoredNode('time_slow_overlay', 450, 700, new Color(30, 60, 120, 60))
+    const overlay = PlaceholderFactory.createColoredNode('time_slow_overlay', 750, 1334, new Color(30, 60, 120, 60))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 5))
     overlay.active = false
@@ -517,7 +538,7 @@ export class HUD extends Component {
       const idx = this.buffLabels.length
       const node = new Node(`Buff_${idx}`)
       node.setParent(this.node)
-      node.setPosition(v3(-210 + idx * 32, -260, 0))
+      node.setPosition(v3(-210 + idx * 32, -330, 0))
       const lbl = node.addComponent(Label)
       lbl.fontSize = 11
       lbl.lineHeight = 15
@@ -570,6 +591,7 @@ export class HUD extends Component {
         this.hitLabel.color = new Color(255, 255, 255, 255)
       }
       if (hits > 0 && hits % 10 === 0) {
+        Tween.stopAllByTarget(this.hitLabel.node)
         this.hitLabel.node.setScale(v3(1.3, 1.3, 1))
         tween(this.hitLabel.node)
           .to(0.15, { scale: v3(1, 1, 1) }, { easing: 'backOut' })
@@ -590,9 +612,17 @@ export class HUD extends Component {
   private hpBarTween: Tween<ProgressBar> | null = null
 
   private onHeroDamaged = (hp: number) => {
-    if (this.hpLabel) this.hpLabel.string = `${Math.max(0, hp)}`
+    this.updateHpBar(hp, true)
+  }
+
+  private onHeroHealed = (hp: number) => {
+    this.updateHpBar(hp, false)
+  }
+
+  private updateHpBar(hp: number, flash: boolean) {
+    if (this.hpLabel) this.hpLabel.string = `${Math.max(0, Math.round(hp))}`
     if (this.hpBar) {
-      const target = hp / GameContext.get().hero.state.maxHp
+      const target = Math.max(0, Math.min(1, hp / GameContext.get().hero.state.maxHp))
       if (this.hpBarTween) { this.hpBarTween.stop(); this.hpBarTween = null }
       this.hpBarTween = tween(this.hpBar)
         .to(0.2, { progress: target })
@@ -601,18 +631,23 @@ export class HUD extends Component {
     }
     const barSprite = this.hpBar?.barSprite
     if (barSprite) {
-      const origColor = barSprite.color
-      barSprite.color = new Color(255, 50, 50, 255)
-      tween(barSprite)
-        .delay(0.15)
-        .to(0.2, { color: origColor })
-        .start()
+      Tween.stopAllByTarget(barSprite)
+      if (flash) {
+        barSprite.color = new Color(255, 50, 50, 255)
+        tween(barSprite)
+          .delay(0.15)
+          .to(0.2, { color: this.hpNormalColor })
+          .start()
+      } else {
+        barSprite.color = this.hpNormalColor
+      }
     }
   }
 
   private onInvincibleStart = () => {
     const barSprite = this.hpBar?.barSprite
     if (barSprite) {
+      Tween.stopAllByTarget(barSprite)
       tween(barSprite)
         .to(0.08, { color: new Color(255, 255, 255, 255) })
         .to(0.08, { color: new Color(255, 50, 50, 255) })
@@ -625,7 +660,8 @@ export class HUD extends Component {
   private onInvincibleEnd = () => {
     const barSprite = this.hpBar?.barSprite
     if (barSprite) {
-      barSprite.color = new Color(80, 200, 255, 255)
+      Tween.stopAllByTarget(barSprite)
+      barSprite.color = this.hpNormalColor
     }
   }
 
@@ -692,6 +728,7 @@ export class HUD extends Component {
   onDestroy() {
     eventBus.off(GameEvent.HitsUpdated, this.onHitsUpdated)
     eventBus.off(GameEvent.HeroDamaged, this.onHeroDamaged)
+    eventBus.off(GameEvent.HeroHealed, this.onHeroHealed)
     eventBus.off(GameEvent.GoldChanged, this.onGoldChanged)
     eventBus.off(GameEvent.DiamondChanged, this.onDiamondChanged)
     eventBus.off(GameEvent.WaveStart, this.onWaveStart)

@@ -16,25 +16,35 @@ export default function GameContainer({ gameId }: GameContainerProps) {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<GameBase | null>(null);
+  const mountedRef = useRef(true);
+  const generationRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gameOver, setGameOver] = useState(false);
+  const [won, setWon] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
 
-  const { startGame, stopGame, setScore } = useGameStore();
+  const { startGame, stopGame } = useGameStore();
   const { addScore, getHighScore } = useScoreStore();
   const gameConfig = getGameById(gameId);
 
   // 初始化游戏
   const initGame = useCallback(async () => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
+    const generation = ++generationRef.current;
     setLoading(true);
     setError(null);
     setGameOver(false);
+    setWon(false);
 
     try {
       const game = await loadGame(gameId);
+      if (!mountedRef.current || generationRef.current !== generation) {
+        game?.destroy();
+        return;
+      }
       if (!game) {
         setError('游戏不存在');
         setLoading(false);
@@ -42,30 +52,36 @@ export default function GameContainer({ gameId }: GameContainerProps) {
       }
 
       gameRef.current = game;
-      game.init(containerRef.current);
+      game.init(container);
       game.start();
       startGame(gameId);
 
       // 监听游戏结束事件
-      game.onGameOver((score) => {
+      game.onGameOver((score, result) => {
+        if (!mountedRef.current || generationRef.current !== generation) return;
         setFinalScore(score);
+        setWon(Boolean(result?.win));
         setGameOver(true);
-        setScore(score);
-        addScore(gameId, score);
+        if (score > 0) addScore(gameId, score);
       });
 
       setLoading(false);
     } catch {
-      setError('游戏加载失败');
-      setLoading(false);
+      if (mountedRef.current && generationRef.current === generation) {
+        setError('游戏加载失败');
+        setLoading(false);
+      }
     }
-  }, [gameId, addScore, startGame, setScore]);
+  }, [gameId, addScore, startGame]);
 
   useEffect(() => {
+    mountedRef.current = true;
     initGame();
 
     return () => {
-      // 销毁游戏实例
+      // 卸载时销毁游戏实例并使代次过期
+      mountedRef.current = false;
+      generationRef.current += 1;
       if (gameRef.current) {
         gameRef.current.destroy();
         gameRef.current = null;
@@ -76,17 +92,27 @@ export default function GameContainer({ gameId }: GameContainerProps) {
 
   // 重新开始游戏
   const handleRestart = () => {
+    if (loading) return;
     if (gameRef.current) {
       gameRef.current.destroy();
+      gameRef.current = null;
     }
-    setGameOver(false);
     initGame();
   };
 
   // 返回大厅
-  const handleBackToLobby = () => {
+  const handleBackToLobby = useCallback(() => {
     navigate('/');
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!gameOver) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleBackToLobby();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gameOver, handleBackToLobby]);
 
   const highScore = getHighScore(gameId);
 
@@ -138,26 +164,28 @@ export default function GameContainer({ gameId }: GameContainerProps) {
 
       {/* 游戏结束遮罩 */}
       {gameOver && (
-        <div className="absolute inset-0 flex items-center justify-center bg-dark-950/80 z-20">
+        <div className="absolute inset-0 flex items-center justify-center bg-dark-950 z-20 pointer-events-auto">
           <div className="bg-dark-800 border border-dark-700/50 rounded-xl p-8 max-w-sm w-full mx-4 text-center space-y-6 animate-fade-in-up">
-            <h2 className="font-display font-bold text-2xl text-dark-100">游戏结束</h2>
+            <h2 className="font-display font-bold text-2xl text-dark-100">{won ? '恭喜通关！' : '游戏结束'}</h2>
 
             <div className="space-y-2">
               <div className="text-dark-400 text-sm">得分</div>
               <div className="font-display font-bold text-4xl text-primary-400">{finalScore}</div>
-              <div className="text-dark-500 text-xs">最高分: {highScore}</div>
+              <div className="text-dark-400 text-xs">最高分: {highScore}</div>
             </div>
 
             <div className="flex flex-col gap-3">
               <button
                 onClick={handleRestart}
-                className="w-full py-2.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white font-semibold transition-colors"
+                disabled={loading}
+                className="w-full py-2.5 min-h-11 rounded-lg bg-primary-500 hover:bg-primary-600 text-white font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 再来一局
               </button>
               <button
                 onClick={handleBackToLobby}
-                className="w-full py-2.5 rounded-lg bg-dark-700 hover:bg-dark-600 text-dark-300 font-semibold transition-colors"
+                disabled={loading}
+                className="w-full py-2.5 min-h-11 rounded-lg bg-dark-700 hover:bg-dark-600 text-dark-300 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 返回大厅
               </button>

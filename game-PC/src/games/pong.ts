@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 粒子接口
 interface Particle {
@@ -58,7 +58,7 @@ export class PongGame implements GameBase {
   private isPaused = false;
   private isGameOver = false;
   private animFrameId: number | null = null;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
   private particles: Particle[] = [];
   private keys: Set<string> = new Set();
   private dpr = 1;
@@ -143,6 +143,7 @@ export class PongGame implements GameBase {
       cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
     }
+    this.render();
   }
 
   resume(): void {
@@ -479,7 +480,7 @@ export class PongGame implements GameBase {
     }
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: this.playerScore >= this.winScore });
     }
   }
 
@@ -621,6 +622,21 @@ export class PongGame implements GameBase {
     if (this.gameState === 'over') {
       this.drawGameOver(ctx, w, h);
     }
+
+    // 暂停遮罩
+    if (this.isPaused && this.gameState !== 'over') {
+      this.drawPauseOverlay(ctx, w, h);
+    }
+  }
+
+  private drawPauseOverlay(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f9f6f2';
+    ctx.font = `bold ${28 * this.dpr}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('已暂停', w / 2, h / 2);
   }
 
   private drawCenterLine(ctx: CanvasRenderingContext2D, w: number, h: number): void {

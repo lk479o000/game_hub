@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import Taro from '@tarojs/taro';
 import { View, Text } from '@tarojs/components';
 import { Grid, Direction, DIR_EMOJI, CELL_SIZE } from '../../utils/levelConfig';
 import { canExit, getSlideDistance } from '../../utils/gameLogic';
@@ -19,6 +20,8 @@ interface GameBoardProps {
   onCellTap: (row: number, col: number) => void;
   onFiredAnimEnd: () => void;
 }
+
+const px = (n: number) => Taro.pxTransform(n);
 
 const GameBoard: React.FC<GameBoardProps> = ({
   grid,
@@ -48,8 +51,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
       <View
         className={styles.board}
         style={{
-          width: `${size * CELL_SIZE}rpx`,
-          height: `${size * CELL_SIZE}rpx`,
+          width: px(size * CELL_SIZE),
+          height: px(size * CELL_SIZE),
         }}
       >
         {/* 网格背景 */}
@@ -59,10 +62,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
               key={`bg-${r}-${c}`}
               className={styles.gridCell}
               style={{
-                width: `${CELL_SIZE}rpx`,
-                height: `${CELL_SIZE}rpx`,
-                left: `${c * CELL_SIZE}rpx`,
-                top: `${r * CELL_SIZE}rpx`,
+                width: px(CELL_SIZE),
+                height: px(CELL_SIZE),
+                left: px(c * CELL_SIZE),
+                top: px(r * CELL_SIZE),
               }}
             />
           ))
@@ -78,10 +81,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 key={`arrow-${r}-${c}`}
                 className={styles.arrowWrapper}
                 style={{
-                  width: `${CELL_SIZE}rpx`,
-                  height: `${CELL_SIZE}rpx`,
-                  left: `${c * CELL_SIZE}rpx`,
-                  top: `${r * CELL_SIZE}rpx`,
+                  width: px(CELL_SIZE),
+                  height: px(CELL_SIZE),
+                  left: px(c * CELL_SIZE),
+                  top: px(r * CELL_SIZE),
                 }}
               >
                 <ArrowCell
@@ -100,12 +103,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
             key={`fly-${moves}`}
             className={styles.flyingArrow}
             style={{
-              width: `${CELL_SIZE}rpx`,
-              height: `${CELL_SIZE}rpx`,
-              left: `${lastFired.col * CELL_SIZE}rpx`,
-              top: `${lastFired.row * CELL_SIZE}rpx`,
-              ['--fly-dx' as string]: `${flyStyle.dx}rpx`,
-              ['--fly-dy' as string]: `${flyStyle.dy}rpx`,
+              width: px(CELL_SIZE),
+              height: px(CELL_SIZE),
+              left: px(lastFired.col * CELL_SIZE),
+              top: px(lastFired.row * CELL_SIZE),
+              ['--fly-dx' as string]: px(flyStyle.dx),
+              ['--fly-dy' as string]: px(flyStyle.dy),
             } as React.CSSProperties}
           >
             <View className={styles.flyingArrowInner}>

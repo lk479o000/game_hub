@@ -105,7 +105,7 @@ const IndexPage: React.FC = () => {
         <Text className={styles.tipsTitle}>玩法提示</Text>
         <Text>• 左右滑动控制道士小队位置</Text>
         <Text>• 左侧宝箱打爆得随机道具三选一</Text>
-        <Text>• 右侧倍增门（x10）和陷阱门（÷9）改变属性</Text>
+        <Text>• 中间倍增门（x10）和陷阱门（÷3）改变属性，打不打由你选</Text>
         <Text>• 别让僵尸越过防线！</Text>
       </View>
     </View>

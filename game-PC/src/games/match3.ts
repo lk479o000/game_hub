@@ -36,6 +36,11 @@ const GEM_COLORS: Record<GemType, { fill: string; stroke: string; glow: string }
   5: { fill: '#f97316', stroke: '#ea580c', glow: '#fdba74' }, // 橙色方形
 };
 
+const MODE_KEY = 'm3_mode';
+const readMode = (): 'timed' | 'moves' => {
+  try { return localStorage.getItem(MODE_KEY) === 'timed' ? 'timed' : 'moves'; } catch { return 'moves'; }
+};
+
 export class Match3Game implements GameBase {
   private container: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -49,17 +54,22 @@ export class Match3Game implements GameBase {
   private combo = 0;
   private movesLeft = 30;
   private timeLeft = 60;
-  private mode: 'timed' | 'moves' = 'moves';
+  // GameContainer builds a brand-new instance for every round, so the mode has to
+  // survive the instance or the selector can never take effect.
+  private mode: 'timed' | 'moves' = readMode();
   private isAnimating = false;
   private isPlaying = false;
   private isPaused = false;
   private isGameOver = false;
   private animFrameId: number | null = null;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
+  private destroyed = false;
   private gameOverCallback: ((score: number) => void) | null = null;
   private cellSize = 0;
+  private canvasSize = 0;
   private offsetX = 0;
   private offsetY = 0;
+  private dpr = 1;
   private particles: Particle[] = [];
   private comboText = '';
   private comboTextTimer = 0;
@@ -72,6 +82,7 @@ export class Match3Game implements GameBase {
 
   init(container: HTMLElement): void {
     this.container = container;
+    this.dpr = window.devicePixelRatio || 1;
     container.innerHTML = '';
 
     // 创建游戏包裹层
@@ -104,6 +115,8 @@ export class Match3Game implements GameBase {
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;';
     this.canvas = canvas;
+    // gameLoop 依赖 this.ctx 存在才会启动，必须在创建画布时取得 2D 上下文
+    this.ctx = canvas.getContext('2d');
     canvasWrap.appendChild(canvas);
     wrapper.appendChild(canvasWrap);
 
@@ -114,6 +127,8 @@ export class Match3Game implements GameBase {
     const timedBtn = wrapper.querySelector('#m3-mode-timed') as HTMLButtonElement;
     movesBtn.addEventListener('click', () => this.setMode('moves'));
     timedBtn.addEventListener('click', () => this.setMode('timed'));
+    // 按钮高亮和文案要跟随持久化下来的模式，不能写死成限步
+    this.setMode(this.mode);
 
     // 绑定画布点击事件
     canvas.addEventListener('click', (e) => this.handleClick(e));
@@ -135,8 +150,18 @@ export class Match3Game implements GameBase {
     const size = Math.min(maxW, maxH);
     const canvasSize = Math.floor(size);
 
-    this.canvas.width = canvasSize;
-    this.canvas.height = canvasSize;
+    // 高清屏适配：画布缓冲区按设备像素放大，CSS 尺寸保持逻辑像素，
+    // 否则浏览器会把 1x 画布拉伸到 2x，导致整个棋盘发虚。
+    this.dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.floor(canvasSize * this.dpr);
+    this.canvas.height = Math.floor(canvasSize * this.dpr);
+    this.canvas.style.width = `${canvasSize}px`;
+    this.canvas.style.height = `${canvasSize}px`;
+    if (this.ctx) {
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    this.canvasSize = canvasSize;
     this.cellSize = canvasSize / this.cols;
     this.offsetX = 0;
     this.offsetY = 0;
@@ -153,8 +178,9 @@ export class Match3Game implements GameBase {
   }
 
   private setMode(mode: 'timed' | 'moves'): void {
-    if (this.isAnimating || this.isPlaying) return;
+    if (this.isAnimating) return;
     this.mode = mode;
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* 忽略存储失败 */ }
     // 更新按钮样式
     const movesBtn = this.container?.querySelector('#m3-mode-moves') as HTMLButtonElement;
     const timedBtn = this.container?.querySelector('#m3-mode-timed') as HTMLButtonElement;
@@ -175,7 +201,9 @@ export class Match3Game implements GameBase {
         movesBtn.style.color = '#94a3b8';
       }
     }
-    this.updateModeInfo();
+    // 正在进行的一局仍按旧模式跑，重开才能真正切换；结束后则交给下一局读取
+    if (this.isPlaying) this.start();
+    else this.updateModeInfo();
   }
 
   start(): void {
@@ -211,7 +239,11 @@ export class Match3Game implements GameBase {
       }, 1000);
     }
 
-    // 启动渲染循环
+    // 启动渲染循环：先取消上一局的循环，否则重新开局会叠出第二条 loop
+    if (this.animFrameId) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = null;
+    }
     this.gameLoop();
   }
 
@@ -224,6 +256,7 @@ export class Match3Game implements GameBase {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.isPlaying = false;
     if (this.animFrameId) {
       cancelAnimationFrame(this.animFrameId);
@@ -451,6 +484,7 @@ export class Match3Game implements GameBase {
 
     // 播放交换动画
     await this.animateSwap(r1, c1, r2, c2);
+    if (this.destroyed) { this.isAnimating = false; return false; }
 
     // 在数据层交换
     const temp = this.board[r1][c1];
@@ -504,6 +538,7 @@ export class Match3Game implements GameBase {
       this.removeMatches(currentMatches);
       this.applyGravity();
       await this.waitForAnimations();
+      if (this.destroyed) { this.isAnimating = false; return false; }
       currentMatches = this.findMatches();
     }
     this.combo = 0;
@@ -519,6 +554,8 @@ export class Match3Game implements GameBase {
     if (!this.hasValidMoves()) {
       // 重新洗牌棋盘
       this.shuffleBoard();
+      this.comboText = '无可用步，洗牌！';
+      this.comboTextTimer = 90;
     }
 
     return true;
@@ -542,6 +579,7 @@ export class Match3Game implements GameBase {
       const startTime = performance.now();
 
       const animate = (now: number) => {
+        if (this.destroyed) { resolve(); return; }
         const elapsed = now - startTime;
         const t = Math.min(1, elapsed / duration);
         const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -567,6 +605,7 @@ export class Match3Game implements GameBase {
   private waitForAnimations(): Promise<void> {
     return new Promise(resolve => {
       const check = () => {
+        if (this.destroyed) { resolve(); return; }
         let allDone = true;
         for (let r = 0; r < this.rows; r++) {
           for (let c = 0; c < this.cols; c++) {
@@ -792,8 +831,8 @@ export class Match3Game implements GameBase {
     const ctx = this.canvas.getContext('2d')!;
     this.ctx = ctx;
 
-    // 清空画布
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    // 清空画布（当前变换已按 dpr 缩放，这里使用逻辑尺寸）
+    ctx.clearRect(0, 0, this.canvasSize, this.canvasSize);
 
     // 绘制背景
     this.drawBackground(ctx);
@@ -978,7 +1017,7 @@ export class Match3Game implements GameBase {
     ctx.textBaseline = 'middle';
     ctx.shadowColor = '#fbbf24';
     ctx.shadowBlur = 15;
-    ctx.fillText(this.comboText, this.canvas!.width / 2, this.canvas!.height / 2 - 40);
+    ctx.fillText(this.comboText, this.canvasSize / 2, this.canvasSize / 2 - 40);
     ctx.restore();
   }
 }

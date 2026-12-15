@@ -17,6 +17,7 @@ const Game: React.FC = () => {
     moves,
     tubeCapacity,
     undoStack,
+    extraTubeCount,
     startGame,
     tapTube,
     resetGame,
@@ -29,10 +30,12 @@ const Game: React.FC = () => {
   }, [level, startGame]);
 
   // 游戏结束跳转
+  // 必须 replace：这局已经结算，留在栈里等于留一个死局，
+  // 结果页「再玩一次」再 redirectTo 回来时，用户点返回会掉到那局已结束的旧棋盘上
   useEffect(() => {
     if (gameStatus === 'won' || gameStatus === 'stuck') {
       const timer = setTimeout(() => {
-        Taro.navigateTo({
+        Taro.redirectTo({
           url: `/pages/result/index?status=${gameStatus}&moves=${moves}&level=${level}`,
         });
       }, 800);
@@ -80,9 +83,12 @@ const Game: React.FC = () => {
           <Text className={styles.toolEmoji}>🔄</Text>
           <Text className={styles.toolLabel}>重来</Text>
         </View>
-        <View className={styles.toolBtn} onClick={addExtraTube}>
+        <View
+          className={`${styles.toolBtn} ${extraTubeCount <= 0 ? styles.toolDisabled : ''}`}
+          onClick={addExtraTube}
+        >
           <Text className={styles.toolEmoji}>🧪</Text>
-          <Text className={styles.toolLabel}>加试管</Text>
+          <Text className={styles.toolLabel}>加试管 {extraTubeCount}</Text>
         </View>
       </View>
 

@@ -53,7 +53,7 @@ export default function GameDetail() {
              game.category === 'action' ? '动作' : '策略'}
           </span>
           <p className="text-dark-400 leading-relaxed">{game.description}</p>
-          <div className="text-dark-500 text-sm">
+          <div className="text-dark-400 text-sm">
             <span className="text-dark-300">操作方式：</span>
             {game.controls}
           </div>

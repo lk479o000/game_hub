@@ -1,0 +1,221 @@
+.container {
+  width: 100vw;
+  height: 100vh;
+  background: #0d0d1f;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+// 战场宽度决定中心道半宽，而子弹判定和射速是按列算的：桌面 H5 把画布拉到 1100px 时通道宽 3 倍，
+// 同样的火力盖不住，难度就失真了。所以把战场锁成手机比例并居中，宽出来的部分只当边框。
+// 上限用内联 style 写：这里面的 px 会被 pxtransform 按 designWidth 缩放，写在样式里就变成了 206px
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.gameCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.inputLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  top: constant(safe-area-inset-top);
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.hpSection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.hpLabel {
+  font-size: 11px;
+  color: #aab4d4;
+}
+
+.hpBarBg {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  overflow: hidden;
+  max-width: 110px;
+}
+
+.hpBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #e74c3c, #2ecc71);
+  border-radius: 4px;
+  transition: width 0.2s;
+}
+
+.hpText {
+  font-size: 10px;
+  color: #fff;
+  min-width: 36px;
+}
+
+.hudCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.waveText {
+  font-size: 12px;
+  font-weight: bold;
+  color: #f39c12;
+}
+
+.timeText {
+  font-size: 10px;
+  color: #aab4d4;
+}
+
+.hudRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.killText {
+  font-size: 11px;
+  color: #ff6b6b;
+}
+
+.goldText {
+  font-size: 11px;
+  color: #f1c40f;
+  font-weight: bold;
+}
+
+.statsBar {
+  position: absolute;
+  top: calc(48px + constant(safe-area-inset-top));
+  top: calc(48px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px;
+  z-index: 10;
+}
+
+.statChip {
+  font-size: 10px;
+  color: #cdd6f4;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 3px 8px;
+}
+
+.controls {
+  position: absolute;
+  top: calc(84px + constant(safe-area-inset-top));
+  top: calc(84px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 10;
+}
+
+.ctrlBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ctrlText {
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.overlay {
+  // fixed 而不是 absolute：遮罩要盖满整扇窗口，包括战场两侧的空边框
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.panel {
+  background: #16162e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 28px 36px;
+  text-align: center;
+  min-width: 220px;
+}
+
+.panelTitle {
+  display: block;
+  font-size: 20px;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 16px;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 12px 32px;
+  background: #3498db;
+  border-radius: 10px;
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btnWarn {
+  background: #c0392b;
+}
+
+.btnText {
+  color: #fff;
+  font-size: 16px;
+}

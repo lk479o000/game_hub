@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 单元格状态
 interface Cell {
@@ -49,7 +49,7 @@ export class MinesweeperGame implements GameBase {
   private score = 0;
   private timer = 0;
   private timerInterval: number | null = null;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
   private difficulty: 'easy' | 'medium' | 'hard' = 'easy';
   private highScore = 0;
 
@@ -91,6 +91,10 @@ export class MinesweeperGame implements GameBase {
 
   destroy(): void {
     this.stopTimer();
+    if (this.longPressTimer !== null) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
     if (this.container) {
       this.container.innerHTML = '';
       this.container = null;
@@ -416,10 +420,19 @@ export class MinesweeperGame implements GameBase {
   private checkWin(): boolean {
     const totalCells = this.rows * this.cols;
     const nonMineCells = totalCells - this.mineCount;
-    return this.revealedCount === nonMineCells;
+    let revealedNonMine = 0;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const cell = this.board[r][c];
+        if (cell.isRevealed && !cell.isMine) revealedNonMine++;
+      }
+    }
+    return revealedNonMine === nonMineCells;
   }
 
   private handleWin(): void {
+    // 一次洪水填充/和弦可能触发多次判定，只结算第一次
+    if (this.isGameOver) return;
     this.isGameOver = true;
     this.isPlaying = false;
     this.stopTimer();
@@ -448,11 +461,13 @@ export class MinesweeperGame implements GameBase {
     this.showGameOverMessage(true);
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: true });
     }
   }
 
   private handleGameOver(): void {
+    // reveal() 会在一次和弦中逐个揭开多颗雷，必须只结算一次
+    if (this.isGameOver) return;
     this.isGameOver = true;
     this.isPlaying = false;
     this.stopTimer();
@@ -470,7 +485,7 @@ export class MinesweeperGame implements GameBase {
     this.showGameOverMessage(false);
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: false });
     }
   }
 
@@ -540,7 +555,7 @@ export class MinesweeperGame implements GameBase {
 
   private updateInfo(): void {
     if (this.mineCounterEl) {
-      const remaining = this.mineCount - this.flagCount;
+      const remaining = Math.max(0, this.mineCount - this.flagCount);
       this.mineCounterEl.textContent = `💣 ${remaining}`;
     }
     if (this.timerEl) {

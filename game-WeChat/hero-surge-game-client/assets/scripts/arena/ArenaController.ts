@@ -1,5 +1,5 @@
 import { Node, Vec3, v3, Color, Label, Button } from 'cc'
-import { PlaceholderFactory } from '../effects/PlaceholderFactory'
+import { PlaceholderFactory } from '../utils/PlaceholderFactory'
 import { PoolManager } from '../core/PoolManager'
 import { GAME_CONFIG } from '../../config/GameConfig'
 import { SceneManager } from '../core/SceneManager'
@@ -84,7 +84,8 @@ export class ArenaController {
     const ctx = GameContext.get()
     ctx.hero.state.hp = ctx.hero.state.maxHp
     ctx.hero.state.position = v3(0, -GAME_CONFIG.DESIGN_HEIGHT / 2 + 60, 0)
-    eventBus.emit(GameEvent.HeroDamaged, ctx.hero.state.maxHp)
+    // 回合开始回满血，用 HeroHealed 初始化血条，避免每回合误播受击音效与震屏
+    eventBus.emit(GameEvent.HeroHealed, ctx.hero.state.maxHp)
     eventBus.emit(GameEvent.ShieldChanged, ctx.hero.state.shieldCount)
 
     GameContext.arenaHomingTarget = { x: this.opponent.x, y: this.opponent.y }

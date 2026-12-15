@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 卡牌数据
 interface Card {
@@ -35,7 +35,10 @@ export class MemoryGame implements GameBase {
   private score = 0;
   private timer = 0;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private matchTimer: ReturnType<typeof setTimeout> | null = null;
+  private flipBackTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
   private gridCols = 4;
   private gridRows = 3;
   private difficulty: 'easy' | 'normal' | 'hard' = 'normal';
@@ -92,6 +95,7 @@ export class MemoryGame implements GameBase {
   }
 
   start(): void {
+    this.cancelPendingTimers();
     this.score = 0;
     this.moves = 0;
     this.timer = 0;
@@ -136,7 +140,9 @@ export class MemoryGame implements GameBase {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.isPlaying = false;
+    this.cancelPendingTimers();
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
@@ -284,7 +290,9 @@ export class MemoryGame implements GameBase {
     if (card1.symbol === card2.symbol) {
       // 匹配成功
       this.isLocked = true;
-      setTimeout(() => {
+      this.matchTimer = setTimeout(() => {
+        this.matchTimer = null;
+        if (this.destroyed) return;
         card1.isMatched = true;
         card2.isMatched = true;
         this.matchedPairs++;
@@ -305,7 +313,9 @@ export class MemoryGame implements GameBase {
     } else {
       // 不匹配，翻回去
       this.isLocked = true;
-      setTimeout(() => {
+      this.flipBackTimer = setTimeout(() => {
+        this.flipBackTimer = null;
+        if (this.destroyed) return;
         card1.isFlipped = false;
         card2.isFlipped = false;
         this.updateCardDOM(i1);
@@ -313,6 +323,17 @@ export class MemoryGame implements GameBase {
         this.flippedIndices = [];
         this.isLocked = false;
       }, 800);
+    }
+  }
+
+  private cancelPendingTimers(): void {
+    if (this.matchTimer !== null) {
+      clearTimeout(this.matchTimer);
+      this.matchTimer = null;
+    }
+    if (this.flipBackTimer !== null) {
+      clearTimeout(this.flipBackTimer);
+      this.flipBackTimer = null;
     }
   }
 
@@ -338,7 +359,7 @@ export class MemoryGame implements GameBase {
     }
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: true });
     }
   }
 

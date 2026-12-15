@@ -29,7 +29,8 @@ export class PauseMenu extends Component {
 
   private onKeyDown = (event: any) => {
     if (event.keyCode === KeyCode.ESCAPE) {
-      if (this.visible) { this.hide() } else { this.show() }
+      // 关闭暂停面板必须走 ResumeGame，否则画面会一直停在暂停状态
+      if (this.visible) { eventBus.emit(GameEvent.ResumeGame) } else { this.show() }
     }
   }
 
@@ -49,11 +50,18 @@ export class PauseMenu extends Component {
   }
 
   private createPanel() {
-    const panel = new Node('PausePanel')
-    panel.setParent(this.node)
-    panel.setPosition(v3(0, 0, 0))
+    // 全屏压暗层单独放在 panel 外面，避免面板缩放入场时遮罩跟着一起缩放
+    const dimmer = PlaceholderFactory.createColoredNode('pause_overlay', 750, 1334, new Color(0, 0, 0, 150))
+    dimmer.setParent(this.node)
+    dimmer.setPosition(v3(0, 0, 90))
+    this.panel = dimmer
 
-    const bg = PlaceholderFactory.createColoredNode('pause_bg', 360, 440, new Color(10, 10, 30, 230))
+    const panel = new Node('PausePanel')
+    panel.setParent(dimmer)
+    panel.setPosition(v3(0, 0, 1))
+
+    // 道具/属性行数多时 360×440 会溢出，加高到 560×820 留出余量
+    const bg = PlaceholderFactory.createColoredNode('pause_bg', 560, 820, new Color(10, 10, 30, 235))
     bg.setParent(panel)
     bg.setPosition(v3(0, 0, 0))
 
@@ -62,7 +70,7 @@ export class PauseMenu extends Component {
     const bossCfg = StageConfigManager.getBossConfig(stage)
     const save = SaveManager.get()
 
-    let y = 180
+    let y = 330
 
     const titleNode = new Node('Title')
     titleNode.setParent(panel)
@@ -142,15 +150,15 @@ export class PauseMenu extends Component {
     const elemName = elemNames[h.bulletElement] ?? ''
     if (elemName) statsLines.push(`元素 ${elemName}  移速 ${h.moveSpeedMult.toFixed(1)}x  Lv.${h.runLevel}`)
     else statsLines[statsLines.length - 1] += `  Lv.${h.runLevel}`
-    const statsNode = new Node('RunStats')
-    statsNode.setParent(panel)
-    statsNode.setPosition(v3(0, y, 1))
-    const statsLbl = statsNode.addComponent(Label)
-    statsLbl.fontSize = 10
-    statsLbl.lineHeight = 14
-    statsLbl.horizontalAlign = 1
-    statsLbl.color = new Color(180, 200, 220, 255)
-    statsLbl.string = statsLines.join('\n')
+    const runStatsNode = new Node('RunStats')
+    runStatsNode.setParent(panel)
+    runStatsNode.setPosition(v3(0, y, 1))
+    const runStatsLbl = runStatsNode.addComponent(Label)
+    runStatsLbl.fontSize = 10
+    runStatsLbl.lineHeight = 14
+    runStatsLbl.horizontalAlign = 1
+    runStatsLbl.color = new Color(180, 200, 220, 255)
+    runStatsLbl.string = statsLines.join('\n')
     y -= 14 * statsLines.length + 8
 
     const audio = ctx.audio
@@ -183,7 +191,7 @@ export class PauseMenu extends Component {
 
     const buttons: { label: string; y: number; action: () => void }[] = [
       { label: I18n.t('pause_continue'), y: y + 10, action: () => { eventBus.emit(GameEvent.ResumeGame) } },
-      { label: '重新开始', y: y - 40, action: () => { this.hide(); SceneManager.goGame(stage) } },
+      { label: '重新开始', y: y - 40, action: () => { this.hide(); SceneManager.goGame(stage, SceneManager.currentDifficulty) } },
       { label: I18n.t('result_home'), y: y - 90, action: () => { this.hide(); SceneManager.goHome() } },
     ]
     if (SceneManager.isEndlessMode) {
@@ -209,9 +217,9 @@ export class PauseMenu extends Component {
       btn.node.on(Button.EventType.CLICK, btnDef.action)
     }
 
+    PlaceholderFactory.applyPressFeedback(panel)
     panel.setScale(v3(0.3, 0.3, 1))
     tween(panel).to(0.2, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start()
-    this.panel = panel
   }
 
   onDestroy() {

@@ -43,12 +43,14 @@ export class GameLoop {
 
   update(dt: number) {
     if (this.paused) return
+    // 切后台/看广告回来时 dt 可能是几秒，直接喂给逻辑会让敌人瞬移、碰撞穿透、扣血暴涨
+    const step = Math.min(dt, 0.05)
     if (this.hitstopTimer > 0) {
-      this.hitstopTimer -= dt
+      this.hitstopTimer -= step
       return
     }
     if (this.started) {
-      this.ctx.stage.update(dt)
+      this.ctx.stage.update(step)
       return
     }
   }

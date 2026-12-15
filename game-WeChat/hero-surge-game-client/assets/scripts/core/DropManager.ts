@@ -83,13 +83,14 @@ export class DropManager {
     switch (type) {
       case 'gold': {
         const goldAmount = Math.round(value * this.heroController.state.goldMultiplier)
-        SaveManager.updateGold(goldAmount)
+        this.heroController.state.runGold += goldAmount
+        eventBus.emit(GameEvent.GoldChanged, this.heroController.state.runGold)
         eventBus.emit(GameEvent.DamageNumber, `+${goldAmount}`, pos)
         break
       }
       case 'heal': {
+        this.heroController.heal(value * 100)
         const healAmount = Math.round(this.heroController.state.maxHp * value)
-        this.heroController.heal(healAmount)
         eventBus.emit(GameEvent.HealEffect, healAmount, pos)
         eventBus.emit(GameEvent.DamageNumber, `+${healAmount}`, pos)
         break
@@ -101,6 +102,7 @@ export class DropManager {
         break
       }
       case 'chest': {
+        eventBus.emit(GameEvent.DamageNumber, '宝箱', pos)
         this.openChest(pos)
         break
       }
@@ -149,6 +151,7 @@ export class DropManager {
 
   destroy() {
     eventBus.off(GameEvent.EnemyKilled, this.onEnemyKilled)
+    this.pickupItem.setCollectHandler(null)
   }
 
   reset() {

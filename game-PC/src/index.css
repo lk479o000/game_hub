@@ -56,6 +56,15 @@ body {
   font-family: var(--font-display);
 }
 
+/* 隐藏滚动条工具类 */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 /* 自定义滚动条 */
 ::-webkit-scrollbar {
   width: 6px;

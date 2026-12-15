@@ -144,7 +144,7 @@ export class BulletManager {
     bullet.alive = false
     bullet.node.active = false
     for (let ci = bullet.node.children.length - 1; ci >= 0; ci--) {
-      bullet.node.children[ci].removeFromParent()
+      bullet.node.children[ci].destroy()
     }
     PoolManager.getInstance().put('bullet', bullet.node)
     const idx = index ?? this.bullets.indexOf(bullet)
@@ -160,6 +160,9 @@ export class BulletManager {
   reset() {
     for (const b of this.bullets) {
       b.node.active = false
+      for (let ci = b.node.children.length - 1; ci >= 0; ci--) {
+        b.node.children[ci].destroy()
+      }
       PoolManager.getInstance().put('bullet', b.node)
     }
     this.bullets = []

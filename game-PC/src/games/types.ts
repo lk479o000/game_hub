@@ -21,6 +21,10 @@ export interface GameState {
   highScore: number;
 }
 
+export interface GameResult {
+  win?: boolean;
+}
+
 export interface GameBase {
   init(container: HTMLElement): void;
   start(): void;
@@ -29,5 +33,5 @@ export interface GameBase {
   destroy(): void;
   getScore(): number;
   getState(): GameState;
-  onGameOver(callback: (score: number) => void): void;
+  onGameOver(callback: (score: number, result?: GameResult) => void): void;
 }

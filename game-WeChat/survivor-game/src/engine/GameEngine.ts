@@ -9,7 +9,7 @@ import { ScreenShake } from './ScreenShake';
 import { Player, Enemy, Bullet, LootBox, Point, GameStatus, StageConfig, CharacterStats, StatusEffect, PowerUpConfig, BulletEffect, Weapon } from '../types/game';
 import { getEnemyConfig, ENEMY_TYPES, BOSS_TYPES } from '../config/enemies';
 import { POWERUP_POOL, getRandomPowerUps } from '../config/powerups';
-import { getWeaponConfig } from '../config/weapons';
+import { getWeaponConfig, getRandomWeapon } from '../config/weapons';
 import { getSkillConfig } from '../config/skills';
 import { generateEndlessWave } from '../config/stages';
 import { ChallengeConfig } from '../config/challenges';
@@ -116,11 +116,16 @@ export class GameEngine {
   private waveCountdown = 0;
   private lootTimer = 0;
   private shootTimer = 0;
+  private elapsed = 0;
   private frameId = 0;
   private lastTs = 0;
   private running = false;
   private joyDir: Point = { x: 0, y: 0 };
   private invincibleTimer = 0;
+  private prePauseStatus: GameStatus | null = null;
+  private burstTimeouts: ReturnType<typeof setTimeout>[] = [];
+  private pendingLevelUps = 0;
+  private topInset = CFG.PADDING;
 
   // Boss state
   private bossPhaseTimers = new Map<string, number>();
@@ -176,9 +181,10 @@ export class GameEngine {
       h = node.height || node._height || 667;
     }
 
-    const dpr = typeof wx !== 'undefined' && wx.getWindowInfo
-      ? wx.getWindowInfo().pixelRatio
-      : (typeof window !== 'undefined' ? window.devicePixelRatio : 1);
+    const g = globalThis as any;
+    const dpr = typeof g.wx !== 'undefined' && g.wx.getWindowInfo
+      ? g.wx.getWindowInfo().pixelRatio
+      : (typeof g.window !== 'undefined' ? g.window.devicePixelRatio : 1);
 
     this.canvasNode = node;
     this.ctx = ctx;
@@ -196,12 +202,16 @@ export class GameEngine {
   }
 
   startGame(cfg: StageConfig, options: StartGameOptions = {}) {
+    this.clearBurstTimers();
+    this.pendingLevelUps = 0;
     this.stageConfig = { ...cfg, waves: [...cfg.waves] };
     this.waveIndex = 0;
     this.lootTimer = 0;
     this.shootTimer = 0;
+    this.elapsed = 0;
     this.invincibleTimer = 0;
     this.waveCountdown = 0;
+    this.prePauseStatus = null;
     this.sessionGold = 0;
     idCounter = 0;
 
@@ -236,6 +246,7 @@ export class GameEngine {
       weapons: [this.createWeapon('w_pistol')],
       currentWeaponIndex: 0,
     };
+    this.enemies.forEach((e) => this.enemyPool.release(e));
     this.enemies.clear();
     this.bullets.clear();
     this.enemyBullets.clear();
@@ -289,7 +300,11 @@ export class GameEngine {
     e.id = genId();
     e.configId = cfg.id;
     e.type = 'boss';
-    e.position = { x: this.W / 2, y: 80 };
+    // same reason as spawnEnemy: a fixed drop point can be the player's current spot,
+    // and 25 contact damage every 0.5s from a 3000hp enemy is not a fight you can start blind
+    const nearPlayer = this.player
+      && Math.hypot(this.W / 2 - this.player.position.x, 80 - this.player.position.y) < 140;
+    e.position = { x: this.W / 2, y: nearPlayer ? this.H - 80 : 80 };
     e.health = hp;
     e.maxHealth = hp;
     e.speed = cfg.speed * (this.challengeModifiers?.enemySpeedMulti || 1);
@@ -303,27 +318,55 @@ export class GameEngine {
   }
 
   setJoystick(dir: Point) { this.joyDir = dir; }
-  pause() { this.running = false; this.setStatus('paused'); }
+  setTopInset(px: number) {
+    if (!Number.isFinite(px)) return;
+    // Must stay below the bottom clamp or Math.max/Math.min invert and pin the player.
+    this.topInset = Math.min(Math.max(CFG.PADDING, px), this.H - CFG.PADDING);
+    if (this.player) {
+      this.player.position.y = Math.max(this.topInset, Math.min(this.H - CFG.PADDING, this.player.position.y));
+    }
+  }
+  pause() {
+    this.running = false;
+    // Remember which in-progress state we paused from so resume restores it. Pausing
+    // during the pre-wave countdown / preparing must NOT collapse into 'playing',
+    // otherwise beginWave() is skipped and the wave is never initialised (degenerate wave).
+    if (this.status === 'playing' || this.status === 'countdown' || this.status === 'preparing') {
+      this.prePauseStatus = this.status;
+    }
+    this.setStatus('paused');
+  }
   resume() {
     if (!this.running) {
       this.running = true;
       this.lastTs = Date.now();
       if (this.status === 'paused') {
-        this.setStatus('playing');
+        this.setStatus(this.prePauseStatus || 'playing');
+        this.prePauseStatus = null;
       }
       this.loop();
     }
   }
   resumeFromSelection() {
-    if (this.status === 'levelup' || this.status === 'pickup') {
-      this.setStatus('playing');
-      if (!this.running) {
-        this.running = true;
-        this.lastTs = Date.now();
-        this.loop();
-      }
-    } else {
+    if (this.status === 'levelup') {
+      this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+    } else if (this.status !== 'pickup') {
       this.resume();
+      return;
+    }
+    // Honour any level-ups still owed before handing control back to combat. This covers
+    // multi-level-up chains and level-ups granted while a pickup panel was open
+    // (e.g. the 流星雨 damage_all power-up killing enough enemies to level up).
+    if (this.pendingLevelUps > 0) {
+      if (this.status !== 'levelup') this.setStatus('levelup');
+      this.onLevelUp?.();
+      return;
+    }
+    this.setStatus('playing');
+    if (!this.running) {
+      this.running = true;
+      this.lastTs = Date.now();
+      this.loop();
     }
   }
   applyLootChoice(powerUp: PowerUpConfig) {
@@ -334,7 +377,9 @@ export class GameEngine {
   }
   stop() {
     this.running = false;
-    const cancelRaf = this.canvasNode?.cancelAnimationFrame?.bind(this.canvasNode) ?? cancelAnimationFrame;
+    this.clearBurstTimers();
+    const g = globalThis as any;
+    const cancelRaf = this.canvasNode?.cancelAnimationFrame?.bind(this.canvasNode) ?? g.cancelAnimationFrame;
     cancelRaf(this.frameId);
   }
 
@@ -381,6 +426,7 @@ export class GameEngine {
     const prevMaxHp = p.maxHealth;
     const prevRatio = prevMaxHp > 0 ? p.health / prevMaxHp : 1;
     const nextStats: CharacterStats = { ...this.combatBaseStats };
+    const nextStatsRecord = nextStats as unknown as Record<string, number>;
 
     p.skills.forEach((active) => {
       const cfg = getSkillConfig(active.skillId);
@@ -390,9 +436,9 @@ export class GameEngine {
       if (!(stat in nextStats)) return;
 
       if (cfg.type === 'stat_add') {
-        (nextStats as Record<string, number>)[stat] += levelValue;
+        nextStatsRecord[stat] += levelValue;
       } else if (cfg.type === 'stat_pct') {
-        (nextStats as Record<string, number>)[stat] *= 1 + levelValue;
+        nextStatsRecord[stat] *= 1 + levelValue;
       }
     });
 
@@ -400,9 +446,9 @@ export class GameEngine {
       const stat = mod.stat;
       if (!(stat in nextStats)) return;
       if (mod.isPercentage) {
-        (nextStats as Record<string, number>)[stat] *= 1 + mod.value;
+        nextStatsRecord[stat] *= 1 + mod.value;
       } else {
-        (nextStats as Record<string, number>)[stat] += mod.value;
+        nextStatsRecord[stat] += mod.value;
       }
     });
 
@@ -454,12 +500,14 @@ export class GameEngine {
     this.lastTs = now;
     this.update(dt);
     this.render();
-    const raf = this.canvasNode?.requestAnimationFrame?.bind(this.canvasNode) ?? requestAnimationFrame;
+    const g = globalThis as any;
+    const raf = this.canvasNode?.requestAnimationFrame?.bind(this.canvasNode) ?? g.requestAnimationFrame;
     this.frameId = raf(() => this.loop());
   }
 
   private update(dt: number) {
     if (this.status === 'countdown') {
+      this.elapsed += dt;
       this.waveCountdown -= dt;
       this.onWaveCountdown?.(Math.max(0, Math.ceil(this.waveCountdown)));
       if (this.waveCountdown <= 0) {
@@ -474,6 +522,7 @@ export class GameEngine {
       return;
     }
 
+    this.elapsed += dt;
     this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
 
@@ -502,6 +551,7 @@ export class GameEngine {
     this.tickLootBoxes(dt);
     this.tickVisuals(dt);
     this.tickBulletTrails(dt);
+    this.reapDeadEnemies();
     this.checkWaveDone();
   }
 
@@ -517,12 +567,27 @@ export class GameEngine {
     this.bulletTrails = [];
   }
 
+  private clearBurstTimers() {
+    this.burstTimeouts.forEach((t) => clearTimeout(t));
+    this.burstTimeouts = [];
+  }
+
+  private reapDeadEnemies() {
+    this.enemies.forEach((e, id) => {
+      if (e.alive) return;
+      this.enemies.delete(id);
+      this.bossPhaseTimers.delete(id);
+      this.bossSkillTimers.delete(id);
+      this.enemyPool.release(e);
+    });
+  }
+
   private movePlayer(dt: number) {
     const p = this.player!;
     const mx = this.joyDir.x * p.stats.moveSpeed * dt;
     const my = this.joyDir.y * p.stats.moveSpeed * dt;
     p.position.x = Math.max(CFG.PADDING, Math.min(this.W - CFG.PADDING, p.position.x + mx));
-    p.position.y = Math.max(CFG.PADDING, Math.min(this.H - CFG.PADDING, p.position.y + my));
+    p.position.y = Math.max(this.topInset, Math.min(this.H - CFG.PADDING, p.position.y + my));
   }
 
   private getStatMultipliers() {
@@ -552,11 +617,11 @@ export class GameEngine {
 
     let nearest: Enemy | null = null;
     let minD = Infinity;
-    this.enemies.forEach((e) => {
-      if (!e.alive) return;
+    for (const e of this.enemies.values()) {
+      if (!e.alive) continue;
       const d = (e.position.x - p.position.x) ** 2 + (e.position.y - p.position.y) ** 2;
       if (d < minD) { minD = d; nearest = e; }
-    });
+    }
     if (!nearest) return;
 
     const dx = nearest.position.x - p.position.x;
@@ -610,7 +675,9 @@ export class GameEngine {
         const burstCount = weaponCfg.burstCount || 3;
         const burstInterval = weaponCfg.burstInterval || 0.08;
         for (let b = 0; b < burstCount; b++) {
-          setTimeout(() => {
+          const timer = setTimeout(() => {
+            this.burstTimeouts = this.burstTimeouts.filter((t) => t !== timer);
+            if (!this.running || this.status !== 'playing' || !this.player) return;
             for (let i = 0; i < totalBullets; i++) {
               const angle = totalBullets === 1 ? 0 : (i - (totalBullets - 1) / 2) * weapon.spread;
               const c = Math.cos(angle), s = Math.sin(angle);
@@ -621,6 +688,7 @@ export class GameEngine {
               this.addPlayerBullet(p.id, { ...p.position }, { x: vx, y: vy }, dmg, totalPierce, totalBounces, effects, weaponCfg.bulletRadius, weaponCfg.bulletColor);
             }
           }, b * burstInterval * 1000);
+          this.burstTimeouts.push(timer);
         }
         break;
       }
@@ -748,12 +816,20 @@ export class GameEngine {
     const cfg = getEnemyConfig(enemyType) || ENEMY_TYPES[0];
     const pad = 30;
     const sides = ['left', 'right', 'top', 'bottom'];
-    const side = spawnArea === 'all' ? sides[Math.floor(Math.random() * 4)] : spawnArea;
-    let pos: Point;
-    if (side === 'left') pos = { x: pad, y: Math.random() * this.H };
-    else if (side === 'right') pos = { x: this.W - pad, y: Math.random() * this.H };
-    else if (side === 'top') pos = { x: Math.random() * this.W, y: pad };
-    else pos = { x: Math.random() * this.W, y: this.H - pad };
+    // The along-edge coordinate is uniform, so a player hugging a wall (the engine
+    // clamps them to PADDING=40) can get an enemy dropped inside the 33px touch radius:
+    // one free hit of 10-25 damage with no reaction window. Re-roll until it lands clear.
+    const minDrop = 140;
+    let pos: Point = { x: pad, y: pad };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const side = spawnArea === 'all' ? sides[Math.floor(Math.random() * 4)] : spawnArea;
+      if (side === 'left') pos = { x: pad, y: Math.random() * this.H };
+      else if (side === 'right') pos = { x: this.W - pad, y: Math.random() * this.H };
+      else if (side === 'top') pos = { x: Math.random() * this.W, y: pad };
+      else pos = { x: Math.random() * this.W, y: this.H - pad };
+      if (!this.player) break;
+      if (Math.hypot(pos.x - this.player.position.x, pos.y - this.player.position.y) >= minDrop) break;
+    }
 
     const ch = 1 + (this.stageConfig?.chapterId || 1) * 0.15;
     const wv = 1 + this.waveIndex * 0.08;
@@ -790,11 +866,12 @@ export class GameEngine {
 
   private tickEnemies(dt: number) {
     if (!this.player) return;
+    const now = Date.now();
     this.enemies.forEach((e) => {
       if (!e.alive) return;
 
-      // Process status effects
-      e.effects = e.effects.filter((ef) => { ef.duration -= dt; return ef.duration > 0; });
+      // Process status effects (expiry is elapsed-time based; see tickStatusEffects)
+      e.effects = e.effects.filter((ef) => (now - ef.startTime) / 1000 < ef.duration);
 
       const frozen = e.effects.find((ef) => ef.type === 'freeze');
       if (frozen) return;
@@ -1063,11 +1140,11 @@ export class GameEngine {
             b.bounces--;
             let nearestOther: Enemy | null = null;
             let nearestDist = Infinity;
-            this.enemies.forEach((other) => {
-              if (!other.alive || other.id === e.id || b.hitEnemyIds.includes(other.id)) return;
+            for (const other of this.enemies.values()) {
+              if (!other.alive || other.id === e.id || b.hitEnemyIds.includes(other.id)) continue;
               const d = (other.position.x - b.position.x) ** 2 + (other.position.y - b.position.y) ** 2;
               if (d < nearestDist) { nearestDist = d; nearestOther = other; }
-            });
+            }
             if (nearestOther && nearestDist < 200 * 200) {
               const ndx = nearestOther.position.x - b.position.x;
               const ndy = nearestOther.position.y - b.position.y;
@@ -1114,6 +1191,10 @@ export class GameEngine {
     if (this.invincibleTimer <= 0) {
       this.enemyBullets.forEach((b) => {
         if (!b.alive) return;
+        // The guard above is sampled once per frame. Without re-checking here, every
+        // bullet that happens to overlap in the same frame lands full damage and
+        // INVINCIBLE_TIME caps nothing — measured at 100 damage in a single 1/60s step.
+        if (this.invincibleTimer > 0) return;
         const dx = b.position.x - p.position.x;
         const dy = b.position.y - p.position.y;
         if (Math.sqrt(dx * dx + dy * dy) < b.radius + CFG.PLAYER_HIT_RADIUS) {
@@ -1127,6 +1208,7 @@ export class GameEngine {
     if (this.invincibleTimer <= 0) {
       this.enemies.forEach((e) => {
         if (!e.alive) return;
+        if (this.invincibleTimer > 0) return;
         const dx = e.position.x - p.position.x;
         const dy = e.position.y - p.position.y;
         if (Math.sqrt(dx * dx + dy * dy) < CFG.PLAYER_HIT_RADIUS + CFG.ENEMY_HIT_RADIUS) {
@@ -1145,13 +1227,16 @@ export class GameEngine {
       return;
     }
     const dmg = Math.max(1, amount - p.stats.armor);
+    let remaining = dmg;
     if (p.shield > 0) {
-      const shieldDmg = Math.min(p.shield, dmg);
+      const shieldDmg = Math.min(p.shield, remaining);
       p.shield -= shieldDmg;
+      remaining -= shieldDmg;
       this.addDamageNumber(p.position.x, p.position.y - 25, `-${shieldDmg}`, '#3498db');
-    } else {
-      p.health -= dmg;
-      this.addDamageNumber(p.position.x, p.position.y - 25, `-${dmg}`, '#e74c3c');
+    }
+    if (remaining > 0) {
+      p.health -= remaining;
+      this.addDamageNumber(p.position.x, p.position.y - 25, `-${remaining}`, '#e74c3c');
     }
     // M6: Hit effects
     this.hitFlashTimer = 0.15;
@@ -1210,6 +1295,7 @@ export class GameEngine {
           other.alive = false;
           this.onEnemyKilled?.(other);
           this.grantExp(other.reward);
+          this.grantGold(other.reward);
         }
       }
     });
@@ -1227,6 +1313,7 @@ export class GameEngine {
     const p = this.player!;
     const boosted = Math.floor(amount * (1 + this.expBoostBonus) * (this.challengeModifiers?.expMulti || 1));
     p.exp += boosted;
+    let levelUps = 0;
     while (p.exp >= p.expToNext) {
       p.exp -= p.expToNext;
       p.level++;
@@ -1235,6 +1322,15 @@ export class GameEngine {
         p.health = Math.min(p.maxHealth, p.health + p.maxHealth * 0.15);
         this.onHpChange?.(p.health, p.maxHealth);
       } else {
+        levelUps++;
+      }
+    }
+    if (levelUps > 0) {
+      this.pendingLevelUps += levelUps;
+      // Only open the panel from active combat. If a selection (pickup) is already
+      // showing, keep it and let resumeFromSelection surface the queued level-up
+      // afterwards, so the level-up is neither lost nor clobbered mid-frame.
+      if (this.status === 'playing') {
         this.setStatus('levelup');
         this.onLevelUp?.();
       }
@@ -1250,6 +1346,11 @@ export class GameEngine {
 
   getSessionGold(): number {
     return this.sessionGold;
+  }
+
+  // 只累计真正在打的时间：页面墙钟在后台会被限流，dt 又被钳在 0.1s，两者会分叉
+  getElapsed(): number {
+    return this.elapsed;
   }
 
   setGoldFindBonus(bonus: number) {
@@ -1298,6 +1399,10 @@ export class GameEngine {
           }
         }
       } else {
+        // If a level-up/loot selection is already open (e.g. this same frame's killing
+        // blow levelled the player), leave the box intact and collect it after that
+        // selection resolves, instead of overwriting the pending panel.
+        if (this.status !== 'playing') return;
         lb.alive = false;
         const pickupColor = lb.type === 'weapon' ? '#ff6600' : lb.type === 'epic' ? '#aa44ff' : lb.type === 'rare' ? '#4488ff' : '#f1c40f';
         this.particles.pickupEffect(lb.position.x, lb.position.y, pickupColor);
@@ -1322,7 +1427,6 @@ export class GameEngine {
   private addLootBox() {
     // 15% chance for weapon drop
     if (Math.random() < 0.15) {
-      const { getRandomWeapon } = require('../config/weapons');
       const weapon = getRandomWeapon(this.player?.weapons.map(w => w.configId) || []);
       const dummyItem: PowerUpConfig = {
         id: weapon.id, name: weapon.name, description: weapon.description,
@@ -1445,11 +1549,11 @@ export class GameEngine {
     if (jumps <= 0) return;
     let nearest: Enemy | null = null;
     let nearestDist = Infinity;
-    this.enemies.forEach(e => {
-      if (!e.alive || e.id === origin.id) return;
+    for (const e of this.enemies.values()) {
+      if (!e.alive || e.id === origin.id) continue;
       const d = (e.position.x - origin.position.x) ** 2 + (e.position.y - origin.position.y) ** 2;
       if (d < nearestDist) { nearestDist = d; nearest = e; }
-    });
+    }
     if (nearest && nearestDist < 150 * 150) {
       nearest.health -= damage;
       this.addDamageNumber(nearest.position.x, nearest.position.y - 15, `⚡${Math.floor(damage)}`, '#3498db');
@@ -1499,6 +1603,10 @@ export class GameEngine {
 
   private checkWaveDone() {
     if (!this.stageConfig) return;
+    // A level-up / loot selection may have opened earlier in this same update pass
+    // (the killing blow also triggered a level-up). Don't clobber it with the wave
+    // transition — the deferred completion is detected on the next 'playing' frame.
+    if (this.status !== 'playing') return;
     let allSpawned = true;
     this.waveRemaining.forEach((r) => { if (r > 0) allSpawned = false; });
     const alive = Array.from(this.enemies.values()).filter((e) => e.alive).length;
@@ -1524,7 +1632,11 @@ export class GameEngine {
     }
   }
 
-  private setStatus(s: GameStatus) { this.status = s; this.onStatusChange?.(s); }
+  private setStatus(s: GameStatus) {
+    if (s !== 'playing') this.clearBurstTimers();
+    this.status = s;
+    this.onStatusChange?.(s);
+  }
 
   // ---- render ----
 

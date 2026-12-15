@@ -57,6 +57,7 @@ export interface EnemyConfig {
   damage: number;
   reward: number;
   sprite: string;
+  description?: string;
   attackRange?: number;
   attackSpeed?: number;
   bulletType?: string;

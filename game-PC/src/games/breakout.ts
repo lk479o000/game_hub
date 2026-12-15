@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 砖块接口
 interface Brick {
@@ -81,7 +81,7 @@ export class BreakoutGame implements GameBase {
   private isPaused = false;
   private isGameOver = false;
   private animFrameId: number | null = null;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
   private activeEffects: { type: string; endTime: number }[] = [];
   private particles: Particle[] = [];
   private keys: Set<string> = new Set();
@@ -169,6 +169,7 @@ export class BreakoutGame implements GameBase {
       cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
     }
+    this.render();
   }
 
   resume(): void {
@@ -241,9 +242,28 @@ export class BreakoutGame implements GameBase {
     for (const ball of this.balls) {
       ball.radius = BreakoutGame.BASE_BALL_RADIUS * this.scale;
     }
-    // 游戏进行中时重建砖块布局以适配新画布
+    // 游戏进行中时仅重算砖块坐标，保留存活/血量/道具状态
     if (this.bricks.length > 0 && this.gameState !== 'over') {
-      this.createLevel(this.level);
+      this.relayoutBricks();
+    }
+  }
+
+  private relayoutBricks(): void {
+    const cols = 8;
+    const brickPadding = 4 * this.scale;
+    const brickOffsetTop = 60 * this.scale;
+    const brickOffsetLeft = 20 * this.scale;
+    const brickWidth = (this.canvasWidth - brickOffsetLeft * 2 - brickPadding * (cols - 1)) / cols;
+    const brickHeight = BreakoutGame.BASE_BRICK_HEIGHT * this.scale;
+
+    for (let i = 0; i < this.bricks.length; i++) {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const brick = this.bricks[i];
+      brick.x = brickOffsetLeft + col * (brickWidth + brickPadding);
+      brick.y = brickOffsetTop + row * (brickHeight + brickPadding);
+      brick.width = brickWidth;
+      brick.height = brickHeight;
     }
   }
 
@@ -741,7 +761,7 @@ export class BreakoutGame implements GameBase {
     }
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: this.level > 3 });
     }
   }
 
@@ -813,6 +833,17 @@ export class BreakoutGame implements GameBase {
     // 游戏结束画面
     if (this.gameState === 'over') {
       this.drawGameOver(ctx, w, h);
+    }
+
+    // 暂停遮罩
+    if (this.isPaused && this.gameState !== 'over') {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f9f6f2';
+      ctx.font = `bold ${28 * this.dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('已暂停', w / 2, h / 2);
     }
   }
 

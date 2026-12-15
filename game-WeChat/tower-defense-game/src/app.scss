@@ -3,3 +3,16 @@ page {
   color: #e6edf3;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+/* H5 宽屏预览：手机布局摊满整个窗口会把战场拉成没法看的横条。
+   这里按设计宽度收成居中一列（design px 会被转成 rem，宽屏 root 40px 时正好一屏手机宽）。 */
+@media (min-width: 500px) {
+  body {
+    background: #141c2b;
+  }
+
+  #app {
+    max-width: 750px;
+    margin: 0 auto;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.55);
+  }
+}

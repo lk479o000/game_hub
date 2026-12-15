@@ -1,0 +1,107 @@
+.bar {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  width: 100%;
+}
+
+.chip {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  padding: 6px 8px 6px 12px;
+  overflow: hidden;
+}
+
+.chipActive {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.2);
+  }
+}
+
+.accent {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+.topRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+.name {
+  font-size: 11px;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.you {
+  margin-left: 4px;
+  font-size: 8px;
+  color: #0b1020;
+  background: #f5c451;
+  border-radius: 4px;
+  padding: 0 3px;
+  line-height: 14px;
+}
+
+.crown {
+  margin-left: 4px;
+  font-size: 10px;
+  color: #f5c451;
+  line-height: 12px;
+}
+
+.bottomRow {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.meta {
+  font-size: 9px;
+  color: rgba(154, 167, 199, 0.85);
+}
+
+.score {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.scoreUnit {
+  font-size: 8px;
+  font-weight: 500;
+  opacity: 0.75;
+}

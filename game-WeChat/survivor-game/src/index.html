@@ -10,14 +10,6 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
     <title>Survivor</title>
     <script>
-      (function() {
-        var html = document.documentElement;
-        html.style.fontSize = '18px';
-        Object.defineProperty(html.style, 'fontSize', {
-          get: function() { return '18px'; },
-          set: function() { /* ignore flexible.js */ }
-        });
-      })();
       <%= htmlWebpackPlugin.options.script %>
     </script>
   </head>

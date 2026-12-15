@@ -38,6 +38,10 @@ export class TicTacToeGame implements GameBase {
   private boundHandleClick: ((e: MouseEvent) => void) | null = null;
   private boundHandleTouch: ((e: TouchEvent) => void) | null = null;
 
+  private aiTimer: ReturnType<typeof setTimeout> | null = null;
+  private aiPending = false;
+  private destroyed = false;
+
   init(container: HTMLElement): void {
     this.container = container;
     container.innerHTML = '';
@@ -135,6 +139,11 @@ export class TicTacToeGame implements GameBase {
     this.isPaused = false;
     this.isGameOver = false;
     this.score = 0;
+    this.aiPending = false;
+    if (this.aiTimer !== null) {
+      clearTimeout(this.aiTimer);
+      this.aiTimer = null;
+    }
 
     // 清空格子
     for (const cell of this.cells) {
@@ -151,13 +160,30 @@ export class TicTacToeGame implements GameBase {
   pause(): void {
     if (!this.isPlaying || this.isGameOver) return;
     this.isPaused = true;
+    if (this.aiTimer !== null) {
+      clearTimeout(this.aiTimer);
+      this.aiTimer = null;
+      this.aiPending = true;
+    }
   }
 
   resume(): void {
+    if (!this.isPaused) return;
     this.isPaused = false;
+    if (this.aiPending) {
+      this.aiPending = false;
+      if (this.gameState === 'playing' && this.currentPlayer === 'O') {
+        this.scheduleAiMove();
+      }
+    }
   }
 
   destroy(): void {
+    this.destroyed = true;
+    if (this.aiTimer !== null) {
+      clearTimeout(this.aiTimer);
+      this.aiTimer = null;
+    }
     if (this.boundHandleClick && this.boardEl) {
       this.boardEl.removeEventListener('click', this.boundHandleClick);
     }
@@ -211,10 +237,17 @@ export class TicTacToeGame implements GameBase {
     // AI 回合
     this.currentPlayer = 'O';
     this.updateStatus('AI 思考中...');
+    this.scheduleAiMove();
+  }
 
+  private scheduleAiMove(): void {
+    if (this.aiTimer !== null) {
+      clearTimeout(this.aiTimer);
+    }
     // 延迟一下让玩家看到
-    setTimeout(() => {
-      if (this.gameState !== 'playing') return;
+    this.aiTimer = setTimeout(() => {
+      this.aiTimer = null;
+      if (this.destroyed || this.gameState !== 'playing') return;
       const aiMove = this.getBestMove();
       if (aiMove >= 0) {
         this.makeMove(aiMove, 'O');

@@ -29,10 +29,12 @@ const Game: React.FC = () => {
   }, [level, startGame]);
 
   // 胜利跳转结果页
+  // 必须 replace：这局已经结算，留在栈里等于留一块死棋盘，
+  // 结果页「再玩一次」再 redirectTo 回来时，用户点返回会掉到那局已结束的旧棋盘上
   useEffect(() => {
     if (gameStatus === 'won') {
       const timer = setTimeout(() => {
-        Taro.navigateTo({
+        Taro.redirectTo({
           url: `/pages/result/index?status=${gameStatus}&moves=${moves}&level=${level}`,
         });
       }, 800);

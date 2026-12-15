@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import { GameState, ResultData } from '../types';
 import { getLevelConfig, getTotalLevels } from '../utils/config/levels';
+import { gameEngine } from '../utils/gameEngine';
 
 interface GameStoreState extends GameState {
   completedLevels: Map<number, ResultData>;
   waveBonusGold: number;
   towersPlaced: number;
+  prePauseStatus: GameState['status'] | null;
 
   startGame: (levelId: number) => void;
   pauseGame: () => void;
@@ -19,7 +21,6 @@ interface GameStoreState extends GameState {
   loseLife: (amount: number) => void;
   addKill: () => void;
   addScore: (amount: number) => void;
-  tickTime: (dt: number) => void;
 
   startWave: () => void;
   completeWave: (bonusGold: number) => void;
@@ -43,12 +44,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   gold: 0,
   score: 0,
   kills: 0,
-  gameTime: 0,
   speed: 1,
   isPaused: false,
   completedLevels: new Map(),
   waveBonusGold: 0,
   towersPlaced: 0,
+  prePauseStatus: null,
 
   startGame: (levelId) => {
     const config = getLevelConfig(levelId);
@@ -63,16 +64,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       gold: config.initialGold,
       score: 0,
       kills: 0,
-      gameTime: 0,
       speed: 1,
       isPaused: false,
       waveBonusGold: 0,
       towersPlaced: 0,
+      prePauseStatus: null,
     });
   },
 
-  pauseGame: () => set({ isPaused: true, status: 'paused' }),
-  resumeGame: () => set({ isPaused: false, status: 'playing' }),
+  pauseGame: () => set((s) => ({ isPaused: true, status: 'paused', prePauseStatus: s.status === 'paused' ? s.prePauseStatus : s.status })),
+  resumeGame: () => set((s) => ({ isPaused: false, status: s.prePauseStatus ?? 'playing', prePauseStatus: null })),
   setStatus: (status) => set({ status }),
   setSpeed: (speed) => set({ speed }),
 
@@ -98,7 +99,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   addKill: () => set((s) => ({ kills: s.kills + 1, score: s.score + 10 })),
   addScore: (amount) => set((s) => ({ score: s.score + amount })),
-  tickTime: (dt) => set((s) => ({ gameTime: s.gameTime + dt })),
 
   startWave: () => {
     set({ status: 'playing', currentWave: get().currentWave + 1 });
@@ -129,7 +129,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       score: state.score + state.lives * 50,
       gold: state.gold,
       kills: state.kills,
-      time: Math.floor(state.gameTime),
+      // 引擎自己累计的对局时间：墙钟秒表在后台会被限流，2 倍速下也会多算一倍
+      time: Math.floor(gameEngine.getGameTime()),
       towersPlaced: state.towersPlaced,
     };
     set((s) => ({
@@ -141,6 +142,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   loseGame: () => {
     const state = get();
+    if (state.status === 'lost') return;
+    gameEngine.pause();
     const result: ResultData = {
       levelId: state.currentLevel,
       result: 'lose',
@@ -148,7 +151,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       score: state.score,
       gold: state.gold,
       kills: state.kills,
-      time: Math.floor(state.gameTime),
+      time: Math.floor(gameEngine.getGameTime()),
       towersPlaced: state.towersPlaced,
     };
     set((s) => ({

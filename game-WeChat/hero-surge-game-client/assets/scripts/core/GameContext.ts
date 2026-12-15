@@ -40,6 +40,7 @@ readonly talent = new TalentManager()
 
   battleRoot: Node | null = null
   heroNode: Node | null = null
+  private destroyed = false
   static arenaHomingTarget: { x: number; y: number } | null = null
 
   private constructor() {
@@ -49,7 +50,8 @@ readonly talent = new TalentManager()
     this.hit = new HitSystem(this.hero)
     this.pickups = new PickupItem()
     this.drop = new DropManager(this.pickups, this.hero)
-    this.collision = new CollisionManager(this.bullets, this.enemies, this.hero, this.hit, this.drop, this.pickups)
+    this.pickups.setCollectHandler((type, value, pos) => this.drop.onPickupCollected(type, value, pos))
+    this.collision = new CollisionManager(this.bullets, this.enemies, this.hero, this.hit)
     this.spawn = new SpawnManager(this.enemies)
     this.skills.setEnemyManager(this.enemies)
     this.skills.setHeroController(this.hero)
@@ -86,8 +88,11 @@ readonly talent = new TalentManager()
   }
 
   destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
     this.bullets.reset()
     this.enemies.reset()
+    this.collision.reset()
     this.spawn.reset()
     this.hit.reset()
     this.hero.reset()

@@ -16,9 +16,12 @@ export interface BossConfig {
   minionCountPhase2: number
   minionCountPhase3: number
   style: 'balanced' | 'spiral' | 'fan' | 'ring'
-  specialAbility: 'none' | 'root' | 'lava_pool' | 'freeze_breath' | 'shadow_veil' | 'lightning_storm'
+  specialAbility: 'none' | 'root' | 'lava_pool' | 'freeze_breath' | 'shadow_veil' | 'lightning_storm' | 'tidal_wave'
   abilityCooldown: number
 }
+
+/** 关卡专属精英词条：只影响该关精英怪的行为，用来拉开结构相近的关卡差异 */
+export type EliteModifier = 'none' | 'shadow_rush' | 'thunder_charge'
 
 export interface StageConfig {
   stage: number
@@ -32,6 +35,7 @@ export interface StageConfig {
   diamondDropBase: number
   baseSpeedBonusTime: number
   boss: BossConfig
+  eliteModifier?: EliteModifier
 }
 
 type SpawnGroup = { type: string; count: number }[][]
@@ -47,7 +51,7 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'fast', count: 4 }, { type: 'normal', count: 2 }],
     [{ type: 'normal', count: 6 }],
     [{ type: 'tank', count: 2 }, { type: 'normal', count: 4 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
   2: [
     [{ type: 'normal', count: 4 }, { type: 'fast', count: 2 }],
@@ -61,7 +65,7 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'fast', count: 4 }, { type: 'tank', count: 2 }, { type: 'shooter', count: 2 }],
     [{ type: 'normal', count: 6 }, { type: 'fast', count: 3 }],
     [{ type: 'elite', count: 2 }, { type: 'normal', count: 3 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
   3: [
     [{ type: 'fast', count: 5 }],
@@ -72,11 +76,10 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'splitter', count: 2 }, { type: 'chaser', count: 2 }],
     [{ type: 'tank', count: 2 }, { type: 'shooter', count: 2 }],
     [{ type: 'fast', count: 6 }, { type: 'splitter', count: 1 }],
-    [{ type: 'elite', count: 2 }, { type: 'tank', count: 2 }],
     [{ type: 'fast', count: 5 }, { type: 'chaser', count: 2 }],
     [{ type: 'elite', count: 2 }, { type: 'tank', count: 2 }, { type: 'shooter', count: 2 }],
     [{ type: 'splitter', count: 3 }, { type: 'healer', count: 1 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
   4: [
     [{ type: 'chaser', count: 2 }],
@@ -91,22 +94,18 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'bomber', count: 2 }, { type: 'shooter', count: 2 }],
     [{ type: 'shooter', count: 3 }, { type: 'elite', count: 2 }],
     [{ type: 'fast', count: 5 }, { type: 'shooter', count: 3 }, { type: 'tank', count: 2 }],
-    [{ type: 'elite', count: 3 }, { type: 'shooter', count: 2 }],
     [{ type: 'splitter', count: 3 }, { type: 'fast', count: 4 }],
-    [{ type: 'fast', count: 7 }, { type: 'elite', count: 2 }],
     [{ type: 'tank', count: 4 }, { type: 'shooter', count: 3 }, { type: 'elite', count: 1 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
   5: [
     [{ type: 'chaser', count: 3 }, { type: 'fast', count: 4 }],
     [{ type: 'elite', count: 2 }, { type: 'chaser', count: 3 }],
     [{ type: 'tank', count: 4 }, { type: 'shooter', count: 3 }],
     [{ type: 'bomber', count: 2 }, { type: 'fast', count: 4 }],
-    [{ type: 'fast', count: 7 }, { type: 'elite', count: 2 }],
     [{ type: 'shooter', count: 3 }, { type: 'tank', count: 3 }, { type: 'healer', count: 1 }],
     [{ type: 'splitter', count: 3 }, { type: 'fast', count: 3 }],
     [{ type: 'elite', count: 3 }, { type: 'fast', count: 5 }],
-    [{ type: 'normal', count: 8 }, { type: 'shooter', count: 4 }],
     [{ type: 'mine_layer', count: 1 }, { type: 'fast', count: 5 }],
     [{ type: 'tank', count: 4 }, { type: 'elite', count: 2 }],
     [{ type: 'fast', count: 5 }, { type: 'shooter', count: 4 }, { type: 'elite', count: 2 }],
@@ -114,7 +113,7 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'elite', count: 4 }, { type: 'tank', count: 3 }],
     [{ type: 'shooter', count: 5 }, { type: 'fast', count: 5 }],
     [{ type: 'fast', count: 8 }, { type: 'elite', count: 3 }, { type: 'shooter', count: 3 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
   6: [
     [{ type: 'elite', count: 3 }, { type: 'chaser', count: 3 }],
@@ -132,10 +131,9 @@ const STAGE_WAVE_TEMPLATES: Record<number, SpawnGroup> = {
     [{ type: 'splitter', count: 4 }, { type: 'bomber', count: 2 }],
     [{ type: 'elite', count: 5 }, { type: 'fast', count: 5 }],
     [{ type: 'tank', count: 5 }, { type: 'shooter', count: 4 }, { type: 'elite', count: 3 }],
-    [{ type: 'mine_layer', count: 2 }, { type: 'bomber', count: 3 }],
     [{ type: 'fast', count: 10 }, { type: 'elite', count: 4 }],
     [{ type: 'shooter', count: 6 }, { type: 'tank', count: 4 }, { type: 'elite', count: 3 }],
-    [{ type: 'boss' }],
+    [{ type: 'boss', count: 1 }],
   ],
 }
 
@@ -184,19 +182,21 @@ export class StageConfigManager {
       stage: 4, name: '暗影', bgKey: 'bg_shadow', bgmKey: 'bgm_shadow',
       totalWaves: 15, elementDistribution: { none: 30, fire: 0, ice: 0, shadow: 50, thunder: 0, water: 0, light: 20 },
       waves: generateWaves(4, 15), goldDropBase: 18, diamondDropBase: 1.5, baseSpeedBonusTime: 90,
+      eliteModifier: 'shadow_rush',
       boss: { element: 'shadow', hpMultiplier: 1.4, damageMultiplier: 1.4, color: { r: 160, g: 100, b: 220 }, name: '暗影领主', minionType: 'shooter', minionCountPhase2: 2, minionCountPhase3: 3, style: 'ring', specialAbility: 'shadow_veil', abilityCooldown: 9 },
     },
     {
       stage: 5, name: '雷霆高原', bgKey: 'bg_thunder', bgmKey: 'bgm_thunder',
       totalWaves: 15, elementDistribution: { none: 30, fire: 0, ice: 0, shadow: 0, thunder: 50, water: 20, light: 0 },
       waves: generateWaves(5, 15), goldDropBase: 25, diamondDropBase: 2.0, baseSpeedBonusTime: 90,
+      eliteModifier: 'thunder_charge',
       boss: { element: 'thunder', hpMultiplier: 1.5, damageMultiplier: 1.3, color: { r: 255, g: 230, b: 80 }, name: '雷神霸王', minionType: 'elite', minionCountPhase2: 1, minionCountPhase3: 2, style: 'spiral', specialAbility: 'lightning_storm', abilityCooldown: 10 },
     },
     {
       stage: 6, name: '海洋圣域', bgKey: 'bg_ocean', bgmKey: 'bgm_ocean',
       totalWaves: 18, elementDistribution: { none: 0, fire: 0, ice: 0, shadow: 0, thunder: 30, water: 40, light: 30 },
       waves: generateWaves(6, 18), goldDropBase: 35, diamondDropBase: 3.0, baseSpeedBonusTime: 110,
-      boss: { element: 'water', hpMultiplier: 2.0, damageMultiplier: 1.5, color: { r: 100, g: 180, b: 255 }, name: '海神', minionType: 'elite', minionCountPhase2: 2, minionCountPhase3: 4, style: 'balanced', specialAbility: 'root', abilityCooldown: 8 },
+      boss: { element: 'water', hpMultiplier: 2.0, damageMultiplier: 1.5, color: { r: 100, g: 180, b: 255 }, name: '海神', minionType: 'elite', minionCountPhase2: 2, minionCountPhase3: 4, style: 'balanced', specialAbility: 'tidal_wave', abilityCooldown: 7 },
     },
   ]
 
@@ -223,7 +223,7 @@ export class StageConfigManager {
   }
 
   static readonly ENDLESS_ENEMY_POOL = ['normal', 'fast', 'tank', 'shooter', 'splitter', 'bomber', 'chaser', 'elite', 'laser', 'mine_layer', 'healer']
-  static readonly ENDLESS_ELEMENT_CYCLE: Record<number, import('../../config/GameConfig').ElementType> = {
+  static readonly ENDLESS_ELEMENT_CYCLE: Record<number, ElementType> = {
     0: 'none', 1: 'fire', 2: 'ice', 3: 'shadow', 4: 'thunder', 5: 'water', 6: 'light',
   }
 
@@ -253,7 +253,7 @@ export class StageConfigManager {
     return { wave, enemies, isBoss }
   }
 
-  static generateEndlessElementDistribution(waveIndex: number): Record<import('../../config/GameConfig').ElementType, number> {
+  static generateEndlessElementDistribution(waveIndex: number): Record<ElementType, number> {
     const primaryIdx = waveIndex % 7
     const primary = this.ENDLESS_ELEMENT_CYCLE[primaryIdx]
     const dist: Record<string, number> = { none: 0, fire: 0, ice: 0, shadow: 0, thunder: 0, water: 0, light: 0 }
@@ -262,6 +262,6 @@ export class StageConfigManager {
     const remaining = 20
     const others = Object.keys(dist).filter(k => k !== 'none' && k !== primary)
     dist[others[Math.floor(Math.random() * others.length)]] = remaining
-    return dist as Record<import('../../config/GameConfig').ElementType, number>
+    return dist as Record<ElementType, number>
   }
 }

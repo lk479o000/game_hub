@@ -1,4 +1,5 @@
 import React from 'react';
+import Taro from '@tarojs/taro';
 import { View } from '@tarojs/components';
 import { COLOR_MAP, LIQUID_HEIGHT } from '../../utils/levelConfig';
 import { Tube, isTubeComplete } from '../../utils/gameLogic';
@@ -31,8 +32,8 @@ const TubeView: React.FC<TubeViewProps> = ({ tube, tubeIndex, isSelected, capaci
               className={styles.liquid}
               style={{
                 backgroundColor: colorInfo?.color || '#ccc',
-                bottom: `${bottom}rpx`,
-                height: `${LIQUID_HEIGHT}rpx`,
+                bottom: Taro.pxTransform(bottom),
+                height: Taro.pxTransform(LIQUID_HEIGHT),
               }}
             />
           );

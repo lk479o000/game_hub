@@ -124,6 +124,9 @@ export class HeroController {
   private rageTimer = 0
 
   private onEnemyKilled = (enemy: import('../core/EnemyManager').EnemyData) => {
+    // 统一在这里计数，避免燃烧/连锁/召唤物击杀漏算
+    this.state.totalKills++
+    this.state.stageKills++
     const xpMap: Record<string, number> = {
       normal: 10, fast: 8, tank: 25, shooter: 12, elite: 40,
       splitter: 6, bomber: 15, mine_layer: 15, healer: 15, laser: 18, boss: 100,
@@ -132,7 +135,7 @@ export class HeroController {
     this.addXp(xp)
 
     if (this.state.heroType === 'warrior') {
-      this.heal(2)
+      this.healFlat(2)
     }
     if (this.state.heroType === 'assassin') {
       this.assassinSpeedTimer = 3
@@ -180,7 +183,7 @@ export class HeroController {
       this.state.runXpToNext = 50 + this.state.runLevel * 30
       eventBus.emit(GameEvent.HeroLevelUp, this.state.runLevel)
       const healAmt = Math.round(this.state.maxHp * 0.1)
-      this.heal(healAmt)
+      this.healFlat(healAmt)
     }
     if (this.state.runLevel >= 20) {
       this.state.runXp = 0
@@ -369,12 +372,16 @@ export class HeroController {
     return this.invincibleTimer > 0 || this.skillInvincibleTimer > 0
   }
 
+  grantInvincible(duration: number) {
+    this.invincibleTimer = duration
+  }
+
   get isDying(): boolean {
     return this.state.hp <= 0
   }
 
   takeDamage(amount: number) {
-    if (this.invincibleTimer > 0) return
+    if (this.invincibleTimer > 0 || this.skillInvincibleTimer > 0) return
     const guardLv = this.talentSpecials['guard'] ?? 0
     if (guardLv > 0) {
       amount = Math.max(1, Math.round(amount * (1 - guardLv * 0.05)))
@@ -417,7 +424,16 @@ export class HeroController {
   }
 
   heal(percent: number) {
+    // 死亡倒计时期间喝血/回血道具不应该让血量回到正数（否则会绕过广告复活流程）
+    if (this.state.hp <= 0) return
     this.state.hp = Math.min(this.state.maxHp, this.state.hp + Math.round(this.state.maxHp * percent / 100))
+    eventBus.emit(GameEvent.HeroHealed, this.state.hp)
+  }
+
+  healFlat(amount: number) {
+    if (amount <= 0 || this.state.hp <= 0) return
+    this.state.hp = Math.min(this.state.maxHp, this.state.hp + Math.round(amount))
+    eventBus.emit(GameEvent.HeroHealed, this.state.hp)
   }
 
   activateSkillShield() {
@@ -585,7 +601,7 @@ export class HeroController {
     const rageLv = this.talentSpecials['rage'] ?? 0
     const rageMult = this.rageTimer > 0 ? Math.max(0.4, 1 - rageLv * 0.1) : 1
     const runBonus = this.getRunLevelBonus()
-    const baseInterval = GAME_CONFIG.HERO_SHOOT_INTERVAL * this.state.fireRateMultiplier * runBonus.fireRateMult * speedMult * rageMult / (debuffMultiplier * bossSlowMultiplier)
+    const baseInterval = GAME_CONFIG.HERO_SHOOT_INTERVAL * this.state.fireRateMultiplier * this.state.synergyBonuses.fireRateMult * runBonus.fireRateMult * speedMult * rageMult / (debuffMultiplier * bossSlowMultiplier)
 
     for (let i = 0; i < WeaponConfig.SLOT_COUNT; i++) {
       const weapon = this.state.weaponSlots[i]
@@ -653,7 +669,8 @@ export class HeroController {
     const effectiveElement = weapon.element || this.state.bulletElement
     const effectiveHoming = this.state.hasHoming || weapon.special === 'homing' ? true : this.state.hasHoming
     const runBonus = this.getRunLevelBonus()
-    const baseDmg = Math.round(this.state.attackDamage * weapon.damage * runBonus.dmgMult)
+    const elementMult = effectiveElement !== 'none' ? this.state.synergyBonuses.elementDmgMult : 1
+    const baseDmg = Math.round(this.state.attackDamage * weapon.damage * runBonus.dmgMult * elementMult)
     let hadCrit = false
 
     for (const angle of angles) {
@@ -734,16 +751,12 @@ export class HeroController {
     }
     if (minDist < 500 * 500) {
       eventBus.emit(GameEvent.CompanionAttack)
-      const dmg = this.state.companion.damage
-      const killed = this.enemyManager.takeDamage(nearest, dmg)
+      const dmg = Math.round(this.state.companion.damage * this.state.synergyBonuses.companionDmgMult)
+      this.enemyManager.takeDamage(nearest, dmg)
       eventBus.emit(GameEvent.DamageNumber, dmg, {
         x: nearest.node.position.x,
         y: nearest.node.position.y,
       })
-      if (killed) {
-        this.state.totalKills++
-        this.state.stageKills++
-      }
     }
   }
 
@@ -763,7 +776,7 @@ export class HeroController {
       case 'bullet_add': this.state.bulletCount = Math.min(this.state.bulletCount + item.value, GAME_CONFIG.MAX_BULLET_COUNT); break
       case 'hero_upgrade':
         this.state.attackLevel = Math.min(this.state.attackLevel + 1, HeroConfig.LEVEL_MULTIPLIERS.length)
-        this.state.attackDamage = GAME_CONFIG.HERO_DEFAULT_ATTACK + Math.max(0, this.state.attackLevel - 1) * 2
+        this.state.attackDamage += 2
         break
       case 'pierce_add': this.state.pierceCount += scaledValue; break
       case 'shield_add': this.state.shieldCount = Math.min(this.state.shieldCount + scaledValue, this.state.maxShieldCount); break
@@ -972,7 +985,9 @@ export class HeroController {
     this.state = this.createDefaultState()
     this.state.weaponTimers = [0, 0]
     this.invincibleTimer = 0
-    this.heroNode?.setPosition(this.state.position)
+    // 切场景时 GameEntry.onDestroy 会走到这儿，那时节点的局部坐标已被释放，
+    // 再 setPosition 就是空指针异常，会把整条场景切换打断在 Result 之前
+    if (this.heroNode?.isValid) this.heroNode.setPosition(this.state.position)
     this.animator.setElementColor(null)
   }
 }

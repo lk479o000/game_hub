@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import Taro from '@tarojs/taro';
 import { View } from '@tarojs/components';
 import { BoardItem, getBoardDimensions } from '../../utils/gameLogic';
 import { CELL_SIZE } from '../../utils/levelConfig';
@@ -26,8 +27,8 @@ const GameBoard: React.FC<GameBoardProps> = ({ items, onItemTap }) => {
       <View
         className={styles.board}
         style={{
-          width: `${dimensions.width}rpx`,
-          height: `${dimensions.height}rpx`,
+          width: Taro.pxTransform(dimensions.width),
+          height: Taro.pxTransform(dimensions.height),
         }}
       >
         {sortedItems.map(item => (

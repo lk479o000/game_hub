@@ -50,7 +50,11 @@ export function getLootById(id: string): LootItem | undefined {
 }
 
 export function getRandomLoot(count = 3): LootItem[] {
-  const shuffled = [...LOOT_POOL].sort(() => Math.random() - 0.5);
+  const shuffled = [...LOOT_POOL];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
   return shuffled.slice(0, count);
 }
 
@@ -59,52 +63,78 @@ export function getLootForChest(index: number): string {
   return ids[index % ids.length];
 }
 
+export const DEFAULT_STATS: PlayerStats = {
+  squadCount: 3,
+  attackSpeed: 4,
+  bulletDamage: 12,
+  bridgeHp: 100,
+  bridgeMaxHp: 100,
+};
+
+// 关卡布局按关卡号取种子：同一关每次进入内容一致，难度才可校准，历史星级才有意义
+function seededRand(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 宝箱只在"入场(半屏)→ 滑过枪口(0.88 屏高)"这一段可打，可打时间 = 0.38*H / 滚动速度。
+// 高等级滚动快、窗口短，血量必须跟着窗口缩；按关卡线性加价会让第一个宝箱开不出，
+// 掉落经济断链，后面全是打不动的僵尸群，这一关直接变成不可通关。
+function chestHpBase(level: number) {
+  const windowSec = (0.38 * 667) / (55 + level * 3);
+  const baseDps = DEFAULT_STATS.squadCount * DEFAULT_STATS.bulletDamage * DEFAULT_STATS.attackSpeed;
+  return Math.round(baseDps * windowSec * 0.45);
+}
+
 function buildSegments(level: number): LevelSegment[] {
   const segments: LevelSegment[] = [];
   const count = 8 + level * 2;
+  const rand = seededRand(level * 7919 + 13);
+  const badBudget = Math.max(1, Math.floor(count * 0.18));
+  let gateNo = 0;
+  let badSeen = 0;
 
   for (let i = 0; i < count; i++) {
     const at = 400 + i * (320 - level * 8);
     const seg: LevelSegment = { at };
 
-    // 左侧宝箱
+    // 左侧宝箱：血量必须在宝箱滑出屏幕前打得掉，否则掉落经济断链
     if (i % 2 === 0) {
       seg.chests = [{
         offsetY: 0,
-        hp: Math.round(800 * Math.pow(1.35, level - 1) * (1 + i * 0.15)),
+        hp: Math.round(chestHpBase(level) * (0.8 + (i / count) * 1.6)),
         lootId: getLootForChest(i),
       }];
     }
 
-    // 右侧门 - 好坏交替，越往后坏门越多
+    // 中间门：开局三个门先给增益，惩罚门晚些出现并且限量，玩家才有"要不要撞"的余地
     if (i % 3 !== 1) {
-      const isGood = Math.random() > 0.35 + level * 0.03;
+      gateNo++;
+      const isGood = gateNo <= 3 || badSeen >= badBudget || rand() > 0.3 + level * 0.01;
       if (isGood) {
-        const mult = [2, 3, 5, 10][Math.floor(Math.random() * Math.min(4, 1 + Math.floor(level / 3)))];
-        seg.gates = [{
-          offsetY: 40,
-          stat: Math.random() > 0.5 ? 'attackSpeed' : 'bulletDamage',
-          op: 'multiply',
-          value: mult,
-          label: `x${mult}`,
-        }];
+        const mult = [2, 3, 5, 10][Math.floor(rand() * Math.min(4, 1 + Math.floor(level / 3)))];
+        const stat: 'attackSpeed' | 'bulletDamage' = rand() > 0.5 ? 'attackSpeed' : 'bulletDamage';
+        seg.gates = [{ offsetY: 40, stat, op: 'multiply', value: mult, label: `x${mult}` }];
       } else {
-        const div = [2, 3, 5, 9][Math.floor(Math.random() * Math.min(4, 1 + Math.floor(level / 4)))];
-        seg.gates = [{
-          offsetY: 40,
-          stat: 'attackSpeed',
-          op: 'divide',
-          value: div,
-          label: `÷${div}`,
-        }];
+        badSeen++;
+        const late = i > count * 0.5;
+        const div = late ? [2, 3][Math.floor(rand() * Math.min(2, 1 + Math.floor(level / 6)))] : 2;
+        const stat: 'attackSpeed' | 'bulletDamage' = i % 2 === 0 ? 'attackSpeed' : 'bulletDamage';
+        seg.gates = [{ offsetY: 40, stat, op: 'divide', value: div, label: `÷${div}` }];
       }
     }
 
-    // 僵尸群
-    if (i > 1 && i % 2 === 1) {
+    // 僵尸群：与倍增门错开段落，玩家才能自主决定是否开火撞门
+    if (i > 1 && i % 3 === 1) {
       seg.enemies = [{
         offsetY: 120,
-        count: 2 + Math.floor(level / 2) + (i % 3),
+        count: 2 + Math.floor(level / 3) + (i % 4),
       }];
     }
 
@@ -121,10 +151,10 @@ export const LEVELS: LevelConfig[] = Array.from({ length: 20 }, (_, i) => {
     name: `第${level}关`,
     scrollDistance: 2800 + level * 400,
     scrollSpeed: 55 + level * 3,
-    chestHpBase: 800 * Math.pow(1.3, level - 1),
-    enemyHp: 30 + level * 15,
-    enemyDamage: 8 + level * 2,
-    enemySpeed: 40 + level * 4,
+    chestHpBase: chestHpBase(level),
+    enemyHp: 25 + level * 4,
+    enemyDamage: 5 + level,
+    enemySpeed: 28 + level * 1.2,
     segments: buildSegments(level),
   };
 });
@@ -132,14 +162,6 @@ export const LEVELS: LevelConfig[] = Array.from({ length: 20 }, (_, i) => {
 export function getLevelConfig(levelId: number): LevelConfig | undefined {
   return LEVELS.find((l) => l.levelId === levelId);
 }
-
-export const DEFAULT_STATS: PlayerStats = {
-  squadCount: 3,
-  attackSpeed: 4,
-  bulletDamage: 12,
-  bridgeHp: 100,
-  bridgeMaxHp: 100,
-};
 
 export function applyMetaBonus(stats: PlayerStats, bonus: { damage: number; speed: number; hp: number }): PlayerStats {
   return {

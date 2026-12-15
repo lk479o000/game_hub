@@ -282,10 +282,14 @@ export class SnakeGame implements GameBase {
       return;
     }
 
-    // 检查自身碰撞
-    if (this.snake.some(seg => seg.x === newHead.x && seg.y === newHead.y)) {
-      this.endGame();
-      return;
+    // 检查自身碰撞（非进食帧蛇尾会移走，排除末段）
+    const willGrow = newHead.x === this.food.x && newHead.y === this.food.y;
+    const checkLength = willGrow ? this.snake.length : this.snake.length - 1;
+    for (let i = 0; i < checkLength; i++) {
+      if (this.snake[i].x === newHead.x && this.snake[i].y === newHead.y) {
+        this.endGame();
+        return;
+      }
     }
 
     // 移动蛇

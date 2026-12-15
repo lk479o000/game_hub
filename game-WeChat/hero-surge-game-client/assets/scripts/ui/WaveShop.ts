@@ -42,18 +42,56 @@ export class WaveShop extends Component {
     eventBus.on(GameEvent.EnemyKilled, this.onEnemyKilled)
   }
 
+  /**
+   * 商店节奏：普通关每关固定 2 次（1/3、2/3 处），末波直接进结算不再弹；
+   * 无尽模式每 3 波一次。原来每波都弹，单关要停 10~18 次，太碎
+   */
+  private shouldOpenShop(wave: number): boolean {
+    if (wave <= 0) return false
+    const total = GameContext.get().spawn.getTotalWaves()
+    if (total <= 0) return wave % 3 === 0
+    if (wave >= total) return false
+    const first = Math.max(1, Math.round(total / 3))
+    const second = Math.max(first + 1, Math.round((total * 2) / 3))
+    return wave === first || wave === second
+  }
+
   private onWaveEnd = () => {
+    const ctx = GameContext.get()
+    const wave = ctx.spawn.getCurrentWave()
+    if (!this.shouldOpenShop(wave)) return
+    // 场上已清空当场结算；否则等击杀事件清场
+    if (ctx.enemies.getAliveCount() === 0) {
+      this.openShop()
+      return
+    }
     this.awaitingClear = true
+    // 下一波 2s 后就会开始刷怪：最多等 2.2s，等不到清场也按节奏弹出，
+    // 保证每关固定 2 次的成长选择不会因为残怪跨波而丢失
+    this.scheduleOnce(this.onShopDeadline, 2.2)
+  }
+
+  private onShopDeadline = () => {
+    if (!this.awaitingClear) return
+    this.openShop()
   }
 
   private onEnemyKilled = () => {
     if (!this.awaitingClear) return
     const ctx = GameContext.get()
-    if (!ctx.spawn.isWaveInProgress() && ctx.enemies.getAliveCount() === 0) {
-      this.awaitingClear = false
-      eventBus.emit(GameEvent.PauseGame)
-      this.showShop()
+    if (ctx.enemies.getAliveCount() === 0) {
+      this.openShop()
     }
+  }
+
+  private openShop() {
+    this.awaitingClear = false
+    this.pendingShopWave = 0
+    if (this.overlay) return
+    // 死亡倒计时期间别弹商店，否则 PauseGame 会冻结复活倒计时
+    if (GameContext.get().hero.state.hp <= 0) return
+    eventBus.emit(GameEvent.PauseGame)
+    this.showShop()
   }
 
   private generateStock(): { item: RarityItem; price: number }[] {
@@ -74,19 +112,19 @@ export class WaveShop extends Component {
     this.stocks = this.generateStock()
     this.slotNodes = []
 
-    const overlay = PlaceholderFactory.createColoredNode('shop_overlay', 450, 750, new Color(0, 0, 0, 160))
+    const overlay = PlaceholderFactory.createColoredNode('shop_overlay', 750, 1334, new Color(0, 0, 0, 160))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 50))
     this.overlay = overlay
 
-    const panel = PlaceholderFactory.createColoredNode('shop_panel', 320, 420, new Color(10, 10, 35, 240))
+    const panel = PlaceholderFactory.createColoredNode('shop_panel', 520, 520, new Color(10, 10, 35, 240))
     panel.setParent(overlay)
-    panel.setPosition(v3(0, 20, 1))
+    panel.setPosition(v3(0, 0, 1))
     this.panel = panel
 
     const titleN = new Node('Title')
     titleN.setParent(panel)
-    titleN.setPosition(v3(0, 190, 1))
+    titleN.setPosition(v3(0, 230, 1))
     const titleL = titleN.addComponent(Label)
     titleL.fontSize = 22
     titleL.lineHeight = 30
@@ -96,7 +134,7 @@ export class WaveShop extends Component {
 
     const goldN = new Node('Gold')
     goldN.setParent(panel)
-    goldN.setPosition(v3(0, 165, 1))
+    goldN.setPosition(v3(0, 200, 1))
     const goldL = goldN.addComponent(Label)
     goldL.fontSize = 14
     goldL.lineHeight = 18
@@ -109,7 +147,7 @@ export class WaveShop extends Component {
 
     const refreshBg = PlaceholderFactory.createColoredNode('refresh_btn', 130, 30, new Color(60, 80, 60, 230))
     refreshBg.setParent(panel)
-    refreshBg.setPosition(v3(85, 128, 1))
+    refreshBg.setPosition(v3(160, 230, 1))
     const refreshBtn = refreshBg.addComponent(Button)
     const refreshLbl = refreshBg.addComponent(Label)
     refreshLbl.fontSize = 12
@@ -121,10 +159,11 @@ export class WaveShop extends Component {
     refreshBtn.node.on(Button.EventType.CLICK, () => {
       this.onRefresh()
     })
+    PlaceholderFactory.addPressFeedback(refreshBg)
 
     const continueBg = PlaceholderFactory.createColoredNode('continue_btn', 160, 40, new Color(40, 60, 100, 230))
     continueBg.setParent(panel)
-    continueBg.setPosition(v3(0, -180, 1))
+    continueBg.setPosition(v3(0, -210, 1))
     const continueBtn = continueBg.addComponent(Button)
     const continueLbl = continueBg.addComponent(Label)
     continueLbl.fontSize = 18
@@ -136,6 +175,7 @@ export class WaveShop extends Component {
     continueBtn.node.on(Button.EventType.CLICK, () => {
       this.closeShop()
     })
+    PlaceholderFactory.addPressFeedback(continueBg)
 
     panel.setScale(v3(0.3, 0.3, 1))
     tween(panel).to(0.25, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start()
@@ -155,7 +195,7 @@ export class WaveShop extends Component {
       const canAfford = ctx.hero.state.runGold >= price
 
       const slotBg = PlaceholderFactory.createColoredNode(
-        `slot_${i}`, 290, 62,
+        `slot_${i}`, 460, 62,
         canAfford ? new Color(30, 30, 50, 200) : new Color(20, 20, 30, 200),
       )
       slotBg.setParent(this.panel)
@@ -165,7 +205,7 @@ export class WaveShop extends Component {
 
       const rlbl = new Node('rarity')
       rlbl.setParent(slotBg)
-      rlbl.setPosition(v3(-130, 18, 1))
+      rlbl.setPosition(v3(-200, 18, 1))
       const rl = rlbl.addComponent(Label)
       rl.fontSize = 10
       rl.lineHeight = 14
@@ -175,7 +215,7 @@ export class WaveShop extends Component {
 
       const nameN = new Node('name')
       nameN.setParent(slotBg)
-      nameN.setPosition(v3(-130, -4, 1))
+      nameN.setPosition(v3(-200, -4, 1))
       const nl = nameN.addComponent(Label)
       nl.fontSize = 13
       nl.lineHeight = 18
@@ -184,7 +224,7 @@ export class WaveShop extends Component {
 
       const priceN = new Node('price')
       priceN.setParent(slotBg)
-      priceN.setPosition(v3(60, 6, 1))
+      priceN.setPosition(v3(110, 6, 1))
       const pl = priceN.addComponent(Label)
       pl.fontSize = 14
       pl.lineHeight = 18
@@ -194,7 +234,7 @@ export class WaveShop extends Component {
 
       const buyBg = PlaceholderFactory.createColoredNode(`buy_${i}`, 52, 22, new Color(60, 130, 60, 230))
       buyBg.setParent(slotBg)
-      buyBg.setPosition(v3(120, 0, 1))
+      buyBg.setPosition(v3(190, 0, 1))
       const buyLabel = buyBg.addComponent(Label)
       buyLabel.fontSize = 11
       buyLabel.lineHeight = 15
@@ -207,6 +247,7 @@ export class WaveShop extends Component {
         buyBg.addComponent(Button).node.on(Button.EventType.CLICK, () => {
           this.buyItem(i)
         })
+        PlaceholderFactory.addPressFeedback(buyBg)
       }
     }
   }

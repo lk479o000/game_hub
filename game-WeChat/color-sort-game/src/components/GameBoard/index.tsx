@@ -12,8 +12,8 @@ interface GameBoardProps {
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({ tubes, selectedTube, capacity, onTubeTap }) => {
-  // 计算每行试管数（最多7个一行）
-  const maxPerRow = 7;
+  // 计算每行试管数（最多6个一行，750rpx 设计下 7 个会超出内容宽度）
+  const maxPerRow = 6;
   const rows: Tube[][] = [];
   for (let i = 0; i < tubes.length; i += maxPerRow) {
     rows.push(tubes.slice(i, i + maxPerRow));

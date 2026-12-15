@@ -31,18 +31,18 @@ export class WeaponSelectPanel extends Component {
     if (!def) return
     eventBus.emit(GameEvent.PauseGame)
 
-    const overlay = PlaceholderFactory.createColoredNode('weapon_select_overlay', 450, 750, new Color(0, 0, 0, 180))
+    const overlay = PlaceholderFactory.createColoredNode('weapon_select_overlay', 750, 1334, new Color(0, 0, 0, 180))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 100))
     this.overlay = overlay
 
-    const panel = PlaceholderFactory.createColoredNode('weapon_select_panel', 300, 280, new Color(10, 10, 40, 240))
+    const panel = PlaceholderFactory.createColoredNode('weapon_select_panel', 460, 340, new Color(10, 10, 40, 240))
     panel.setParent(overlay)
-    panel.setPosition(v3(0, 20, 1))
+    panel.setPosition(v3(0, 0, 1))
 
     const titleN = new Node('Title')
     titleN.setParent(panel)
-    titleN.setPosition(v3(0, 120, 1))
+    titleN.setPosition(v3(0, 145, 1))
     const tl = titleN.addComponent(Label)
     tl.fontSize = 18
     tl.lineHeight = 26
@@ -52,7 +52,7 @@ export class WeaponSelectPanel extends Component {
 
     const descN = new Node('Desc')
     descN.setParent(panel)
-    descN.setPosition(v3(0, 95, 1))
+    descN.setPosition(v3(0, 112, 1))
     const dl = descN.addComponent(Label)
     dl.fontSize = 12
     dl.lineHeight = 18
@@ -62,7 +62,7 @@ export class WeaponSelectPanel extends Component {
 
     const promptN = new Node('Prompt')
     promptN.setParent(panel)
-    promptN.setPosition(v3(0, 70, 1))
+    promptN.setPosition(v3(0, 88, 1))
     const pl = promptN.addComponent(Label)
     pl.fontSize = 11
     pl.lineHeight = 16
@@ -70,7 +70,7 @@ export class WeaponSelectPanel extends Component {
     pl.color = new Color(200, 200, 200, 255)
     pl.string = '选择一个武器槽替换（点击槽位）'
 
-    let y = 30
+    let y = 40
     for (let i = 0; i < WeaponConfig.SLOT_COUNT; i++) {
       const slot = slots[i]
       const label = slot?.label ?? '空'
@@ -91,6 +91,7 @@ export class WeaponSelectPanel extends Component {
         eventBus.emit(GameEvent.DamageNumber, `替换: ${def.label}`, ctx.hero.state.position)
         this.close()
       })
+      PlaceholderFactory.addPressFeedback(bg)
     }
 
     const discardBg = PlaceholderFactory.createColoredNode('discard', 200, 32, new Color(100, 60, 60, 230))
@@ -107,6 +108,7 @@ export class WeaponSelectPanel extends Component {
       eventBus.emit(GameEvent.ResumeGame)
       this.close()
     })
+    PlaceholderFactory.addPressFeedback(discardBg)
 
     panel.setScale(v3(0.3, 0.3, 1))
     tween(panel).to(0.25, { scale: v3(1, 1, 1) }, { easing: 'backOut' }).start()

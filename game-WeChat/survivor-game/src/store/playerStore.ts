@@ -7,6 +7,7 @@ import Taro from '@tarojs/taro';
 import { CharacterStats } from '../types/game';
 import { UPGRADES, getUpgradeConfig, getUpgradeCost } from '../config/upgrades';
 import { getChallengeConfig } from '../config/challenges';
+import { getStageConfig } from '../config/stages';
 
 const STORAGE_KEY = 'survivor_player_data';
 
@@ -193,7 +194,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const stageNum = parseInt(parts[1]);
     const nextStage = `${parts[0]}-${String(stageNum + 1).padStart(2, '0')}`;
     const highest = get().highestStage;
-    const newHighest = !existing || stageId === highest ? nextStage : highest;
+    // 通关每章第 20 关时 nextStage 并不存在，推进过去会写入一个查不到配置的关卡号
+    const newHighest = (!existing || stageId === highest) && getStageConfig(nextStage) ? nextStage : highest;
 
     set({
       stageProgress: newProgress,

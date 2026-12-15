@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, Canvas, TouchEvent } from '@tarojs/components';
+import { View, Text, Canvas, ITouchEvent } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
 import { useGameStore } from '../../store/gameStore';
 import { usePlayerStore } from '../../store/playerStore';
@@ -11,6 +11,62 @@ import { buildCombatLoadout } from '../../utils/combatStats';
 import { SkillConfig, GameStatus, PowerUpConfig, Weapon } from '../../types/game';
 import { getWeaponConfig, getRarityColor } from '../../config/weapons';
 import styles from './index.module.scss';
+
+interface MouseEventLike {
+  clientX: number;
+  clientY: number;
+  button?: number;
+  preventDefault: () => void;
+}
+
+const HUD_EXP_TOP = 48;
+const HUD_WAVE_TOP = 68;
+const HUD_BOTTOM = 100;
+
+// H5 桌面浏览器上 100vw 会把战场拉成 1100+ px 的横条，怪物密度和走位距离都变形。
+// scss 里写 max-width 会被 pxtransform 换成 rem（430px→11.47rem，基准只有 18px），
+// 所以限宽必须走内联样式用真实像素；手机宽度本来就不超过 430，不受影响
+const ARENA_STYLE: React.CSSProperties = { maxWidth: 430, marginLeft: 'auto', marginRight: 'auto' };
+
+const getSafeTop = (): number => {
+  try {
+    const info = Taro.getSystemInfoSync() as any;
+    const top = info?.safeArea?.top;
+    if (Number.isFinite(top) && top > 0) return top;
+    if (Number.isFinite(info?.statusBarHeight)) return info.statusBarHeight;
+  } catch {
+    // fall back to no inset
+  }
+  return 0;
+};
+
+const getNextStageId = (stageId: string): string | null => {
+  const parts = stageId.split('-');
+  if (parts.length !== 2) return null;
+  const index = parseInt(parts[1], 10);
+  if (Number.isNaN(index)) return null;
+  const next = `${parts[0]}-${String(index + 1).padStart(2, '0')}`;
+  return getStageConfig(next) ? next : null;
+};
+
+// H5 里 <Canvas type="2d"> 渲染的是 <taro-canvas-core>，真正能 getContext 的内层 <canvas>
+// 由组件在下一帧才创建，异步查询很可能拿到空；id 按页面实例递增，因为 Taro 会把上一个对局页
+// 留在 DOM 里，写死同一个 id 时 getElementById 会取到那块看不见的旧画布
+let canvasSeq = 0;
+
+function resolveCanvas(info: any, canvasId: string) {
+  const direct = info?.node ?? info;
+  const g = globalThis as any;
+  if (!g.document) {
+    return direct && typeof direct.getContext === 'function' ? direct : null;
+  }
+  const host = g.document.getElementById(canvasId);
+  const el = host && typeof host.querySelector === 'function' ? host.querySelector('canvas') : null;
+  if (el && typeof el.getContext === 'function') {
+    return { node: el, width: info?.width, height: info?.height };
+  }
+  return direct && typeof direct.getContext === 'function' ? direct : null;
+}
 
 const GamePage: React.FC = () => {
   const router = useRouter();
@@ -39,12 +95,21 @@ const GamePage: React.FC = () => {
   const [powerUpNotification, setPowerUpNotification] = useState<PowerUpConfig | null>(null);
   const [playerWeapons, setPlayerWeapons] = useState<Weapon[]>([]);
   const [currentWeaponIndex, setCurrentWeaponIndex] = useState(0);
-  const [sessionGold, setSessionGold] = useState(0);
   const [goldPopup, setGoldPopup] = useState<{ amount: number; total: number } | null>(null);
   const timerRef = useRef<any>(null);
   const savedRef = useRef(false);
+  const endedRef = useRef(false);
   const joystickOriginRef = useRef<{ x: number; y: number } | null>(null);
   const isDraggingRef = useRef(false);
+  const bossAlertTimerRef = useRef<any>(null);
+  const powerUpTimerRef = useRef<any>(null);
+  const goldPopupTimerRef = useRef<any>(null);
+  const [safeTop] = useState(getSafeTop);
+  // 重玩靠重新走一遍开局 effect：redirectTo 同一个 stage 在 H5 的 hash 路由上是同一个
+  // hash，不触发路由变化，点了只会原地不动
+  const [runNonce, setRunNonce] = useState(0);
+  const canvasIdRef = useRef('');
+  if (!canvasIdRef.current) canvasIdRef.current = `survivorCanvas-${++canvasSeq}`;
 
   const getEconomyBonus = usePlayerStore((s) => s.getEconomyBonus);
   const upgradeLevels = usePlayerStore((s) => s.upgradeLevels);
@@ -57,9 +122,12 @@ const GamePage: React.FC = () => {
   const stageConfig = getStageConfig(stageId);
   const isEndless = stageId === 'endless' || challengeConfig?.type === 'endless';
   const maxWaves = isEndless ? null : (stageConfig?.waves.length || 0);
+  const nextStageId = getNextStageId(stageId);
+  const safeTopStyle = (offset: number) => (safeTop > 0 ? { top: safeTop + offset } : undefined);
 
   useEffect(() => {
     savedRef.current = false;
+    endedRef.current = false;
     if (stageConfig) {
       startGame(stageId);
       const loadout = buildCombatLoadout(upgradeLevels, equippedSkin);
@@ -73,8 +141,10 @@ const GamePage: React.FC = () => {
       const { goldFind, expBoost } = getEconomyBonus();
       gameEngine.setGoldFindBonus(goldFind);
       gameEngine.setExpBoostBonus(expBoost);
+      gameEngine.setTopInset(safeTop + HUD_BOTTOM);
 
       gameEngine.onStatusChange = (s: GameStatus) => {
+        if (s === 'won' || s === 'lost') endedRef.current = true;
         setStatus(s);
         if (s === 'paused') {
           pauseGame();
@@ -121,12 +191,14 @@ const GamePage: React.FC = () => {
       gameEngine.onBossAppear = (name) => {
         setBossName(name);
         setShowBossAlert(true);
-        setTimeout(() => setShowBossAlert(false), 3000);
+        if (bossAlertTimerRef.current) clearTimeout(bossAlertTimerRef.current);
+        bossAlertTimerRef.current = setTimeout(() => setShowBossAlert(false), 3000);
       };
 
       gameEngine.onPowerUp = (pu) => {
         setPowerUpNotification(pu);
-        setTimeout(() => setPowerUpNotification(null), 2000);
+        if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+        powerUpTimerRef.current = setTimeout(() => setPowerUpNotification(null), 2000);
       };
 
       gameEngine.onWaveCountdown = (sec) => {
@@ -139,9 +211,9 @@ const GamePage: React.FC = () => {
       };
 
       gameEngine.onGoldEarned = (amount, total) => {
-        setSessionGold(total);
         setGoldPopup({ amount, total });
-        setTimeout(() => setGoldPopup(null), 1000);
+        if (goldPopupTimerRef.current) clearTimeout(goldPopupTimerRef.current);
+        goldPopupTimerRef.current = setTimeout(() => setGoldPopup(null), 1000);
       };
 
       // Initialize weapon state
@@ -149,21 +221,35 @@ const GamePage: React.FC = () => {
       if (player) {
         setPlayerWeapons([...player.weapons]);
         setCurrentWeaponIndex(player.currentWeaponIndex);
+        setPlayerHp(player.health);
+        setPlayerMaxHp(player.maxHealth);
+        setPlayerExp(player.exp);
+        setPlayerExpToNext(player.expToNext);
+        setPlayerLevel(player.level);
       }
+      setGameTime(0);
+      setShowLevelUp(false);
+      setPowerUpChoices([]);
     }
 
     return () => {
       gameEngine.destroy();
       if (timerRef.current) clearInterval(timerRef.current);
+      if (bossAlertTimerRef.current) clearTimeout(bossAlertTimerRef.current);
+      if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+      if (goldPopupTimerRef.current) clearTimeout(goldPopupTimerRef.current);
     };
-  }, [stageId, challengeId]);
+  }, [stageId, challengeId, runNonce]);
 
   const saveGameResult = useCallback((resultStatus: 'won' | 'lost') => {
     if (savedRef.current) return;
     savedRef.current = true;
 
-    if (sessionGold > 0) {
-      addGold(sessionGold);
+    // 以引擎为准：最后一箱金币和死亡是同一帧报的，此时 sessionGold 这个 state 还停在旧值，
+    // 用 state 结算会少给一截
+    const earned = gameEngine.getSessionGold();
+    if (earned > 0) {
+      addGold(earned);
     }
 
     if (resultStatus === 'won') {
@@ -176,18 +262,20 @@ const GamePage: React.FC = () => {
         completeStage(stageId, stars, score, kills);
       }
     }
-  }, [sessionGold, challengeId, challengeConfig, stageId, score, kills, addGold, completeChallenge, completeStage]);
+  }, [challengeId, challengeConfig, stageId, score, kills, addGold, completeChallenge, completeStage]);
 
   useEffect(() => {
-    if (status === 'won' || status === 'lost') {
-      saveGameResult(status);
-    }
+    if (status !== 'won' && status !== 'lost') return;
+    // store 和引擎都是模块级单例：重玩/下一关挂上新实例时，第一次 render 拿到的 status
+    // 还是上一局的 won，直接结算会把新 stage 记成通关、白送星星。只认本局引擎报过的终局
+    if (!endedRef.current) return;
+    saveGameResult(status);
   }, [status, saveGameResult]);
 
   // game time counter
   useEffect(() => {
     if (status === 'playing') {
-      timerRef.current = setInterval(() => setGameTime((t) => t + 1), 1000);
+      timerRef.current = setInterval(() => setGameTime(Math.floor(gameEngine.getElapsed())), 1000);
     } else if (timerRef.current) {
       clearInterval(timerRef.current);
     }
@@ -195,28 +283,63 @@ const GamePage: React.FC = () => {
   }, [status]);
 
   const initCanvas = useCallback(() => {
-    const query = Taro.createSelectorQuery();
-    query
-      .select('#gameCanvas')
-      .fields({ node: true, size: true })
-      .exec((res) => {
-        const canvasInfo = res?.[0];
-        if (!canvasInfo?.node) return;
-        gameEngine.init(canvasInfo);
-        gameEngine.resume();
-      });
+    const id = canvasIdRef.current;
+    const g = globalThis as any;
+    let attached = false;
+    let tries = 0;
+
+    const attach = (info?: any) => {
+      if (attached) return true;
+      const src = resolveCanvas(info, id);
+      if (!src) return false;
+      attached = true;
+      gameEngine.init(src);
+      gameEngine.resume();
+      return true;
+    };
+
+    const queryOnce = () => {
+      const query = Taro.createSelectorQuery();
+      query
+        .select(`#${id}`)
+        .fields({ node: true, size: true })
+        .exec((res) => attach(res?.[0]));
+    };
+
+    const tick = () => {
+      if (attached || ++tries > 40) return;
+      if (g.document) {
+        if (attach()) return;
+        setTimeout(tick, 50);
+      } else {
+        queryOnce();
+        setTimeout(tick, 100);
+      }
+    };
+
+    queryOnce();
+    tick();
+    // 卸载后停止重试：attach 会重排画布，页面已经不在了
+    return () => { attached = true; };
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(initCanvas, 50);
-    return () => clearTimeout(timer);
-  }, [initCanvas]);
+  useEffect(() => initCanvas(), [initCanvas]);
+
+  // 战场被限宽居中后不再是贴着窗口左边缘，clientX 要减掉这段偏移才对得上摇杆原点；
+  // 小程序里画布本来就贴左，取不到 document 时按 0 处理
+  const arenaLeft = useCallback((): number => {
+    const g = globalThis as any;
+    if (!g.document || typeof g.document.getElementById !== 'function') return 0;
+    const host = g.document.getElementById(canvasIdRef.current);
+    const rect = host && typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
+    return rect && Number.isFinite(rect.left) ? rect.left : 0;
+  }, []);
 
   const applyJoystick = useCallback((clientX: number, clientY: number) => {
     const origin = joystickOriginRef.current;
     if (!origin) return;
 
-    const dx = clientX - origin.x;
+    const dx = clientX - arenaLeft() - origin.x;
     const dy = clientY - origin.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     const maxDist = 60;
@@ -231,16 +354,16 @@ const GamePage: React.FC = () => {
       y: origin.y + Math.sin(angle) * clampedDist,
     });
     gameEngine.setJoystick({ x: normX, y: normY });
-  }, []);
+  }, [arenaLeft]);
 
   const startJoystick = useCallback((clientX: number, clientY: number) => {
-    const origin = { x: clientX, y: clientY };
+    const origin = { x: clientX - arenaLeft(), y: clientY };
     joystickOriginRef.current = origin;
     isDraggingRef.current = true;
     setJoystickStart(origin);
     setJoystickPos(origin);
     gameEngine.setJoystick({ x: 0, y: 0 });
-  }, []);
+  }, [arenaLeft]);
 
   const endJoystick = useCallback(() => {
     joystickOriginRef.current = null;
@@ -251,28 +374,30 @@ const GamePage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
+    const onMouseMove = (e: MouseEventLike) => {
       if (!isDraggingRef.current) return;
       e.preventDefault();
       applyJoystick(e.clientX, e.clientY);
     };
     const onMouseUp = () => endJoystick();
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    const g = globalThis as any;
+    if (typeof g.addEventListener !== 'function') return;
+    g.addEventListener('mousemove', onMouseMove);
+    g.addEventListener('mouseup', onMouseUp);
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      g.removeEventListener('mousemove', onMouseMove);
+      g.removeEventListener('mouseup', onMouseUp);
     };
   }, [applyJoystick, endJoystick]);
 
-  const handleTouchStart = useCallback((e: TouchEvent) => {
+  const handleTouchStart = useCallback((e: ITouchEvent) => {
     const touch = e.touches[0];
     if (!touch) return;
     startJoystick(touch.clientX, touch.clientY);
   }, [startJoystick]);
 
-  const handleTouchMove = useCallback((e: TouchEvent) => {
+  const handleTouchMove = useCallback((e: ITouchEvent) => {
     if (!joystickOriginRef.current) return;
     const touch = e.touches[0];
     if (!touch) return;
@@ -283,8 +408,8 @@ const GamePage: React.FC = () => {
     endJoystick();
   }, [endJoystick]);
 
-  const handleMouseDown = useCallback((e: any) => {
-    if (e.button !== 0) return;
+  const handleMouseDown = useCallback((e: MouseEventLike) => {
+    if (e.button != null && e.button !== 0) return;
     startJoystick(e.clientX, e.clientY);
   }, [startJoystick]);
 
@@ -333,12 +458,13 @@ const GamePage: React.FC = () => {
   const handleBack = useCallback(() => {
     if (status === 'won' || status === 'lost') {
       saveGameResult(status);
-    } else if (sessionGold > 0) {
-      addGold(sessionGold);
+    } else {
+      const accrued = gameEngine.getSessionGold();
+      if (accrued > 0) addGold(accrued);
     }
     gameEngine.destroy();
     Taro.navigateBack();
-  }, [status, sessionGold, saveGameResult, addGold]);
+  }, [status, saveGameResult, addGold]);
 
   const formatTime = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -348,7 +474,7 @@ const GamePage: React.FC = () => {
 
   if (!stageConfig) {
     return (
-      <View className={styles.container}>
+      <View className={styles.container} style={ARENA_STYLE}>
         <View className={styles.overlay}>
           <View className={styles.pausePanel}>
             <Text className={styles.pauseTitle}>关卡不存在</Text>
@@ -362,15 +488,15 @@ const GamePage: React.FC = () => {
   }
 
   return (
-    <View className={styles.container}>
+    <View className={styles.container} style={ARENA_STYLE}>
       {/* HUD - Top */}
-      <View className={styles.hud}>
+      <View className={styles.hud} style={safeTopStyle(0)}>
         <View className={styles.hpSection}>
           <Text className={styles.hpIcon}>❤️</Text>
           <View className={styles.hpBarBg}>
             <View className={styles.hpBarFill} style={{ width: `${(playerHp / playerMaxHp) * 100}%` }} />
           </View>
-          <Text className={styles.hpText}>{Math.ceil(playerHp)}/{playerMaxHp}</Text>
+          <Text className={styles.hpText}>{Math.max(0, Math.ceil(playerHp))}/{playerMaxHp}</Text>
         </View>
 
         <View className={styles.hudCenter}>
@@ -385,26 +511,26 @@ const GamePage: React.FC = () => {
       </View>
 
       {/* EXP Bar */}
-      <View className={styles.expBarBg}>
+      <View className={styles.expBarBg} style={safeTopStyle(HUD_EXP_TOP)}>
         <View className={styles.expBarFill} style={{ width: `${(playerExp / playerExpToNext) * 100}%` }} />
         <Text className={styles.expText}>EXP {playerExp}/{playerExpToNext}</Text>
       </View>
 
       {/* Wave Info */}
-      <View className={styles.waveInfo}>
+      <View className={styles.waveInfo} style={safeTopStyle(HUD_WAVE_TOP)}>
         <Text className={styles.waveText}>
           波次 {currentWave}/{isEndless ? '∞' : maxWaves}
         </Text>
         {challengeConfig && (
           <Text className={styles.challengeTag}>{challengeConfig.icon} {challengeConfig.name}</Text>
         )}
-        <Text className={styles.goldText}>💰 {sessionGold}</Text>
+        <Text className={styles.goldText}>💰 {gameEngine.getSessionGold()}</Text>
         <Text className={styles.killText}>击杀 {kills}</Text>
       </View>
 
       {/* Gold Popup */}
       {goldPopup && (
-        <View className={styles.goldPopup}>
+        <View className={styles.goldPopup} style={{ top: safeTop + HUD_BOTTOM }}>
           <Text className={styles.goldPopupText}>+{goldPopup.amount} 💰</Text>
         </View>
       )}
@@ -433,7 +559,7 @@ const GamePage: React.FC = () => {
 
       {/* Canvas */}
       <Canvas
-        id="gameCanvas"
+        id={canvasIdRef.current}
         type="2d"
         className={styles.gameCanvas}
       />
@@ -446,7 +572,7 @@ const GamePage: React.FC = () => {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchEnd}
-          onMouseDown={handleMouseDown}
+          {...({ onMouseDown: handleMouseDown } as any)}
         />
       )}
 
@@ -458,7 +584,7 @@ const GamePage: React.FC = () => {
       )}
 
       {/* Controls */}
-      <View className={styles.controls}>
+      <View className={styles.controls} style={{ top: safeTop + 90 }}>
         <View className={styles.ctrlBtn} onClick={handlePause}>
           <Text>{isPaused ? '▶' : '⏸'}</Text>
         </View>
@@ -576,20 +702,21 @@ const GamePage: React.FC = () => {
             <Text className={styles.resultTitle}>{status === 'won' ? '胜利！' : '失败...'}</Text>
             <Text className={styles.resultStat}>击杀: {kills}</Text>
             <Text className={styles.resultStat}>分数: {score}</Text>
-            <Text className={styles.resultStat}>用时: {formatTime(gameTime)}</Text>
+            <Text className={styles.resultStat}>用时: {formatTime(Math.floor(gameEngine.getElapsed()))}</Text>
             <Text className={styles.resultStat}>波次: {currentWave}/{isEndless ? '∞' : maxWaves}</Text>
-            <Text className={styles.resultGold}>💰 获得金币: {sessionGold}</Text>
+            <Text className={styles.resultGold}>💰 获得金币: {gameEngine.getSessionGold()}</Text>
             <View className={styles.resultBtns}>
               <View className={styles.resultBtn} onClick={handleBack}>
                 <Text className={styles.resultBtnText}>返回</Text>
               </View>
-              {status === 'won' && !isEndless && !challengeId && (
+              <View className={styles.resultBtn} onClick={() => setRunNonce((n) => n + 1)}>
+                <Text className={styles.resultBtnText}>重玩</Text>
+              </View>
+              {status === 'won' && !isEndless && !challengeId && nextStageId && (
                 <View className={`${styles.resultBtn} ${styles.resultBtnPrimary}`} onClick={() => {
                   saveGameResult('won');
                   gameEngine.destroy();
-                  const parts = stageId.split('-');
-                  const nextStage = `${parts[0]}-${String(parseInt(parts[1]) + 1).padStart(2, '0')}`;
-                  Taro.redirectTo({ url: `/pages/game/index?stage=${nextStage}` });
+                  Taro.redirectTo({ url: `/pages/game/index?stage=${nextStageId}` });
                 }}>
                   <Text className={styles.resultBtnText}>下一关</Text>
                 </View>

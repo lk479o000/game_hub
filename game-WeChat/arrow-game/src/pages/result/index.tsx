@@ -25,7 +25,7 @@ const Result: React.FC = () => {
   };
 
   const handleHome = () => {
-    Taro.navigateBack();
+    Taro.reLaunch({ url: '/pages/index/index' });
   };
 
   return (

@@ -1,5 +1,5 @@
 import {
-  Color, gfx, ImageAsset, Node, Rect, Sprite, SpriteFrame, Texture2D, UITransform,
+  Button, Color, gfx, ImageAsset, Node, Rect, Sprite, SpriteFrame, Texture2D, Tween, UITransform, tween, v3,
 } from 'cc'
 
 /** 无美术素材时用纯色块占位，正式素材到位后替换 Prefab 即可 */
@@ -48,5 +48,32 @@ export class PlaceholderFactory {
 
   static createEnemyNode(): Node {
     return this.createColoredNode('Enemy', 56, 56, new Color(230, 70, 70, 255))
+  }
+
+  /** 给按钮节点添加按压缩放反馈，移动端点击更有确认感 */
+  static addPressFeedback(node: Node) {
+    const flagNode = node as Node & { __pressFeedbackBound?: boolean }
+    if (flagNode.__pressFeedbackBound) return
+    flagNode.__pressFeedbackBound = true
+    // 按下时才读当前缩放：首页关卡按钮有入场缩放动画，提前固化 base 会把按钮缩到一半
+    let base = v3(1, 1, 1)
+    const press = () => {
+      base = node.scale.clone()
+      Tween.stopAllByTarget(node)
+      tween(node).to(0.06, { scale: v3(base.x * 0.93, base.y * 0.93, base.z) }).start()
+    }
+    const release = () => {
+      Tween.stopAllByTarget(node)
+      tween(node).to(0.1, { scale: v3(base.x, base.y, base.z) }, { easing: 'backOut' }).start()
+    }
+    node.on(Node.EventType.TOUCH_START, press)
+    node.on(Node.EventType.TOUCH_END, release)
+    node.on(Node.EventType.TOUCH_CANCEL, release)
+  }
+
+  /** 递归给一棵子树里的所有按钮添加按压反馈 */
+  static applyPressFeedback(root: Node) {
+    if (root.getComponent(Button)) this.addPressFeedback(root)
+    for (const child of root.children) this.applyPressFeedback(child)
   }
 }

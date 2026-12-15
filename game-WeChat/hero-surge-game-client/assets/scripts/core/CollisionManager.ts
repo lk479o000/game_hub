@@ -1,12 +1,10 @@
 import { v3, Color, Node, Sprite, tween } from 'cc'
 import { GAME_CONFIG } from '../../config/GameConfig'
 import { BulletManager, BulletData } from './BulletManager'
-import { EnemyManager, EnemyData } from './EnemyManager'
+import { EnemyManager, EnemyData, ENEMY_SIZES } from './EnemyManager'
 import { DamageCalculator } from './DamageCalculator'
 import { HeroController } from '../systems/HeroController'
 import { HitSystem } from '../systems/HitSystem'
-import { DropManager } from './DropManager'
-import { PickupItem } from '../effects/PickupItem'
 import { eventBus, GameEvent } from '../utils/EventBus'
 import { createEffectNode, effectForElement } from '../effects/EffectVisuals'
 
@@ -19,8 +17,6 @@ export class CollisionManager {
     private enemyManager: EnemyManager,
     private heroController: HeroController,
     private hitSystem: HitSystem,
-    private dropManager: DropManager,
-    private pickupItem: PickupItem,
   ) {}
 
   setEffectRoot(node: Node) {
@@ -39,7 +35,6 @@ export class CollisionManager {
       }
     }
     this.checkEnemyHeroCollision(enemies, dt)
-    this.checkPickupHeroCollision()
   }
 
   private checkBulletEnemyCollision(bullet: BulletData, enemy: EnemyData): boolean {
@@ -48,7 +43,8 @@ export class CollisionManager {
     const ex = enemy.node.position.x
     const ey = enemy.node.position.y
     const runBonus = this.heroController.getRunLevelBonus()
-    const hitRadius = 32 * this.heroController.state.rangeMultiplier * runBonus.rangeMult
+    const enemyRadius = (ENEMY_SIZES[enemy.template.type] ?? 40) / 2
+    const hitRadius = (GAME_CONFIG.BULLET_SIZE.width / 2 + enemyRadius) * this.heroController.state.rangeMultiplier * runBonus.rangeMult
     const dist = Math.sqrt((bx - ex) ** 2 + (by - ey) ** 2)
     return dist < hitRadius
   }
@@ -64,7 +60,7 @@ export class CollisionManager {
       bulletElement: bullet.element,
       enemyElement: enemy.element,
     })
-    const killed = this.enemyManager.takeDamage(enemy, dmg.damage)
+    this.enemyManager.takeDamage(enemy, dmg.damage)
     eventBus.emit(GameEvent.Hitstop, 0.04)
     if (bullet.element && bullet.element !== 'none') {
       this.enemyManager.applyElementStatus(enemy, bullet.element)
@@ -88,8 +84,11 @@ export class CollisionManager {
     if (lifeStealPct > 0 && dmg.damage > 0) {
       const healAmount = Math.max(1, Math.round(dmg.damage * lifeStealPct / 100))
       const hero = this.heroController
-      hero.state.hp = Math.min(hero.state.maxHp, hero.state.hp + healAmount)
-      eventBus.emit(GameEvent.DamageNumber, `+${healAmount}`, { x: 0, y: -200 })
+      // 走 healFlat 才会发 HeroHealed 刷新 HUD 血条；死亡后不再吸血，避免复活态错乱
+      if (hero.state.hp > 0) {
+        hero.healFlat(healAmount)
+        eventBus.emit(GameEvent.DamageNumber, `+${healAmount}`, { x: 0, y: -200 })
+      }
     }
 
     const hitPos = {
@@ -129,10 +128,6 @@ export class CollisionManager {
       this.triggerChainLightning(enemy, dmg.damage)
     }
 
-    if (killed) {
-      this.heroController.state.totalKills++
-      this.heroController.state.stageKills++
-    }
     if (bullet.pierceCount <= 0) {
       this.bulletManager.recycle(bullet)
     } else {
@@ -168,7 +163,7 @@ export class CollisionManager {
   }
 
   private triggerExplodeShot(pos: { x: number; y: number }, baseDamage: number) {
-    const radius = 80
+    const radius = 80 * this.heroController.state.synergyBonuses.explosionRadiusMult
     const enemies = this.enemyManager.getActiveEnemies()
     for (const e of enemies) {
       if (!e.alive) continue
@@ -178,15 +173,11 @@ export class CollisionManager {
       if (dist < radius) {
         const falloff = 1 - dist / radius
         const aoeDmg = Math.max(1, Math.round(baseDamage * 0.6 * falloff))
-        const killed = this.enemyManager.takeDamage(e, aoeDmg)
+        this.enemyManager.takeDamage(e, aoeDmg)
         eventBus.emit(GameEvent.DamageNumber, aoeDmg, {
           x: e.node.position.x,
           y: e.node.position.y,
         })
-        if (killed) {
-          this.heroController.state.totalKills++
-          this.heroController.state.stageKills++
-        }
       }
     }
     if (!this.effectRoot) return
@@ -215,7 +206,7 @@ export class CollisionManager {
   }
 
   private triggerChainLightning(hitEnemy: EnemyData, baseDamage: number) {
-    const chainCount = this.heroController.state.chainLightningCount
+    const chainCount = this.heroController.state.chainLightningCount + this.heroController.state.synergyBonuses.chainExtraJumps
     const chainRange = 120
     const enemies = this.enemyManager.getActiveEnemies().filter(e => e !== hitEnemy && e.alive)
     let prev = hitEnemy
@@ -262,15 +253,11 @@ export class CollisionManager {
       }
 
       const chainDmg = Math.max(1, Math.round(baseDamage * (1 - i * 0.2)))
-      const killed = this.enemyManager.takeDamage(nearest, chainDmg)
+      this.enemyManager.takeDamage(nearest, chainDmg)
       eventBus.emit(GameEvent.DamageNumber, chainDmg, {
         x: nearest.node.position.x,
         y: nearest.node.position.y,
       })
-      if (killed) {
-        this.heroController.state.totalKills++
-        this.heroController.state.stageKills++
-      }
       prev = nearest
     }
   }
@@ -307,24 +294,6 @@ export class CollisionManager {
           enemy.alive = false
           this.enemyManager.recycle(enemy)
         }
-      }
-    }
-  }
-
-  private checkPickupHeroCollision() {
-    const pickups = this.pickupItem.getActivePickups()
-    const heroPos = this.heroController.state.position
-    for (const pickup of pickups) {
-      if (!pickup.alive) continue
-      const dx = pickup.node.position.x - heroPos.x
-      const dy = pickup.node.position.y - heroPos.y
-      const dist = Math.sqrt(dx * dx + dy * dy)
-      if (dist < 30) {
-        this.dropManager.onPickupCollected(pickup.type, pickup.value, {
-          x: pickup.node.position.x,
-          y: pickup.node.position.y,
-        })
-        pickup.alive = false
       }
     }
   }

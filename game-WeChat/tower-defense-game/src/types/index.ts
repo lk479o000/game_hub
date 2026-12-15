@@ -172,7 +172,6 @@ export interface GameState {
   gold: number;
   score: number;
   kills: number;
-  gameTime: number;
   speed: number;
   isPaused: boolean;
 }

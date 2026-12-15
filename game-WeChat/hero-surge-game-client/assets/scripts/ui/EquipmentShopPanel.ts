@@ -2,7 +2,8 @@ import { _decorator, Component, Node, Label, Color, v3, tween, Button } from 'cc
 import { SaveManager } from '../systems/SaveManager'
 import { eventBus, GameEvent } from '../utils/EventBus'
 import { PlaceholderFactory } from '../utils/PlaceholderFactory'
-import { RARITY_CONFIG, createRandomEquipment } from '../../config/EquipmentConfig'
+import { createRandomEquipment } from '../../config/EquipmentConfig'
+import { RARITY_CONFIG } from '../../config/GameConfig'
 import { EquipmentItem } from '../../config/EquipmentConfig'
 
 const { ccclass } = _decorator

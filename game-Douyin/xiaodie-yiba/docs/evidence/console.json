@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "result": [
+    {
+      "column": 439,
+      "level": "info",
+      "line": 1,
+      "messageText": "[TMA]  useMode  2",
+      "stackTrace": "    at <anonymous> (http://127.0.0.1:7044/core/4.33.0.1/tma-core.js:1:439)\n    at useMode (http://127.0.0.1:7044/core/4.33.0.1/tma-core.js:1:1914675)\n    at <anonymous> (http://127.0.0.1:7044/app-dist/app-service.js:3:2)",
+      "type": "log",
+      "url": "http://127.0.0.1:7044/core/4.33.0.1/tma-core.js"
+    },
+    {
+      "column": 439,
+      "level": "info",
+      "line": 1,
+      "messageText": "[TMA]  needWaitTplsReady true ",
+      "stackTrace": "    at <anonymous> (http://127.0.0.1:7044/core/4.33.0.1/tma-core.js:1:439)\n    at useCommonTpl (http://127.0.0.1:7044/core/4.33.0.1/tma-core.js:1:1914763)\n    at <anonymous> (http://127.0.0.1:7044/app-dist/app-service.js:7:2)",
+      "type": "log",
+      "url": "http://127.0.0.1:7044/core/4.33.0.1/tma-core.js"
+    },
+    {
+      "column": 120,
+      "level": "info",
+      "line": 46,
+      "messageText": "[debug] bridge attached, version= 0.1.0",
+      "stackTrace": "    at f (app.js:46:120)\n    at <anonymous> (app.js:53:20)\n    at Ia (app.js:2436:44)",
+      "type": "log",
+      "url": "app.js"
+    },
+    {
+      "column": 59,
+      "level": "info",
+      "line": 112,
+      "messageText": "[AdService][mock] interstitial",
+      "stackTrace": "    at <anonymous> (common.js:112:59)\n    at <anonymous> (vendors.js:675:74)\n    at <anonymous> (vendors.js:629:40)",
+      "type": "log",
+      "url": "common.js"
+    },
+    {
+      "column": 59,
+      "level": "info",
+      "line": 39,
+      "messageText": "[AdService][mock] rewarded scene= double",
+      "stackTrace": "    at <anonymous> (common.js:39:59)\n    at <anonymous> (vendors.js:675:74)\n    at <anonymous> (vendors.js:629:40)",
+      "type": "log",
+      "url": "common.js"
+    },
+    {
+      "column": 68,
+      "level": "info",
+      "line": 41,
+      "messageText": "[AdService][mock] rewarded result= completed",
+      "stackTrace": "    at <anonymous> (common.js:41:68)\n    at <anonymous> (vendors.js:675:74)\n    at <anonymous> (vendors.js:629:40)",
+      "type": "log",
+      "url": "common.js"
+    },
+    {
+      "column": 59,
+      "level": "info",
+      "line": 39,
+      "messageText": "[AdService][mock] rewarded scene= hint",
+      "stackTrace": "    at <anonymous> (common.js:39:59)\n    at <anonymous> (vendors.js:675:74)\n    at <anonymous> (vendors.js:629:40)",
+      "type": "log",
+      "url": "common.js"
+    },
+    {
+      "column": 68,
+      "level": "info",
+      "line": 41,
+      "messageText": "[AdService][mock] rewarded result= completed",
+      "stackTrace": "    at <anonymous> (common.js:41:68)\n    at <anonymous> (vendors.js:675:74)\n    at <anonymous> (vendors.js:629:40)",
+      "type": "log",
+      "url": "common.js"
+    }
+  ]
+}

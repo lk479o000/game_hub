@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { GameConfig } from '@/games/types';
 
 // 游戏卡片组件
@@ -7,16 +7,10 @@ interface GameCardProps {
 }
 
 export default function GameCard({ game }: GameCardProps) {
-  const navigate = useNavigate();
-
-  const handleClick = () => {
-    navigate(`/game/${game.id}`);
-  };
-
   return (
-    <div
-      onClick={handleClick}
-      className="game-card-hover rounded-xl overflow-hidden bg-dark-800/50 border border-dark-700/50 hover:border-primary-500/50 cursor-pointer group"
+    <Link
+      to={`/game/${game.id}`}
+      className="block game-card-hover rounded-xl overflow-hidden bg-dark-800/50 border border-dark-700/50 hover:border-primary-500/50 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
     >
       {/* 顶部：渐变背景 + 游戏图标 */}
       <div className={`relative bg-gradient-to-br ${game.color} p-6 flex items-center justify-center min-h-[140px]`}>
@@ -30,10 +24,10 @@ export default function GameCard({ game }: GameCardProps) {
       {/* 底部：游戏信息 */}
       <div className="p-4 space-y-2">
         <div className="flex items-center justify-between">
-          <h3 className="font-display font-semibold text-lg text-dark-100 group-hover:text-primary-300 transition-colors">
+          <h3 className="min-w-0 truncate font-display font-semibold text-lg text-dark-100 group-hover:text-primary-300 transition-colors">
             {game.name}
           </h3>
-          <span className="rounded-full bg-primary-500/20 text-primary-300 text-xs px-2 py-0.5">
+          <span className="shrink-0 rounded-full bg-primary-500/20 text-primary-300 text-xs px-2 py-0.5 ml-2">
             {game.category === 'puzzle' ? '益智' :
              game.category === 'casual' ? '休闲' :
              game.category === 'action' ? '动作' : '策略'}
@@ -43,6 +37,6 @@ export default function GameCard({ game }: GameCardProps) {
           {game.description}
         </p>
       </div>
-    </div>
+    </Link>
   );
 }

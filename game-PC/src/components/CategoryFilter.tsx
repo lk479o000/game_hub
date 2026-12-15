@@ -20,7 +20,7 @@ export default function CategoryFilter({ active, onChange }: CategoryFilterProps
         <button
           key={key}
           onClick={() => onChange(key)}
-          className={`shrink-0 px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+          className={`shrink-0 px-4 py-1.5 min-h-11 rounded-full text-sm font-medium transition-colors ${
             active === key
               ? 'bg-primary-500 text-white'
               : 'bg-dark-800/50 text-dark-400 hover:text-dark-200'

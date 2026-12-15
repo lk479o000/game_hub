@@ -14,12 +14,10 @@ interface GameStoreState extends GameState {
   addDamage: (amount: number) => void;
   addScore: (amount: number) => void;
   startWave: () => void;
-  completeWave: () => void;
-  nextStage: () => void;
   resetGame: () => void;
 }
 
-export const useGameStore = create<GameStoreState>((set, get) => ({
+export const useGameStore = create<GameStoreState>((set) => ({
   status: 'idle',
   currentStage: '',
   currentWave: 0,
@@ -56,19 +54,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   startWave: () => set((s) => ({
     currentWave: s.currentWave + 1,
-  })),
-
-  completeWave: () => {
-    const s = get();
-    if (s.currentWave >= s.totalWaves) {
-      set({ status: 'won' });
-    }
-  },
-
-  nextStage: () => set((s) => ({
-    currentStage: String(Number(s.currentStage) + 1),
-    currentWave: 0,
-    status: 'idle',
   })),
 
   resetGame: () => set({

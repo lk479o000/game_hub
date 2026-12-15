@@ -72,6 +72,10 @@ export class WhackGame implements GameBase {
   // 计时器
   private timerInterval: ReturnType<typeof setInterval> | null = null;
 
+  // 开局 3-2-1 引导倒计时
+  private countdown = 0;
+  private countdownInterval: ReturnType<typeof setInterval> | null = null;
+
   init(container: HTMLElement): void {
     this.container = container;
     this.dpr = window.devicePixelRatio || 1;
@@ -119,7 +123,29 @@ export class WhackGame implements GameBase {
       this.highScore = 0;
     }
 
-    // 启动倒计时
+    // 先停掉旧计时器
+    if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+    if (this.countdownInterval) { clearInterval(this.countdownInterval); this.countdownInterval = null; }
+
+    // 3-2-1 引导倒计时后再正式开始 60s 计时
+    this.countdown = 3;
+    this.countdownInterval = setInterval(() => {
+      if (this.isPaused) return;
+      this.countdown--;
+      if (this.countdown <= 0) {
+        if (this.countdownInterval) { clearInterval(this.countdownInterval); this.countdownInterval = null; }
+        this.startMainTimer();
+      }
+    }, 1000);
+
+    if (this.animFrameId) {
+      cancelAnimationFrame(this.animFrameId);
+    }
+    this.lastTime = performance.now();
+    this.gameLoop();
+  }
+
+  private startMainTimer(): void {
     if (this.timerInterval) clearInterval(this.timerInterval);
     this.timerInterval = setInterval(() => {
       if (!this.isPaused && this.isPlaying) {
@@ -135,12 +161,6 @@ export class WhackGame implements GameBase {
         }
       }
     }, 1000);
-
-    if (this.animFrameId) {
-      cancelAnimationFrame(this.animFrameId);
-    }
-    this.lastTime = performance.now();
-    this.gameLoop();
   }
 
   pause(): void {
@@ -167,6 +187,10 @@ export class WhackGame implements GameBase {
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
+    }
+    if (this.countdownInterval) {
+      clearInterval(this.countdownInterval);
+      this.countdownInterval = null;
     }
     this.unbindInput();
     window.removeEventListener('resize', this.boundResize);
@@ -363,6 +387,7 @@ export class WhackGame implements GameBase {
 
   private update(dt: number): void {
     if (!this.isPlaying || this.isPaused) return;
+    if (this.countdown > 0) return;
 
     const now = performance.now();
 
@@ -507,6 +532,20 @@ export class WhackGame implements GameBase {
 
     // 绘制 HUD
     this.drawHUD(ctx, w);
+
+    // 开局 3-2-1 引导
+    if (this.isPlaying && this.countdown > 0) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 96px Arial, sans-serif';
+      ctx.fillText(String(this.countdown), w / 2, h / 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 20px Arial, sans-serif';
+      ctx.fillText('准备开始…', w / 2, h / 2 + 80);
+    }
 
     // 游戏结束画面
     if (this.isGameOver) {
@@ -877,25 +916,8 @@ export class WhackGame implements GameBase {
     // 提示
     ctx.font = '14px Arial, sans-serif';
     ctx.fillStyle = '#64748b';
-    ctx.fillText('点击任意处重新开始', w / 2, py + 165);
-
-    // 点击重新开始
-    if (!this._restartBound) {
-      this._restartBound = true;
-      const restartHandler = () => {
-        if (this.isGameOver) {
-          this.canvas?.removeEventListener('click', restartHandler);
-          this.canvas?.removeEventListener('touchstart', restartHandler as unknown as EventListener);
-          this._restartBound = false;
-          this.start();
-        }
-      };
-      this.canvas?.addEventListener('click', restartHandler);
-      this.canvas?.addEventListener('touchstart', restartHandler as unknown as EventListener, { passive: true });
-    }
+    ctx.fillText('点击下方“再来一局”重新开始', w / 2, py + 165);
   }
-
-  private _restartBound = false;
 
   private roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
     ctx.beginPath();

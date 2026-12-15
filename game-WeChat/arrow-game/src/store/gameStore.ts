@@ -3,6 +3,7 @@
 // ============================================
 
 import { create } from 'zustand';
+import Taro from '@tarojs/taro';
 import {
   cloneGrid,
   countArrows,
@@ -66,7 +67,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!cell) return; // 空格不可点击
 
     // 校验能否滑出
-    if (!canExit(state.grid, row, col)) return; // 路径被阻挡，箭头不动
+    if (!canExit(state.grid, row, col)) {
+      Taro.vibrateShort({ type: 'light' });
+      return; // 路径被阻挡，箭头不动
+    }
 
     // 保存撤销记录
     const undoStack = [...state.undoStack, cloneGrid(state.grid)];

@@ -2,7 +2,8 @@ import { _decorator, Component, Node, Label, Color, v3, tween, Button, Sprite, S
 import { SaveManager } from '../systems/SaveManager'
 import { eventBus, GameEvent } from '../utils/EventBus'
 import { PlaceholderFactory } from '../utils/PlaceholderFactory'
-import { EQUIP_SLOT_LABELS, EQUIP_SLOT_ORDER, EquipSlot, EquipmentItem, RARITY_CONFIG, EquipmentConfig, createRandomEquipment, MAX_ENHANCE_LEVEL, getEnhanceCost, getEnhanceRate } from '../../config/EquipmentConfig'
+import { EQUIP_SLOT_LABELS, EQUIP_SLOT_ORDER, EquipSlot, EquipmentItem, EquipmentConfig, createRandomEquipment, MAX_ENHANCE_LEVEL, getEnhanceCost, getEnhanceRate } from '../../config/EquipmentConfig'
+import { RARITY_CONFIG } from '../../config/GameConfig'
 import { EquipmentManager } from '../systems/EquipmentManager'
 import { I18n } from '../utils/I18n'
 

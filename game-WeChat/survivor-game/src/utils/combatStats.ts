@@ -27,12 +27,14 @@ export function buildCombatLoadout(
   const stats: CharacterStats = { ...DEFAULT_COMBAT_STATS };
   let hpRegen = 0;
 
+  const statsRecord = stats as unknown as Record<string, number>;
+
   UPGRADES.forEach((config) => {
     const level = upgradeLevels[config.id] || 0;
     if (level <= 0) return;
 
     const totalValue = config.effect.valuePerLevel * level;
-    const stat = config.effect.stat as keyof CharacterStats;
+    const stat = config.effect.stat;
 
     if (stat === 'hpRegen') {
       hpRegen += totalValue;
@@ -41,9 +43,9 @@ export function buildCombatLoadout(
 
     if (stat in stats) {
       if (config.effect.isPercentage) {
-        (stats as Record<string, number>)[stat] *= 1 + totalValue;
+        statsRecord[stat] *= 1 + totalValue;
       } else {
-        (stats as Record<string, number>)[stat] += totalValue;
+        statsRecord[stat] += totalValue;
       }
     }
   });
@@ -52,7 +54,7 @@ export function buildCombatLoadout(
   if (skin?.statBonus) {
     Object.entries(skin.statBonus).forEach(([key, value]) => {
       if (value == null || !(key in stats)) return;
-      (stats as Record<string, number>)[key] += value;
+      statsRecord[key] += value;
     });
   }
 

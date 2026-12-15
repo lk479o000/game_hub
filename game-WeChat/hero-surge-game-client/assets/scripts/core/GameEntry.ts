@@ -1,4 +1,4 @@
-import { _decorator, Component, Prefab, resources, Node, EventTouch, input, Input, find, director, tween, v3, Label, Color, Button, EventKeyboard, KeyCode } from 'cc'
+import { _decorator, Component, Prefab, resources, Node, EventTouch, input, Input, find, director, tween, v3, Label, Color, Button, EventKeyboard, KeyCode, Sprite, UITransform } from 'cc'
 import { GameLoop } from './GameLoop'
 import { GameContext } from './GameContext'
 import { SceneManager } from './SceneManager'
@@ -14,12 +14,12 @@ import { WaveAnnouncement } from '../ui/WaveAnnouncement'
 import { PauseMenu } from '../ui/PauseMenu'
 import { PlaceholderFactory } from '../utils/PlaceholderFactory'
 import { setDailySeed, clearDailySeed } from '../utils/SeededRandom'
-import { createRandomEquipment } from '../../config/EquipmentConfig'
 import { flashScreen } from '../effects/ScreenFlash'
 import { StageConfigManager, STAGE_COUNT } from '../../config/StageConfig'
 import { PickupItem } from '../effects/PickupItem'
 import { createEffectNode, effectForElement } from '../effects/EffectVisuals'
 import { AchievementToast } from '../ui/AchievementToast'
+import { ItemUnlockToast } from '../ui/ItemUnlockToast'
 import { AchievementManager } from '../systems/AchievementManager'
 import { MissionTracker } from '../systems/MissionTracker'
 import { PlatformManager } from '../platform/PlatformManager'
@@ -44,6 +44,7 @@ export class GameEntry extends Component {
   private deathTimer = 0
   private isDying = false
   private pendingRevive = false
+  private reviveAdPending = false
   private reviveBtnNode: Node | null = null
 
   private arenaController: ArenaController | null = null
@@ -93,12 +94,14 @@ export class GameEntry extends Component {
   }
 
   private onReviveClick = () => {
-    if (!this.pendingRevive) return
-    this.pendingRevive = false
-    this.destroyReviveBtn()
+    if (!this.pendingRevive || this.reviveAdPending) return
+    this.reviveAdPending = true
     const lbl = this.reviveBtnNode?.getComponent(Label)
     if (lbl) lbl.string = '广告加载中...'
+    const btn = this.reviveBtnNode?.getComponent(Button)
+    if (btn) btn.interactable = false
     PlatformManager.getAdapter().showRewardAd((rewarded) => {
+      this.reviveAdPending = false
       if (rewarded) {
         this.reviveHero()
       } else {
@@ -116,10 +119,10 @@ export class GameEntry extends Component {
     this.pendingRevive = false
     const ctx = GameContext.get()
     ctx.hero.state.hp = Math.round(ctx.hero.state.maxHp * 0.5)
-    ctx.hero.invincibleTimer = 3
+    ctx.hero.grantInvincible(3)
     ctx.hero.animator.setState('idle')
     eventBus.emit(GameEvent.HeroInvincibleStart)
-    eventBus.emit(GameEvent.HpChanged, ctx.hero.state.hp)
+    eventBus.emit(GameEvent.HeroHealed, ctx.hero.state.hp)
     const hero = find('Canvas/BattleRoot/Hero')
     if (hero) {
       tween(hero).stop()
@@ -172,7 +175,9 @@ export class GameEntry extends Component {
 
   private proceedToDeath() {
     this.pendingRevive = false
+    this.reviveAdPending = false
     this.destroyReviveBtn()
+    this.deathTimer = 0
     const hero = find('Canvas/BattleRoot/Hero')
     if (hero) {
       tween(hero)
@@ -199,8 +204,9 @@ export class GameEntry extends Component {
       collectedItems: ctx.hero.state.collectedItems.slice(),
     }
     if (save) {
-      SaveManager.updateGold(accumGold)
-      SaveManager.updateDiamond(accumDia)
+      // accumGold 是整局的累计，只用于结算展示；存档里已经按关结过一遍，这里再累加会把前几关的金币重复发
+      SaveManager.updateGold(rewards.gold)
+      SaveManager.updateDiamond(rewards.diamond)
       save.totalKills += ctx.hero.state.stageKills
       SaveManager.updateBestCombo(ctx.hit.getTotalStageHits())
       SaveManager.addPlayTime(ctx.stage.getElapsedTime())
@@ -213,8 +219,17 @@ export class GameEntry extends Component {
     flashScreen(new Color(255, 255, 200, 60), 0.1, 0.3)
 
     if (SceneManager.isEndlessMode) {
-      if (SceneManager.lastResult) {
-        SceneManager.lastResult.endlessWaves = SceneManager.endlessWave
+      const res = SceneManager.lastResult
+      if (res) {
+        res.endlessWaves = SceneManager.endlessWave
+        // 主动结束无尽也留快照，结算页“再战无尽”能带着当前构筑重开
+        SceneManager.lastEndlessRunState = {
+          ...ctx.hero.saveRunState(),
+          unlockedSkills: ctx.skills.getUnlockedKeys(),
+          accumulatedGold: res.gold,
+          accumulatedDiamond: res.diamond,
+          stagesCleared: runState?.stagesCleared ?? 6,
+        }
       }
       SceneManager.isEndlessMode = false
       SceneManager.runState = null
@@ -235,13 +250,20 @@ export class GameEntry extends Component {
         stagesCleared: prevCleared + 1,
       }
       SceneManager.currentStage = nextStageNum
-      director.loadScene('Game')
+      director.loadScene('Game.fire')
       return
     }
 
+    this.enterEndlessMode()
+  }
+
+  /** 切进无尽模式：第 6 关通关后自动进入，结算页“再战无尽”也复用这里 */
+  private enterEndlessMode() {
+    const ctx = GameContext.get()
     SceneManager.isEndlessMode = true
     SceneManager.endlessWave = 0
     this.endlessEntryShown = false
+    ctx.stage.enterEndless()
     ctx.spawn.enterEndlessMode()
     eventBus.emit(GameEvent.EndlessModeStarted)
     const canvas = find('Canvas')
@@ -305,10 +327,14 @@ export class GameEntry extends Component {
   private onHeroShotSfx = () => GameContext.get().audio.playSfx('shoot')
   private onComboUpdated = (combo: number) => {
     if (combo >= 50 || combo >= 100 || combo >= 200) this.achievementManager.checkAll()
+    let topStep = 0
     for (const step of [10, 20, 30, 50, 100, 200]) {
       if (combo > 0 && combo % step === 0 && combo >= step) {
-        eventBus.emit(GameEvent.DamageNumber, I18n.t('combo_label', step), { x: 0, y: 140 })
+        topStep = step
       }
+    }
+    if (topStep > 0) {
+      eventBus.emit(GameEvent.DamageNumber, I18n.t('combo_label', topStep), { x: 0, y: 140 })
     }
   }
   private onEnemyHit = (enemy: any) => {
@@ -321,22 +347,6 @@ export class GameEntry extends Component {
     if (parent) spark.setParent(parent)
     spark.setPosition(v3(pos.x, pos.y, 0))
     tween(spark).delay(0.05).to(0.15, { scale: v3(0.2, 0.2, 1) }).call(() => spark.destroy()).start()
-  }
-  private onPickupCollected = (type: string, value: number, pos: { x: number; y: number }) => {
-    const labels: Record<string, string> = { gold: I18n.t('pickup_gold', value), diamond: I18n.t('pickup_diamond', value), heal: I18n.t('pickup_heal', value), chest: I18n.t('pickup_chest') }
-    const label = labels[type] ?? ''
-    if (label) eventBus.emit(GameEvent.DamageNumber, label, { x: pos.x + 20, y: pos.y + 30 })
-    if (type === 'gold') {
-      GameContext.get().hero.state.runGold += value
-      eventBus.emit(GameEvent.GoldChanged, GameContext.get().hero.state.runGold)
-    }
-    if (type === 'chest') {
-      if (Math.random() < 0.3) {
-        const eq = createRandomEquipment()
-        SaveManager.get()?.equipmentInventory.push(eq)
-        eventBus.emit(GameEvent.DamageNumber, '装备+' + eq.label, { x: pos.x, y: pos.y + 50 })
-      }
-    }
   }
   private onSkillUsed = (key: string) => {
     const names: Record<string, string> = { shield: I18n.t('skill_shield'), time_slow: I18n.t('skill_time_slow'), ultimate: I18n.t('skill_ultimate') }
@@ -360,7 +370,6 @@ export class GameEntry extends Component {
     eventBus.on(GameEvent.HeroShot, this.onHeroShotSfx)
     eventBus.on(GameEvent.ComboUpdated, this.onComboUpdated)
     eventBus.on(GameEvent.EnemyHit, this.onEnemyHit)
-    eventBus.on(GameEvent.PickupCollected, this.onPickupCollected)
     eventBus.on(GameEvent.SkillUsed, this.onSkillUsed)
   }
 
@@ -373,7 +382,6 @@ export class GameEntry extends Component {
     eventBus.off(GameEvent.HeroShot, this.onHeroShotSfx)
     eventBus.off(GameEvent.ComboUpdated, this.onComboUpdated)
     eventBus.off(GameEvent.EnemyHit, this.onEnemyHit)
-    eventBus.off(GameEvent.PickupCollected, this.onPickupCollected)
     eventBus.off(GameEvent.SkillUsed, this.onSkillUsed)
   }
 
@@ -390,10 +398,23 @@ export class GameEntry extends Component {
       elapsedTime: ctx.stage.getElapsedTime(),
       difficulty: SceneManager.currentDifficulty,
       collectedItems: ctx.hero.state.collectedItems.slice(),
+      endlessWaves: SceneManager.isEndlessMode ? SceneManager.endlessWave : undefined,
+    }
+    if (SceneManager.isEndlessMode) {
+      // 留下无尽构筑快照：结算页“再战无尽”直接从这套强度重开，而不是 1 级去打第 6 关数值
+      SceneManager.lastEndlessRunState = {
+        ...ctx.hero.saveRunState(),
+        unlockedSkills: ctx.skills.getUnlockedKeys(),
+        accumulatedGold: accumGold,
+        accumulatedDiamond: accumDia,
+        stagesCleared: runState?.stagesCleared ?? 6,
+      }
+      SceneManager.isEndlessMode = false
     }
     if (save) {
-      SaveManager.updateGold(accumGold)
-      SaveManager.updateDiamond(accumDia)
+      // 同上：前几关的累计金币已经在各自关底结过，这里只结本关的安慰奖励
+      SaveManager.updateGold(rewards.gold)
+      SaveManager.updateDiamond(rewards.diamond)
       save.totalKills += ctx.hero.state.stageKills
       SaveManager.updateBestCombo(ctx.hit.getTotalStageHits())
       SaveManager.addPlayTime(ctx.stage.getElapsedTime())
@@ -432,11 +453,11 @@ export class GameEntry extends Component {
 
   constructor() {
     super()
-    const ctx = GameContext.get()
-    this.onTouchStart = (event: EventTouch) => ctx.input.onTouchStart(event.getLocation().x)
-    this.onTouchMove = (event: EventTouch) => ctx.input.onTouchMove(event.getLocation().x)
-    this.onTouchEnd = () => ctx.input.onTouchEnd()
+    this.onTouchStart = (event: EventTouch) => GameContext.get().input.onTouchStart(event.getLocation().x)
+    this.onTouchMove = (event: EventTouch) => GameContext.get().input.onTouchMove(event.getLocation().x)
+    this.onTouchEnd = () => GameContext.get().input.onTouchEnd()
     this.onKeyDown = (event: EventKeyboard) => {
+      const ctx = GameContext.get()
       if (event.key === KeyCode.DIGIT_1) {
         ctx.skills.useSkill('ultimate')
       } else if (event.key === KeyCode.DIGIT_2) {
@@ -568,10 +589,10 @@ export class GameEntry extends Component {
           .call(() => node.destroy())
           .start()
       }
-      if (SceneManager.runState) {
+      if (SceneManager.runState && !SceneManager.pendingEndlessStart) {
         showBanner(I18n.t('stage_label', SceneManager.currentStage), new Color(255, 215, 0, 255))
       }
-      if (SceneManager.currentStage >= 6) {
+      if (SceneManager.currentStage >= 6 && !SceneManager.pendingEndlessStart) {
         showBanner(I18n.t('final_battle'), new Color(255, 200, 50, 255))
       }
     }
@@ -584,7 +605,8 @@ export class GameEntry extends Component {
         ctx.skills.loadUnlockedKeys(runState.unlockedSkills)
         ctx.hero.state.stageKills = 0
         ctx.hero.state.currentHits = 0
-        eventBus.emit(GameEvent.HeroDamaged, ctx.hero.state.hp)
+        // 续关初始化血条用 HeroHealed；发 HeroDamaged 会白播一次受击音效+震屏
+        eventBus.emit(GameEvent.HeroHealed, ctx.hero.state.hp)
         eventBus.emit(GameEvent.ShieldChanged, ctx.hero.state.shieldCount)
         eventBus.emit(GameEvent.HitsUpdated, 0)
         eventBus.emit(GameEvent.XPChanged, ctx.hero.state.runLevel, ctx.hero.state.runXp, ctx.hero.state.runXpToNext)
@@ -596,11 +618,17 @@ export class GameEntry extends Component {
       }
       this.scheduleOnce(() => this.gameLoop?.startStage(SceneManager.currentStage, SceneManager.currentDifficulty), 1)
     }
+    if (SceneManager.pendingEndlessStart) {
+      SceneManager.pendingEndlessStart = false
+      // 晚于 startStage/continueStage 一帧，让关卡的计时与波次初始化先跑完，再整体切到无尽
+      this.scheduleOnce(() => this.enterEndlessMode(), 1.1)
+    }
     PlatformManager.applySafeAreaToCanvas(canvas)
     if (canvas) {
       const mmNode = new Node('MiniMap')
       mmNode.setParent(canvas)
-      mmNode.setPosition(v3(-GAME_CONFIG.DESIGN_WIDTH / 2 + 70, -GAME_CONFIG.DESIGN_HEIGHT / 2 + 100, 50))
+      // 左下角正好是英雄活动带，小地图会盖住英雄；挪到顶部标题栏下方
+      mmNode.setPosition(v3(-GAME_CONFIG.DESIGN_WIDTH / 2 + 70, 175, 50))
       mmNode.addComponent(MiniMap)
       const wsNode = new Node('WaveShop')
       wsNode.setParent(canvas)
@@ -620,7 +648,8 @@ export class GameEntry extends Component {
     }
 
     if (this.isDying) {
-      this.deathTimer -= dt
+      // 广告播放期间冻结倒计时，避免广告还没返回就被判负
+      if (!this.reviveAdPending) this.deathTimer -= dt
       if (this.pendingRevive && this.reviveBtnNode) {
         const secs = Math.ceil(this.deathTimer)
         const lbl = this.reviveBtnNode.getComponent(Label)
@@ -635,7 +664,7 @@ export class GameEntry extends Component {
         this.isDying = false
         this.pendingRevive = false
         this.destroyReviveBtn()
-        this.onStageFailed(SceneManager.currentStage, { gold: 0, diamond: 0 })
+        GameContext.get().stage.failStage()
       }
       return
     }
@@ -647,10 +676,13 @@ export class GameEntry extends Component {
     const canvas = find('Canvas')
     if (canvas) {
       canvas.addComponent(PauseMenu)
+      const pauseHit = new Node('pause_hit')
+      pauseHit.setParent(canvas)
+      pauseHit.setPosition(v3(330, 340, 50))
+      pauseHit.addComponent(UITransform).setContentSize(88, 88)
       const pauseBtn = PlaceholderFactory.createColoredNode('pause_btn', 36, 36, new Color(60, 60, 80, 200))
-      pauseBtn.setParent(canvas)
-      pauseBtn.setPosition(v3(220, 280, 50))
-      const btn = pauseBtn.addComponent(Button)
+      pauseBtn.setParent(pauseHit)
+      const btn = pauseHit.addComponent(Button)
       const lbl = pauseBtn.addComponent(Label)
       lbl.fontSize = 18
       lbl.lineHeight = 26
@@ -662,9 +694,12 @@ export class GameEntry extends Component {
         canvas.getComponent(PauseMenu)?.show()
       })
 
+      const esHit = new Node('equip_shop_hit')
+      esHit.setParent(canvas)
+      esHit.setPosition(v3(330, 250, 50))
+      esHit.addComponent(UITransform).setContentSize(88, 88)
       const esBtn = PlaceholderFactory.createColoredNode('equip_shop_btn', 36, 36, new Color(80, 60, 120, 200))
-      esBtn.setParent(canvas)
-      esBtn.setPosition(v3(170, 280, 50))
+      esBtn.setParent(esHit)
       const esLbl = esBtn.addComponent(Label)
       esLbl.fontSize = 12
       esLbl.lineHeight = 16
@@ -672,7 +707,7 @@ export class GameEntry extends Component {
       esLbl.verticalAlign = 1
       esLbl.color = new Color(255, 255, 255, 255)
       esLbl.string = '装备'
-      esBtn.addComponent(Button).node.on(Button.EventType.CLICK, () => {
+      esHit.addComponent(Button).node.on(Button.EventType.CLICK, () => {
         const panel = canvas.getComponent(EquipmentShopPanel) ?? canvas.addComponent(EquipmentShopPanel)
         panel.show()
       })
@@ -714,6 +749,12 @@ export class GameEntry extends Component {
       if (!canvas.getComponent(HealNumber)) canvas.addComponent(HealNumber)
       if (!canvas.getComponent(WaveAnnouncement)) canvas.addComponent(WaveAnnouncement)
       if (!canvas.getComponent(AchievementToast)) canvas.addComponent(AchievementToast)
+      if (!canvas.getChildByName('ItemUnlockToast')) {
+        const toastNode = new Node('ItemUnlockToast')
+        toastNode.setParent(canvas)
+        toastNode.setPosition(v3(0, -150, 40))
+        toastNode.addComponent(ItemUnlockToast)
+      }
     }
 
     const hero = find('Canvas/BattleRoot/Hero')

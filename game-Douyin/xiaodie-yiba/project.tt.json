@@ -1,0 +1,13 @@
+{
+  "miniprogramRoot": "./",
+  "projectname": "xiaodie-yiba",
+  "description": "小叠一把 - 几何卡牌叠放覆盖小游戏",
+  "appid": "tta0d4d6693ea446b302",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "postcss": false,
+    "minified": false
+  },
+  "compileType": "miniprogram"
+}

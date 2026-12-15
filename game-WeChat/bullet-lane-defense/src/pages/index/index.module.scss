@@ -1,0 +1,109 @@
+.container {
+  min-height: 100vh;
+  background: #0d0d1f;
+  padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.currency {
+  display: flex;
+  gap: 8px;
+}
+
+.currencyItem {
+  font-size: 14px;
+  color: #f1c40f;
+  background: rgba(241, 196, 15, 0.12);
+  padding: 6px 12px;
+  border-radius: 14px;
+}
+
+.subtitle {
+  display: block;
+  font-size: 13px;
+  color: #8a93b5;
+  margin-bottom: 10px;
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.card {
+  position: relative;
+  width: calc((100% - 24px) / 3);
+  min-height: 88px;
+  background: #16162e;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+  box-sizing: border-box;
+}
+
+.card:active {
+  background: #1e1e3f;
+}
+
+.locked {
+  opacity: 0.45;
+}
+
+.cleared {
+  border-color: #f1c40f;
+}
+
+.cardNum {
+  font-size: 22px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.cardName {
+  font-size: 11px;
+  color: #aab4d4;
+}
+
+.cardWaves {
+  font-size: 10px;
+  color: #6c7aa5;
+}
+
+.cardBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 9px;
+  color: #0d0d1f;
+  background: #f1c40f;
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+
+.cardLock {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 11px;
+  color: #8a93b5;
+}

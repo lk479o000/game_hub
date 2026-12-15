@@ -811,6 +811,8 @@ export class TetrisGame implements GameBase {
   }
 
   private endGame(): void {
+    // 结算只允许发生一次（spawnPiece/lockPiece 可能重入）
+    if (this.isGameOver) return;
     this.isPlaying = false;
     this.isGameOver = true;
     this.stopDropTimer();

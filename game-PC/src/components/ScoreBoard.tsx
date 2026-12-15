@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useScoreStore } from '@/store/scoreStore';
 
 // 排行榜组件
@@ -26,8 +27,14 @@ export default function ScoreBoard({ gameId }: ScoreBoardProps) {
 
   if (scores.length === 0) {
     return (
-      <div className="text-center py-8 text-dark-500 text-sm">
-        暂无记录
+      <div className="text-center py-8 space-y-3">
+        <p className="text-dark-400 text-sm">该游戏暂无成绩</p>
+        <Link
+          to={`/play/${gameId}`}
+          className="inline-block text-sm text-primary-400 hover:text-primary-300 transition-colors"
+        >
+          去玩一局，创造第一条记录
+        </Link>
       </div>
     );
   }
@@ -47,7 +54,7 @@ export default function ScoreBoard({ gameId }: ScoreBoardProps) {
               index === 0 ? 'text-neon-yellow' :
               index === 1 ? 'text-dark-300' :
               index === 2 ? 'text-neon-orange' :
-              'text-dark-500'
+              'text-dark-400'
             }`}>
               {index + 1}
             </span>
@@ -55,7 +62,7 @@ export default function ScoreBoard({ gameId }: ScoreBoardProps) {
             <span className="text-dark-200 font-medium">{record.score}</span>
           </div>
           {/* 相对时间 */}
-          <span className="text-dark-500 text-xs">
+          <span className="text-dark-400 text-xs">
             {formatRelativeTime(record.date)}
           </span>
         </div>

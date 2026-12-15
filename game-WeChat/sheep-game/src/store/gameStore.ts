@@ -101,7 +101,6 @@ export const useGameStore = create<GameState>((set, get) => ({
             items: newItems,
             slots: newSlots,
             gameStatus: 'lost',
-            score: state.score + 10,
             moves: state.moves + 1,
           });
           return;

@@ -9,12 +9,13 @@ const ResultPage: React.FC = () => {
   const router = useRouter();
   const levelId = parseInt(router.params.level || '1', 10);
 
-  const { status, currentLevel, score, gold, kills, gameTime, replayLevel, nextLevel } =
+  const { status, currentLevel, score, gold, kills, replayLevel, nextLevel } =
     useGameStore();
 
   const result = useGameStore.getState().getResult();
   const isVictory = status === 'won';
   const stars = result?.stars || 0;
+  const timeSec = result?.time ?? 0;
   const levelConfig = getLevelConfig(levelId);
 
   const handleReplay = () => {
@@ -77,7 +78,7 @@ const ResultPage: React.FC = () => {
         </View>
         <View className={styles.statItem}>
           <Text className={styles.statLabel}>用时</Text>
-          <Text className={styles.statValue}>{formatTime(gameTime)}</Text>
+          <Text className={styles.statValue}>{formatTime(timeSec)}</Text>
         </View>
       </View>
 

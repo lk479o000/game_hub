@@ -1,4 +1,4 @@
-import type { GameBase, GameState } from './types';
+import type { GameBase, GameState, GameResult } from './types';
 
 // 棋子类型：0=空, 1=黑, 2=白
 type CellState = 0 | 1 | 2;
@@ -43,7 +43,7 @@ export class GomokuGame implements GameBase {
   private score = 0;
   private level = 1;
   private highScore = 0;
-  private gameOverCallback: ((score: number) => void) | null = null;
+  private gameOverCallback: ((score: number, result?: GameResult) => void) | null = null;
 
   private lastMove: Pos | null = null;
   private hoverPos: Pos | null = null;
@@ -128,6 +128,9 @@ export class GomokuGame implements GameBase {
   resume(): void {
     if (!this.isPlaying || this.isGameOver || !this.isPaused) return;
     this.isPaused = false;
+    if (this.currentPlayer === 2) {
+      this.scheduleAiMove();
+    }
     this.render();
   }
 
@@ -431,7 +434,7 @@ export class GomokuGame implements GameBase {
     const indicatorRadius = cs * 0.12;
     ctx.beginPath();
     ctx.arc(x, y, indicatorRadius, 0, Math.PI * 2);
-    ctx.fillStyle = cell === 1 ? '#ef4444' : '#ef4444';
+    ctx.fillStyle = cell === 1 ? '#ef4444' : '#fbbf24';
     ctx.fill();
   }
 
@@ -868,7 +871,7 @@ export class GomokuGame implements GameBase {
     this.render();
 
     if (this.gameOverCallback) {
-      this.gameOverCallback(this.score);
+      this.gameOverCallback(this.score, { win: winner === 1 });
     }
   }
 }

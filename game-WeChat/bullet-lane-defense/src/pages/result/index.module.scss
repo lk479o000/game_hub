@@ -1,0 +1,109 @@
+.container {
+  min-height: 100vh;
+  background: #0d0d1f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  padding-top: calc(24px + env(safe-area-inset-top, 0px));
+  box-sizing: border-box;
+}
+
+.card {
+  width: 100%;
+  max-width: 340px;
+  background: #16162e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.emoji {
+  display: block;
+  font-size: 44px;
+  margin-bottom: 8px;
+}
+
+.title {
+  display: block;
+  font-size: 22px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.subTitle {
+  display: block;
+  font-size: 12px;
+  color: #8a93b5;
+  margin-top: 4px;
+}
+
+.stats {
+  margin: 18px 0;
+}
+
+.statRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.statLabel {
+  font-size: 13px;
+  color: #aab4d4;
+}
+
+.statValue {
+  font-size: 13px;
+  color: #fff;
+  font-weight: bold;
+}
+
+.reward {
+  margin: 12px 0 18px;
+}
+
+.rewardText {
+  display: block;
+  font-size: 16px;
+  font-weight: bold;
+  color: #f1c40f;
+}
+
+.rewardHint {
+  display: block;
+  font-size: 10px;
+  color: #6c7aa5;
+  margin-top: 4px;
+}
+
+.btns {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn {
+  min-height: 44px;
+  border-radius: 10px;
+  background: #2c2c4e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btnPrimary {
+  background: linear-gradient(135deg, #f39c12, #e67e22);
+}
+
+.btnGhost {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.btnText {
+  color: #fff;
+  font-size: 15px;
+}

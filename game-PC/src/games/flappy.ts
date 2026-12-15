@@ -123,6 +123,7 @@ export class FlappyGame implements GameBase {
       cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
     }
+    this.render();
   }
 
   resume(): void {
@@ -426,6 +427,17 @@ export class FlappyGame implements GameBase {
     // 准备状态提示
     if (this.gameState === 'ready') {
       this.drawReadyText(ctx, w, h);
+    }
+
+    // 暂停遮罩
+    if (this.isPaused && this.gameState !== 'over') {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f9f6f2';
+      ctx.font = `bold ${28 * this.dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('已暂停', w / 2, h / 2);
     }
   }
 

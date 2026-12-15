@@ -33,7 +33,6 @@ const STAGE_THEME_COLORS: Record<number, Color> = {
 @ccclass('HomeScene')
 export class HomeScene extends Component {
   private selectedDifficulty: Difficulty = SceneManager.currentDifficulty
-  private diffButtons: Button[] = []
 
   onLoad() {
     PlatformManager.applySafeAreaToCanvas()
@@ -58,6 +57,8 @@ export class HomeScene extends Component {
     this.createSettingsButton()
     this.createSlotSwitchButton()
     this.createShopButton()
+    // 所有按钮统一按压缩放反馈（按钮创建顺序无关，这里一次性绑定）
+    PlaceholderFactory.applyPressFeedback(this.node)
   }
 
   private loadBackground() {
@@ -73,7 +74,7 @@ export class HomeScene extends Component {
   private createTitle() {
     const titleNode = new Node('Title')
     titleNode.setParent(this.node)
-    titleNode.setPosition(v3(0, 310, 10))
+    titleNode.setPosition(v3(0, 330, 10))
     const lbl = titleNode.addComponent(Label)
     lbl.string = I18n.t('title')
     lbl.fontSize = 36
@@ -87,7 +88,7 @@ export class HomeScene extends Component {
     if (!save) return
     const goldNode = new Node('HomeGoldLabel')
     goldNode.setParent(this.node)
-    goldNode.setPosition(v3(0, 270, 10))
+    goldNode.setPosition(v3(0, 288, 10))
     this.goldNode = goldNode
     const text = goldNode.addComponent(Label)
     text.fontSize = 16
@@ -105,7 +106,7 @@ export class HomeScene extends Component {
     const timeStr = hours > 0 ? `${hours}h${mins}m` : `${mins}m`
     const node = new Node('StatsSummary')
     node.setParent(this.node)
-    node.setPosition(v3(0, -60, 10))
+    node.setPosition(v3(0, -155, 10))
     const lbl = node.addComponent(Label)
     lbl.fontSize = 11
     lbl.lineHeight = 15
@@ -119,7 +120,7 @@ export class HomeScene extends Component {
   private createDailyChallengeButton() {
     const bg = PlaceholderFactory.createColoredNode('daily_challenge_btn', 200, 36, new Color(200, 150, 50, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(0, 110, 10))
+    bg.setPosition(v3(0, 100, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 15
@@ -156,7 +157,7 @@ export class HomeScene extends Component {
         isSelected ? new Color(100, 160, 220, 230) : new Color(40, 40, 55, 200),
       )
       bg.setParent(this.node)
-      bg.setPosition(v3(startX + i * 76, 180, 10))
+      bg.setPosition(v3(startX + i * 76, 195, 10))
       this.heroNodes.push(bg)
 
       const nameL = new Node('name')
@@ -195,54 +196,65 @@ export class HomeScene extends Component {
 
     const passiveN = new Node('hero_passive_detail')
     passiveN.setParent(this.node)
-    passiveN.setPosition(v3(0, 145, 10))
+    passiveN.setPosition(v3(0, 142, 10))
     const pdl = passiveN.addComponent(Label)
     pdl.fontSize = 9; pdl.lineHeight = 13; pdl.horizontalAlign = 1
     pdl.color = new Color(180, 200, 220, 255)
     pdl.string = `被动: ${HERO_DEFS[selected].passiveLabel} — ${HERO_DEFS[selected].passiveDesc}`
   }
 
+  private diffBgs: { node: Node; difficulty: Difficulty; unlocked: boolean }[] = []
+
   private createDifficultySelector() {
     const difficulties: Difficulty[] = ['normal', 'hard', 'hell']
     const save = SaveManager.get()
     const maxStage = save?.maxStage ?? 1
     const startX = -120
+    this.diffBgs = []
     for (let i = 0; i < difficulties.length; i++) {
       const d = difficulties[i]
       const cfg = DIFFICULTY_CONFIG[d]
       const unlocked = d === 'normal' || (d === 'hard' && maxStage >= 2) || (d === 'hell' && maxStage >= 4)
-      const isSelected = d === this.selectedDifficulty
       const bg = PlaceholderFactory.createColoredNode(
         `diff_${d}`,
         100, 32,
-        unlocked ? (isSelected ? new Color(cfg.color.r, cfg.color.g, cfg.color.b, 230) : new Color(50, 50, 60, 200)) : new Color(30, 30, 30, 200),
+        unlocked ? new Color(cfg.color.r, cfg.color.g, cfg.color.b, 230) : new Color(30, 30, 30, 200),
       )
       bg.setParent(this.node)
-      bg.setPosition(v3(startX + i * 110, 220, 10))
+      bg.setPosition(v3(startX + i * 110, 250, 10))
       const lbl = bg.addComponent(Label)
       lbl.fontSize = 15
       lbl.lineHeight = 20
       lbl.horizontalAlign = 1
       lbl.verticalAlign = 1
-      lbl.color = unlocked ? (isSelected ? new Color(255, 255, 255, 255) : new Color(140, 140, 140, 255)) : new Color(60, 60, 60, 200)
       lbl.string = unlocked ? cfg.label : '🔒'
       if (unlocked) {
         const btn = bg.addComponent(Button)
         const idx = i
         btn.node.on(Button.EventType.CLICK, () => {
           this.selectedDifficulty = difficulties[idx]
-          for (const b of this.diffButtons) {
-            const n = b.node
-            const l = n.getComponent(Label)
-            if (l) l.color = new Color(140, 140, 140, 255)
-          }
-          const selectedCfg = DIFFICULTY_CONFIG[this.selectedDifficulty]
-          const sprite = bg.getComponent(Sprite)
-          if (sprite) sprite.color = new Color(selectedCfg.color.r, selectedCfg.color.g, selectedCfg.color.b, 230)
-          lbl.color = new Color(255, 255, 255, 255)
+          this.refreshDifficultyVisuals()
         })
-        this.diffButtons.push(btn)
       }
+      this.diffBgs.push({ node: bg, difficulty: d, unlocked })
+    }
+    this.refreshDifficultyVisuals()
+  }
+
+  /** 统一刷新难度按钮配色：原来只把旧标签刷灰，旧选中底色会残留，看起来像两个都被选中 */
+  private refreshDifficultyVisuals() {
+    for (const item of this.diffBgs) {
+      const cfg = DIFFICULTY_CONFIG[item.difficulty]
+      const sprite = item.node.getComponent(Sprite)
+      const lbl = item.node.getComponent(Label)
+      if (!item.unlocked) {
+        if (sprite) sprite.color = new Color(30, 30, 30, 200)
+        if (lbl) lbl.color = new Color(60, 60, 60, 200)
+        continue
+      }
+      const isSelected = item.difficulty === this.selectedDifficulty
+      if (sprite) sprite.color = isSelected ? new Color(cfg.color.r, cfg.color.g, cfg.color.b, 230) : new Color(50, 50, 60, 200)
+      if (lbl) lbl.color = isSelected ? new Color(255, 255, 255, 255) : new Color(150, 150, 160, 255)
     }
   }
 
@@ -250,10 +262,10 @@ export class HomeScene extends Component {
     const save = SaveManager.get()
     const maxStage = save?.maxStage ?? 1
     const cols = 3
-    const startX = -110
-    const startY = 150
-    const spacingX = 120
-    const spacingY = -110
+    const startX = -130
+    const startY = 30
+    const spacingX = 130
+    const spacingY = -115
 
     for (let i = 0; i < TOTAL_STAGES; i++) {
       const stageNum = i + 1
@@ -279,12 +291,12 @@ export class HomeScene extends Component {
         lbl.fontSize = 20
         lbl.lineHeight = 28
         lbl.horizontalAlign = 1
-        lbl.verticalAlign = 2
+        lbl.verticalAlign = 0
         lbl.color = new Color(255, 255, 255, 255)
         lbl.string = I18n.t('stage_label', stageNum)
         const nameLblNode = new Node('BossName')
         nameLblNode.setParent(bg)
-        nameLblNode.setPosition(v3(0, -28, 1))
+        nameLblNode.setPosition(v3(0, -24, 1))
         const nameLbl = nameLblNode.addComponent(Label)
         nameLbl.fontSize = 11
         nameLbl.lineHeight = 15
@@ -312,9 +324,9 @@ export class HomeScene extends Component {
     const save = SaveManager.get()
     const maxStage = save?.maxStage ?? 1
     if (maxStage < 7) return
-    const bg = PlaceholderFactory.createColoredNode('endless_btn', 100, 36, new Color(200, 80, 200, 230))
+    const bg = PlaceholderFactory.createColoredNode('endless_btn', 130, 28, new Color(200, 80, 200, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(140, -200, 10))
+    bg.setPosition(v3(0, -375, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 14
@@ -324,7 +336,7 @@ export class HomeScene extends Component {
     label.color = new Color(255, 255, 255, 255)
     label.string = I18n.t('endless')
     btn.node.on(Button.EventType.CLICK, () => {
-      this.showStagePreview(6)
+      SceneManager.goEndless(this.selectedDifficulty)
     })
   }
 
@@ -340,11 +352,11 @@ export class HomeScene extends Component {
     const bossCfg = StageConfigManager.getBossConfig(stageNum)
     if (!cfg) return
 
-    const overlay = PlaceholderFactory.createColoredNode('preview_overlay', 450, 700, new Color(0, 0, 0, 180))
+    const overlay = PlaceholderFactory.createColoredNode('preview_overlay', 750, 1334, new Color(0, 0, 0, 180))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 50))
 
-    const panel = PlaceholderFactory.createColoredNode('preview_panel', 320, 350, new Color(15, 15, 40, 240))
+    const panel = PlaceholderFactory.createColoredNode('preview_panel', 560, 420, new Color(15, 15, 40, 240))
     panel.setParent(overlay)
     panel.setPosition(v3(0, 20, 1))
 
@@ -426,7 +438,7 @@ export class HomeScene extends Component {
     const maxStage = Math.min(save?.maxStage ?? 1, 6)
     const bg = PlaceholderFactory.createColoredNode('quick_start', 280, 50, new Color(50, 130, 70, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(0, -100, 10))
+    bg.setPosition(v3(0, -205, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 22
@@ -447,11 +459,11 @@ export class HomeScene extends Component {
     const unlocked = new Set(save.unlockedAchievements)
     const claimed = new Set(save.claimedAchievements)
 
-    const overlay = PlaceholderFactory.createColoredNode('achievement_overlay', 450, 700, new Color(0, 0, 0, 200))
+    const overlay = PlaceholderFactory.createColoredNode('achievement_overlay', 750, 1334, new Color(0, 0, 0, 200))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 50))
 
-    const panel = PlaceholderFactory.createColoredNode('achievement_panel', 340, 400, new Color(15, 15, 40, 240))
+    const panel = PlaceholderFactory.createColoredNode('achievement_panel', 380, 500, new Color(15, 15, 40, 240))
     panel.setParent(overlay)
     panel.setPosition(v3(0, 20, 1))
 
@@ -594,7 +606,7 @@ export class HomeScene extends Component {
   private createTalentButton() {
     const bg = PlaceholderFactory.createColoredNode('talent_btn', 130, 28, new Color(120, 80, 160, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(-130, -240, 10))
+    bg.setPosition(v3(-160, -270, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -612,7 +624,7 @@ export class HomeScene extends Component {
   private createMissionButton() {
     const bg = PlaceholderFactory.createColoredNode('mission_btn', 130, 28, new Color(80, 160, 80, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(-130, -210, 10))
+    bg.setPosition(v3(0, -270, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -630,7 +642,7 @@ export class HomeScene extends Component {
   private createCompanionButton() {
     const bg = PlaceholderFactory.createColoredNode('companion_btn', 130, 28, new Color(60, 130, 130, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(0, -210, 10))
+    bg.setPosition(v3(-160, -305, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -648,7 +660,7 @@ export class HomeScene extends Component {
   private createHeroTalentButton() {
     const bg = PlaceholderFactory.createColoredNode('hero_talent_btn', 130, 28, new Color(160, 100, 60, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(130, -210, 10))
+    bg.setPosition(v3(0, -305, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -664,9 +676,9 @@ export class HomeScene extends Component {
   }
 
   private createRuneButton() {
-    const bg = PlaceholderFactory.createColoredNode('rune_btn', 70, 28, new Color(100, 60, 140, 230))
+    const bg = PlaceholderFactory.createColoredNode('rune_btn', 130, 28, new Color(100, 60, 140, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(220, -180, 10))
+    bg.setPosition(v3(160, -305, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 12
@@ -684,7 +696,7 @@ export class HomeScene extends Component {
   private createArenaButton() {
     const bg = PlaceholderFactory.createColoredNode('arena_btn', 130, 28, new Color(140, 40, 40, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(130, -180, 10))
+    bg.setPosition(v3(-160, -340, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -701,7 +713,7 @@ export class HomeScene extends Component {
   private createEquipmentButton() {
     const bg = PlaceholderFactory.createColoredNode('equip_btn', 130, 28, new Color(80, 120, 180, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(0, -240, 10))
+    bg.setPosition(v3(0, -340, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -719,7 +731,7 @@ export class HomeScene extends Component {
   private createShopButton() {
     const bg = PlaceholderFactory.createColoredNode('shop_btn', 130, 28, new Color(60, 80, 160, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(130, -240, 10))
+    bg.setPosition(v3(160, -340, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13
@@ -737,7 +749,7 @@ export class HomeScene extends Component {
   private createSettingsButton() {
     const bg = PlaceholderFactory.createColoredNode('settings_btn', 40, 40, new Color(40, 50, 70, 200))
     bg.setParent(this.node)
-    bg.setPosition(v3(210, 310, 10))
+    bg.setPosition(v3(330, 385, 10))
     const btn = bg.addComponent(Button)
     const lbl = bg.addComponent(Label)
     lbl.fontSize = 20
@@ -755,17 +767,17 @@ export class HomeScene extends Component {
     const save = SaveManager.get()
     if (!save) return
 
-    const overlay = PlaceholderFactory.createColoredNode('settings_overlay', 450, 700, new Color(0, 0, 0, 180))
+    const overlay = PlaceholderFactory.createColoredNode('settings_overlay', 750, 1334, new Color(0, 0, 0, 180))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 50))
 
-    const panel = PlaceholderFactory.createColoredNode('settings_panel', 300, 300, new Color(15, 15, 40, 240))
+    const panel = PlaceholderFactory.createColoredNode('settings_panel', 380, 360, new Color(15, 15, 40, 240))
     panel.setParent(overlay)
     panel.setPosition(v3(0, 20, 1))
 
     const title = new Node('Title')
     title.setParent(panel)
-    title.setPosition(v3(0, 120, 1))
+    title.setPosition(v3(0, 150, 1))
     const titleL = title.addComponent(Label)
     titleL.fontSize = 22
     titleL.lineHeight = 30
@@ -851,7 +863,7 @@ export class HomeScene extends Component {
 
     const closeBg = PlaceholderFactory.createColoredNode('close_btn', 80, 32, new Color(120, 60, 60, 230))
     closeBg.setParent(panel)
-    closeBg.setPosition(v3(0, -120, 1))
+    closeBg.setPosition(v3(0, -150, 1))
     const closeBtn = closeBg.addComponent(Button)
     const closeLbl = closeBg.addComponent(Label)
     closeLbl.fontSize = 15
@@ -869,7 +881,7 @@ export class HomeScene extends Component {
   private createSlotSwitchButton() {
     const bg = PlaceholderFactory.createColoredNode('slot_switch', 240, 28, new Color(40, 50, 70, 200))
     bg.setParent(this.node)
-    bg.setPosition(v3(0, 310, 11))
+    bg.setPosition(v3(-160, 385, 11))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 12
@@ -887,17 +899,17 @@ export class HomeScene extends Component {
   }
 
   private showSlotPicker(onSwitch: () => void) {
-    const overlay = PlaceholderFactory.createColoredNode('slot_overlay', 450, 700, new Color(0, 0, 0, 180))
+    const overlay = PlaceholderFactory.createColoredNode('slot_overlay', 750, 1334, new Color(0, 0, 0, 180))
     overlay.setParent(this.node)
     overlay.setPosition(v3(0, 0, 50))
 
-    const panel = PlaceholderFactory.createColoredNode('slot_panel', 320, 320, new Color(15, 15, 40, 240))
+    const panel = PlaceholderFactory.createColoredNode('slot_panel', 380, 360, new Color(15, 15, 40, 240))
     panel.setParent(overlay)
     panel.setPosition(v3(0, 20, 1))
 
     const titleN = new Node('Title')
     titleN.setParent(panel)
-    titleN.setPosition(v3(0, 130, 1))
+    titleN.setPosition(v3(0, 150, 1))
     const titleL = titleN.addComponent(Label)
     titleL.fontSize = 22
     titleL.lineHeight = 30
@@ -998,7 +1010,7 @@ export class HomeScene extends Component {
 
     const closeBg = PlaceholderFactory.createColoredNode('close_btn', 80, 32, new Color(120, 60, 60, 230))
     closeBg.setParent(panel)
-    closeBg.setPosition(v3(0, -130, 1))
+    closeBg.setPosition(v3(0, -150, 1))
     const closeBtn = closeBg.addComponent(Button)
     const closeLbl = closeBg.addComponent(Label)
     closeLbl.fontSize = 15
@@ -1019,9 +1031,9 @@ export class HomeScene extends Component {
     const save = SaveManager.get()
     const unlocked = save?.unlockedAchievements.length ?? 0
     const total = AchievementConfig.ACHIEVEMENTS.length
-    const bg = PlaceholderFactory.createColoredNode('achievement_btn', 120, 28, new Color(180, 140, 60, 230))
+    const bg = PlaceholderFactory.createColoredNode('achievement_btn', 130, 28, new Color(180, 140, 60, 230))
     bg.setParent(this.node)
-    bg.setPosition(v3(-130, -210, 10))
+    bg.setPosition(v3(160, -270, 10))
     const btn = bg.addComponent(Button)
     const label = bg.addComponent(Label)
     label.fontSize = 13

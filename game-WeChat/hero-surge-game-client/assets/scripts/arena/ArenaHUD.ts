@@ -1,5 +1,5 @@
 import { Node, v3, Color, Label } from 'cc'
-import { PlaceholderFactory } from '../effects/PlaceholderFactory'
+import { PlaceholderFactory } from '../utils/PlaceholderFactory'
 import { GAME_CONFIG } from '../../config/GameConfig'
 
 const HEIGHT = GAME_CONFIG.DESIGN_HEIGHT

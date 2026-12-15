@@ -45,6 +45,10 @@ export class SpawnManager {
 
   enterEndlessMode() {
     this.isEndless = true
+    this.currentWave = 0
+    this.queue = []
+    this.waveInProgress = false
+    this.waveTimer = this.waveDelay
     this.endlessElementDist = StageConfigManager.generateEndlessElementDistribution(0)
   }
 
@@ -79,14 +83,15 @@ export class SpawnManager {
     }
     this.queue = wave.enemies.map(e => ({
       type: e.type,
-      count: Math.ceil(e.count * diffCfg.waveCountMult),
+      count: Math.ceil((e.count ?? 1) * diffCfg.waveCountMult),
       spawned: 0,
       delayBetween: 0.5,
       timer: 0,
     }))
     this.waveInProgress = true
     this.waveTimer = 0
-    const totalRef = this.stageConfig ? this.stageConfig.totalWaves : 0
+    // 无尽模式不传总波数，避免 UI 显示「第 19/18 波」并误触发 Boss 公告
+    const totalRef = this.isEndless ? 0 : (this.stageConfig ? this.stageConfig.totalWaves : 0)
     eventBus.emit(GameEvent.WaveStart, this.currentWave, totalRef)
   }
 
@@ -112,7 +117,14 @@ export class SpawnManager {
     const template = EnemyConfig.TEMPLATES[type]
     if (!template || !this.stageConfig) return
     const diffCfg = DIFFICULTY_CONFIG[this.difficulty]
-    const config = EnemyConfig.getStageEnemyConfig(this.stageConfig.stage, template, diffCfg.enemyHpMult, diffCfg.enemyDmgMult, diffCfg.enemySpeedMult)
+    // 无尽模式按波数持续提升敌人强度，避免 30 波后难度封顶
+    const endlessHp = this.isEndless ? 1 + Math.floor(this.currentWave / 5) * 0.15 : 1
+    const endlessDmg = this.isEndless ? 1 + Math.floor(this.currentWave / 8) * 0.1 : 1
+    if (this.isEndless && type === 'boss') {
+      const cycle = (Math.floor((this.currentWave - 1) / 10)) % 6 + 1
+      this.enemyManager.setBossConfig(StageConfigManager.getBossConfig(cycle) ?? null)
+    }
+    const config = EnemyConfig.getStageEnemyConfig(this.stageConfig.stage, template, diffCfg.enemyHpMult * endlessHp, diffCfg.enemyDmgMult * endlessDmg, diffCfg.enemySpeedMult)
     const element = this.pickElement()
     const x = (Math.random() - 0.5) * (GAME_CONFIG.DESIGN_WIDTH - 100)
     const halfH = GAME_CONFIG.DESIGN_HEIGHT / 2
@@ -133,6 +145,16 @@ export class SpawnManager {
 
   isWaveInProgress(): boolean {
     return this.waveInProgress
+  }
+
+  /** 当前波次序号（1 起）；无尽模式同样适用 */
+  getCurrentWave(): number {
+    return this.currentWave
+  }
+
+  /** 本关总波数；无尽模式返回 0 */
+  getTotalWaves(): number {
+    return this.isEndless ? 0 : (this.stageConfig?.totalWaves ?? 0)
   }
 
   isStageComplete(): boolean {

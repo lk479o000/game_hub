@@ -2,6 +2,7 @@ export enum GameEvent {
   EnemyHit = 'enemy_hit',
   EnemyKilled = 'enemy_killed',
   HeroDamaged = 'hero_damaged',
+  HeroHealed = 'hero_healed',
   HeroMoved = 'hero_moved',
   HeroShot = 'hero_shot',
   HitsUpdated = 'hits_updated',

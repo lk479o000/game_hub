@@ -132,7 +132,7 @@ export class ParticleSystem {
     }
   }
 
-  render(ctx: CanvasRenderingContext2D) {
+  render(ctx: any) {
     this.particles.forEach(p => {
       ctx.globalAlpha = p.alpha;
       ctx.fillStyle = p.color;
