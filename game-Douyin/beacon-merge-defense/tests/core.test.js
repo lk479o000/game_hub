@@ -247,10 +247,12 @@ test('波次排程：数量与计划一致、路线合法、时间递增', funct
     var q = R.buildWaveQueue(w, rng);
     assert.strictEqual(q.length, R.planCount(w), '第 ' + w.id + ' 波数量');
     var prev = -1;
+    var allowed = w.lanes.slice();
+    (w.plan || []).forEach(function (p) { if (p.lanes) allowed = allowed.concat(p.lanes); });
     q.forEach(function (e) {
       assert.ok(e.t >= prev, '时间应递增');
       prev = e.t;
-      assert.ok(w.lanes.indexOf(e.lane) >= 0, '路线应在白名单内');
+      assert.ok(allowed.indexOf(e.lane) >= 0, '路线应在白名单内（含单条目 lanes）');
       assert.ok(C.ENEMIES[e.kind], '兵种应存在');
     });
   });
@@ -357,6 +359,65 @@ test('精英波：督军压到最后出场，击杀掉军功与铲子', function
   });
   assert.ok(hasEliteDown, '应发 eliteDown 事件（UI 播报用）');
   assert.ok(hasDead, '应同时发 enemyDead');
+});
+
+test('重甲：弓 ×0.5、刀/骑 ×0.8、枪 ×1.8（只改受到的伤害）', function () {
+  function hit(type, dmg) {
+    var g = new Game({ seed: 61 });
+    var e = g._spawnEnemy(3, 'elite');
+    g._hitEnemy(e, dmg, { type: type });
+    return e.maxHp - e.hp;
+  }
+  var base = hit('spear', 100);
+  assert.ok(Math.abs(base - 180) < 0.01, '长枪应破甲 ×1.8，实际 ' + base);
+  assert.ok(Math.abs(hit('bow', 100) - 50) < 0.01, '弓应 ×0.5');
+  assert.ok(Math.abs(hit('blade', 100) - 80) < 0.01, '刀应 ×0.8');
+  assert.ok(Math.abs(hit('rider', 100) - 80) < 0.01, '骑应 ×0.8');
+  // 火/反击（from 为 null 或没有 type）不吃重甲，保持原样
+  var g2 = new Game({ seed: 62 });
+  var e2 = g2._spawnEnemy(3, 'elite');
+  g2._hitEnemy(e2, 100, null, 'skill');
+  assert.ok(Math.abs((e2.maxHp - e2.hp) - 100) < 0.01, '技能不吃重甲');
+});
+
+test('精英攻城：撞墙不消失，每 6 秒掉 1 命，必须清掉才能过波', function () {
+  var g = new Game({ seed: 63 });
+  g.waveIndex = 7;
+  g.wave = C.WAVES[7];
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 0;
+  g.enemies.length = 0;
+  var e = g._spawnEnemy(3, 'elite');
+  e.x = C.LAYOUT.wall.x + C.LAYOUT.wall.w - 2;
+  var hp0 = g.baseHp;
+  for (var i = 0; i < 380; i++) g.tick(0.05); // 19 秒
+  assert.ok(g.enemies.indexOf(e) >= 0, '督军应留在场上（不会破城消失）');
+  assert.ok(g.baseHp <= hp0 - 2, '19 秒应至少砸掉 2 命，实际 ' + (hp0 - g.baseHp));
+  assert.ok(g.events.some(function (ev) { return ev.type === 'eliteWall'; }), '应发 eliteWall 事件');
+  assert.ok(g.wavesCleared === 0, '督军没死就不该清波');
+});
+
+test('长枪突刺定身：主目标与贯穿目标都被按住，首领免疫', function () {
+  var g = new Game({ seed: 64 });
+  g.unlocked[3 * B.cols] = true;
+  var u = g._makeUnit('spear', 1, undefined, null, 0);
+  g._place(u, 3, 0);
+  u.cd = 0;
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = u._x + 150;
+  g.tick(0.02);
+  assert.ok(e.stun > 0, '被突刺的敌人应被定身');
+
+  var g2 = new Game({ seed: 65 });
+  g2.unlocked[3 * B.cols] = true;
+  var u2 = g2._makeUnit('spear', 1, undefined, null, 0);
+  g2._place(u2, 3, 0);
+  u2.cd = 0;
+  var boss = g2._spawnEnemy(3, 'boss');
+  boss.x = u2._x + 150;
+  g2.tick(0.02);
+  assert.strictEqual(boss.stun || 0, 0, '首领免疫定身');
 });
 
 test('征兵：费用递增，清波后回落；手牌满时拒绝', function () {

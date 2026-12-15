@@ -105,6 +105,11 @@ function desiredCell(game, type) {
     var mc = maxCol(game, lane);
     if (mc < 0) continue;
     var prefCol = base.blocks ? mc : 0;
+    // 长枪（2.1 格）站在刀盾后面一格：不挨打、还能戳到贴脸的敌人。
+    // 之前机器人把枪也顶在最前排，等于放弃了它的射程——这是审计口径的修正，
+    // 前/后两组用同一版机器人，所以对照仍然成立。
+    if (base.blocks && base.range > 1.5 && mc > 0 && game.board[idx(lane, mc)] &&
+        emptyCell(game, lane, mc - 1)) prefCol = mc - 1;
     if (emptyCell(game, lane, prefCol)) return { lane: lane, col: prefCol };
   }
   for (var l2 = 0; l2 < lanes.length; l2++) {

@@ -118,7 +118,9 @@
    */
   function buildWaveQueue(wave, rng) {
     var out = [];
-    var remaining = wave.plan.map(function (p) { return { kind: p.kind, left: p.count, last: !!p.last }; });
+    var remaining = wave.plan.map(function (p) {
+      return { kind: p.kind, left: p.count, last: !!p.last, lanes: p.lanes || null };
+    });
     var lanes = wave.lanes && wave.lanes.length ? wave.lanes : [3];
     var recent = {};
     lanes.forEach(function (l) { recent[l] = 0; });
@@ -148,13 +150,17 @@
       var chosen = rng.weighted(pairs);
       chosen.left -= 1;
 
-      var candidates = lanes.length > 1 ? lanes.filter(function (l) { return l !== lastLane; }) : lanes;
-      var wpairs = candidates.map(function (l) { return [l, 1 / (1 + recent[l] * 1.4)]; });
+      // 单条目可以指定自己的出场路（督军走最外侧两路），否则跟随整波的 lanes
+      var ownLanes = chosen.lanes && chosen.lanes.length ? chosen.lanes : null;
+      var entryLanes = ownLanes || lanes;
+      var candidates = entryLanes.length > 1 ? entryLanes.filter(function (l) { return l !== lastLane; }) : entryLanes;
+      if (!candidates.length) candidates = entryLanes;
+      var wpairs = candidates.map(function (l) { return [l, 1 / (1 + (recent[l] || 0) * 1.4)]; });
       // wave.stack：0 = 尽量摊开（弓的窗口），1 = 尽量同列推进（近战/骑兵的窗口）。
       // 列推进让敌人成串压上，轻骑的贯穿（身后 4 名）与整列击退才有用武之地。
       var lane;
-      if (stack > 0 && lastLane >= 0 && rng.next() < stack) lane = lastLane;
-      else lane = lanes.length > 1 ? rng.weighted(wpairs) : lanes[0];
+      if (!ownLanes && stack > 0 && lastLane >= 0 && rng.next() < stack) lane = lastLane;
+      else lane = entryLanes.length > 1 ? rng.weighted(wpairs) : entryLanes[0];
 
       // wave.pack：偶尔来一小队（同路 2~3 人、间隔 0.32s）同时压上。
       // 这才是真正意义上的「一列推进」：同时到位，轻骑一冲能贯穿整串。

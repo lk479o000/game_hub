@@ -138,6 +138,10 @@
       bounty: base.bounty,
       boss: !!base.boss,
       elite: !!base.elite,
+      // 重甲：按攻击者兵种缩放受到的伤害（弓 ×0.5、枪 ×1.6），是精英波的核心取舍
+      armor: base.armor || null,
+      // 撞墙后不消失、持续砸墙（精英专用；蛮王在自己的分支里固定 2.5s）
+      wall: base.wall || null,
       // 精英/首领免疫击退：否则轻骑一次冲锋把督军顶一格，慢速单位永远走不到城墙
       knockImmune: !!(base.boss || base.elite),
       ranged: !!base.ranged,
@@ -347,23 +351,26 @@
       }
 
       if (e.x <= C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6) {
-        if (e.boss) {
-          // 蛮王撞城：停在城墙前持续砸墙（每 2.5s 掉 1 命），逼玩家在掉光前集火
+        if (e.boss || (e.elite && e.wall)) {
+          // 蛮王撞城：停在城墙前持续砸墙（每 2.5s 掉 1 命），逼玩家在掉光前集火；
+          // 精英督军同理，只是慢一些（每 3s 掉 1 命）——放它过去就得回防，而不是掉 2 命了事。
+          var wallInt = e.boss ? 2.5 : e.wall.interval;
           e.x = C.LAYOUT.wall.x + C.LAYOUT.wall.w - 6;
           if (!e.atWall) {
             e.atWall = true;
-            this._emit({ type: 'bossWall', lane: e.lane });
+            this._emit({ type: e.boss ? 'bossWall' : 'eliteWall', lane: e.lane });
           }
           e.wallT = (e.wallT || 0) + dt;
-          if (e.wallT >= 2.5) {
-            e.wallT -= 2.5;
+          if (e.wallT >= wallInt) {
+            e.wallT -= wallInt;
             this.baseHp -= 1;
             this.breaches += 1;
-            this._emit({ type: 'baseHit', hearts: 1, lane: e.lane, boss: true });
-            if (this.baseHp <= 0) this.lostCause = 'boss';
+            this._emit({ type: 'baseHit', hearts: 1, lane: e.lane, boss: !!e.boss, elite: !!e.elite });
+            if (this.baseHp <= 0) this.lostCause = e.boss ? 'boss' : 'leak';
           }
           continue;
         }
+        // 普通兵：破城掉 1 命并消失
         var hearts = 1;
         this.baseHp -= hearts;
         this.breaches += hearts;
@@ -491,7 +498,13 @@
       // 刀盾兵横斩：顺带扫到相邻两路上贴脸的敌人（前排群体，像《保卫萝卜》的太阳塔）
       if (u.type === 'blade' && !u.hero) this._bladeCleave(u, target, dmg);
       // 长枪突刺穿透：同排、目标身后 reach 格内最多 count 名敌人吃 mult 伤害
-      if (u.type === 'spear' && !u.hero) this._spearPierce(u, target, dmg);
+      if (u.type === 'spear' && !u.hero) {
+        this._spearPierce(u, target, dmg);
+        // 突刺定身：把主目标按在原地（首领免疫），枪因此成为「守住一列」的控场位
+        if (C.UNITS.spear.stun > 0 && target.hp > 0 && !target.boss) {
+          target.stun = Math.max(target.stun || 0, C.UNITS.spear.stun);
+        }
+      }
       u.flash = 0.22;
       this._emit({
         type: 'unitAttack', anim: u.anim, lane: Math.floor(i / B.cols), col: i % B.cols,
@@ -539,7 +552,13 @@
     }
     hits.sort(function (a, b) { return a.x - b.x; });
     hits = hits.slice(0, p.count);
-    for (var k = 0; k < hits.length; k++) this._hitEnemy(hits[k], dmg * p.mult, u);
+    for (var k = 0; k < hits.length; k++) {
+      this._hitEnemy(hits[k], dmg * p.mult, u);
+      // 定身随穿透一起走：枪要按住的不是一个人，而是「这一列」
+      if (C.UNITS.spear.stun > 0 && hits[k].hp > 0 && !hits[k].boss) {
+        hits[k].stun = Math.max(hits[k].stun || 0, C.UNITS.spear.stun);
+      }
+    }
     if (hits.length) this._emit({ type: 'pierceHit', count: hits.length + 1, lane: target.lane, x: target.x, y: cy(target.lane) });
     return hits;
   };
@@ -583,6 +602,11 @@
   };
 
   Game.prototype._hitEnemy = function (e, dmg, from, tag) {
+    // 重甲只改「受到某兵种的伤害」，不改敌方输出，也不改全局倍率：
+    // 弓的抛射减半、长枪破甲加成、刀/骑/技能按原样。
+    if (e.armor && from && from.type && e.armor[from.type] !== undefined) {
+      dmg *= e.armor[from.type];
+    }
     e.hp -= dmg;
     e.hurt = 0.14;
     this.totalDamage += dmg;

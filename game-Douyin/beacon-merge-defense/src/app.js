@@ -192,7 +192,7 @@
           case 'eliteSpawn':
             audio.play('boss');
             fx.shake(5);
-            fx.showBanner('精英督军压阵', '血厚走得慢：先清杂兵，再集火', '#8a5a18');
+            fx.showBanner('精英督军压阵', '重甲：弓 ×0.5 / 刀骑 ×0.8 / 枪 ×1.8；过墙会一直砸城', '#8a5a18');
             break;
           case 'eliteDown':
             audio.play('waveClear');

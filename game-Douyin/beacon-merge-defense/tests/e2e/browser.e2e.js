@@ -287,6 +287,30 @@ function serve(port) {
     elite.elite && elite.spawnEv && elite.down && elite.merit >= 3 && elite.tray >= 1,
     JSON.stringify(elite));
 
+  // 重甲与攻城：弓打督军减半、枪破甲；放它过墙会一直砸城
+  const armored = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.enemies.length = 0;
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 0;
+    const e = g._spawnEnemy(3, 'elite');
+    const m0 = e.maxHp;
+    g._hitEnemy(e, 100, { type: 'bow' });
+    const bowDmg = m0 - e.hp;
+    e.hp = e.maxHp;
+    g._hitEnemy(e, 100, { type: 'spear' });
+    const spearDmg = m0 - e.hp;
+    e.hp = e.maxHp;
+    e.x = window.BMD.Config.LAYOUT.wall.x + window.BMD.Config.LAYOUT.wall.w - 2;
+    const hp0 = g.baseHp;
+    g.tick(0.05);
+    return { bowDmg, spearDmg, siege: g.baseHp <= hp0 && g.enemies.indexOf(e) >= 0, armor: !!e.armor };
+  });
+  check('重甲：弓 ×0.5、枪 ×1.8', armored.armor && armored.bowDmg === 50 && armored.spearDmg === 180, JSON.stringify(armored));
+  check('精英攻城：撞墙不消失、持续掉命', armored.siege, JSON.stringify(armored));
+
   // 失败结算：显示死因
   await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;

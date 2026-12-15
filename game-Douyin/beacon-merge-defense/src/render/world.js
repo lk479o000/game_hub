@@ -389,7 +389,7 @@
       } else if (elite) {
         ctx.save();
         ctx.globalAlpha = 0.9;
-        A.text(ctx, '精英', 0, size / 2 - 12, 11, 'rgba(246,223,174,0.85)', { weight: '400' });
+        A.text(ctx, '重甲', 0, size / 2 - 12, 11, 'rgba(246,223,174,0.85)', { weight: '400' });
         ctx.restore();
       }
       ctx.restore();

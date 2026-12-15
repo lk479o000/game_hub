@@ -52,8 +52,12 @@
       key: 'spear', glyph: '枪', name: '长枪兵', family: 'spear',
       // 突刺穿透：目标身后 3.4 格内最多 3 名排队敌人吃 55%（同《保卫萝卜》的「直线穿透」风扇塔）。
       // 配合敌人 1.05 格排队，枪是清理「一列」的廉价手段；对游骑额外 30%（枪克骑）。
-      dmg: 6.4, rate: 0.9, range: 2.1, hp: 54, blocks: true, anim: 'thrust',
-      pierce: { count: 3, reach: 3.4, mult: 0.55 },
+      dmg: 6.4, rate: 0.95, range: 2.1, hp: 54, blocks: true, anim: 'thrust',
+      pierce: { count: 3, reach: 3.4, mult: 0.60 },
+      // 突刺定身：主目标被戳中后短暂僵直（0.35s / 攻速 0.9s ≈ 四成时间定住），
+      // 这是枪的第二个职责——「把这一列按在原地」，刀是扛、弓是射、骑是撞。
+      // 首领免疫（否则长枪单刷践踏），精英吃满。
+      stun: 0.35,
       vsKind: { raider: 1.3 },
       color: '#2f2a24', accent: '#2f6f8f', desc: '两格外突刺，一枪穿透整列，克游骑'
     },
@@ -151,13 +155,20 @@
       key: 'archer', glyph: '弓', name: '弓手', hp: 42, speed: 30, dmg: 7, rate: 1.25,
       range: 2.7, bounty: 3, color: '#5b2b22', tone: '#6a4a2a', ranged: true, advance: 1.7
     },
-    // 精英督军：第 8 波（精英波）末尾登场的单个高血低速单位。
-    // 它不是「再加一层数值」——它慢（14px/s）、只有一个、且免疫击退，
-    // 玩家要做的是「先清掉杂兵，再把火力集中到一条路」，击杀后掉铲子 + 军功，
-    // 这笔收益正好在蛮王之前到账，用来补上第 9 波的缺口。
+    // 精英督军：第 8 波（精英波）末尾登场的单个低速单位。
+    // 第 6 轮把它从「100% 清波的白送波」改成真正的取舍点：
+    //   重甲 —— 弓 ×0.5、刀/骑 ×0.8、长枪 ×1.8（只有枪的尖头能破甲）；
+    //   攻城 —— 放它过墙不会消失，而是每 6 秒砸掉 1 命，必须回防集火。
+    // 于是选择变成：把近战（最好长枪）调去堵它，还是用弓硬磨、丢命且拿不到赏格。
+    // 击杀仍掉铲子 + 军功，作为蛮王之前的补给。
     elite: {
-      key: 'elite', glyph: '督', name: '督军', hp: 340, speed: 18, dmg: 20, rate: 0.9,
-      range: 1.15, bounty: 14, elite: true, color: '#3d1a14', tone: '#b07a2a'
+      key: 'elite', glyph: '督', name: '督军', hp: 220, speed: 18, dmg: 16, rate: 0.9,
+      range: 1.15, bounty: 14, elite: true,
+      armor: { bow: 0.5, blade: 0.8, rider: 0.8, spear: 1.8 },
+      // 撞墙后不消失：像蛮王一样停在城下每 6 秒砸掉 1 命，直到被清掉。
+      // 这条是「取舍」的关键——放它过去不是掉 1 命就完事，而是必须回防。
+      wall: { interval: 6 },
+      color: '#3d1a14', tone: '#b07a2a'
     },
     boss: {
       key: 'boss', glyph: '王', name: '蛮王', hp: 1100, speed: 20, dmg: 26, rate: 1.15,
@@ -216,9 +227,14 @@
     {
       id: 8, title: '精英压阵', scale: 1.0, firstDelay: 2.2, gap: [1.7, 2.2], stack: 0, pack: 0.3,
       lanes: [2, 3, 4],
-      plan: [{ kind: 'foot', count: 5 }, { kind: 'raider', count: 2 }, { kind: 'elite', count: 1, last: true }],
+      // 督军单独走最外侧两路（玩家通常不布防）：要么抽一个近战去堵，要么放它破城掉 2 命。
+      // 它排在所有杂兵之后出场，所以「先清杂兵、再并火」仍然成立。
+      plan: [
+        { kind: 'foot', count: 5 }, { kind: 'raider', count: 2 },
+        { kind: 'elite', count: 1, last: true }
+      ],
       reward: { gold: 40, merit: 2 },
-      tip: '督军血厚走得慢：先清杂兵再集火，斩杀掉铲子与军功'
+      tip: '督军重甲：弓 ×0.5、刀/骑 ×0.8、长枪 ×1.8；放它过墙会一直砸城'
     },
     {
       id: 9, title: '蛮王亲征', scale: 1.0, firstDelay: 2.4, gap: [2.2, 2.6],
