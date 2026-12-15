@@ -178,8 +178,10 @@ function serve(port) {
     const g = window.__BMD_DEBUG__.game;
     g.enemies.length = 0;
     g.wavePhase = 'fight';
-    g.queue = [];
+    // 留一个未出场的条目：否则清空敌人会被判「清波」，横幅盖住换位反馈
+    g.queue = [{ t: 999, lane: 3, kind: 'foot' }];
     g.spawned = 0;
+    g.waveT = 0;
     for (const [lane, col] of [[3, 0], [4, 0], [5, 0], [6, 0]]) g.unlocked[lane * 7 + col] = true;
     g.board[3 * 7 + 0] = null; g.board[4 * 7 + 0] = null;
     g.board[5 * 7 + 0] = null; g.board[6 * 7 + 0] = null;
@@ -199,20 +201,43 @@ function serve(port) {
     return g.board[3 * 7 + 0].type + '>' + g.board[4 * 7 + 0].type;
   });
   await dragBoard(3, 0, 4, 0);
+  await page.waitForTimeout(120);   // 等主循环消费 swap 事件（笔触/涟漪才会进世界层）
+  // 先冻住特效计时器，让换位笔触停在可见的一帧，再读状态/截图，避免 0.6s 内过期
+  await page.evaluate(() => {
+    const w = window.__BMD_DEBUG__.app.world;
+    window.__worldUpdate = w.update;
+    w.update = function () {};
+    window.__BMD_DEBUG__.render();
+  });
   const swapped = await page.evaluate(() => {
     const d = window.__BMD_DEBUG__;
     const g = d.game;
     const ev = window.__swapLog[0];
-    d.render();
     return {
       a: g.board[3 * 7 + 0].type, b: g.board[4 * 7 + 0].type,
-      ev: !!ev, gold: g.gold
+      ev: !!ev, gold: g.gold, fx: d.app.world.info()
     };
   });
   check('拖拽换位：两枚棋子互换（不再报错）', swapReady === 'blade>bow' && swapped.a === 'bow' && swapped.b === 'blade', JSON.stringify(swapped));
-  check('换位有可读反馈：swap 事件 + 双向笔触 + 两格涟漪', swapped.ev, JSON.stringify(swapped));
-  await page.waitForTimeout(90);
+  check('换位有可读反馈：swap 事件 + 双向笔触 + 两格涟漪',
+    swapped.ev && swapped.fx.swaps >= 1, JSON.stringify(swapped));
   await page.screenshot({ path: path.join(OUT, '08-swap.png') });
+  // 换位局部放大（1:1 设计分辨率），便于看清双向虚线
+  await page.setViewportSize({ width: 720, height: 1280 });
+  await page.evaluate(() => {
+    window.__BMD_DEBUG__.app.resize();
+    window.__BMD_DEBUG__.render();
+  });
+  await page.screenshot({
+    path: path.join(OUT, '08b-swap-zoom.png'),
+    clip: { x: 54, y: 380, width: 200, height: 240 }
+  });
+  await page.setViewportSize({ width: 414, height: 896 });
+  await page.evaluate(() => window.__BMD_DEBUG__.app.resize());
+  await page.evaluate(() => {
+    const w = window.__BMD_DEBUG__.app.world;
+    if (window.__worldUpdate) { w.update = window.__worldUpdate; delete window.__worldUpdate; }
+  });
 
   // ---- 点选换位：点 A 高亮（显示射程），再点 B 直接互换 ----
   const cell5 = await page.evaluate(() => window.__S(

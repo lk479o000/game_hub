@@ -641,13 +641,15 @@
       A.clouds(ctx, time);
       world.drawBoard(ctx, game, time);
       world.drawWall(ctx, game, time);
-      // 选中单位先画：范围圈压在兵牌下面，不挡字
-      world.drawSelection(ctx, game, selectedUnit, time);
+      // 选中单位先画射程圈（压在兵牌下面，不挡字）
+      world.drawSelection(ctx, game, selectedUnit, time, true);
       for (var i = 0; i < game.board.length; i++) {
         var u = game.board[i];
         if (u) world.drawUnit(ctx, u, Math.floor(i / C.LAYOUT.board.cols), i % C.LAYOUT.board.cols, time, game.passive);
       }
       for (var e = 0; e < game.enemies.length; e++) world.drawEnemy(ctx, game.enemies[e], time);
+      // 选中框与职责文字画在兵牌上面
+      world.drawSelection(ctx, game, selectedUnit, time, false);
       world.drawMarks(ctx);
       world.drawProjectiles(ctx);
       world.drawSwaps(ctx);

@@ -27,7 +27,7 @@
 
     // 换位：两格之间一道双向笔触，配合 app 层的两个涟漪，读起来就是「换了」
     function addSwap(a, b) {
-      swaps.push({ a: a, b: b, life: 0.32, maxLife: 0.32 });
+      swaps.push({ a: a, b: b, life: 0.6, maxLife: 0.6 });
     }
 
     function update(dt) {
@@ -370,7 +370,7 @@
       if (elite) A.text(ctx, '督军', x, hy - 14, 14, '#7a5218', { stroke: 'rgba(250,240,220,0.85)', strokeWidth: 3 });
     }
 
-    // 换位笔触：两格之间一条双向弧线 + 两端箭头，0.32s 淡出
+    // 换位笔触：两格之间一条双向弧线 + 两端箭头，0.6s 淡出
     function drawSwaps(ctx) {
       for (var i = 0; i < swaps.length; i++) {
         var s = swaps[i];
@@ -382,8 +382,15 @@
         var mx = (ax + bx) / 2, my = (ay + by) / 2 - 26;
         ctx.save();
         ctx.globalAlpha = Math.min(1, k * 1.5);
-        ctx.strokeStyle = 'rgba(63,111,90,0.9)';
-        ctx.lineWidth = 3;
+        // 先铺一条浅色底线，保证在深色兵牌上也看得见
+        ctx.strokeStyle = 'rgba(255,248,232,0.95)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(47,111,90,0.95)';
+        ctx.lineWidth = 3.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(ax, ay);
@@ -391,36 +398,41 @@
         ctx.stroke();
         ctx.setLineDash([]);
         var ang = Math.atan2(by - my, bx - mx);
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(bx, by);
-        ctx.lineTo(bx - Math.cos(ang - 0.45) * 11, by - Math.sin(ang - 0.45) * 11);
+        ctx.lineTo(bx - Math.cos(ang - 0.45) * 13, by - Math.sin(ang - 0.45) * 13);
         ctx.moveTo(bx, by);
-        ctx.lineTo(bx - Math.cos(ang + 0.45) * 11, by - Math.sin(ang + 0.45) * 11);
+        ctx.lineTo(bx - Math.cos(ang + 0.45) * 13, by - Math.sin(ang + 0.45) * 13);
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // 选中单位：画攻击范围（职责一眼可见）+ 选中框
-    function drawSelection(ctx, game, sel, time) {
+    // 选中单位：射程圈画在兵牌下面（under=true），选中框与职责文字画在兵牌上面
+    function drawSelection(ctx, game, sel, time, under) {
       if (!sel) return;
       var idx = sel.lane * B.cols + sel.col;
       var u = game.board[idx];
       if (!u || u.isFrag) return;
       var r = cellRect(sel.lane, sel.col);
       var cx0 = r.x + r.w / 2, cy0 = r.y + r.h / 2;
-      var rad = (u.range || 0) * B.cell;
+      if (under) {
+        var rad = (u.range || 0) * B.cell;
+        ctx.save();
+        ctx.globalAlpha = 0.34 + Math.abs(Math.sin(time * 3)) * 0.12;
+        ctx.fillStyle = 'rgba(63,111,90,0.12)';
+        ctx.beginPath();
+        ctx.arc(cx0, cy0, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(63,111,90,0.85)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       ctx.save();
-      ctx.globalAlpha = 0.34 + Math.abs(Math.sin(time * 3)) * 0.12;
-      ctx.fillStyle = 'rgba(63,111,90,0.12)';
-      ctx.beginPath();
-      ctx.arc(cx0, cy0, rad, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.setLineDash([6, 5]);
-      ctx.strokeStyle = 'rgba(63,111,90,0.85)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.setLineDash([]);
       ctx.strokeStyle = '#3f6f5a';
       ctx.lineWidth = 3.5;
       A.roundRect(ctx, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 6);
@@ -428,9 +440,10 @@
       ctx.restore();
       var def = u.hero ? C.HEROES[u.hero] : C.UNITS[u.type];
       var role = C.ROLES[def.role];
-      var label = def.name + ' · ' + (role ? role.name : '') + ' ' + (u.range || 0).toFixed(1) + ' 格';
-      A.text(ctx, label, cx0, r.y - 6, 12, '#2b4a3c', {
-        stroke: 'rgba(255,248,232,0.92)', strokeWidth: 4, weight: '700'
+      // 写在棋子内部左上角（而不是格子外面），避免盖住邻格的汉字
+      var label = (role ? role.name : '') + ' ' + (u.range || 0).toFixed(1) + '格';
+      A.text(ctx, label, r.x + 7, r.y + 34, 11.5, '#2b4a3c', {
+        align: 'left', stroke: 'rgba(255,248,232,0.92)', strokeWidth: 3.5, weight: '700'
       });
     }
 
@@ -491,6 +504,7 @@
       drawBoard: drawBoard, drawWall: drawWall, drawUnit: drawUnit, drawEnemy: drawEnemy,
       drawRipples: drawRipples, drawSwaps: drawSwaps, drawSelection: drawSelection,
       drawDragGhost: drawDragGhost,
+      info: function () { return { swaps: swaps.length, ripples: ripples.length }; },
       // 帧动画：攻击由 app 转发 unitAttack 事件，箭矢/命中由这里统一画
       anim: anim,
       playAttack: function (ev) { anim.attack(ev); },

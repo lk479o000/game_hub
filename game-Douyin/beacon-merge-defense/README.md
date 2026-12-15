@@ -542,8 +542,9 @@ A/B 归因另跑 192 种子（`/tmp` 里的临时脚本，不入库），结论�
 ### 0.10 第七轮：棋盘换位 + 空间职责 + 弓的帧动画（64 种子 × 7 机器人）
 
 命令：`node tests/audit/run.js --seeds=64 --ban`。
-截图：`artifacts/shots/08-swap.png`（拖拽换位）、`08a-swap-select.png`（点选 + 射程圈）、
-`09-bow-anim.png` / `09b-bow-draw.png` / `09c-bow-shoot.png` / `09d-bow-hit.png`（拉弓 → 射出 → 命中）。
+截图：`artifacts/shots/08-swap.png`（拖拽换位）、`08b-swap-zoom.png`（换位笔触 1:1 放大）、
+`08a-swap-select.png`（点选 + 射程圈）、`09-bow-anim.png` / `09b-bow-draw.png` /
+`09c-bow-shoot.png` / `09d-bow-hit.png`（拉弓 → 射出 → 命中，均为 720 设计分辨率局部截图）。
 
 #### 0.10.1 先问题
 
@@ -563,8 +564,8 @@ A/B 归因另跑 192 种子（`/tmp` 里的临时脚本，不入库），结论�
 | 消耗 | **免费**。不花馒头、不花军功、不消耗手牌。经济只有「抽卡 / 合成 / 铲子」三条出口，换位是操作不是资源；摆错一格已经被少打一轮惩罚，再收一次馒头只会让新手不敢调整 |
 | 约束 | 两格都必须已解锁且都有棋子；字牌也能换（只挪位置，不触发合体）；建筑/召唤物一视同仁 |
 | 拖拽 | 拖到另一枚棋子上：同兵同阶 → 合成，否则 → 换位。拖动时目标格显示「换」字 + 金色描边（合成是绿色） |
-| 点选 | 点第一枚棋子 → 高亮 + 画攻击范围圈 + 顶部写「兵种 · 职责 · 射程」；再点另一枚 → 换位；点空格 → 移动 |
-| 反馈 | `swap` 事件 → 两格涟漪 + 两格之间一条双向虚线笔触 + 「换位」浮字 + 落子音 |
+| 点选 | 点第一枚棋子 → 高亮 + 画攻击范围圈 + 格内左上写「职责 + 射程」；再点另一枚 → 换位；点空格 → 移动 |
+| 反馈 | `swap` 事件 → 两格涟漪 + 两格之间一条白色底线 + 绿色双向虚线（0.6s 淡出）+ 两端箭头 + 「换位」浮字 + 落子音 |
 
 #### 0.10.3 ② 空间职责：圆形射程 + 最多跨一路 + 隔路衰减
 
@@ -872,7 +873,7 @@ npm run media
 
 产物（`artifacts/`，已 gitignore）：
 
-- 截图：`shots/00-title.png` … `shots/09d-bow-hit.png`（含 `08-swap.png` 拖拽换位、`08a-swap-select.png` 点选射程圈、`09b-bow-draw.png` / `09c-bow-shoot.png` / `09d-bow-hit.png` 弓的三段、`07b-elite.png` 精英督军、`03b-rarity-merge.png` 稀有度合成）
+- 截图：`shots/00-title.png` … `shots/09d-bow-hit.png`（含 `08-swap.png` 拖拽换位、`08b-swap-zoom.png` 换位笔触放大、`08a-swap-select.png` 点选射程圈、`09b-bow-draw.png` / `09c-bow-shoot.png` / `09d-bow-hit.png` 弓的三段、`07b-elite.png` 精英督军、`03b-rarity-merge.png` 稀有度合成）
 - 录屏：`beacon-merge-defense.mp4`（24.6s，720×1280，标题→布阵→合成→技能→首领→暂停→结算）、`beacon-merge-defense.gif`
 - 审计数据：`audit/report.json`
 - 交付包：`beacon-merge-defense.patch` / `.bundle`
