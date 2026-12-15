@@ -42,6 +42,8 @@ game_hub/
 - 颜色分类游戏 (Color Sort)
 - 羊了个羊 (Sheep Game)
 
+- 抖音小游戏：烽火·赤壁（三国汉字合成塔防，位于 `game-Douyin/beacon-merge-defense`）
+
 ## 开发
 
 ### PC 端

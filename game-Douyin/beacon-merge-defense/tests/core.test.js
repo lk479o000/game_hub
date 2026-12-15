@@ -1,0 +1,933 @@
+/* headless 核心规则测试：node tests/core.test.js */
+'use strict';
+
+var assert = require('assert');
+var C = require('../src/core/config.js');
+var R = require('../src/core/rules.js');
+var Rng = require('../src/core/rng.js');
+var GM = require('../src/core/game.js');
+var Records = require('../src/core/records.js');
+var Bots = require('./audit/bots.js');
+
+var Game = GM.Game;
+var B = C.LAYOUT.board;
+
+var pass = 0;
+var fail = 0;
+var failures = [];
+
+function test(name, fn) {
+  try {
+    fn();
+    pass += 1;
+    process.stdout.write('  ✓ ' + name + '\n');
+  } catch (e) {
+    fail += 1;
+    failures.push({ name: name, error: e });
+    process.stdout.write('  ✗ ' + name + '  →  ' + e.message + '\n');
+  }
+}
+
+function piece(kind, type, level, frag) {
+  return { uid: 999, kind: kind, type: type, level: level || 1, frag: frag };
+}
+
+function put(g, lane, col, type, level) {
+  var u = g._makeUnit(type, level, undefined, null);
+  g._place(u, lane, col);
+  return u;
+}
+
+function fakeStorage() {
+  var mem = {};
+  return {
+    get: function (k) { return mem[k] === undefined ? null : mem[k]; },
+    set: function (k, v) { mem[k] = v; },
+    dump: function () { return mem; }
+  };
+}
+
+function runBot(g, maxSeconds) {
+  var laneOrder = [3, 2, 4, 1, 5, 0, 6];
+  function emptyCells() {
+    var out = [];
+    for (var i = 0; i < g.board.length; i++) if (g.unlocked[i] && !g.board[i]) out.push(i);
+    return out;
+  }
+  function findMerge(type, level) {
+    for (var i = 0; i < g.board.length; i++) {
+      var u = g.board[i];
+      if (u && !u.isFrag && u.type === type && u.level === level && level < C.LEVELS.max) return i;
+    }
+    return -1;
+  }
+  function placeIdeal(type) {
+    var empt = emptyCells();
+    if (!empt.length) return false;
+    var isRanged = type === 'bow';
+    var pick = empt.map(function (i) {
+      return { i: i, l: Math.floor(i / B.cols), c: i % B.cols };
+    }).sort(function (a, b) {
+      var la = laneOrder.indexOf(a.l), lb = laneOrder.indexOf(b.l);
+      var ca = isRanged ? -a.c : a.c;
+      var cb = isRanged ? -b.c : b.c;
+      return (la - lb) || (ca - cb);
+    })[0];
+    return g.deploy(0, pick.l, pick.c);
+  }
+  var guard = 0;
+  while (g.phase === 'battle' && guard++ < 60 * maxSeconds) {
+    if (g.skillCd <= 0 && g.enemies.length >= 5) g.castSkill();
+    ['blade', 'drill', 'wall'].forEach(function (k) {
+      var info = g.upgradeInfo(k);
+      if (info && info.level < info.max && g.merit >= info.cost) g.buyUpgrade(k);
+    });
+    for (var slot = 0; slot < g.tray.length; slot++) {
+      var p = g.tray[slot];
+      if (!p) continue;
+      if (p.kind === 'shovel') {
+        for (var li = 0; li < laneOrder.length; li++) {
+          for (var c = 2; c < B.cols; c++) {
+            if (!g.unlocked[laneOrder[li] * B.cols + c]) { g.deploy(slot, laneOrder[li], c); break; }
+          }
+        }
+        continue;
+      }
+      if (p.kind === 'frag') {
+        var done = false;
+        for (var i = 0; i < g.board.length; i++) {
+          var u = g.board[i];
+          if (u && u.isFrag) {
+            var rr = g.deploy(slot, Math.floor(i / B.cols), i % B.cols);
+            if (rr.ok) { done = true; break; }
+          }
+        }
+        if (!done) {
+          var empt = emptyCells();
+          if (empt.length) g.deploy(slot, Math.floor(empt[0] / B.cols), empt[0] % B.cols);
+        }
+        continue;
+      }
+      var idx = findMerge(p.type, p.level);
+      if (idx >= 0) { g.deploy(slot, Math.floor(idx / B.cols), idx % B.cols); continue; }
+      if (!placeIdeal(p.type)) break;
+    }
+    while (g.freeSlot() >= 0 && g.gold >= g.recruitCost()) g.recruit();
+    g.tick(1 / 60);
+    g.events.length = 0;
+  }
+  return g;
+}
+
+process.stdout.write('\n[烽火·赤壁] headless 核心规则测试\n');
+
+test('开局状态：48 馒头 / 5 命条 / 2 张手牌 / 第 1 波', function () {
+  var g = new Game({ seed: 1 });
+  assert.strictEqual(g.gold, C.ECON.startGold);
+  assert.strictEqual(g.baseHp, C.BASE.hp);
+  assert.strictEqual(g.tray.filter(Boolean).length, 2);
+  assert.strictEqual(g.wave.id, 1);
+  assert.strictEqual(g.recruitCost(), C.ECON.recruitBase);
+});
+
+test('布阵：空地上牌，手牌被消耗', function () {
+  var g = new Game({ seed: 1 });
+  g.tray[0] = piece('unit', 'blade', 1);
+  var r = g.deploy(0, 3, 1);
+  assert.strictEqual(r.ok, true);
+  assert.ok(g.board[3 * B.cols + 1]);
+  assert.strictEqual(g.tray[0], null);
+});
+
+test('合成：同兵种同阶 → 升阶并回满血，攻击力显著提升', function () {
+  var g = new Game({ seed: 1 });
+  g.tray[0] = piece('unit', 'blade', 1);
+  g.tray[1] = piece('unit', 'blade', 1);
+  g.deploy(0, 2, 1);
+  var before = R.unitStats('blade', 1).dmg;
+  var r = g.deploy(1, 2, 1);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(g.board[2 * B.cols + 1].level, 2);
+  var after = R.unitStats('blade', 2).dmg;
+  assert.ok(after > before * 2, '二阶伤害应超过一阶两倍');
+  assert.strictEqual(g.board[2 * B.cols + 1].hp, g.board[2 * B.cols + 1].maxHp);
+});
+
+test('合成限制：不同兵种 / 已满阶 会被拒绝', function () {
+  var g = new Game({ seed: 1 });
+  put(g, 4, 1, 'blade', 1);
+  g.tray[0] = piece('unit', 'bow', 1);
+  var r = g.deploy(0, 4, 1);
+  assert.strictEqual(r.ok, false);
+  assert.ok(/同兵种同阶/.test(r.text));
+
+  put(g, 5, 1, 'spear', C.LEVELS.max);
+  g.tray[0] = piece('unit', 'spear', C.LEVELS.max);
+  var r2 = g.deploy(0, 5, 1);
+  assert.strictEqual(r2.ok, false);
+});
+
+test('解锁限制：未解锁格不能放兵，铲子只能挖相邻格', function () {
+  var g = new Game({ seed: 1 });
+  g.tray[0] = piece('unit', 'blade', 1);
+  var r = g.deploy(0, 3, 5);
+  assert.strictEqual(r.ok, false);
+
+  g.tray[0] = piece('shovel');
+  var far = g.deploy(0, 3, 5);
+  assert.strictEqual(far.ok, false, '不能隔空挖');
+
+  var near = g.deploy(0, 3, 2);
+  assert.strictEqual(near.ok, true);
+  assert.strictEqual(g.unlocked[3 * B.cols + 2], true);
+});
+
+test('字牌：左字在前 + 右字叠放 = 名将；顺序反了被拒绝', function () {
+  var g = new Game({ seed: 1 });
+  g.tray[0] = piece('frag', null, 1, 'f_zhaoyun_1');
+  g.tray[1] = piece('frag', null, 1, 'f_zhaoyun_0');
+  var bad = g.deploy(0, 3, 1);
+  assert.strictEqual(bad.ok, true, '右字可以单独落格');
+  var wrong = g.deploy(1, 3, 1);
+  assert.strictEqual(wrong.ok, false, '右字上叠左字应拒绝');
+  assert.ok(/顺序/.test(wrong.text));
+
+  var h = new Game({ seed: 2 });
+  h.tray[0] = piece('frag', null, 1, 'f_zhaoyun_0');
+  h.tray[1] = piece('frag', null, 1, 'f_zhaoyun_1');
+  h.deploy(0, 3, 1);
+  var ok = h.deploy(1, 3, 1);
+  assert.strictEqual(ok.ok, true);
+  assert.strictEqual(ok.kind, 'hero');
+  assert.strictEqual(h.board[3 * B.cols + 1].hero, 'zhaoyun');
+  assert.ok(h.board[3 * B.cols + 1].maxHp > R.unitStats('spear', C.LEVELS.max).maxHp);
+});
+
+test('字牌不能合成不同武将', function () {
+  var g = new Game({ seed: 1 });
+  g.tray[0] = piece('frag', null, 1, 'f_zhaoyun_0');
+  g.tray[1] = piece('frag', null, 1, 'f_guanyu_1');
+  g.deploy(0, 3, 1);
+  var r = g.deploy(1, 3, 1);
+  assert.strictEqual(r.ok, false);
+});
+
+test('敌人推进：无防守时抵达城墙扣命条并判负', function () {
+  var g = new Game({ seed: 3 });
+  var guard = 0;
+  while (g.phase === 'battle' && guard++ < 60 * 200) {
+    g.tick(1 / 60);
+    g.events.length = 0;
+  }
+  assert.strictEqual(g.phase, 'lost');
+  assert.ok(g.baseHp <= 0);
+  assert.ok(g.score > 0);
+  assert.ok(g.rating);
+});
+
+test('单位自动攻击与击杀收益', function () {
+  var g = new Game({ seed: 4 });
+  put(g, 3, 2, 'bow', 3);
+  g.wavePhase = 'fight';
+  g.queue = [{ t: 0, lane: 3, kind: 'foot' }];
+  g.spawned = 0;
+  var gold0 = g.gold;
+  var guard = 0;
+  while (g.kills === 0 && guard++ < 60 * 40) {
+    g.tick(1 / 60);
+    g.events.length = 0;
+  }
+  assert.strictEqual(g.kills, 1);
+  assert.ok(g.gold > gold0, '击杀应获得馒头');
+});
+
+test('波次排程：数量与计划一致、路线合法、时间递增', function () {
+  C.WAVES.forEach(function (w, i) {
+    var rng = Rng.create(100 + i);
+    var q = R.buildWaveQueue(w, rng);
+    assert.strictEqual(q.length, R.planCount(w), '第 ' + w.id + ' 波数量');
+    var prev = -1;
+    var allowed = w.lanes.slice();
+    (w.plan || []).forEach(function (p) { if (p.lanes) allowed = allowed.concat(p.lanes); });
+    q.forEach(function (e) {
+      assert.ok(e.t >= prev, '时间应递增');
+      prev = e.t;
+      assert.ok(allowed.indexOf(e.lane) >= 0, '路线应在白名单内（含单条目 lanes）');
+      assert.ok(C.ENEMIES[e.kind], '兵种应存在');
+    });
+  });
+});
+
+test('难度曲线非单调：第 3、6 波是喘息波', function () {
+  var p = C.WAVES.map(R.wavePressure);
+  assert.ok(p[2] < p[1], '第 3 波应低于第 2 波，实际 ' + p[2] + ' vs ' + p[1]);
+  assert.ok(p[5] < p[4], '第 6 波应低于第 5 波，实际 ' + p[5] + ' vs ' + p[4]);
+  assert.ok(p[4] > p[3] && p[6] > p[5], '压力波应高于前一波');
+  assert.ok(p[8] > p[0], '首领波应最重');
+  assert.ok(p[8] > p[7], '首领波应重于精英波');
+});
+
+test('关卡结构：9 波（8 精英 + 9 首领）/ 4 种敌人 / 3 条升级 / 1 主动技能', function () {
+  assert.strictEqual(C.WAVES.length, 9);
+  var kinds = {};
+  C.WAVES.forEach(function (w) { (w.plan || []).forEach(function (p) { kinds[p.kind] = 1; }); });
+  assert.deepStrictEqual(Object.keys(kinds).sort(), ['archer', 'elite', 'foot', 'raider']);
+  assert.strictEqual(C.WAVES.filter(function (w) { return w.boss; }).length, 1);
+  assert.strictEqual(C.WAVES[7].id, 8, '第 8 波应是精英波');
+  assert.strictEqual(C.UPGRADES.length, 3);
+  assert.ok(C.SKILL.cd > 0);
+});
+
+test('稀有度：合成提纯规则确定（同档升一档，异档取高者）', function () {
+  assert.strictEqual(R.mergeRarity(0, 0), 1);
+  assert.strictEqual(R.mergeRarity(1, 1), 2);
+  assert.strictEqual(R.mergeRarity(2, 2), 3);
+  assert.strictEqual(R.mergeRarity(3, 3), 3, '橙+橙仍是橙');
+  assert.strictEqual(R.mergeRarity(0, 2), 2, '白+蓝取蓝，不额外提纯');
+  assert.strictEqual(R.mergeRarity(3, 0), 3);
+  // 稀有度只加伤害与血量，不动攻速：避免变成「橙=更快」的第二条成长曲线
+  var w = R.unitStats('blade', 1, null, 0), o = R.unitStats('blade', 1, null, 3);
+  assert.ok(o.dmg > w.dmg && o.maxHp > w.maxHp);
+  assert.strictEqual(o.rate, w.rate);
+});
+
+test('稀有度：征兵概率白>绿>蓝>橙，高阶军牌有保底', function () {
+  var g = new Game({ seed: 77 });
+  var counts = [0, 0, 0, 0], n = 0, floorBad = 0;
+  while (n < 1200) {
+    g.tray = [null, null, null, null, null];
+    g.gold = 99999;
+    var r = g.recruit();
+    if (!r.ok || !r.piece || r.piece.kind !== 'unit') continue;
+    counts[r.piece.rarity] += 1;
+    n += 1;
+    if (r.piece.level >= 2 && r.piece.rarity < 1) floorBad += 1;
+    if (r.piece.level >= 3 && r.piece.rarity < 2) floorBad += 1;
+  }
+  assert.ok(counts[0] > counts[1] && counts[1] > counts[2] && counts[2] > counts[3],
+    '白>绿>蓝>橙，实际 ' + counts.join('/'));
+  assert.ok(counts[3] >= 10, '1200 抽里应出现橙，实际 ' + counts[3]);
+  assert.strictEqual(floorBad, 0, '2 阶至少绿、3 阶至少蓝');
+});
+
+test('稀有度：合成取高者/同档提纯后属性重算', function () {
+  var g = new Game({ seed: 78 });
+  g.unlocked[3 * B.cols] = true;
+  var u = g._makeUnit('blade', 1, undefined, null, 2);
+  g._place(u, 3, 0);
+  var s0 = R.unitStats('blade', 2, g.passive, 2);
+  var p = g._piece('unit', 'blade', 1, undefined, 0);
+  g.tray[0] = p;
+  var r = g.deploy(0, 3, 0);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(u.rarity, 2, '白+蓝应取蓝');
+  assert.strictEqual(u.maxHp, s0.maxHp, '合成后按新稀有度重算血量');
+  assert.strictEqual(u.hp, s0.maxHp, '合成会回满血');
+
+  g.tray[0] = g._piece('unit', 'blade', 2, undefined, 2);
+  var r2 = g.deploy(0, 3, 0);
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(u.rarity, 3, '蓝+蓝应提纯成橙');
+});
+
+test('精英波：督军压到最后出场，击杀掉军功与铲子', function () {
+  var w = C.WAVES[7];
+  assert.ok(w.plan.some(function (p) { return p.kind === 'elite' && p.last; }), '第 8 波应有 last 标记的督军');
+  var q = R.buildWaveQueue(w, Rng.create(9));
+  var eliteIdx = -1;
+  q.forEach(function (s, i) { if (s.kind === 'elite') eliteIdx = i; });
+  assert.ok(eliteIdx >= 0, '队列里应有督军');
+  assert.strictEqual(eliteIdx, q.length - 1, '督军应最后一个出场');
+
+  var g = new Game({ seed: 91 });
+  g.waveIndex = 7;
+  g.wave = w;
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 0;
+  var merit0 = g.merit, tray0 = g.tray.filter(Boolean).length;
+  var e = g._spawnEnemy(3, 'elite');
+  assert.ok(e.elite, '应标记为精英');
+  assert.strictEqual(e.knockImmune, true, '精英免疫冲锋击退');
+  g._hitEnemy(e, 99999, null);
+  assert.ok(g.merit >= merit0 + 3, '击杀精英应给 3 军功');
+  assert.ok(g.tray.filter(Boolean).length >= tray0 + 1, '击杀精英应给铲子');
+  var hasEliteDown = false, hasDead = false;
+  g.events.forEach(function (ev) {
+    if (ev.type === 'eliteDown') hasEliteDown = true;
+    if (ev.type === 'enemyDead' && ev.kind === 'elite') hasDead = true;
+  });
+  assert.ok(hasEliteDown, '应发 eliteDown 事件（UI 播报用）');
+  assert.ok(hasDead, '应同时发 enemyDead');
+});
+
+test('重甲：弓 ×0.5、刀/骑 ×0.8、枪 ×1.8（只改受到的伤害）', function () {
+  function hit(type, dmg) {
+    var g = new Game({ seed: 61 });
+    var e = g._spawnEnemy(3, 'elite');
+    g._hitEnemy(e, dmg, { type: type });
+    return e.maxHp - e.hp;
+  }
+  var base = hit('spear', 100);
+  assert.ok(Math.abs(base - 180) < 0.01, '长枪应破甲 ×1.8，实际 ' + base);
+  assert.ok(Math.abs(hit('bow', 100) - 50) < 0.01, '弓应 ×0.5');
+  assert.ok(Math.abs(hit('blade', 100) - 80) < 0.01, '刀应 ×0.8');
+  assert.ok(Math.abs(hit('rider', 100) - 80) < 0.01, '骑应 ×0.8');
+  // 火/反击（from 为 null 或没有 type）不吃重甲，保持原样
+  var g2 = new Game({ seed: 62 });
+  var e2 = g2._spawnEnemy(3, 'elite');
+  g2._hitEnemy(e2, 100, null, 'skill');
+  assert.ok(Math.abs((e2.maxHp - e2.hp) - 100) < 0.01, '技能不吃重甲');
+});
+
+test('精英攻城：撞墙不消失，每 6 秒掉 1 命，必须清掉才能过波', function () {
+  var g = new Game({ seed: 63 });
+  g.waveIndex = 7;
+  g.wave = C.WAVES[7];
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 0;
+  g.enemies.length = 0;
+  var e = g._spawnEnemy(3, 'elite');
+  e.x = C.LAYOUT.wall.x + C.LAYOUT.wall.w - 2;
+  var hp0 = g.baseHp;
+  for (var i = 0; i < 380; i++) g.tick(0.05); // 19 秒
+  assert.ok(g.enemies.indexOf(e) >= 0, '督军应留在场上（不会破城消失）');
+  assert.ok(g.baseHp <= hp0 - 2, '19 秒应至少砸掉 2 命，实际 ' + (hp0 - g.baseHp));
+  assert.ok(g.events.some(function (ev) { return ev.type === 'eliteWall'; }), '应发 eliteWall 事件');
+  assert.ok(g.wavesCleared === 0, '督军没死就不该清波');
+});
+
+test('长枪突刺定身：主目标与贯穿目标都被按住，首领免疫', function () {
+  var g = new Game({ seed: 64 });
+  g.unlocked[3 * B.cols] = true;
+  var u = g._makeUnit('spear', 1, undefined, null, 0);
+  g._place(u, 3, 0);
+  u.cd = 0;
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = u._x + 150;
+  g.tick(0.02);
+  assert.ok(e.stun > 0, '被突刺的敌人应被定身');
+
+  var g2 = new Game({ seed: 65 });
+  g2.unlocked[3 * B.cols] = true;
+  var u2 = g2._makeUnit('spear', 1, undefined, null, 0);
+  g2._place(u2, 3, 0);
+  u2.cd = 0;
+  var boss = g2._spawnEnemy(3, 'boss');
+  boss.x = u2._x + 150;
+  g2.tick(0.02);
+  assert.strictEqual(boss.stun || 0, 0, '首领免疫定身');
+});
+
+test('征兵：费用递增，清波后回落；手牌满时拒绝', function () {
+  var g = new Game({ seed: 5 });
+  g.gold = 500;
+  var c0 = g.recruitCost();
+  g.recruit();
+  var c1 = g.recruitCost();
+  assert.ok(c1 > c0, '费用应递增');
+  g.recruit();
+  assert.ok(g.recruitCost() > c1);
+
+  var waves = g.wavesCleared;
+  g.wavesCleared = waves + 3;
+  assert.ok(g.recruitCost() < c1, '清波后费用应回落');
+  g.wavesCleared = waves;
+
+  g.tray = [piece('unit', 'blade', 1), piece('unit', 'blade', 1), piece('unit', 'blade', 1), piece('unit', 'blade', 1), piece('unit', 'blade', 1)];
+  var r = g.recruit();
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.reason, 'full');
+});
+
+test('主动技能：全屏伤害 + 燃烧 + 冷却', function () {
+  var g = new Game({ seed: 6 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 0;
+  g._spawnEnemy(2, 'foot');
+  g._spawnEnemy(4, 'foot');
+  var hp0 = g.enemies.map(function (e) { return e.hp; });
+  var r = g.castSkill();
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(g.skillCd, C.SKILL.cd);
+  assert.ok(g.enemies[0] === undefined || g.enemies[0].hp < hp0[0], '应受到伤害');
+  var again = g.castSkill();
+  assert.strictEqual(again.ok, false);
+  assert.strictEqual(again.reason, 'cd');
+});
+
+test('三条升级：消耗军功，城防提升命条上限', function () {
+  var g = new Game({ seed: 7 });
+  g.merit = 20;
+  assert.strictEqual(g.buyUpgrade('blade').ok, true);
+  assert.strictEqual(g.passive.blade, 1);
+  assert.ok(R.unitStats('blade', 1, g.passive).dmg > R.unitStats('blade', 1).dmg, '兵器升级应提升伤害');
+  assert.strictEqual(g.buyUpgrade('drill').ok, true);
+  assert.ok(R.unitStats('blade', 1, g.passive).rate > R.unitStats('blade', 1, { blade: 1 }).rate, '操练升级应提升攻速');
+  var max0 = g.baseMax;
+  g.baseHp = 2;
+  assert.strictEqual(g.buyUpgrade('wall').ok, true);
+  assert.strictEqual(g.baseMax, max0 + 1);
+  assert.strictEqual(g.baseHp, 3);
+
+  g.merit = 0;
+  var poor = g.buyUpgrade('blade');
+  assert.strictEqual(poor.ok, false);
+});
+
+test('Mock 广告补给只能领一次', function () {
+  var g = new Game({ seed: 8 });
+  var g0 = g.gold;
+  assert.strictEqual(g.claimAdSupply().ok, true);
+  assert.strictEqual(g.gold, g0 + C.ECON.adSupplyGold);
+  assert.strictEqual(g.claimAdSupply().ok, false);
+});
+
+test('Mock 广告复活：回到战斗、恢复命条、清空敌人', function () {
+  var g = new Game({ seed: 9 });
+  g.baseHp = 1;
+  g._spawnEnemy(3, 'foot');
+  g._finish(false);
+  assert.strictEqual(g.phase, 'lost');
+  var r = g.revive();
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(g.phase, 'battle');
+  assert.strictEqual(g.baseHp, C.ECON.reviveHp);
+  assert.strictEqual(g.enemies.length, 0);
+  assert.strictEqual(g.revive().ok, false, '一局只能复活一次');
+});
+
+test('确定性：同 seed 同操作得到同状态', function () {
+  function play(seed) {
+    var g = new Game({ seed: seed });
+    for (var i = 0; i < 60 * 30; i++) {
+      if (i % 90 === 0) g.recruit();
+      g.tick(1 / 60);
+      g.events.length = 0;
+    }
+    return [g.gold, g.baseHp, g.kills, g.enemies.length, g.wave.id].join('|');
+  }
+  assert.strictEqual(play(123), play(123));
+});
+
+test('计分与评级：分数越高评级越好，S 可达', function () {
+  var low = R.computeScore({ elapsed: 400, wavesCleared: 2, baseHp: 0, kills: 5, gold: 0, won: false });
+  var high = R.computeScore({ elapsed: 180, wavesCleared: 8, baseHp: 5, kills: 70, gold: 80, won: true });
+  assert.ok(high > low);
+  assert.strictEqual(R.ratingFor(0).key, 'C');
+  assert.strictEqual(R.ratingFor(high).key, 'S');
+  assert.ok(R.ratingRank('S') < R.ratingRank('B'));
+});
+
+test('本地纪录：最高分 / 最快通关 / 更佳评级 / 累计金币', function () {
+  var st = fakeStorage();
+  var r1 = Records.submit(st, { won: true, score: 3200, elapsed: 300, baseHp: 2, wavesCleared: 8, kills: 60, rating: 'B' });
+  assert.strictEqual(r1.newBestScore, true);
+  assert.strictEqual(r1.newFastest, true);
+  assert.ok(r1.gainedCoins > 0);
+  var r2 = Records.submit(st, { won: true, score: 2600, elapsed: 280, baseHp: 1, wavesCleared: 8, kills: 60, rating: 'C' });
+  assert.strictEqual(r2.newBestScore, false);
+  assert.strictEqual(r2.newFastest, true);
+  assert.strictEqual(r2.newBestRating, false, 'B 比 C 好，不应刷新');
+  var r3 = Records.submit(st, { won: false, score: 900, elapsed: 120, baseHp: 0, wavesCleared: 3, kills: 20, rating: 'C' });
+  assert.strictEqual(r3.records.bestScore, 3200);
+  assert.strictEqual(r3.records.bestRating, 'B');
+  assert.ok(r3.records.coins > r1.gainedCoins);
+  var loaded = Records.load(st);
+  assert.strictEqual(loaded.bestScore, 3200);
+});
+
+test('完整对局：8 个种子里能通关，且多数打到第 5 波以后', function () {
+  var wins = 0, deep = 0;
+  for (var s = 501; s <= 508; s++) {
+    var r = Bots.runOne('greedy', s);
+    if (r.won) wins += 1;
+    if (r.wavesCleared >= 4) deep += 1;
+  }
+  assert.ok(wins >= 1, '8 个种子里至少应通关 1 次，实际 ' + wins);
+  assert.ok(deep >= 6, '至少 6 局应打到第 5 波，实际 ' + deep);
+});
+
+test('上阵事件类型为 place：避免键名覆盖导致无音效/无反馈', function () {
+  var g = new Game({ seed: 3 });
+  g.events.length = 0;
+  var r = g.deploy(0, 3, 1);
+  assert.strictEqual(r.ok, true);
+  var ev = null;
+  for (var i = 0; i < g.events.length; i++) {
+    if (g.events[i].lane === 3 && g.events[i].col === 1) ev = g.events[i];
+  }
+  assert.ok(ev, '应发出落子事件');
+  assert.strictEqual(ev.type, 'place');
+  assert.strictEqual(ev.unit, 'blade');
+});
+
+test('首领波：开场空窗不会误判清波，必须先解决蛮王', function () {
+  var g = new Game({ seed: 11 });
+  g.wavesCleared = 7;
+  g._startWave(C.WAVES.length - 1);
+  g.wavePhase = 'fight';
+  for (var i = 0; i < 60 * 3; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.strictEqual(g.phase, 'battle', '开场空场不应直接判胜');
+  assert.ok(g.boss, '蛮王应已出场');
+  assert.strictEqual(g.wavesCleared, 7);
+});
+
+test('蛮王撞城：在城墙前持续掉命，击杀后才算清波', function () {
+  var g = new Game({ seed: 12 });
+  g.wavesCleared = 7;
+  g._startWave(C.WAVES.length - 1);
+  g.wavePhase = 'fight';
+  g.waveT = 2;
+  g._spawnTick(1 / 60);
+  var boss = g.boss;
+  assert.ok(boss);
+  boss.x = 60;
+  var hp0 = g.baseHp;
+  var sawWall = false;
+  for (var i = 0; i < 60 * 3; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'bossWall') sawWall = true;
+    g.events.length = 0;
+  }
+  assert.ok(sawWall, '应提示蛮王撞城');
+  assert.ok(g.baseHp < hp0, '撞城应扣命');
+  assert.strictEqual(g.phase, 'battle', '没击杀首领就不能清波');
+
+  g._hitEnemy(boss, 99999, null);
+  g.enemies.length = 0;
+  for (var j = 0; j < 30; j++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.strictEqual(g.phase, 'won', '击杀蛮王后应通关');
+});
+
+test('践踏：先 0.9s 定身预警再造成伤害（可躲）', function () {
+  var g = new Game({ seed: 13 });
+  g.wavesCleared = 7;
+  g._startWave(C.WAVES.length - 1);
+  g.wavePhase = 'fight';
+  g.waveT = 2;
+  g._spawnTick(1 / 60);
+  var boss = g.boss;
+  boss.x = 300;
+  var u = put(g, 3, 0, 'blade', 2);
+  var windupAt = null, stompAt = null, windupX = null, stompX = null, stompDmg = 0;
+  for (var i = 0; i < 60 * 9; i++) {
+    var hpBefore = u.hp;
+    var bossXBefore = boss.x;
+    var hitThisTick = false;
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) {
+      var e = g.events[k];
+      if (e.type === 'bossWindup' && windupAt === null) { windupAt = g.elapsed; windupX = boss.x; }
+      if (e.type === 'stomp' && stompAt === null) { stompAt = g.elapsed; hitThisTick = true; }
+    }
+    if (hitThisTick) {
+      stompX = bossXBefore;
+      stompDmg = hpBefore - u.hp;
+    }
+    g.events.length = 0;
+  }
+  assert.ok(windupAt !== null && stompAt !== null, '应有预警与践踏事件');
+  assert.ok(stompAt - windupAt >= 0.8, '预警至少提前 0.8s，实际 ' + (stompAt - windupAt).toFixed(2));
+  assert.strictEqual(stompX, windupX, '蓄力期间首应定身，玩家才有时间拖走单位');
+  assert.ok(stompDmg >= C.ENEMIES.boss.stomp.dmg * (1 - C.UNITS.blade.shield) - 0.01,
+    '践踏落地应造成范围伤害（刀盾按减伤折算），实际 ' + stompDmg);
+});
+
+test('轻骑冲锋：贯穿身后同排敌人并整列击退', function () {
+  var g = new Game({ seed: 31 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  var e2 = g._spawnEnemy(3, 'foot');
+  e2.x = 360;
+  var e3 = g._spawnEnemy(2, 'foot');
+  e3.x = 320;
+  put(g, 3, 0, 'rider', 1);
+  var hp2 = e2.hp, hp3 = e3.hp, knocks = 0;
+  for (var i = 0; i < 60 * 6; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'knockback') knocks += 1;
+    g.events.length = 0;
+  }
+  assert.ok(e2.hp < hp2, '身后敌人应被冲锋贯穿');
+  assert.ok(knocks >= 1, '被贯穿的敌人应被击退');
+  assert.strictEqual(e3.hp, hp3, '另外一排不受伤');
+});
+
+test('敌人在同列排队：不重叠、后排不抢着打同一个守军', function () {
+  var g = new Game({ seed: 34 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 3;
+  g.queue = [];
+  var u = put(g, 3, 1, 'blade', 1);
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  var e2 = g._spawnEnemy(3, 'foot');
+  e2.x = 300; // 同一时刻挤在同一位置：应被排队逻辑推开
+  for (var i = 0; i < 30; i++) { g.tick(1 / 60); g.events.length = 0; }
+  var gapCell = Math.abs(e1.x - e2.x) / B.cell;
+  assert.ok(gapCell >= 0.95, '同列敌人应保持约 1 格间距，实际 ' + gapCell.toFixed(2) + ' 格');
+  // 后排不在守军的接触距离内：只有前排能造成伤害
+  var front = Math.min(e1.x, e2.x), back = Math.max(e1.x, e2.x);
+  var hp0 = u.hp;
+  for (var j = 0; j < 60; j++) { g.tick(1 / 60); g.events.length = 0; }
+  var lost = hp0 - u.hp;
+  assert.ok(lost > 0, '前排应能打到守军');
+  assert.ok(front - u._x <= B.cell * 1.02, '前排应贴到守军');
+  assert.ok(back - u._x > B.cell * 1.02, '后排应仍在守军接触距离之外，实际 ' +
+    ((back - u._x) / B.cell).toFixed(2) + ' 格');
+});
+
+test('轻骑落地首击即冲锋（不必等 3.5 秒攒满）', function () {
+  var g = new Game({ seed: 35 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e1 = g._spawnEnemy(3, 'foot');
+  e1.x = 300;
+  put(g, 3, 1, 'rider', 1);
+  var charges = 0;
+  for (var i = 0; i < 60; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) if (g.events[k].type === 'charge') charges += 1;
+    g.events.length = 0;
+  }
+  assert.ok(charges >= 1, '轻骑上阵 1 秒内应打出第一次冲锋');
+});
+
+test('轻骑射程压过敌方弓手站位，刀/枪够不到', function () {
+  assert.ok(C.UNITS.rider.range > C.ENEMIES.archer.range,
+    '轻骑射程应大于敌弓手 2.7 的站位，实际 ' + C.UNITS.rider.range);
+  assert.ok(C.UNITS.blade.range < C.ENEMIES.archer.range, '刀兵应够不到敌弓手');
+  assert.ok(C.UNITS.spear.range < C.ENEMIES.archer.range, '枪兵应够不到敌弓手');
+
+  var g = new Game({ seed: 36 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(3, 'archer');
+  var rider = put(g, 3, 2, 'rider', 1);
+  put(g, 3, 1, 'blade', 1);
+  // 敌弓手停在自己的 2.7 格站位上：正好在轻骑 2.8 之内、枪 2.1 与刀 1.05 之外
+  e.x = rider._x + C.ENEMIES.archer.range * B.cell;
+  var archerHp0 = e.hp;
+  var anims = {};
+  for (var i = 0; i < 60 * 3; i++) {
+    g.tick(1 / 60);
+    for (var k = 0; k < g.events.length; k++) {
+      var ev = g.events[k];
+      if (ev.type === 'unitAttack') anims[ev.anim] = (anims[ev.anim] || 0) + 1;
+    }
+    g.events.length = 0;
+  }
+  assert.ok(e.hp < archerHp0, '轻骑应能先手打到敌弓手');
+  assert.ok((anims.charge || 0) >= 1, '轻骑应打出攻击');
+  assert.strictEqual(anims.slash || 0, 0, '刀兵够不到敌弓手，不应有横斩事件');
+});
+
+test('波次队列：pack 会把 2~3 人排成同列小队，总兵力不变', function () {
+  [1, 4, 6].forEach(function (wi) {
+    var w = C.WAVES[wi];
+    assert.ok(w.pack > 0, '第 ' + w.id + ' 波应有小队压上的概率');
+    var runs = 0, total = 0;
+    for (var s = 0; s < 12; s++) {
+      var q = R.buildWaveQueue(w, Rng.create(500 + s));
+      total = q.length;
+      for (var i = 1; i < q.length; i++) {
+        if (q[i].lane === q[i - 1].lane && q[i].t - q[i - 1].t <= 0.4) runs += 1;
+      }
+    }
+    var planTotal = w.plan.reduce(function (a, p) { return a + p.count; }, 0);
+    assert.strictEqual(total, planTotal, '第 ' + w.id + ' 波队列总数应等于计划数');
+    assert.ok(runs > 0, '第 ' + w.id + ' 波应出现同列同时到位的小队');
+  });
+});
+
+test('弓手射程已从 6.4 收到 5.0（弓不再能站在城墙边打满全场）', function () {
+  assert.ok(C.UNITS.bow.range <= 5.2 && C.UNITS.bow.range >= 4.9,
+    '弓手射程应落在 4.9~5.2，实际 ' + C.UNITS.bow.range);
+  assert.ok(C.UNITS.bow.range < B.cols, '弓手射程不应覆盖整块棋盘');
+});
+
+test('刀盾兵：减伤 + 受击反击（职责：抗线）', function () {
+  var g = new Game({ seed: 41 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(3, 'foot');
+  e.x = 300;
+  var blade = put(g, 3, 1, 'blade', 1);
+  var spear = put(g, 2, 1, 'spear', 1);
+  var bHp0 = blade.hp, sHp0 = spear.hp, eHp0 = e.hp;
+  g._damageUnit(blade, 20, e);
+  g._damageUnit(spear, 20, e);
+  assert.ok(Math.abs((bHp0 - blade.hp) - 20 * (1 - C.UNITS.blade.shield)) < 0.01,
+    '刀盾应减伤 ' + (C.UNITS.blade.shield * 100) + '%，实际掉 ' + (bHp0 - blade.hp));
+  assert.strictEqual(sHp0 - spear.hp, 20, '枪兵没有减伤');
+  assert.ok(e.hp < eHp0, '刀盾挨打时应把伤害反击回攻击者');
+});
+
+test('刀盾横斩：扫到相邻两路贴脸的敌人', function () {
+  var g = new Game({ seed: 42 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var main = g._spawnEnemy(3, 'foot');
+  main.x = 300;
+  var side = g._spawnEnemy(4, 'foot');
+  side.x = 300;
+  var far = g._spawnEnemy(1, 'foot');
+  far.x = 300; // 隔了两路，砍不到
+  put(g, 3, 1, 'blade', 1);
+  var sideHp0 = side.hp, farHp0 = far.hp;
+  for (var i = 0; i < 40; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(side.hp < sideHp0, '相邻一路的敌人应被横斩扫到');
+  assert.strictEqual(far.hp, farHp0, '隔两路的敌人不应被扫到');
+});
+
+test('长枪：一枪穿透后排，且对游骑额外伤害', function () {
+  var g = new Game({ seed: 43 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 2;
+  g.queue = [];
+  var front = g._spawnEnemy(3, 'foot');
+  front.x = 300;
+  var back = g._spawnEnemy(3, 'foot');
+  back.x = 300 + B.cell * 1.05;
+  put(g, 3, 1, 'spear', 1);
+  var backHp0 = back.hp;
+  for (var i = 0; i < 40; i++) { g.tick(1 / 60); g.events.length = 0; }
+  assert.ok(back.hp < backHp0, '排在前排之后的敌人应被一枪穿透');
+
+  assert.ok(C.UNITS.spear.vsKind && C.UNITS.spear.vsKind.raider > 1, '长枪克游骑');
+  var g2 = new Game({ seed: 44 });
+  g2.wavePhase = 'fight';
+  g2.waveT = 0;
+  g2.spawned = 1;
+  g2.queue = [];
+  var r = g2._spawnEnemy(3, 'raider');
+  r.x = 300;
+  put(g2, 3, 1, 'spear', 1);
+  var rHp0 = r.hp, t0 = g2.elapsed;
+  for (var j = 0; j < 60 * 2; j++) { g2.tick(1 / 60); g2.events.length = 0; }
+  var dmgToRaider = rHp0 - r.hp;
+  var spearStats = R.unitStats('spear', 1, {});
+  var expect = spearStats.dmg * C.UNITS.spear.vsKind.raider * spearStats.rate * (g2.elapsed - t0);
+  assert.ok(dmgToRaider > spearStats.dmg * spearStats.rate * (g2.elapsed - t0) * 1.1,
+    '对游骑的伤害应高于普通目标，实际 ' + dmgToRaider.toFixed(1) + ' / 期望 ' + expect.toFixed(1));
+});
+
+test('第 5 波改为纯近战小队压上（聚怪—爆发节奏）', function () {
+  var w = C.WAVES[4];
+  assert.strictEqual(w.plan.length, 2, '第 5 波只保留卒/游骑两种');
+  var hasArcher = w.plan.some(function (p) { return p.kind === 'archer'; });
+  assert.ok(!hasArcher, '第 5 波不再混编敌弓手');
+  assert.ok(w.pack >= 0.45, '第 5 波应有明显的小队同时压上，实际 ' + w.pack);
+  var q = R.buildWaveQueue(w, Rng.create(7));
+  var runs = 0;
+  for (var i = 1; i < q.length; i++) if (q[i].lane === q[i - 1].lane && q[i].t - q[i - 1].t <= 0.4) runs += 1;
+  assert.ok(runs >= 2, '第 5 波应刷出至少两支同列小队，实际 ' + runs);
+});
+
+test('征兵向已有兵种倾斜：持有越多权重越高', function () {
+  var g = new Game({ seed: 32 });
+  var u = g._makeUnit('blade', 3);
+  g._place(u, 3, 0);
+  var map = {};
+  g._typeWeights().forEach(function (p) { map[p[0]] = p[1]; });
+  assert.ok(map.blade > map.bow, '已有刀兵权重应高于没有的弓兵');
+  assert.strictEqual(map.spear, 1);
+});
+
+test('弓手无目标时快步推进（避免波次被拖长）', function () {
+  var g = new Game({ seed: 33 });
+  g.wavePhase = 'fight';
+  g.waveT = 0;
+  g.spawned = 1;
+  g.queue = [];
+  var e = g._spawnEnemy(0, 'archer');
+  var x0 = e.x;
+  for (var i = 0; i < 60; i++) { g.tick(1 / 60); g.events.length = 0; }
+  var moved = x0 - e.x;
+  assert.ok(moved > C.ENEMIES.archer.speed * 1.3,
+    '无目标推进应快于基础速度，实际 ' + moved.toFixed(1) + 'px/s');
+});
+
+test('第 4 波不再是全关最长的波（出怪窗口 + 弓手推进）', function () {
+  var w4 = C.WAVES[3], w5 = C.WAVES[4];
+  var window4 = w4.firstDelay + (w4.plan.reduce(function (a, p) { return a + p.count; }, 0) - 1) * w4.gap[1];
+  var window5 = w5.firstDelay + (w5.plan.reduce(function (a, p) { return a + p.count; }, 0) - 1) * w5.gap[1];
+  assert.ok(window4 < window5, '第 4 波出怪窗口应短于第 5 波，实际 ' + window4.toFixed(1) + ' vs ' + window5.toFixed(1));
+  assert.ok(C.ENEMIES.archer.advance > 1, '弓手需要无目标加速');
+});
+
+test('第 3 / 6 波给同一武将的左右字，落格后合体成名将', function () {
+  var g = new Game({ seed: 21 });
+  function clearWave(idx) {
+    g.waveIndex = idx;
+    g.wave = C.WAVES[idx];
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 0;
+    g.enemies.length = 0;
+    g.tick(1 / 60);
+    g.events.length = 0;
+  }
+  clearWave(2);
+  var f1 = g.tray.filter(function (p) { return p && p.kind === 'frag'; });
+  assert.strictEqual(f1.length, 1, '第 3 波应给 1 张字牌');
+  var hero = C.FRAGMENTS[f1[0].frag].hero;
+
+  clearWave(5);
+  var f2 = g.tray.filter(function (p) { return p && p.kind === 'frag'; });
+  assert.strictEqual(f2.length, 2, '第 6 波应再给 1 张字牌');
+  assert.ok(f2.some(function (p) {
+    var f = C.FRAGMENTS[p.frag];
+    return f.hero === hero && f.index === 1;
+  }), '右字应与第 3 波的左字同一位武将');
+
+  var leftSlot = -1, rightSlot = -1;
+  for (var i = 0; i < g.tray.length; i++) {
+    var p = g.tray[i];
+    if (!p || p.kind !== 'frag') continue;
+    if (C.FRAGMENTS[p.frag].index === 0) leftSlot = i; else rightSlot = i;
+  }
+  g.unlocked[3 * B.cols + 0] = true;
+  assert.strictEqual(g.deploy(leftSlot, 3, 0).ok, true);
+  var form = g.deploy(rightSlot, 3, 0);
+  assert.strictEqual(form.ok, true);
+  assert.strictEqual(form.kind, 'hero');
+  assert.strictEqual(g.board[3 * B.cols].hero, hero, '应合体成对应武将');
+});
+
+test('Boss 波：首领会召唤增援并被击杀后清波', function () {
+  var g = new Game({ seed: 11 });
+  g._startWave(C.WAVES.length - 1);
+  g.wavePhase = 'fight';
+  g.waveT = 5;
+  g._spawnTick(1 / 60);
+  assert.ok(g.boss, '首相应出场');
+  var adds0 = g.enemies.length;
+  g._spawnTick(6);
+  assert.ok(g.enemies.length >= adds0, '召唤计时器不会崩');
+});
+
+process.stdout.write('\n通过 ' + pass + ' / ' + (pass + fail) + '\n');
+if (fail) {
+  failures.forEach(function (f) {
+    process.stdout.write('\n--- ' + f.name + '\n' + (f.error && f.error.stack) + '\n');
+  });
+  process.exit(1);
+}

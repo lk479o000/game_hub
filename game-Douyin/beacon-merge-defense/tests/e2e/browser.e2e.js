@@ -1,0 +1,406 @@
+/*
+ * 浏览器端 E2E：真实 Chrome + 真实指针拖拽
+ * node tests/e2e/browser.e2e.js
+ */
+'use strict';
+
+const { chromium } = require('playwright-core');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const CHROME = process.env.CHROME_PATH || '/opt/google/chrome/chrome';
+const OUT = path.join(ROOT, 'artifacts', 'shots');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png'
+};
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, extra) {
+  if (cond) { pass++; console.log('  ✓ ' + name); }
+  else { fail++; failures.push(name + (extra ? ' → ' + extra : '')); console.log('  ✗ ' + name + (extra ? '  →  ' + extra : '')); }
+}
+
+function serve(port) {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      let p = decodeURIComponent(req.url.split('?')[0]);
+      if (p === '/') p = '/index.html';
+      const file = path.normalize(path.join(ROOT, p));
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(port, '127.0.0.1', () => resolve(server));
+  });
+}
+
+(async () => {
+  const port = 5183;
+  const server = await serve(port);
+  const browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required']
+  });
+  const page = await browser.newPage({ viewport: { width: 414, height: 896 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push('console: ' + m.text()); });
+
+  fs.mkdirSync(OUT, { recursive: true });
+  console.log('\n[烽火·赤壁] 浏览器 E2E');
+
+  await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__BMD_DEBUG__, null, { timeout: 8000 });
+  await page.waitForTimeout(700);
+
+  await page.evaluate(() => {
+    window.__S = (dx, dy) => {
+      const v = window.__BMD_DEBUG__.app.view;
+      return { x: dx * v.scale + v.offX, y: dy * v.scale + v.offY };
+    };
+  });
+
+  check('页面加载无 JS 报错', errors.length === 0, errors.join(' | '));
+  check('标题页已渲染', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'title'));
+
+  // 画布非空白（采样中心与四角像素）
+  const painted = await page.evaluate(() => {
+    const c = window.__BMD_DEBUG__.platform.canvas;
+    const ctx = c.getContext('2d');
+    const pts = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]];
+    return pts.map(([x, y]) => {
+      const d = ctx.getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1).data;
+      return d[0] + ',' + d[1] + ',' + d[2];
+    });
+  });
+  check('画布已绘制内容', new Set(painted).size > 1 && !painted.every((p) => p === '0,0,0'), painted.join(' / '));
+  await page.screenshot({ path: path.join(OUT, '00-title.png') });
+
+  // 开始游戏（真实指针点击）
+  const startBtn = await page.evaluate(() => window.__S(360, 668));
+  await page.mouse.click(startBtn.x, startBtn.y);
+  await page.waitForTimeout(400);
+  check('点击「开始征战」进入战斗', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'battle'));
+
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: path.join(OUT, '01-battle-start.png') });
+
+  // 拖拽手牌到棋盘（真实鼠标拖放）
+  async function dragPiece(slot, lane, col) {
+    const pts = await page.evaluate(({ slot, lane, col }) => {
+      const v = window.__BMD_DEBUG__.app.view;
+      const L = window.BMD.Config.LAYOUT;
+      const S2 = (dx, dy) => ({ x: dx * v.scale + v.offX, y: dy * v.scale + v.offY });
+      return {
+        from: S2(L.tray.x + slot * (L.tray.slot + L.tray.gap) + L.tray.slot / 2, L.tray.y + L.tray.h / 2),
+        to: S2(L.board.x + col * L.board.cell + L.board.cell / 2, L.board.y + lane * L.board.cell + L.board.cell / 2)
+      };
+    }, { slot, lane, col });
+    await page.mouse.move(pts.from.x, pts.from.y);
+    await page.mouse.down();
+    await page.mouse.move((pts.from.x + pts.to.x) / 2, (pts.from.y + pts.to.y) / 2, { steps: 4 });
+    await page.mouse.move(pts.to.x, pts.to.y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(160);
+  }
+
+  const units0 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  await dragPiece(0, 3, 1);
+  const units1 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  check('拖拽布阵：棋盘部队 +1', units1 === units0 + 1, units0 + ' → ' + units1);
+
+  await dragPiece(1, 2, 1);
+  const units2 = await page.evaluate(() => window.__BMD_DEBUG__.game.board.filter(Boolean).length);
+  check('第二支部队落位', units2 === units1 + 1, units1 + ' → ' + units2);
+
+  // 合成：给两张同阶同兵种，叠放后升阶
+  const merged = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    g.tray[0] = { uid: 9001, kind: 'unit', type: 'blade', level: 1 };
+    g.tray[1] = { uid: 9002, kind: 'unit', type: 'blade', level: 1 };
+    g.board[3 * 7 + 3] = null;
+    g.unlocked[3 * 7 + 3] = true;
+    return true;
+  });
+  await dragPiece(0, 3, 3);
+  await dragPiece(1, 3, 3);
+  const level = await page.evaluate(() => {
+    const u = window.__BMD_DEBUG__.game.board[3 * 7 + 3];
+    return u ? u.level : -1;
+  });
+  check('同兵种同阶合成升到 2 阶', merged && level === 2, 'level=' + level);
+
+  // 稀有度：合成取高者 / 同档提纯，并随 merge 事件带出（HUD 描边与浮字靠它）
+  const rar = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    g.board[3 * 7 + 4] = null;
+    g.unlocked[3 * 7 + 4] = true;
+    g._place(g._makeUnit('blade', 1, undefined, null, 2), 3, 4);
+    g.tray[0] = g._piece('unit', 'blade', 1, undefined, 2);
+    g.events.length = 0;
+    const r = g.deploy(0, 3, 4);
+    const u = g.board[3 * 7 + 4];
+    const ev = g.events.filter((e) => e.type === 'merge')[0];
+    window.__BMD_DEBUG__.render();
+    return { ok: r.ok, rarity: u && u.rarity, evRarity: ev && ev.rarity, prev: ev && ev.prevRarity };
+  });
+  check('稀有度合成：蓝+蓝提纯为橙并进事件',
+    rar.ok && rar.rarity === 3 && rar.evRarity === 3 && rar.prev === 2, JSON.stringify(rar));
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: path.join(OUT, '03b-rarity-merge.png') });
+
+  // 征兵按钮
+  await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
+  const trayBefore = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+  const recruitBtn = await page.evaluate(() => window.__S(360, 952));
+  await page.mouse.click(recruitBtn.x, recruitBtn.y);
+  await page.waitForTimeout(200);
+  const trayAfter = await page.evaluate(() => window.__BMD_DEBUG__.game.tray.filter(Boolean).length);
+  check('点击征兵补充手牌', trayAfter === trayBefore + 1, trayBefore + ' → ' + trayAfter);
+
+  // 推进战斗，观察敌人出现
+  await page.evaluate(() => {
+    for (let i = 0; i < 60 * 18; i++) window.__BMD_DEBUG__.step(1 / 60);
+  });
+  const enemies = await page.evaluate(() => window.__BMD_DEBUG__.game.enemies.length);
+  check('18 秒内有敌人进场', enemies > 0, 'enemies=' + enemies);
+  await page.screenshot({ path: path.join(OUT, '02-battle-enemies.png') });
+
+  // 技能：点击后进入冷却 + 画面出现粒子
+  await page.evaluate(() => { window.__BMD_DEBUG__.game.gold = 300; });
+  const skillBtn = await page.evaluate(() => window.__S(74, 952));
+  await page.mouse.click(skillBtn.x, skillBtn.y);
+  await page.waitForTimeout(150);
+  const cd = await page.evaluate(() => window.__BMD_DEBUG__.game.skillCd);
+  check('主动技能进入冷却', cd > 0, 'cd=' + cd);
+  await page.screenshot({ path: path.join(OUT, '03-skill.png') });
+
+  // 暂停 / 继续（热区已放大到 96x78 设计px，点右下角也应命中）
+  await page.evaluate(() => window.__BMD_DEBUG__.step(1 / 60));
+  const pauseBtn = await page.evaluate(() => window.__S(64, 55));
+  await page.mouse.click(pauseBtn.x, pauseBtn.y);
+  await page.waitForTimeout(200);
+  check('暂停按钮进入暂停', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'pause'));
+  await page.screenshot({ path: path.join(OUT, '04-pause.png') });
+  const resumeBtn = await page.evaluate(() => window.__S(360, 526));
+  await page.mouse.click(resumeBtn.x, resumeBtn.y);
+  await page.waitForTimeout(200);
+  check('继续按钮回到战斗', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'battle'));
+
+  // 暂停热区边缘：右上角 (108, 88) 仍应命中
+  const edgePause = await page.evaluate(() => window.__S(108, 88));
+  await page.mouse.click(edgePause.x, edgePause.y);
+  await page.waitForTimeout(150);
+  check('暂停热区覆盖整个按钮（边缘点击可命中）', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'pause'));
+  await page.mouse.click(resumeBtn.x, resumeBtn.y);
+  await page.waitForTimeout(150);
+
+  // 首领战：出场 / 践踏预警先于践踏 / 可被打伤
+  const boss = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.wavesCleared = 8;
+    g._startWave(window.BMD.Config.WAVES.length - 1);
+    g.wavePhase = 'fight';
+    g.waveT = 2;
+    for (let lane = 2; lane <= 4; lane++) {
+      for (let col = 0; col < 2; col++) {
+        if (!g.board[lane * 7 + col]) {
+          g.unlocked[lane * 7 + col] = true;
+          g._place(g._makeUnit('bow', 1), lane, col);
+        }
+      }
+    }
+    g.events.length = 0;
+    let sawWindup = false, sawStomp = false, windupBeforeStomp = false, bossHpStart = 0;
+    for (let i = 0; i < 60 * 14; i++) {
+      g.tick(1 / 60);
+      for (const e of g.events) {
+        if (e.type === 'bossSpawn') bossHpStart = g.boss ? g.boss.maxHp : 0;
+        if (e.type === 'bossWindup') sawWindup = true;
+        if (e.type === 'stomp') { sawStomp = true; if (sawWindup) windupBeforeStomp = true; }
+      }
+      g.events.length = 0;
+    }
+    // 停在「红圈已亮起」的瞬间用于截图
+    for (let i = 0; i < 60 * 10 && g.boss && !g.boss.stompWarn; i++) { g.tick(1 / 60); g.events.length = 0; }
+    d.render();
+    return {
+      spawned: !!g.boss || bossHpStart > 0,
+      maxHp: bossHpStart,
+      hp: g.boss ? g.boss.hp : 0,
+      warn: !!(g.boss && g.boss.stompWarn),
+      sawWindup, sawStomp, windupBeforeStomp
+    };
+  });
+  check('首领波真的出场（不再自动判胜）', boss.spawned && boss.maxHp > 0, JSON.stringify(boss));
+  check('践踏先有 0.9s 预警再有伤害', boss.sawWindup && boss.sawStomp && boss.windupBeforeStomp, JSON.stringify(boss));
+  check('首领可被集火打伤', boss.maxHp === 0 || boss.hp < boss.maxHp, 'hp=' + boss.hp + '/' + boss.maxHp);
+  check('预警状态可截图（红圈渲染）', boss.warn, JSON.stringify({ warn: boss.warn }));
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(OUT, '07-boss.png') });
+
+  // 精英波（第 8 波）：督军排在队列末尾，击杀掉军功与铲子
+  const eliteSpawn = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.enemies.length = 0;
+    g.boss = null;
+    g.wavesCleared = 7;
+    g._startWave(7);
+    g.wavePhase = 'fight';
+    const lastKind = g.queue[g.queue.length - 1].kind;
+    g.events.length = 0;
+    const e = g._spawnEnemy(3, 'elite');
+    e.x = 520;
+    const spawnEv = g.events.some((ev) => ev.type === 'eliteSpawn');
+    g.events.length = 0;
+    d.render();
+    return { lastKind, elite: !!e.elite, spawnEv };
+  });
+  check('精英波：督军排在出怪队列末尾', eliteSpawn.lastKind === 'elite', JSON.stringify(eliteSpawn));
+  await page.waitForTimeout(2300); // 等上一波的横幅淡出，再截精英牌面
+  await page.screenshot({ path: path.join(OUT, '07b-elite.png') });
+
+  const elite = await page.evaluate(() => {
+    const g = window.__BMD_DEBUG__.game;
+    const e = g.enemies.filter((x) => x.elite)[0];
+    if (!e) return { elite: false };
+    const merit0 = g.merit, tray0 = g.tray.filter(Boolean).length;
+    g._hitEnemy(e, 99999, null);
+    const down = g.events.some((ev) => ev.type === 'eliteDown');
+    g.events.length = 0;
+    return {
+      elite: true, spawnEv: true, down,
+      merit: g.merit - merit0, tray: g.tray.filter(Boolean).length - tray0
+    };
+  });
+  check('精英赏格：击杀 +3 军功 +1 铲子且有播报',
+    elite.elite && elite.spawnEv && elite.down && elite.merit >= 3 && elite.tray >= 1,
+    JSON.stringify(elite));
+
+  // 重甲与攻城：弓打督军减半、枪破甲；放它过墙会一直砸城
+  const armored = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    const g = d.game;
+    g.enemies.length = 0;
+    g.wavePhase = 'fight';
+    g.queue = [];
+    g.spawned = 0;
+    const e = g._spawnEnemy(3, 'elite');
+    const m0 = e.maxHp;
+    g._hitEnemy(e, 100, { type: 'bow' });
+    const bowDmg = m0 - e.hp;
+    e.hp = e.maxHp;
+    g._hitEnemy(e, 100, { type: 'spear' });
+    const spearDmg = m0 - e.hp;
+    e.hp = e.maxHp;
+    e.x = window.BMD.Config.LAYOUT.wall.x + window.BMD.Config.LAYOUT.wall.w - 2;
+    const hp0 = g.baseHp;
+    g.tick(0.05);
+    return { bowDmg, spearDmg, siege: g.baseHp <= hp0 && g.enemies.indexOf(e) >= 0, armor: !!e.armor };
+  });
+  check('重甲：弓 ×0.5、枪 ×1.8', armored.armor && armored.bowDmg === 50 && armored.spearDmg === 180, JSON.stringify(armored));
+  check('精英攻城：撞墙不消失、持续掉命', armored.siege, JSON.stringify(armored));
+
+  // 失败结算：显示死因
+  await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.app.startRun();
+    d.game.breaches = 3;
+    d.game.baseHp = 0;
+    d.game._finish(false);
+    d.step(1 / 60);
+    d.render();
+  });
+  await page.waitForTimeout(250);
+  const loseInfo = await page.evaluate(() => ({
+    screen: window.__BMD_DEBUG__.app.screen,
+    cause: window.__BMD_DEBUG__.app.result && window.__BMD_DEBUG__.app.result.res.cause
+  }));
+  check('失败结算给出死因', loseInfo.screen === 'result' && !!loseInfo.cause, JSON.stringify(loseInfo));
+  await page.screenshot({ path: path.join(OUT, '05b-result-lose.png') });
+
+  // 帧耗时探针（桌面 Chrome，仅作相对参考；低端机需要实测）
+  const perf = await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.app.startRun();
+    const times = [];
+    for (let i = 0; i < 150; i++) {
+      const t0 = performance.now();
+      d.step(1 / 60);
+      d.render();
+      const dt = performance.now() - t0;
+      if (i >= 30) times.push(dt);   // 丢掉 JIT 预热帧
+    }
+    times.sort((a, b) => a - b);
+    return {
+      avg: times.reduce((a, b) => a + b, 0) / times.length,
+      p50: times[Math.floor(times.length * 0.5)],
+      p95: times[Math.floor(times.length * 0.95)],
+      units: d.game.board.filter(Boolean).length
+    };
+  });
+  console.log('    · 帧耗时 p50=' + perf.p50.toFixed(2) + 'ms p95=' + perf.p95.toFixed(2) +
+    'ms（场上 ' + perf.units + ' 兵）');
+  check('单帧 step+render：中位 < 4ms、p95 < 16ms（桌面 Chrome，60fps 预算）',
+    perf.p50 < 4 && perf.p95 < 16,
+    'p50=' + perf.p50.toFixed(2) + 'ms p95=' + perf.p95.toFixed(2) + 'ms');
+
+  // 结算
+  await page.evaluate(() => {
+    const d = window.__BMD_DEBUG__;
+    d.app.startRun();
+    d.game.baseHp = 2;
+    d.game._finish(true);
+    d.step(1 / 60);
+    d.render();
+  });
+  await page.waitForTimeout(300);
+  check('胜利后进入结算页', await page.evaluate(() => window.__BMD_DEBUG__.app.screen === 'result'));
+  await page.screenshot({ path: path.join(OUT, '05-result.png') });
+
+  // 本地纪录落盘
+  const stored = await page.evaluate(() => localStorage.getItem('bmd.records.v1'));
+  check('结算写入本地纪录', !!stored && JSON.parse(stored).bestScore > 0, stored);
+
+  // 重开
+  const againBtn = await page.evaluate(() => window.__S(250, 807));
+  await page.mouse.click(againBtn.x, againBtn.y);
+  await page.waitForTimeout(300);
+  const restarted = await page.evaluate(() => ({ screen: window.__BMD_DEBUG__.app.screen, wave: window.__BMD_DEBUG__.game.wave.id }));
+  check('再来一局回到第 1 波', restarted.screen === 'battle' && restarted.wave === 1, JSON.stringify(restarted));
+
+  // 引导页
+  await page.evaluate(() => { window.__BMD_DEBUG__.setScreen('guide'); window.__BMD_DEBUG__.render(); });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(OUT, '06-guide.png') });
+
+  // 响应式：切到小屏 / 平板比例不报错
+  for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 1024 }, { width: 360, height: 800 }]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__BMD_DEBUG__.render());
+  }
+  check('响应式尺寸切换无报错', errors.length === 0, errors.join(' | '));
+  check('全程无未捕获异常', errors.length === 0, errors.join(' | '));
+
+  console.log('\n通过 ' + pass + ' / ' + (pass + fail));
+  await browser.close();
+  server.close();
+  if (fail) {
+    failures.forEach((f) => console.log('  - ' + f));
+    process.exit(1);
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
