@@ -1,13 +1,14 @@
 /**
- * 机器人平衡模拟（首波前商店版）：5 种打法 × 多个种子 × 6 关。
- * 机器人在第一波前的 30 秒准备阶段从商店买符印、放到合法空格、合成，然后自己点「立即开战」；
- * 第 1 波开始后商店关闭，之后波次之间只有 2.5 秒间隔，机器人只能继续合成。
+ * 机器人平衡模拟：6 种打法 × 多个种子 × 6 关。
+ * 机器人在准备阶段从商店买符印、放到合法空格、合成，然后自己点「立即开战」；
+ * 战斗/波间商店不再关闭，机器人会继续花金币（有空格就放，格子满了就叠同种 1 阶）。
  * 输出胜率 / 通关时间（模拟秒与真实秒）/ 篝火剩余 / 金币花费 / 符印使用 / 失败波次。
  *
  * 用法：
- *   node test/bots.js                # 全量报告（5 策略 × 6 关 × 12 种子）
- *   node test/bots.js --seeds 30     # 加大样本
+ *   node test/bots.js                # 全量报告（6 策略 × 6 关 × 12 种子）
+ *   node test/bots.js --seeds 24     # 加大样本
  *   node test/bots.js --level 6      # 只看第 6 关
+ *   node test/bots.js --legacy       # 关闭「战斗中购买」（对比旧版行为）
  *   node test/bots.js --json         # 机器可读
  */
 'use strict';
@@ -57,15 +58,22 @@ function emptyCells(battle) {
   return out;
 }
 
-/** 买一枚：只买商店里允许、且没触发种类/数量上限的符印 */
-function buyType(battle, type) {
-  if (battle.state !== 'prep') return false;
+/**
+ * 买一枚：有空格就放。
+ * 「买下即合成」只用于战斗阶段（本轮新增的购买方式）；准备阶段保持旧规则，
+ * 让前后对比只反映「战斗中能不能买」，而不是把存钱习惯也改掉。
+ */
+function buyType(battle, type, allowMerge) {
   if (!type) return false;
   if (battle.buyBlockReason(type)) return false;
   if (battle.coins < Config.priceOf(type)) return false;
-  var cells = emptyCells(battle);
-  if (!cells.length) return false;
-  return battle.buy(type, cells[0]).ok;
+  var cell = battle.firstEmptyCell();
+  if (cell < 0) {
+    if (allowMerge === false || battle.state === 'prep') return false;
+    cell = battle.mergeTargetFor(type);
+  }
+  if (cell < 0) return false;
+  return battle.buy(type, cell).ok;
 }
 
 /**
@@ -96,7 +104,7 @@ function pickAffordable(battle, prefer) {
 }
 
 function boardCap(battle) {
-  return Math.min(battle.level.countLimit, battle.layout.placeable.length);
+  return battle.boardCap();
 }
 
 /** 手生玩家：在能买的符印里随手点一个（不看阵容搭配，也不合成） */
@@ -217,7 +225,8 @@ function strategyPrefer(strategy, battle) {
   return battle.shopTypes.slice();
 }
 
-function tickStrategy(strategy, battle) {
+function tickStrategy(strategy, battle, options) {
+  options = options || {};
   if (battle.isTerminal()) return;
   if (battle.state === 'prep') {
     // 准备阶段：反复「合成 → 买 → 放」，直到钱花不出去或格子满了
@@ -231,7 +240,7 @@ function tickStrategy(strategy, battle) {
       }
       var prefer = strategyPrefer(strategy, battle);
       var picked = strategy.cheapest ? pickCheapest(battle) : pickAffordable(battle, prefer);
-      if (picked && buyType(battle, picked)) { acted = true; continue; }
+      if (picked && buyType(battle, picked, strategy.merge)) { acted = true; continue; }
       break;
     }
     battle._botIdle = acted ? 0 : (battle._botIdle || 0) + 1;
@@ -241,8 +250,14 @@ function tickStrategy(strategy, battle) {
       battle._botIdle = 0;
       battle.startWave();
     }
-  } else if (strategy.merge && canMergeNow(battle)) {
-    mergeOnce(battle);
+  } else {
+    if (strategy.merge && canMergeNow(battle)) mergeOnce(battle);
+    // 战斗中也继续买：有空格就放，格子满了就叠同种 1 阶（取消购买限制后的主要花币口）
+    if (options.liveBuy !== false && strategy.liveBuy !== false) {
+      var preferLive = strategyPrefer(strategy, battle);
+      var livePick = strategy.cheapest ? pickCheapest(battle) : pickAffordable(battle, preferLive);
+      if (livePick) buyType(battle, livePick, strategy.merge);
+    }
   }
 
   if (battle.hornCooldown <= 0
@@ -261,7 +276,8 @@ function tickStrategy(strategy, battle) {
   }
 }
 
-function runOne(strategyName, levelIndex, seed, maxSeconds) {
+function runOne(strategyName, levelIndex, seed, maxSeconds, options) {
+  options = options || {};
   var strategy = STRATEGIES[strategyName];
   if (!strategy) throw new Error('unknown strategy ' + strategyName);
   var level = Config.LEVELS[levelIndex];
@@ -276,7 +292,7 @@ function runOne(strategyName, levelIndex, seed, maxSeconds) {
     timer += STEP_DT;
     if (timer >= BOT_INTERVAL) {
       timer = 0;
-      tickStrategy(strategy, battle);
+      tickStrategy(strategy, battle, options);
     }
     if (battle.state === 'intermission' && lastState !== 'intermission') intermissions++;
     lastState = battle.state;
@@ -322,7 +338,7 @@ function report(options) {
   levels.forEach(function (levelIndex) {
     names.forEach(function (name) {
       var results = seeds.map(function (seed) {
-        return runOne(name, levelIndex, seed, options.maxSeconds);
+        return runOne(name, levelIndex, seed, options.maxSeconds, options);
       });
       var wins = results.filter(function (r) { return r.victory; });
       var times = wins.map(function (r) { return r.elapsed; });
@@ -400,6 +416,7 @@ function main() {
     if (arg === '--seeds') options.seeds = parseInt(args[i + 1], 10) || 12;
     else if (arg === '--level') options.level = parseInt(args[i + 1], 10) - 1;
     else if (arg === '--json') options.json = true;
+    else if (arg === '--legacy') options.liveBuy = false;
   });
   var rows = report(options);
   if (options.json) {

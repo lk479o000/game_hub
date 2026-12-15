@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.10.0';
+  var VERSION = '2.11.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -133,7 +133,7 @@
    */
   var SIGILS = {
     spear: {
-      id: 'spear', name: '守夜矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
+      id: 'spear', name: '守夜矛', short: '矛', tag: '贯穿穿刺', kind: 'pierce', need: 2, price: 6,
       rarity: 'white',
       damage: 78, growth: 2.25, range: 3.4, projectileSpeed: 9.5, pierce: 2,
       color: '#6fa8cf', dark: '#24455e', accent: '#d7efff',
@@ -141,7 +141,7 @@
       chargeTip: '守夜人踩过符印 2 次后掷矛'
     },
     bow: {
-      id: 'bow', name: '月牙弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
+      id: 'bow', name: '月牙弓', short: '弓', tag: '高速连射', kind: 'volley', need: 2, price: 7,
       rarity: 'blue',
       damage: 18, growth: 2.25, range: 3.9, projectileSpeed: 11, shots: 3,
       color: '#d9b25f', dark: '#63491a', accent: '#fff1c4',
@@ -149,7 +149,7 @@
       chargeTip: '守夜人踩过符印 2 次后连射'
     },
     flame: {
-      id: 'flame', name: '不灭火种', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
+      id: 'flame', name: '不灭火种', short: '火', tag: '范围灼烧', kind: 'aoe', need: 3, price: 9,
       rarity: 'rainbow',
       damage: 72, growth: 2.25, radius: 3,
       color: '#e07a3f', dark: '#6d2a12', accent: '#ffdca4',
@@ -157,7 +157,7 @@
       chargeTip: '守夜人踩过符印 3 次后爆开火环'
     },
     herb: {
-      id: 'herb', name: '月光草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
+      id: 'herb', name: '月光草', short: '草', tag: '修补篝火', kind: 'heal', need: 3, price: 7,
       rarity: 'green',
       heal: 20, growth: 1.8,
       color: '#6fbf7a', dark: '#225c31', accent: '#d9ffdc',
@@ -165,7 +165,7 @@
       chargeTip: '守夜人踩过符印 3 次后治疗篝火'
     },
     haste: {
-      id: 'haste', name: '疾行铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
+      id: 'haste', name: '疾行铃', short: '铃', tag: '加速守夜人', kind: 'haste', need: 4, price: 8,
       rarity: 'orange',
       buffTime: 3.6, buffScale: 1.3,
       color: '#7fc6c4', dark: '#1f4a4c', accent: '#d6fffb',
@@ -173,7 +173,7 @@
       chargeTip: '守夜人踩过符印 4 次后摇铃加速'
     },
     frost: {
-      id: 'frost', name: '霜纹符', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
+      id: 'frost', name: '霜纹符', short: '霜', tag: '冻结减速', kind: 'frost', need: 3, price: 9,
       rarity: 'red',
       radius: 4.2, slowFactor: 0.35, slowTime: 4, damage: 60, growth: 2.25,
       color: '#7f9fe0', dark: '#243a63', accent: '#dce8ff',
@@ -280,6 +280,14 @@
       campfire: 4, blocked: [0, 8],
       patrol: [1, 2, 5, 4, 7, 6, 3, 4],
       note: '3×3 对角两处灌木，守夜人绕行；格子与全 3×3 同样大'
+    },
+    {
+      // 后期关卡的第二种 3×3 棋盘：只封死上排两角，留出「缺口」，
+      // 可放置格是 1/3/5/6/7/8（6 格），巡逻自己绕成一个小环 + 半圈。
+      id: 'gap', name: '缺口 3×3', shape: 'notch', cols: 3, rows: 3,
+      campfire: 4, blocked: [0, 2],
+      patrol: [1, 4, 5, 8, 7, 6, 3, 4],
+      note: '上排两角是断崖，剩 6 个可放置格；守夜人先绕下圈再回中心'
     }
   ];
 
@@ -419,6 +427,55 @@
   }
 
   /**
+   * 关卡优惠（最多两项）：不是全局加强，而是「这一关专门奖励某种阵容」。
+   * 数据驱动：关卡 rule.perks 里写 id，战斗里按 id 生效，UI 直接读同一份定义。
+   *   bowPower  = 月牙弓伤害 +20%（弓流）
+   *   critEdge  = 单体符印暴击率 +15%（矛/弓的高风险高回报）
+   *   chillEdge = 单体命中附带减速（矛/弓也能拖住怪，给霜纹分流）
+   */
+  var PERKS = {
+    bowPower: {
+      id: 'bowPower', name: '弓术精研', short: '弓 +20%',
+      desc: '月牙弓伤害 +20%', type: 'bow', damage: 0.2, color: '#d9b25f'
+    },
+    critEdge: {
+      id: 'critEdge', name: '破绽洞察', short: '暴击 +15%',
+      desc: '守夜矛/月牙弓暴击率 +15%', crit: 0.15, color: '#eda457'
+    },
+    chillEdge: {
+      id: 'chillEdge', name: '霜痕附魔', short: '单体减速',
+      desc: '单体符印命中额外减速 30%（2 秒）', slowFactor: 0.7, slowTime: 2,
+      color: '#7f9fe0'
+    }
+  };
+  var PERK_ORDER = ['bowPower', 'critEdge', 'chillEdge'];
+  /** 每关最多两项优惠 */
+  var MAX_PERKS = 2;
+
+  /** 读本关优惠（最多两项，未知 id 忽略） */
+  function perksOf(level) {
+    var ids = (level && level.rule && level.rule.perks) || [];
+    var out = [];
+    for (var i = 0; i < ids.length && out.length < MAX_PERKS; i++) {
+      var perk = PERKS[ids[i]];
+      if (perk) out.push(perk);
+    }
+    return out;
+  }
+
+  /** 读本关抗性：返回 [{ type, name, value }]，供 UI 与测试使用 */
+  function resistOf(level) {
+    var table = (level && level.rule && level.rule.resist) || {};
+    var out = [];
+    for (var i = 0; i < SIGIL_ORDER.length; i++) {
+      var type = SIGIL_ORDER[i];
+      if (!table[type]) continue;
+      out.push({ type: type, name: SIGILS[type].short || SIGILS[type].name, value: table[type] });
+    }
+    return out;
+  }
+
+  /**
    * 关卡序列：难度按心流曲线排布（升压 → 小回落 → 高峰），不是线性堆怪。
    * pool = 本关允许出现的符印种类；typeLimit = 同时存在的种类上限；
    * countLimit = 棋盘上符印数量上限；startCoins = 开局余烬币；
@@ -447,6 +504,7 @@
         chargeSpeed: 1.35,
         chargeDamage: 1.3,
         shadowLane: true,
+        perks: ['bowPower'],
         tip: '只从左右出怪；被点名的一侧进入「黑暗夜袭」：只有同侧符印能命中它，另一侧照常'
       },
       pool: ['spear', 'bow'], typeLimit: 2, countLimit: 3, layout: 'full3',
@@ -468,6 +526,7 @@
         lockCount: 3,
         lockStrongest: true,
         lockCap: 12,
+        perks: ['critEdge'],
         tip: '每 2 波空投：有空格就白得一枚；没有空格则箱子压住 3 枚最高阶符印 8 秒，'
           + '每压 1 枚篝火耐久上限 -12（治疗也填不回来）'
       },
@@ -487,9 +546,10 @@
         id: 'frost', name: '寒霜易感',
         chillRush: 3.2,
         chillBurst: 20,
+        perks: ['chillEdge'],
         tip: '这一关的怪物「没被冻住就跑得飞快」（移速 ×3.2）：霜纹覆盖断了就会漏怪'
       },
-      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 3, countLimit: 5, layout: 'hedge',
+      pool: ['spear', 'flame', 'frost', 'herb'], typeLimit: 4, countLimit: 5, layout: 'hedge',
       startCoins: 66, hpScale: 2.0, flow: '峰值',
       waves: [
         { mite: 6, runner: 3 },
@@ -507,6 +567,8 @@
         maxHp: 70,
         timeLimit: 82,
         herbEcho: true,
+        perks: ['bowPower', 'chillEdge'],
+        resist: { flame: 0.3, frost: 0.2 },
         splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
         evolve: { from: 'grub', into: 'brute', after: 8, hpScale: 0.8, freezePause: true },
         /**
@@ -528,7 +590,7 @@
           + '月光草在 L5 会「月光回响」：每次开火顺手让最高阶的矛/弓白打一枪。'
           + '蚀根虫的根须穿盾，活 8 秒会结茧羽化——优先点杀或冻住打断'
       },
-      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
+      pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 4, countLimit: 4,
       layout: 'cross',
       startCoins: 64, hpScale: 0.7, flow: '缓冲',
       waves: [
@@ -547,6 +609,8 @@
         bossDamageScale: 1.12,
         armor: { layers: 3, melt: 3, decay: 0, chillCap: 1.6, sealHeal: true },
         nightDrain: { every: 2.5, amount: 6, perLayer: 4, wardBlock: 0 },
+        resist: { flame: 0.4 },
+        perks: ['critEdge', 'chillEdge'],
         /**
          * 「长夜尾声」（非 DPS 过关条件）：清完最后一波不算赢，
          * 黎明时篝火必须还剩 40% 耐久。只堆伤害、让怪一路贴脸打完的构筑，
@@ -559,7 +623,7 @@
           + '这一夜还要求「黎明时篝火剩 ≥40% 耐久」：清完不算赢，让怪一路贴脸打完就会天亮火灭'
       },
       pool: ['frost', 'spear', 'bow', 'flame', 'herb', 'haste'],
-      typeLimit: 5, countLimit: 6, layout: 'hedge',
+      typeLimit: 5, countLimit: 6, layout: 'gap',
       startCoins: 120, hpScale: 3.4, flow: '首领',
       waves: [
         { mite: 7, runner: 5 },
@@ -874,6 +938,11 @@
     PIN: PIN,
     COMBO: COMBO,
     comboMul: comboMul,
+    PERKS: PERKS,
+    PERK_ORDER: PERK_ORDER,
+    MAX_PERKS: MAX_PERKS,
+    perksOf: perksOf,
+    resistOf: resistOf,
     SIGILS: SIGILS,
     SIGIL_ORDER: SIGIL_ORDER,
     TIERS: TIERS,

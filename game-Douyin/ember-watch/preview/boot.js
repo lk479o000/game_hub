@@ -13,13 +13,6 @@
   window.__EMBER__ = { app: app, adapter: adapter, canvas: canvas };
   var C = window.EmberWatch.Config;
 
-  function firstEmpty(battle) {
-    for (var i = 0; i < battle.layout.placeable.length; i++) {
-      if (battle.board.isEmpty(battle.layout.placeable[i])) return battle.layout.placeable[i];
-    }
-    return -1;
-  }
-
   function pickType(battle) {
     // 先补齐场上没有的种类，再按商店顺序补数量（和机器人策略一致）
     var counts = {};
@@ -40,28 +33,43 @@
     return best;
   }
 
-  /** 主动购买版自动操作：准备阶段买/放/合，钱花不出去再开波；战斗中只放号角 */
+  /** 主动购买版自动操作：随时买/放/合（战斗中也能买），钱花不出去再开波 */
   function autoPlay(battle) {
-    if (battle.state === 'prep') {
-      var cap = Math.min(battle.level.countLimit, battle.layout.placeable.length);
-      var acted = false;
-      var guard = 0;
-      while (guard < 16) {
-        guard++;
-        if (battle.board.items().length >= cap) {
-          var pairs = battle.board.mergeablePairs();
-          if (pairs.length && battle.merge(pairs[0][0], pairs[0][1]).ok) {
-            acted = true;
-            continue;
-          }
+    var cap = battle.boardCap();
+    var acted = false;
+    var guard = 0;
+    while (guard < 12) {
+      guard++;
+      var items = battle.board.items();
+      var pairs = battle.board.mergeablePairs();
+      if (items.length >= cap) {
+        if (pairs.length && battle.merge(pairs[0][0], pairs[0][1]).ok) {
+          acted = true;
+          continue;
+        }
+        // 棋盘满：只剩「买下即合成」一条路（同种 1 阶，新买的直接叠上去）
+        if (battle.state === 'prep') break;
+        var mergeType = null;
+        for (var mt = 0; mt < battle.shopTypes.length; mt++) {
+          var cand = battle.shopTypes[mt];
+          if (battle.coins < C.priceOf(cand)) continue;
+          if (battle.mergeTargetFor(cand) < 0) continue;
+          mergeType = cand;
           break;
         }
-        var type = pickType(battle);
-        var cell = firstEmpty(battle);
-        if (!type || cell < 0) break;
-        if (!battle.buy(type, cell).ok) break;
-        acted = true;
+        if (mergeType && battle.buy(mergeType, battle.mergeTargetFor(mergeType)).ok) {
+          acted = true;
+          continue;
+        }
+        break;
       }
+      var type = pickType(battle);
+      var cell = battle.firstEmptyCell();
+      if (!type || cell < 0) break;
+      if (!battle.buy(type, cell).ok) break;
+      acted = true;
+    }
+    if (battle.state === 'prep') {
       battle._autoIdle = acted ? 0 : (battle._autoIdle || 0) + 1;
       var full = battle.board.items().length >= cap;
       if (full || battle._autoIdle > 1) {
@@ -70,10 +78,8 @@
       }
       return;
     }
-    var pairs2 = battle.board.mergeablePairs();
-    if (pairs2.length) battle.merge(pairs2[0][0], pairs2[0][1]);
     if (battle.hornCooldown <= 0 && battle.enemies.length >= 4) battle.useHorn();
-    // 第 1 波后金币用来修补/疾风（和机器人策略一致）
+    // 金币优先留给买符印，其次才是补给（和机器人策略一致）
     if (battle.baseHp <= battle.maxHp * 0.55 && battle.supplyState('repair').ok) {
       battle.useSupply('repair');
     }
@@ -137,6 +143,22 @@
     useSupply: function (id) {
       app.useSupply(id);
       return app.battle ? app.battle.supplies[id] : null;
+    },
+    /** 战斗中展开/收起商店（取消购买限制后的核心入口） */
+    toggleShop: function () {
+      app.toggleShop();
+      return { open: !!app.shopOpenUi, visible: app.shopVisible() };
+    },
+    /** 用商店买一枚：优先空格，没有空格就找同种 1 阶叠上去 */
+    buyNow: function (type) {
+      var battle = app.battle;
+      if (!battle) return null;
+      var cell = battle.firstEmptyCell();
+      if (cell < 0) cell = battle.mergeTargetFor(type);
+      if (cell < 0) return { ok: false, reason: 'noRoom' };
+      var result = battle.buy(type, cell);
+      app.consumeEvents();
+      return result;
     },
     tutorialState: function () {
       return {
@@ -308,6 +330,15 @@
         prepRemaining: battle ? +battle.prepRemaining().toFixed(2) : 0,
         prepPaused: battle ? !!battle.prepPaused : false,
         shopOpen: battle ? battle.shopOpen() : false,
+        shopVisible: app.shopVisible ? app.shopVisible() : false,
+        shopOpenUi: !!app.shopOpenUi,
+        boardCap: battle ? battle.boardCap() : 0,
+        typeLimit: battle ? battle.level.typeLimit : 0,
+        liveBuys: battle ? battle.liveBuys : 0,
+        mergeBuys: battle ? battle.mergeBuys : 0,
+        resistBlocked: battle ? Math.round(battle.resistBlocked) : 0,
+        perks: battle && battle.level.rule ? (battle.level.rule.perks || []) : [],
+        resist: battle && battle.level.rule ? (battle.level.rule.resist || {}) : {},
         shopClosed: battle ? !!battle.shopClosed : false,
         settleTimer: battle ? +battle.settleTimer.toFixed(2) : 0,
         spawnSides: battle ? battle.enemies.map(function (e) { return e.spawnSide; }) : [],

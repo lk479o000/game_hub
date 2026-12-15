@@ -314,14 +314,26 @@ async function main() {
   await click(240, 714, 400);
   s = await state();
   check('点「立即开战」进入战斗', s.battleState === 'fighting', s.battleState);
-  check('第 1 波开始后商店关闭', s.shopOpen === false && s.shopClosed === true,
+  check('第 1 波开始后商店仍开放（v2.11）', s.shopOpen === true && s.shopClosed === false,
     { shopOpen: s.shopOpen, shopClosed: s.shopClosed });
-  // 商店原来的位置再点一次不应该再买到东西
+  // 战斗中要先点左下「商店」展开，未展开时点卡片坐标不会购买
   var itemsAfterStart = s.items.length;
   await shopCard(0);
   await clickCell(cells0[3]);
   s = await state();
-  check('商店关闭后点卡片/空格不会再购买', s.items.length === itemsAfterStart, s.items);
+  check('未展开商店时点卡片/空格不会购买', s.items.length === itemsAfterStart, s.items);
+  await click(60, 675, 300);
+  s = await state();
+  check('战斗中展开商店', s.shopVisible === true, s.shopVisible);
+  await screenshot('39-shop-in-battle.png');
+  await shopCard(0);
+  await clickCell(cells0[3]);
+  s = await state();
+  check('战斗中也能买下并放下', s.items.length === itemsAfterStart + 1, s.items);
+  check('战斗中的购买会计数', s.liveBuys >= 1, s.liveBuys);
+  await click(240, 714, 300);
+  s = await state();
+  check('点「收起商店」回到战斗', s.shopVisible === false, s.shopVisible);
   s = await waitFor(function (st) { return st.fires > 0 && st.enemies > 0; }, 12000, '开火/敌人');
   check('战斗中出现敌人并开火', s.enemies > 0 && s.fires > 0, {
     enemies: s.enemies, fires: s.fires
@@ -348,7 +360,7 @@ async function main() {
     'b.spawnQueue.length=0;b.enemies.length=0;})()');
   s = await waitFor(function (st) { return st.battleState === 'intermission'; }, 4000, '波间');
   check('清空一波后进入波间休息', s.battleState === 'intermission', s.battleState);
-  check('波间没有商店', s.shopOpen === false, s.shopOpen);
+  check('波间商店同样开放', s.shopOpen === true, s.shopOpen);
   check('波间倒计时 2.5 秒左右', s.settleTimer > 0 && s.settleTimer <= 2.6, s.settleTimer);
   await screenshot('25-intermission.png');
   s = await waitFor(function (st) { return st.battleState === 'fighting' && st.wave >= 2; },
@@ -393,7 +405,7 @@ async function main() {
   s = await waitFor(function (st) { return st.battleState === 'fighting'; }, 5000, '倒计时自动开战');
   check('准备倒计时结束自动开第 1 波', s.battleState === 'fighting' && s.wave === 1,
     { state: s.battleState, wave: s.wave });
-  check('自动开战后商店关闭', s.shopOpen === false && s.shopClosed === true, s.shopOpen);
+  check('自动开战后商店不关闭（v2.11）', s.shopOpen === true && s.shopClosed === false, s.shopOpen);
 
   await evaluate('window.__QA__.openLoadout(3)');
   await sleep(300);
@@ -444,7 +456,7 @@ async function main() {
   // 战场补给：第 1 波后金币的消耗口（修补篝火）
   await evaluate('window.__QA__.startWave()');
   s = await state();
-  check('林障关开波后商店关闭', s.shopOpen === false, s.shopOpen);
+  check('林障关开波后商店仍开放', s.shopOpen === true, s.shopOpen);
   await evaluate('(function(){var b=window.__QA__.app.battle;b.baseHp=60;b.coins=40;})()');
   var coinsBeforeSupply = (await state()).coins;
   await click(172, 675, 300);
@@ -489,6 +501,10 @@ async function main() {
   s = await state();
   check('第五关机制是「兽潮」', s.rule === 'swarm', s.rule);
   check('兽潮篝火上限 70', s.maxHp === 70, s.maxHp);
+  check('第五关带组合抗性（火 30% / 霜 20%）',
+    !!s.resist && s.resist.flame === 0.3 && s.resist.frost === 0.2, s.resist);
+  check('第五关带两项优惠', (s.perks || []).length === 2, s.perks);
+  check('第五关种类上限 4（后期按棋盘限制）', s.typeLimit === 4, s.typeLimit);
   await screenshot('30-rule-swarm.png');
 
   // 关卡机制：L2 夜袭整波压在单侧 + 黑暗（只有同侧符印能命中）
@@ -528,6 +544,12 @@ async function main() {
   await evaluate('window.__QA__.openLoadout(5)');
   await sleep(250);
   await click(240, 690, 700);
+  s = await state();
+  check('第六关换成缺口棋盘（gap）', s.layout === 'gap', s.layout);
+  check('第六关是单抗火 40%', !!s.resist && Object.keys(s.resist).length === 1
+    && s.resist.flame === 0.4, s.resist);
+  check('第六关带两项优惠', (s.perks || []).length === 2, s.perks);
+  await screenshot('40-level-effects.png');
   var armor = await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=6;b.state="fighting";' +
     'var boss=b.spawnEnemy("treant");boss.hp=5000;boss.maxHp=5000;' +
     'var before=boss.armorLayers;var cfg=b.level.rule.armor;' +
