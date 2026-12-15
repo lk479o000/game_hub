@@ -328,6 +328,20 @@
     }
   };
 
+  // 精英词缀：不是「血更厚」，而是改变一种可读的行为/抗性，头顶有字、边框换色
+  var ELITES = {
+    iron: {
+      key: 'iron', name: '铁壁', glyph: '铁', color: '#3d6484',
+      hpMul: 1.2, speedMul: 0.76, armor: 0.35, score: 1.5,
+      hint: '慢但硬，普攻掉血慢，靠重击破防'
+    },
+    swift: {
+      key: 'swift', name: '疾行', glyph: '疾', color: '#b0522a',
+      hpMul: 0.78, speedMul: 1.42, armor: 0, score: 1.5,
+      hint: '快但脆，优先拦截，别让它贴到营地'
+    }
+  };
+
   // 难度：只调整敌军强度与阿斗命数，不改变玩法结构
   var DIFFICULTIES = [
     {
@@ -345,6 +359,7 @@
       waveHeal: 12,
       companionHeal: 55,
       scoreMul: 0.8,
+      eliteChance: 0.06,
       ratingBonus: -6
     },
     {
@@ -361,6 +376,7 @@
       waveHeal: 6,
       companionHeal: 35,
       scoreMul: 1,
+      eliteChance: 0.11,
       ratingBonus: 0
     },
     {
@@ -377,6 +393,7 @@
       waveHeal: 4,
       companionHeal: 25,
       scoreMul: 1.4,
+      eliteChance: 0.15,
       ratingBonus: 6
     }
   ];
@@ -775,6 +792,7 @@
   }
 
   return {
+    ELITES: ELITES,
     LOGICAL: LOGICAL,
     BOARD: BOARD,
     ARENA: ARENA,

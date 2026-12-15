@@ -1582,7 +1582,14 @@
       if (side === 'right') { x = a.right - 24; y = this.rng.range(a.top + 60, a.top + 220); }
     }
     if (type === 'boss') { x = 360; y = a.top + 90; }
-    var maxHp = Math.round(def.hp * (diff.enemyHp || 1));
+    // 精英词缀：从第 2 波起按难度概率出现，只改行为与抗性，不直接堆血
+    var eliteDef = null;
+    var chance = diff.eliteChance || 0;
+    if (type !== 'boss' && this.wave >= 2 && chance > 0 && this.rng.next() < chance) {
+      var keys = Object.keys(Config.ELITES || {});
+      if (keys.length) eliteDef = Config.ELITES[keys[Math.floor(this.rng.next() * keys.length)]];
+    }
+    var maxHp = Math.round(def.hp * (diff.enemyHp || 1) * (eliteDef ? eliteDef.hpMul : 1));
     var e = {
       id: ++this.enemySeq,
       type: type,
@@ -1593,6 +1600,7 @@
       radius: def.radius,
       dmgMul: diff.enemyDamage || 1,
       speedMul: diff.enemySpeed || 1,
+      elite: null,
       spawning: type === 'boss' ? 1.4 : Config.SPAWN_WARN,
       flash: 0,
       contactCd: 0,
@@ -1617,6 +1625,13 @@
       stunMax: 0,
       banner: type === 'boss' ? 1 : 0
     };
+    if (eliteDef) {
+      e.elite = eliteDef.key;
+      e.eliteName = eliteDef.name;
+      e.eliteGlyph = eliteDef.glyph;
+      e.speedMul *= eliteDef.speedMul;
+      e.scoreBonus = Math.round((e.def.score || 0) * (eliteDef.score - 1));
+    }
     this.enemies.push(e);
     this.emit('enemySpawn', {
       x: x, y: y, enemyType: type, radius: def.radius,
@@ -2179,7 +2194,8 @@
   GameCore.prototype.damageEnemy = function (e, amount, opts) {
     if (!e || e.dead) return;
     opts = opts || {};
-    var armor = e.def.armor || 0;
+    var eliteArmor = (e.elite && Config.ELITES && Config.ELITES[e.elite]) ? Config.ELITES[e.elite].armor : 0;
+    var armor = Math.max(e.def.armor || 0, eliteArmor);
     var dealt = amount * (1 - armor);
     e.hp -= dealt;
     e.flash = 0.14;
@@ -2431,7 +2447,7 @@
       if (!e.dead) {
         e.dead = true;
         this.killCount++;
-        this.score += e.def.score || 0;
+        this.score += (e.def.score || 0) + (e.scoreBonus || 0);
       }
     }
     this.enemies = [];

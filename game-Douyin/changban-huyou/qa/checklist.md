@@ -105,3 +105,11 @@ node scripts/e2e.mjs
 node scripts/qa-vfx.mjs
 node scripts/bot-report.mjs
 ```
+
+## 美术方案与精英词缀（本轮新增）
+
+- [ ] `index.html?art=ink|cel|neon` 三套都能正常开局、无控制台报错
+- [ ] 切换后文字仍可读：兵符汉字、伤害数字、HUD 数值在霓虹（反相）下不糊
+- [ ] `art-compare.html` 三块同局面运行，颜色/边框/字标肉眼可分
+- [ ] 精英：第 2 波起能看到靛蓝「铁」/赭红「疾」边框；铁壁挨打掉血明显更慢
+- [ ] 精英不改变波次构成与首领流程；`npm test` 81 项、`e2e` 64 项全绿

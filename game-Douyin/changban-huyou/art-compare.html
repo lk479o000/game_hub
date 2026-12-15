@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>长坂护幼 · 美术方案对比</title>
+<style>
+  :root { color-scheme: dark }
+  body { margin:0; background:#0d0a12; color:#f2e6cd;
+         font-family:"Noto Serif CJK SC","Noto Serif SC",serif; }
+  h1 { font-size:24px; margin:18px 24px 6px; letter-spacing:4px }
+  p.hint { margin:0 24px 14px; color:#a99b86; font-size:13px }
+  .row { display:flex; gap:20px; padding:0 24px 24px; align-items:flex-start }
+  .cell { width:396px }
+  .frame { width:396px; height:704px; overflow:hidden; border-radius:10px;
+           border:1px solid #3a3050; background:#000 }
+  iframe { width:720px; height:1280px; border:0; transform:scale(.55); transform-origin:0 0 }
+  .name { margin:10px 0 4px; font-size:18px; letter-spacing:2px }
+  .meta { color:#a99b86; font-size:12.5px; line-height:1.7 }
+  a { color:#e8c878 }
+</style>
+<h1>长坂护幼 · 三套美术方案（同一局面，实时运行）</h1>
+<p class="hint">?art=ink / cel / neon 切换；也可以直接改地址栏参数反复挑。点击标题进入单套大图。</p>
+<div class="row">
+  <div class="cell">
+    <div class="frame"><iframe src="index.html?art=ink&auto=1" loading="lazy"></iframe></div>
+    <div class="name"><a href="index.html?art=ink&auto=1">墨卷 · ink</a></div>
+    <div class="meta">宣纸／朱砂／细笔。现有基础款，留白多，红色只给危险。</div>
+  </div>
+  <div class="cell">
+    <div class="frame"><iframe src="index.html?art=cel&auto=1" loading="lazy"></iframe></div>
+    <div class="name"><a href="index.html?art=cel&auto=1">剪纸 · cel</a></div>
+    <div class="meta">青底／纸白／硬投影。粗描边圆角纸片，缩略图辨识度最高。</div>
+  </div>
+  <div class="cell">
+    <div class="frame"><iframe src="index.html?art=neon&auto=1" loading="lazy"></iframe></div>
+    <div class="name"><a href="index.html?art=neon&auto=1">烽火霓虹 · neon</a></div>
+    <div class="meta">夜底／火光／冷光边。外发光 + 扫描线，命中反馈最炸。</div>
+  </div>
+</div>
+<script>
+  // 三个 iframe 各自 120ms 后开局；这里给它们补一个「跳到第 6 波」的能力
+  document.querySelectorAll('iframe').forEach(function (f) {
+    f.addEventListener('load', function () {
+      try { f.contentWindow.__CBH_AUTO_BOSS__ = true; } catch (e) {}
+    });
+  });
+</script>

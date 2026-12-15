@@ -4,7 +4,7 @@
   "private": true,
   "description": "长坂护幼：原创三国题材竖屏动作护幼垂直切片（抖音小游戏 / 浏览器双端）",
   "scripts": {
-    "test": "node --test tests/core.test.js tests/vfx.test.js tests/bot.test.js tests/tt-smoke.test.js tests/pack.test.js",
+    "test": "node --test tests/core.test.js tests/vfx.test.js tests/bot.test.js tests/tt-smoke.test.js tests/pack.test.js tests/art-elite.test.js",
     "test:core": "node --test tests/core.test.js",
     "test:vfx": "node --test tests/vfx.test.js",
     "test:bot": "node --test tests/bot.test.js",

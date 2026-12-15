@@ -1,42 +1,53 @@
 # 小叠一把（xiaodie-yiba）
 
-抖音小游戏（Taro 小程序形态），几何卡牌叠放覆盖玩法。  
+抖音**小游戏**（原生 Canvas 2D，无构建步骤），几何卡牌叠放覆盖玩法。  
 玩法灵感参考了 Tacta 这类叠放覆盖桌游；本作使用独立名称、独立卡面与独立规则实现。
+
+> 工程形态说明：本工程早期用 Taro 构建成「抖音小程序」形态（`app.json` + 页面栈），导入到开发者工具
+> 的「小游戏」类别时会报 `文件不存在或无权限访问 (dist/game.json)`。现已改为原生小游戏：根目录
+> `game.js` + `game.json`，`project.config.json` 的 `compileType` 为 `game`，不再产出小程序入口。
 
 ## 快速开始
 
+无需安装依赖、无需构建，直接用抖音开发者工具打开本目录：
+
 ```bash
-cd game-Douyin/xiaodie-yiba
-npm install            # 首次
-npm run build:tt       # 构建到 dist/
-npm run typecheck      # TypeScript 检查
+# 可选：本地自检（Node 18+）
+npm test      # 引擎回归（15 局完整对局 + 单独放置）+ 小游戏冒烟测试
+npm run check # 工程体检：JSON、入口、小程序残留、require 解析、打包忽略项
 ```
 
-用抖音开发者工具**直接打开本目录**（不是 `game-Douyin/` 根目录）：
+在抖音开发者工具中重新导入为小游戏：
 
-- 项目根目录：`game-Douyin/xiaodie-yiba/`
-- `project.config.json` 的 `miniprogramRoot` 指向 `dist/`
-- AppID：`tta0d4d6693ea446b302`
+1. 打开抖音开发者工具 → 左侧选择「小游戏」（不是「小程序」）。
+2. 项目目录选择 `game-Douyin/xiaodie-yiba/`（本目录，不要选 `game-Douyin/`）。
+3. 项目名称 `xiaodie-yiba`，AppID 填 `tta0d4d6693ea446b302`（或先用测试号）。
+4. 点击「导入」，工具会在根目录读到 `game.js` / `game.json`，即可在模拟器中运行。
+
+如果之前已把本目录当成「小程序」导入过，请先在启动页删除旧项目再按上面的方式重新导入。
 
 ## 目录
 
 ```
 xiaodie-yiba/
-├── config/                 # Taro 构建配置
-├── docs/                   # 玩法设计 / 开发计划 / 广告接入 / 验证报告
+├── game.js                 # 小游戏入口
+├── game.json               # 小游戏配置（竖屏、无状态栏）
+├── project.config.json     # compileType=game，含打包忽略项
 ├── src/
-│   ├── ads/                # 广告适配层（真实 tt API + Mock）
-│   ├── components/         # 卡牌、棋盘、手牌、结算、规则、Mock 广告
+│   ├── app.js              # 对局状态机 + 渲染循环 + 输入分发
+│   ├── platform.js         # tt / canvas / storage 适配层
+│   ├── storage.js          # 本地存档（星币、最佳、引导状态）
+│   ├── ads/                # 广告适配（真实 tt API + 应用内 Mock）
 │   ├── config/             # 游戏参数、颜色、调试开关
-│   ├── debug/              # 开发验证调试桥
-│   ├── engine/             # 纯逻辑：牌组、几何、合法性、计分、AI
-│   ├── pages/              # 首页 + 对局页（本游戏自己的页面，不是游戏大厅）
-│   ├── store/              # Zustand 对局状态机
-│   ├── types/              # 类型与 tt 声明
-│   └── utils/              # 随机、存储
-├── project.config.json     # 抖音项目配置
-└── project.tt.json         # Taro tt 构建项目配置
+│   ├── engine/             # 纯逻辑：牌组、几何、合法性、计分、AI（含 selftest）
+│   ├── render/             # 画布件：卡面、棋盘、主题
+│   └── ui/                 # 首页、对局、结算、规则、Mock 广告弹层
+├── docs/                   # 玩法设计 / 开发计划 / 广告接入 / 验证报告
+└── tools/                  # 自检脚本（打包时忽略，不进小游戏包）
 ```
+
+`src/engine`、`src/config`、`src/utils` 的 JS 由原 TypeScript 源码直接编译而来，规则与数值未改动；
+`src/app.js` 与 `src/ui/**` 是旧版 Taro 页面与组件在 Canvas 上的等价实现。
 
 ## 玩法要点
 
@@ -65,18 +76,21 @@ xiaodie-yiba/
 
 ## 验证状态
 
-- 抖音开发者工具模拟器已跑通：首页 → 新手引导 → 对局 → 候选/预览/旋转/翻面 → 压制叠击 → 54 手终局 → 结算 → 提示/翻倍/回溯激励 → 插屏。
-- 截图与 console 证据见 [docs/evidence/](./docs/evidence/)，完整说明见 [docs/VERIFICATION.md](./docs/VERIFICATION.md)。
+- 引擎回归：`npm test` 覆盖 2/3/4 人 × 5 个种子的完整对局与单独放置，全部通过。
+- 小游戏冒烟：假 canvas + 假 tt 跑通「首页 → 规则 → 对局 → 选牌 → 候选 → 预览 → 确认 → 提示 → 结算 → 翻倍/回溯」。
+- 静态体检：`npm run check` 校验 JSON、入口文件、无 `app.json`/`app.js` 等小程序残留、require 可解析、打包忽略项。
+- 历史界面证据（小程序形态）见 [docs/evidence/](./docs/evidence/)，说明见 [docs/VERIFICATION.md](./docs/VERIFICATION.md)；小游戏形态需在开发者工具重新导入后复验。
 - 未完成：真实广告位需替换后真机验证；预览/上传当前账号无该 AppID 的 IDE 权限。
 
 ## 调试桥
 
-开发期 `src/config/gameConfig.ts` 中 `DEBUG_BRIDGE_ENABLED = true`，抖音模拟器可通过：
+开发期 `src/config/gameConfig.js` 中 `DEBUG_BRIDGE_ENABLED = true`，抖音模拟器可通过：
 
 ```js
 tt.__XIAODIE_DEBUG__.getState()
 tt.__XIAODIE_DEBUG__.start(3, 20261206)
 tt.__XIAODIE_DEBUG__.autoPlayAll()
+tt.__XIAODIE_DEBUG__.tapById('btn-start')
 tt.__XIAODIE_DEBUG__.showRewarded('revive')
 tt.__XIAODIE_DEBUG__.revive()
 ```
