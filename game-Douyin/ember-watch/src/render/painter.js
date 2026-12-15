@@ -1400,6 +1400,40 @@
       }
     }
 
+    // 余烬祭坛：指定格上第一次买下的符印直接 2 阶（用掉后变暗）
+    if (battle.altarIndex >= 0 && battle.altarIndex !== undefined) {
+      var altarRect = UI.cellRect(battle.altarIndex);
+      var used = !!battle.altarUsed;
+      var cx = altarRect.x + altarRect.w / 2;
+      var cy = altarRect.y + altarRect.h / 2;
+      ctx.save();
+      // 未使用时：整格铺一层暖光 + 金色符文环；用掉后只留一圈暗金
+      if (!used) {
+        ctx.fillStyle = 'rgba(255,196,96,0.13)';
+        ctx.fillRect(altarRect.x + 2, altarRect.y + 2, altarRect.w - 4, altarRect.h - 4);
+      }
+      ctx.strokeStyle = used ? 'rgba(170,140,92,0.55)' : 'rgba(255,214,120,0.95)';
+      ctx.lineWidth = used ? 1 : 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, altarRect.w * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+      for (var ar = 0; ar < 6; ar++) {
+        var ang = Math.PI / 3 * ar + (battle.elapsed || 0) * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * altarRect.w * 0.3, cy + Math.sin(ang) * altarRect.w * 0.3);
+        ctx.lineTo(cx + Math.cos(ang) * altarRect.w * 0.42, cy + Math.sin(ang) * altarRect.w * 0.42);
+        ctx.stroke();
+      }
+      ctx.restore();
+      // 空着时在格子上沿标「祭坛」；放了符印就让位给图标
+      if (!battle.board.at(battle.altarIndex)) {
+        fillRoundRect(ctx, cx - 17, altarRect.y - 9, 34, 14, 7,
+          used ? 'rgba(48,40,28,0.8)' : 'rgba(92,62,20,0.92)');
+        txt(ctx, used ? '已用' : '祭坛', cx, altarRect.y + 1, 7.5,
+          used ? 'rgba(214,190,150,0.7)' : '#ffe1a0', 'center', '700');
+      }
+    }
+
     // 选中框
     if (app.selection !== null && app.selection !== undefined && app.selection >= 0) {
       var sel = UI.cellRect(app.selection);
@@ -3149,6 +3183,41 @@
       var best = app.levelBestOf(level);
       var cleared = best > 0;
       var isNext = unlocked && i === nextIndex;
+
+      // 10 关：两列紧凑卡片（单列会顶到月卡入口）
+      if (C.LEVELS.length > 6) {
+        fillRoundRect(ctx, row.x, row.y, row.w, row.h, 13,
+          unlocked ? 'rgba(36,29,19,0.92)' : 'rgba(24,20,15,0.72)');
+        strokeRoundRect(ctx, row.x, row.y, row.w, row.h, 13,
+          isNext ? 'rgba(255,214,130,0.95)'
+            : (unlocked ? (cleared ? 'rgba(152,204,124,0.5)' : 'rgba(200,160,86,0.5)')
+              : 'rgba(80,70,54,0.42)'), isNext ? 2 : 1.3);
+        txt(ctx, String(i + 1), row.x + 17, row.y + 23, 15,
+          unlocked ? '#f0cf8b' : 'rgba(150,140,120,0.45)', 'center', '700');
+        txt(ctx, level.name, row.x + 32, row.y + 19, 13,
+          unlocked ? '#f1e3c4' : 'rgba(160,150,130,0.55)', 'left', '700');
+        var compactLayout = C.layoutOf(level);
+        txt(ctx, compactLayout.name + ' · ' + level.waves.length + ' 波',
+          row.x + 32, row.y + 33, 8.5,
+          unlocked ? 'rgba(200,184,150,0.7)' : 'rgba(150,140,120,0.4)', 'left', '500');
+        var compactShape = UI.shapePreview(compactLayout, row.x + row.w - 22, row.y + 40, 3.8);
+        for (var csc = 0; csc < compactShape.cells.length; csc++) {
+          var ccell = compactShape.cells[csc];
+          var ctone = ccell.blocked ? 'rgba(86,92,70,0.9)'
+            : (ccell.campfire ? '#e8b955' : (unlocked ? 'rgba(200,168,104,0.75)' : 'rgba(90,84,68,0.5)'));
+          fillRoundRect(ctx, ccell.x, ccell.y, ccell.w, ccell.h, 1.5, ctone);
+        }
+        txt(ctx, '种≤' + level.typeLimit + ' · 格≤' + level.countLimit,
+          row.x + 32, row.y + 48, 8, 'rgba(196,180,148,0.6)', 'left', '500');
+        txt(ctx, (level.rule && level.rule.name) || level.flow,
+          row.x + 32, row.y + 63, 8.5, 'rgba(226,196,132,0.8)', 'left', '600');
+        txt(ctx, cleared ? '最佳 ' + best : (unlocked ? (isNext ? '▶ 推荐' : '未通关') : '未解锁'),
+          row.x + row.w - 8, row.y + 19, 9,
+          cleared ? '#e6c479' : (isNext ? '#ffe1a0'
+            : (unlocked ? 'rgba(200,184,150,0.72)' : 'rgba(150,140,120,0.45)')),
+          'right', '600');
+        continue;
+      }
 
       fillRoundRect(ctx, row.x, row.y, row.w, row.h, 14,
         unlocked ? 'rgba(36,29,19,0.92)' : 'rgba(24,20,15,0.72)');

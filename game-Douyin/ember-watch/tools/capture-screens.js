@@ -172,6 +172,13 @@ async function main() {
   }
 
   /** 棋盘格心（布局驱动，不同形状都能算） */
+  /** 关卡行热区由 app.levelRow 计算（6 关以上是两列网格），按中心点点击 */
+  async function clickLevel(index) {
+    var raw = await evaluate('JSON.stringify(window.__QA__.app.levelRow(' + index + '))');
+    var box = JSON.parse(raw);
+    await click(box.x + box.w / 2, box.y + box.h / 2, 350);
+  }
+
   async function cellCenter(index) {
     return evaluate('JSON.parse(JSON.stringify(window.EmberWatch.Layout.cellCenter('
       + index + ')))');
@@ -216,15 +223,16 @@ async function main() {
   s = await state();
   check('引导页进入关卡选择', s.screen === 'levels', s);
   check('初始只解锁第一关', s.unlocked === 0, s.unlocked);
+  check('关卡总数 10（v2.12 新增 L7–L10）', s.levelCount === 10, s.levelCount);
   await screenshot('03-levels.png');
 
   // 未解锁关卡不可进入
-  await click(240, 325, 400);
+  await clickLevel(1);
   s = await state();
   check('未解锁关卡被拦住', s.screen === 'levels', s.screen);
 
   // 进入第一关的携带界面
-  await click(240, 227, 500);
+  await clickLevel(0);
   s = await state();
   check('选择第一关进入携带界面', s.screen === 'loadout' && s.level === 1, s);
   check('默认携带来自本关池且不超上限', s.loadout.length === 2
@@ -622,6 +630,7 @@ async function main() {
   s = await state();
   check('关卡选择显示已解锁进度', s.unlocked >= 1, s.unlocked);
   await screenshot('22-levels-progress.png');
+  await screenshot('43-levels-grid.png');
 
   // 暂停 / 继续（新开一局）
   await evaluate('window.__QA__.openLoadout(1)');
@@ -752,6 +761,31 @@ async function main() {
     check('第 6 关有黎明耐久门槛', s.finishHp > 0 && s.finishHp < 1, s.finishHp);
     await evaluate('window.__QA__.autoplay(4)');
     await screenshot('38-finish-threshold.png');
+
+    // 第 7 关：铁栅棋盘 + 余烬祭坛（买在祭坛格上直接 2 阶）
+    await evaluate('window.__QA__.openLoadout(6)');
+    await sleep(200);
+    await evaluate("window.__QA__.app.startBattle(6, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 7 关换成铁栅棋盘（5 格）', s.layout === 'gate'
+      && s.typeLimit === 4, { layout: s.layout, typeLimit: s.typeLimit });
+    check('第 7 关有祭坛格', s.altarIndex === 5 && s.altarUsed === false, s.altarIndex);
+    await screenshot('41-altar.png');
+    var altarBuy = await evaluate('(function(){var b=window.__QA__.app.battle;'
+      + 'return b.buy(b.shopTypes[0], b.altarIndex);})()');
+    s = await state();
+    check('祭坛格买下的符印直接 2 阶', altarBuy && altarBuy.ok && s.altarUsed === true, altarBuy);
+
+    // 第 10 关：终局长夜（首领 + 黎明耐久门槛）
+    await evaluate('window.__QA__.openLoadout(9)');
+    await sleep(200);
+    await evaluate("window.__QA__.app.startBattle(9, window.__QA__.app.loadout, 1000)");
+    await sleep(250);
+    s = await state();
+    check('第 10 关是终局长夜', s.finishHp > 0 && s.finishHp <= 0.3, s.finishHp);
+    await evaluate('window.__QA__.autoplay(6)');
+    await screenshot('42-long-night.png');
   }
 
   console.log('构造战斗场景…');

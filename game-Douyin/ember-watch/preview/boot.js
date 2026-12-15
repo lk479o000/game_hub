@@ -35,6 +35,14 @@
 
   /** 主动购买版自动操作：随时买/放/合（战斗中也能买），钱花不出去再开波 */
   function autoPlay(battle) {
+    // 祭坛优先：第一次买直接放祭坛，拿 2 阶起步
+    if (battle.state === 'prep' && battle.altarIndex >= 0 && !battle.altarUsed
+      && battle.board.isEmpty(battle.altarIndex)) {
+      var altarType = pickType(battle);
+      if (altarType && battle.coins >= C.priceOf(altarType)) {
+        battle.buy(altarType, battle.altarIndex);
+      }
+    }
     var cap = battle.boardCap();
     var acted = false;
     var guard = 0;
@@ -329,6 +337,7 @@
         battleState: battle ? battle.state : null,
         prepRemaining: battle ? +battle.prepRemaining().toFixed(2) : 0,
         prepPaused: battle ? !!battle.prepPaused : false,
+        levelCount: C.LEVELS.length,
         shopOpen: battle ? battle.shopOpen() : false,
         shopVisible: app.shopVisible ? app.shopVisible() : false,
         shopOpenUi: !!app.shopOpenUi,
@@ -336,6 +345,8 @@
         typeLimit: battle ? battle.level.typeLimit : 0,
         liveBuys: battle ? battle.liveBuys : 0,
         mergeBuys: battle ? battle.mergeBuys : 0,
+        altarIndex: battle ? battle.altarIndex : -1,
+        altarUsed: battle ? !!battle.altarUsed : false,
         resistBlocked: battle ? Math.round(battle.resistBlocked) : 0,
         perks: battle && battle.level.rule ? (battle.level.rule.perks || []) : [],
         resist: battle && battle.level.rule ? (battle.level.rule.resist || {}) : {},

@@ -249,8 +249,8 @@ test('交互：战场补给与撤销按钮的点击热区 ≥36px 且不压波�
   assert(toggle.y + toggle.h <= Layout.preview.y - 12, '商店开关不压波次预览');
 });
 
-test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () {
-  assert(Config.LEVELS.length >= 5, '至少 5 关');
+test('关卡：10 关、五种布局轮换、符印池逐步解锁', function () {
+  assert(Config.LEVELS.length >= 10, '至少 10 关');
   var layouts = {};
   var lastPoolSize = 0;
   Config.LEVELS.forEach(function (level, index) {
@@ -271,7 +271,19 @@ test('关卡：6 关、三种布局轮换、符印池逐步解锁', function () 
     assert(level.pool.length >= lastPoolSize, '符印池只增不减');
     lastPoolSize = level.pool.length;
   });
-  assert(Object.keys(layouts).length >= 3, '关卡里出现 3 种布局');
+  assert(Object.keys(layouts).length >= 5, '关卡里出现 5 种布局');
+  // 后期关卡不能只是换皮：种类上限、抗性/优惠、敌人构成都要有差异
+  var late = Config.LEVELS.slice(6);
+  var lateLayouts = {};
+  var lateRules = {};
+  late.forEach(function (level) {
+    lateLayouts[level.layout] = true;
+    lateRules[level.rule.id] = true;
+    assert(level.waves.length >= 5, level.name + ' 后期关至少 5 波');
+    assert(level.rule.resist || level.rule.altar, level.name + ' 带抗性或祭坛');
+  });
+  assert(Object.keys(lateLayouts).length >= 4, 'L7–L10 用到 4 种不同棋盘');
+  assert(Object.keys(lateRules).length >= 4, 'L7–L10 四种不同关卡规则');
   assertEqual(Config.LEVELS[0].pool.length, 1, '第一关只有 1 种符印');
   assertEqual(Config.LEVELS[0].typeLimit, 1, '第一关种类上限 1');
 });
@@ -2204,6 +2216,79 @@ test('优惠：弓 +20% 伤害 / 暴击 +15% / 单体命中减速，每关最多
   assertEqual(Config.resistOf(Config.LEVELS[5]).length, 1, 'L6 是单抗性');
   assertEqual(Config.resistOf(Config.LEVELS[4]).length, 2, 'L5 是组合抗性');
 });
+
+test('祭坛：L7/L9 指定格上买下的符印直接 2 阶，每局一次', function () {
+  var battle = new Battle({ seed: 401, levelIndex: 6, loadout: ['spear', 'frost'] });
+  battle.coins = 300;
+  assertEqual(battle.altarIndex, 5, 'L7 祭坛格为右中（索引 5）');
+  var altarCell = battle.altarIndex;
+  var first = battle.buy(battle.shopTypes[0], altarCell);
+  assert(first.ok && first.altar, '祭坛格买下触发祭坛');
+  assertEqual(battle.board.at(altarCell).level, 2, '直接是 2 阶');
+  assertEqual(battle.altarUsed, true, '祭坛已使用');
+  var other = battle.layout.placeable.filter(function (i) { return i !== altarCell; })[0];
+  var second = battle.buy(battle.shopTypes[0], other);
+  assert(second.ok && !second.altar, '普通格不再触发');
+  assertEqual(battle.board.at(other).level, 1, '普通格是 1 阶');
+  // 卖掉祭坛上的符印不会把祭坛还回来
+  battle.sell(altarCell);
+  var again = battle.buy(battle.shopTypes[0], altarCell);
+  assert(again.ok, '祭坛格仍可放');
+  assertEqual(battle.board.at(altarCell).level, 1, '祭坛用掉后不再加阶');
+  // 没有祭坛的关卡
+  var plain = new Battle({ seed: 402, levelIndex: 0, loadout: ['spear'] });
+  assertEqual(plain.altarIndex, -1, 'L1 没有祭坛');
+});
+
+test('新敌人：壳甲虫 / 游魂 数值合法并进入 L7–L9 波次', function () {
+  ['shieldling', 'wisp'].forEach(function (id) {
+    var def = Config.ENEMIES[id];
+    assert(def, id + ' 已定义');
+    assert(def.hp > 0 && def.speed > 0 && def.attackInterval > 0, id + ' 数值合法');
+    assert(Config.ENEMY_ORDER.indexOf(id) >= 0, id + ' 进入敌人顺序表');
+  });
+  assert(Config.ENEMIES.shieldling.knockResist > 0.8, '壳甲虫抗击退');
+  assert(Config.ENEMIES.wisp.speed > 1.2, '游魂速度快');
+  var used = {};
+  Config.LEVELS.forEach(function (level) {
+    level.waves.forEach(function (wave) {
+      Object.keys(wave).forEach(function (id) { used[id] = true; });
+    });
+  });
+  assert(used.shieldling, '壳甲虫出现在波次里');
+  assert(used.wisp, '游魂出现在波次里');
+  // 每关的敌人种类要有差异，不是同一套换皮
+  var signatures = {};
+  Config.LEVELS.forEach(function (level) {
+    var ids = {};
+    level.waves.forEach(function (wave) {
+      Object.keys(wave).forEach(function (id) { ids[id] = true; });
+    });
+    signatures[Object.keys(ids).sort().join(',')] = true;
+  });
+  assert(Object.keys(signatures).length >= 5, '至少 5 种不同的敌人组合');
+});
+
+test('难度分布：L7–L10 构成后期压力段，规则互不相同', function () {
+  var late = Config.LEVELS.slice(6);
+  late.forEach(function (level, i) {
+    assert(level.hpScale >= 2.6, level.name + ' 后期血量系数');
+    assert(level.waves.length >= 5, level.name + ' 至少 5 波');
+    assert(level.rule && level.rule.perks && level.rule.perks.length >= 1, level.name + ' 带优惠');
+    // 后期压力看「怪量 × 血量系数」，单看系数会被不同波次结构误导
+    var enemies = 0;
+    level.waves.forEach(function (wave) {
+      Object.keys(wave).forEach(function (id) { enemies += wave[id]; });
+    });
+    assert(enemies >= 100, level.name + ' 后期总怪量 ≥100（实际 ' + enemies + '）');
+    var pressure = level.hpScale * enemies;
+    if (i > 0) assert(pressure >= 250, level.name + ' 压力足够: ' + Math.round(pressure));
+  });
+  assertEqual(Config.LEVELS[9].rule.id, 'long-night', 'L10 是终局长夜');
+  assertEqual(Config.LEVELS[9].waves.length, 7, 'L10 七波');
+  assert(Config.LEVELS[9].rule.finishHp > 0, 'L10 有黎明耐久门槛');
+});
+
 
 cases.forEach(function (item) {
   try {

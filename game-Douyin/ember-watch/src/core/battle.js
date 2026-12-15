@@ -108,6 +108,10 @@
     // 提灯护罩（L5）：护送溢出的补给凝成的护罩，任何伤害都先扣它
     this.lampShield = 0;
     this.lampAbsorbed = 0;
+    // 余烬祭坛（L7/L9）：本关指定一格，第一次买上去的符印直接 2 阶（每局一次）
+    this.altarIndex = (this.level.rule && this.level.rule.altar)
+      ? this.level.rule.altar.index : -1;
+    this.altarUsed = false;
     // 战斗交互：暴击 / 钉住（定身）统计，供结算与测试读取
     this.crits = 0;
     this.critDamage = 0;
@@ -345,6 +349,7 @@
 
     var item;
     var merged = false;
+    var altar = !existing && this.altarIndex === index && !this.altarUsed;
     if (existing) {
       // 买下即合成：新买的 1 阶直接叠到同种 1 阶上，不占新的格
       var charge = Sigils.mergeCharge(type, existing.charge || 0, 0);
@@ -355,8 +360,10 @@
       merged = true;
       this.mergeBuys += 1;
     } else {
-      item = this.board.createItem(type, 1);
+      // 祭坛格：第一次买上去的符印直接 2 阶（每局一次，卖掉不会返还祭坛）
+      item = this.board.createItem(type, altar ? 2 : 1);
       this.board.place(index, item);
+      if (altar) this.altarUsed = true;
     }
     if (this.state !== 'prep') this.liveBuys += 1;
     this.noteSigilIntro(type, index);
@@ -365,16 +372,19 @@
     this.spent += cost;
     this.bought[type] = (this.bought[type] || 0) + 1;
     this.events.push({
-      t: 'buy', index: index, type: type, level: merged ? 2 : 1, cost: cost,
-      live: this.state !== 'prep', merged: merged
+      t: 'buy', index: index, type: type, level: merged || altar ? 2 : 1, cost: cost,
+      live: this.state !== 'prep', merged: merged, altar: altar
     });
+    if (altar) {
+      this.events.push({ t: 'altar', index: index, type: type });
+    }
     if (merged) {
       this.events.push({
         t: 'merge', from: index, to: index, type: type, level: 2,
         charge: item.charge, chargeFrom: [existing.charge || 0, 0], viaShop: true
       });
     }
-    return { ok: true, item: item, cost: cost, type: type, merged: merged };
+    return { ok: true, item: item, cost: cost, type: type, merged: merged, altar: altar };
   };
 
   /** 出售：返还 60%（按等级），空出格子与种类名额 */
@@ -977,12 +987,19 @@
     return out;
   };
 
-  /** 符印所在半场（用于 L2 的「黑暗夜袭」：只有同侧符印能命中） */
+  /**
+   * 符印所在半场（用于「黑暗夜袭」：只有同侧符印能命中）。
+   * 取「离哪条边更近」：左右关返回 left/right，上下关返回 top/bottom，
+   * 这样 L2（左右）与 L9（上下）共用同一套判定，不会出现「哪一侧都打不到」的死局。
+   */
   Battle.prototype.laneOfIndex = function (index) {
     var origin = C.worldOf(index, this.layout);
-    if (origin.x < 0) return 'left';
-    if (origin.x > 0) return 'right';
-    return 'center';
+    if (Math.abs(origin.x) >= Math.abs(origin.y)) {
+      if (origin.x < 0) return 'left';
+      if (origin.x > 0) return 'right';
+      return 'center';
+    }
+    return origin.y < 0 ? 'top' : 'bottom';
   };
 
   /** 未被点名的怪正常受击；被夜袭点名的怪处于黑暗中，只有同侧符印能命中 */
@@ -1956,6 +1973,8 @@
       bought: this.bought,
       liveBuys: this.liveBuys,
       mergeBuys: this.mergeBuys,
+      altarIndex: this.altarIndex,
+      altarUsed: this.altarUsed,
       resistBlocked: Math.round(this.resistBlocked),
       perks: (this.level.rule && this.level.rule.perks) || [],
       resist: (this.level.rule && this.level.rule.resist) || {},
