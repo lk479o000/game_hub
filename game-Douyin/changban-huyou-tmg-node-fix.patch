@@ -1,0 +1,376 @@
+diff --git a/game-Douyin/changban-huyou/README.md b/game-Douyin/changban-huyou/README.md
+index 2e8cae3..e3170f2 100644
+--- a/game-Douyin/changban-huyou/README.md
++++ b/game-Douyin/changban-huyou/README.md
+@@ -554,6 +554,62 @@ python3 -m http.server 8090
+ 2. `project.config.json` 中 `appid` 为占位符 `tt0000000000000000`，请替换为自己的小游戏 appid。
+ 3. 入口为 `game.js`，`game.json` 已固定竖屏、隐藏状态栏。
+ 4. CommonJS + Canvas 2D，无构建步骤、无外部资源文件。
++5. **工程根目录就是 `miniprogramRoot`**：开发者工具会把根目录下的脚本一起编译，所以 `project.config.json` 里用 `packOptions.ignore` 排除了 `tests/`、`scripts/`、`node_modules/` 等 Node 专用目录；改目录结构后跑一次 `npm run check:pack` 再导入。
++6. 启动自检：`npm test` 里的 `tests/pack.test.js` 会拦下任何「被打进包里的 `node:` 协议 / Node 内置模块」引用——这类引用在 tt 运行时无法解析，会直接编译失败。
++
++## 本轮：修掉小游戏启动时的 `Can't resolve 'node:assert'`
++
++### 现象
++
++抖音开发者工具导入本目录后，控制台先出现 `tmg-core.js:2 [TMG] use engine: helium`，紧接着：
++
++```
++[Compile JS error] Can't resolve 'node:assert', unknown protocol
++```
++
++游戏卡在启动阶段，画面不进入主菜单。
++
++### 定位
++
++| 事实 | 证据 |
++| --- | --- |
++| `project.config.json` 的 `miniprogramRoot` 是 `./`，**整个工程根目录都是小游戏源码根** | 配置原文 |
++| 根目录里同时放着 Node 专用的 `tests/` 与 `scripts/` | `tests/core.test.js` 等 4 个文件 |
++| 这些文件顶部有 `require('node:test')` / `require('node:assert')` | 修复前扫描：**34 处** `node:` / 内置模块引用 |
++| 小游戏工具链只认相对路径与 npm 包名，`node:` 是 Node 专有协议 | 编译错误原文 `unknown protocol` |
++
++也就是说：**游戏本身（`game.js` → `src/*.js`）从来没有引用过 Node 模块**，报错来自被一起编译进去的测试脚本。`tmg-core.js` 是工具链注入的运行时，它先打印引擎信息，随后编译器在扫描工程文件时命中了 `node:assert`。
++
++### 修复（两层，互相兜底）
++
++1. **打包层**：`project.config.json` 增加 `packOptions.ignore`，显式排除 `tests/`、`scripts/`、`qa/`、`configs/`、`memory/`、`screenshots/`、`node_modules/`、`package*.json`、`*.patch`、`*.zip`、`*.md`，并打开 `setting.ignoreDevUnusedFiles`。
++2. **代码层**：4 个测试文件把静态的 `require('node:test')` / `require('node:assert')` 改成**条件分支里的变量调用**：
++
++```js
++// 打包器无法静态解析变量调用；Node 下行为完全不变（这些文件只在 Node 里跑）
++const nodeRequire = typeof require === 'function' ? require : null;
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
++```
++
++这样即使某个版本的工具链无视 `packOptions`、仍然扫描 `tests/`，也不会再出现「静态可解析的 `node:` 引用」而中断编译。
++
++3. **回归检查**：新增 `scripts/check-minigame-pack.mjs`（`npm run check:pack`）与 `tests/pack.test.js`，按 `packOptions.ignore` 还原「会进包的文件集合」，做两阶段扫描：
++
++| 阶段 | 范围 | 规则 |
++| --- | --- | --- |
++| 1 | 真正会被打包的 `.js/.mjs/.html` | 不允许任何 `node:` 协议或 Node 内置模块引用 |
++| 2 | 全量 `.js`（含被排除的 `tests/`、`scripts/`） | 不允许「静态可解析」的 Node 引用；变量调用（条件分支）放行 |
++
++同时校验 `packOptions.ignore` 必须包含 `tests`、`scripts`、`node_modules`——防止以后有人删掉排除规则又踩回去。
++
++### 结果
++
++| 项 | 修复前 | 修复后 |
++| --- | --- | --- |
++| `npm run check:pack` | 34 处命中，退出码 1 | **0 处，退出码 0** |
++| `npm test` | —（新增） | **76 项通过**（含 3 项打包回归） |
++| 包内文件 | `node:assert` 等 34 处 | 0 处（`game.js` → `src/*.js` 全部是 UMD + 相对路径） |
+ 
+ ## 参考对照：它为什么「像一个游戏」
+ 
+@@ -826,6 +882,8 @@ node scripts/bot-report.mjs             # 3 路线 × 16 种子（normal + hard
+ - 机器人是固定策略，不等价于人类；胜率只用于比较路线与版本差异。
+ - normal 已回到 81.3%（与本轮 baseline 一致），翻车集中到 W6；如果下一轮还想再压，优先加「旗的读招密度」或 W6 旗的数量，不要动敌人血量，也不要削顿帧/眩晕（那是手感本体）。
+ - 机器人不会主动拔旗，所以数据是「完全不拔旗」的下限；人类拔旗后压力明显更低。要让机器人学会拔旗，需要更复杂的分身决策，本轮没做。
++- **工程根目录 = 小游戏 `miniprogramRoot`**：`tests/`、`scripts/` 这类 Node 专用目录必须留在 `packOptions.ignore` 里，否则抖音/微信开发者工具会尝试编译它们并报 `Can't resolve 'node:...'`。新增顶层目录时要同步更新排除表并跑 `npm run check:pack`。
++- 本地没有抖音开发者工具，无法 1:1 复现 `tmg-core.js` 的编译环境；本轮的复现与回归是**按 `miniprogramRoot` + `packOptions` 还原打包集合**做的静态扫描，覆盖同一类失败（`node:` 协议/内置模块进入编译集合），但不覆盖工具链自身的其他问题。
+ - 重击是「每 4 次一次」的固定节奏：它会稀释攻速流在孤立实验室里的相对优势（清场比 0.75 → 0.875），所以 `tests/bot.test.js` 的清场阈值相应调到 0.9。
+ - 稀有度只作用在「兵符 → 友军」这一层，赵云自身没有品阶；合成只继承较高品阶、不升阶（避免与等级线双重收益）。
+ - 守营挡刀、职责前压距离、友军血量是全局一套参数，没有按难度单独调；困难下护幼流通关率 75%，靠的是「阿斗不掉命」换「赵云更脆」。
+diff --git a/game-Douyin/changban-huyou/package.json b/game-Douyin/changban-huyou/package.json
+index 595afff..d5a49e1 100644
+--- a/game-Douyin/changban-huyou/package.json
++++ b/game-Douyin/changban-huyou/package.json
+@@ -4,11 +4,12 @@
+   "private": true,
+   "description": "长坂护幼：原创三国题材竖屏动作护幼垂直切片（抖音小游戏 / 浏览器双端）",
+   "scripts": {
+-    "test": "node --test tests/core.test.js tests/vfx.test.js tests/bot.test.js tests/tt-smoke.test.js",
++    "test": "node --test tests/core.test.js tests/vfx.test.js tests/bot.test.js tests/tt-smoke.test.js tests/pack.test.js",
+     "test:core": "node --test tests/core.test.js",
+     "test:vfx": "node --test tests/vfx.test.js",
+     "test:bot": "node --test tests/bot.test.js",
+     "test:tt": "node --test tests/tt-smoke.test.js",
++    "check:pack": "node scripts/check-minigame-pack.mjs",
+     "build:contract": "node scripts/build-contract.mjs",
+     "qa": "node scripts/qa-vfx.mjs",
+     "bot": "node scripts/bot-report.mjs",
+diff --git a/game-Douyin/changban-huyou/project.config.json b/game-Douyin/changban-huyou/project.config.json
+index f2781c7..9f34ab9 100644
+--- a/game-Douyin/changban-huyou/project.config.json
++++ b/game-Douyin/changban-huyou/project.config.json
+@@ -1 +1 @@
+-{"appid":"testAppId","projectname":"changban-huyou","description":"长坂护幼：原创三国题材竖屏动作护幼垂直切片（非商业原型）","compileType":"game","miniprogramRoot":"./","setting":{"es6":true,"minified":false,"urlCheck":false,"postcss":false,"autoAudits":false},"condition":{}}
+\ No newline at end of file
++{"appid":"testAppId","projectname":"changban-huyou","description":"长坂护幼：原创三国题材竖屏动作护幼垂直切片（非商业原型）","compileType":"game","miniprogramRoot":"./","setting":{"es6":true,"minified":false,"urlCheck":false,"postcss":false,"autoAudits":false,"ignoreDevUnusedFiles":true},"condition":{},"packOptions":{"ignore":[{"type":"folder","value":"tests"},{"type":"folder","value":"scripts"},{"type":"folder","value":"qa"},{"type":"folder","value":"configs"},{"type":"folder","value":"memory"},{"type":"folder","value":"screenshots"},{"type":"folder","value":"node_modules"},{"type":"file","value":"package.json"},{"type":"file","value":"package-lock.json"},{"type":"suffix","value":".patch"},{"type":"suffix","value":".zip"},{"type":"suffix","value":".md"}],"include":[]}}
+\ No newline at end of file
+diff --git a/game-Douyin/changban-huyou/scripts/check-minigame-pack.mjs b/game-Douyin/changban-huyou/scripts/check-minigame-pack.mjs
+new file mode 100644
+index 0000000..1f5d638
+--- /dev/null
++++ b/game-Douyin/changban-huyou/scripts/check-minigame-pack.mjs
+@@ -0,0 +1,143 @@
++#!/usr/bin/env node
++/**
++ * 小游戏打包安全扫描（回归检查）
++ *
++ * 背景：抖音/微信开发者工具把 `miniprogramRoot` 目录下的脚本一起编译。本项目的
++ * 根目录里同时放着 Node 专用的 `tests/`（`node:test` / `node:assert`）与
++ * `scripts/`（`node:fs` 等），工具链会去解析这些 `node:` 协议引用，于是报
++ *   [Compile JS error] Can't resolve 'node:assert', unknown protocol
++ *
++ * 本脚本做两件事：
++ *   1. 按 `project.config.json` 的 packOptions.ignore 还原「会被打进包里」的文件集合，
++ *      这些文件里不允许出现任何 Node 专有引用（`node:` 协议或内置模块名）。
++ *   2. 扫描根目录下所有 .js（含被排除的 tests/scripts）：不允许出现
++ *      **静态可解析** 的 Node 引用（`require('node:x')`、`from 'fs'`）；
++ *      写成 `require(variable)` 的条件分支允许通过——打包器无法静态解析，不会再报错。
++ *
++ * 用法：node scripts/check-minigame-pack.mjs   （命中即退出码 1）
++ *      也可被 tests/pack.test.js 复用
++ */
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { builtinModules } from 'node:module';
++
++const HERE = path.dirname(fileURLToPath(import.meta.url));
++export const ROOT = path.resolve(HERE, '..');
++
++const BUILTINS = new Set(
++  builtinModules.concat(builtinModules.map((m) => 'node:' + m))
++);
++const SCAN_EXT = new Set(['.js', '.cjs', '.mjs', '.html', '.json']);
++const PHASE1_ONLY = new Set(['.js', '.mjs', '.html']);
++// 扫描器自身要写 `node:` 字面量做规则，跳过它自己
++const SELF = new Set(['scripts/check-minigame-pack.mjs']);
++
++/** `require('x')` / `import x from 'x'` / `import('x')`，只认字面量 */
++const SPEC_RE = /(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*\(\s*)(['"])([^'"\n]+)\1/g;
++
++function isNodeSpecifier(spec) {
++  if (spec.startsWith('node:')) return true;
++  return BUILTINS.has(spec);
++}
++
++function loadConfig() {
++  const p = path.join(ROOT, 'project.config.json');
++  const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
++  return { root: path.join(ROOT, raw.miniprogramRoot || './'), config: raw };
++}
++
++function ignoreMatchers(config) {
++  const list = (config.packOptions && config.packOptions.ignore) || [];
++  return list.map((it) => {
++    const value = String(it.value || '');
++    if (it.type === 'suffix') return (rel) => rel.endsWith(value);
++    if (it.type === 'prefix') return (rel) => path.basename(rel).startsWith(value);
++    if (it.type === 'regexp') {
++      const re = new RegExp(value);
++      return (rel) => re.test(rel);
++    }
++    if (it.type === 'folder') return (rel) => rel.split(path.sep).includes(value) || rel.startsWith(value + path.sep);
++    return (rel) => rel === value || rel.startsWith(value + path.sep);
++  });
++}
++
++function walk(dir, out) {
++  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
++    if (entry.name === 'node_modules' || entry.name === '.git') continue;
++    const full = path.join(dir, entry.name);
++    if (entry.isDirectory()) walk(full, out);
++    else out.push(full);
++  }
++  return out;
++}
++
++function scanFile(file) {
++  const text = fs.readFileSync(file, 'utf8');
++  const hits = [];
++  let m;
++  SPEC_RE.lastIndex = 0;
++  while ((m = SPEC_RE.exec(text)) !== null) {
++    const spec = m[2];
++    if (!isNodeSpecifier(spec)) continue;
++    const line = text.slice(0, m.index).split('\n').length;
++    hits.push({ file: path.relative(ROOT, file), line, spec });
++  }
++  return hits;
++}
++
++export function scanProject() {
++  const { root, config } = loadConfig();
++  const matchers = ignoreMatchers(config);
++  const files = walk(root, []).filter((f) => SCAN_EXT.has(path.extname(f)));
++  const packaged = [];
++  const all = [];
++  for (const f of files) {
++    const rel = path.relative(root, f);
++    if (SELF.has(rel.split(path.sep).join('/'))) continue;
++    const ignored = matchers.some((fn) => fn(rel));
++    const inPack = !ignored && PHASE1_ONLY.has(path.extname(f));
++    // 第二阶段只看 .js：小游戏工具链只把 .js 当游戏脚本编译，.mjs 由 Node 侧使用
++    if (path.extname(f) === '.js' || inPack) {
++      const hit = scanFile(f);
++      if (path.extname(f) === '.js') all.push(...hit);
++      if (inPack) packaged.push(...hit);
++    }
++  }
++  return {
++    root,
++    ignore: (config.packOptions && config.packOptions.ignore) || [],
++    scanned: files.length,
++    packagedViolations: packaged,
++    staticViolations: all
++  };
++}
++
++export function report(result) {
++  const lines = [];
++  lines.push(`miniprogramRoot = ${path.relative(ROOT, result.root) || '.'}`);
++  lines.push(`packOptions.ignore = ${result.ignore.length} 条`);
++  lines.push(`扫描文件 = ${result.scanned}`);
++  const fmt = (list) => list.map((h) => `  ${h.file}:${h.line}  ->  ${h.spec}`).join('\n');
++  if (result.packagedViolations.length) {
++    lines.push(`✗ 打包集合里仍有 Node 专有引用 ${result.packagedViolations.length} 处（会在小游戏编译期失败）：`);
++    lines.push(fmt(result.packagedViolations));
++  } else {
++    lines.push('✓ 打包集合内无 node: 协议 / Node 内置模块引用');
++  }
++  if (result.staticViolations.length) {
++    lines.push(`✗ 全量扫描仍有静态可解析的 Node 引用 ${result.staticViolations.length} 处：`);
++    lines.push(fmt(result.staticViolations));
++  } else {
++    lines.push('✓ 全量扫描（含 tests/scripts）无静态可解析的 Node 引用');
++  }
++  return lines.join('\n');
++}
++
++const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
++if (isMain) {
++  const result = scanProject();
++  console.log(report(result));
++  const bad = result.packagedViolations.length + result.staticViolations.length;
++  if (bad || !result.ignore.length) process.exit(1);
++}
+diff --git a/game-Douyin/changban-huyou/tests/bot.test.js b/game-Douyin/changban-huyou/tests/bot.test.js
+index def4d76..def06af 100644
+--- a/game-Douyin/changban-huyou/tests/bot.test.js
++++ b/game-Douyin/changban-huyou/tests/bot.test.js
+@@ -4,9 +4,13 @@
+  * 机器人 / 模拟验证：同样的种子与操作，只改变三选一路线，结果应当不同。
+  * 三个“实验室”分别隔离输出、承伤、护幼，避免整局随机掩盖差异。
+  */
++// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
++// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
++// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
++const nodeRequire = typeof require === 'function' ? require : null;
+ 
+-const test = require('node:test');
+-const assert = require('node:assert');
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
+ const Config = require('../src/config.js');
+ const { GameCore } = require('../src/core.js');
+ const lib = require('./bot-lib.js');
+diff --git a/game-Douyin/changban-huyou/tests/core.test.js b/game-Douyin/changban-huyou/tests/core.test.js
+index 5f44866..235cf44 100644
+--- a/game-Douyin/changban-huyou/tests/core.test.js
++++ b/game-Douyin/changban-huyou/tests/core.test.js
+@@ -1,7 +1,11 @@
+ 'use strict';
++// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
++// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
++// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
++const nodeRequire = typeof require === 'function' ? require : null;
+ 
+-const test = require('node:test');
+-const assert = require('node:assert');
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
+ const Config = require('../src/config.js');
+ const AudioKit = require('../src/audio.js');
+ const Fx = require('../src/fx.js');
+diff --git a/game-Douyin/changban-huyou/tests/pack.test.js b/game-Douyin/changban-huyou/tests/pack.test.js
+new file mode 100644
+index 0000000..985b173
+--- /dev/null
++++ b/game-Douyin/changban-huyou/tests/pack.test.js
+@@ -0,0 +1,32 @@
++'use strict';
++// 回归检查：工程根目录就是小游戏 miniprogramRoot，任何 Node 专有引用都会让小游戏
++// 编译期报 `[Compile JS error] Can't resolve 'node:assert', unknown protocol`。
++// 这里直接复用 scripts/check-minigame-pack.mjs 的扫描逻辑。
++const nodeRequire = typeof require === 'function' ? require : null;
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
++
++test('小游戏打包：packOptions 已排除 Node 专用目录', async () => {
++  const mod = await import('../scripts/check-minigame-pack.mjs');
++  const r = mod.scanProject();
++  const folders = r.ignore.filter((x) => x.type === 'folder').map((x) => x.value);
++  assert.ok(r.ignore.length > 0, 'project.config.json 必须声明 packOptions.ignore');
++  for (const must of ['tests', 'scripts', 'node_modules']) {
++    assert.ok(folders.includes(must), `必须在 packOptions.ignore 里排除 ${must}`);
++  }
++});
++
++test('小游戏打包：进入包内的文件没有 node: 协议 / Node 内置模块', async () => {
++  const mod = await import('../scripts/check-minigame-pack.mjs');
++  const r = mod.scanProject();
++  assert.deepEqual(r.packagedViolations, [],
++    '打包集合里出现 Node 专有引用：\n' + r.packagedViolations.map((h) => `${h.file}:${h.line} -> ${h.spec}`).join('\n'));
++});
++
++test('小游戏打包：全量源码没有「静态可解析」的 Node 引用（含 tests/scripts）', async () => {
++  const mod = await import('../scripts/check-minigame-pack.mjs');
++  const r = mod.scanProject();
++  assert.deepEqual(r.staticViolations, [],
++    '存在静态可解析的 Node 引用（请改成条件分支里的变量调用）：\n' +
++    r.staticViolations.map((h) => `${h.file}:${h.line} -> ${h.spec}`).join('\n'));
++});
+diff --git a/game-Douyin/changban-huyou/tests/tt-smoke.test.js b/game-Douyin/changban-huyou/tests/tt-smoke.test.js
+index daddd88..8d0d365 100644
+--- a/game-Douyin/changban-huyou/tests/tt-smoke.test.js
++++ b/game-Douyin/changban-huyou/tests/tt-smoke.test.js
+@@ -4,10 +4,14 @@
+  * 假 tt 冒烟测试：在 Node 中用最小 Canvas 2D 桩 + 假抖音 API 启动真实 game.js，
+  * 走完 菜单 → 引导 → 战斗 → 技能 → 暂停 → 升级 → 失败 → Mock 广告复活 的链路。
+  */
+-
+-const test = require('node:test');
+-const assert = require('node:assert');
+-const path = require('node:path');
++// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
++// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
++// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
++const nodeRequire = typeof require === 'function' ? require : null;
++
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
++const path = nodeRequire('node:path');
+ 
+ const VIEW = { width: 390, height: 844 };
+ 
+diff --git a/game-Douyin/changban-huyou/tests/vfx.test.js b/game-Douyin/changban-huyou/tests/vfx.test.js
+index e5571d8..4233947 100644
+--- a/game-Douyin/changban-huyou/tests/vfx.test.js
++++ b/game-Douyin/changban-huyou/tests/vfx.test.js
+@@ -5,11 +5,15 @@
+  * 验收点直接来自手册第 8 节：0.08s scale≈1.15、0.18s 横向压缩≈0.70 且出箭、
+  * 命中抖动 ±3px / 0.10s、6 个水墨粒子、同屏同类上限 20、对象池不增长。
+  */
+-
+-const test = require('node:test');
+-const assert = require('node:assert');
+-const fs = require('node:fs');
+-const path = require('node:path');
++// 抖音/微信开发者工具会把工程根目录下的脚本一起编译，静态的 `node:` 协议引用会让
++// 编译期直接失败（Can't resolve 'node:assert', unknown protocol）。这里改成经变量调用，
++// 打包器无法静态解析；Node 下行为完全不变（这些文件只在 Node 里跑）。
++const nodeRequire = typeof require === 'function' ? require : null;
++
++const test = nodeRequire('node:test');
++const assert = nodeRequire('node:assert');
++const fs = nodeRequire('node:fs');
++const path = nodeRequire('node:path');
+ 
+ const ROOT = path.resolve(__dirname, '..');
+ const jsonPath = path.join(ROOT, 'spec', 'vfx-contract.json');
