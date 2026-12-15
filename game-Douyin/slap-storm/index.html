@@ -18,8 +18,17 @@
     user-select: none;
     font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
   }
-  #game-root { position: fixed; inset: 0; }
-  #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #game-root {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #05060d;
+  }
+  #game-canvas { display: block; touch-action: none; }
+  @media (min-width: 600px) {
+    #game-canvas {
+      border-radius: 20px;
+      box-shadow: 0 22px 70px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+  }
   #loading {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     color: #ffd9a8; letter-spacing: 0.3em; font-size: 13px; background: #080b18;
@@ -32,18 +41,19 @@
 <div id="game-root"><canvas id="game-canvas"></canvas></div>
 <div id="loading">巴巴掌就位中…</div>
 
-<script src="src/core/config.js?v=2"></script>
-<script src="src/core/rng.js?v=2"></script>
-<script src="src/core/economy.js?v=2"></script>
-<script src="src/core/levels.js?v=2"></script>
-<script src="src/core/game.js?v=2"></script>
-<script src="src/core/save.js?v=2"></script>
-<script src="src/audio.js?v=2"></script>
-<script src="src/render/geom.js?v=2"></script>
-<script src="src/render/world.js?v=2"></script>
-<script src="src/render/hud.js?v=2"></script>
-<script src="src/platform.js?v=2"></script>
-<script src="src/app.js?v=2"></script>
+<script src="src/core/config.js?v=3"></script>
+<script src="src/core/rng.js?v=3"></script>
+<script src="src/core/economy.js?v=3"></script>
+<script src="src/core/levels.js?v=3"></script>
+<script src="src/core/game.js?v=3"></script>
+<script src="src/core/save.js?v=3"></script>
+<script src="src/audio.js?v=3"></script>
+<script src="src/ads.js?v=3"></script>
+<script src="src/render/geom.js?v=3"></script>
+<script src="src/render/world.js?v=3"></script>
+<script src="src/render/hud.js?v=3"></script>
+<script src="src/platform.js?v=3"></script>
+<script src="src/app.js?v=3"></script>
 <script>
 (function () {
   var loading = document.getElementById('loading');

@@ -249,24 +249,37 @@ async function main() {
       await evaluate('!!window.__SLAP_DEBUG__ && !!document.getElementById("game-canvas")'));
     check('无 JS 异常 / 控制台错误', bg.length === 0, bg.slice(0, 4));
 
-    var title = await state('{screen:__SLAP_DEBUG__.state.screen,buttons:__SLAP_DEBUG__.buttons().length}');
-    check('初始停在标题页且有开始热区', title.screen === 'title' && title.buttons >= 1, title);
+    var home = await state('{screen:__SLAP_DEBUG__.state.screen,buttons:__SLAP_DEBUG__.buttons().length,ad:__SLAP_DEBUG__.adsState().mode}');
+    check('初始停在首页且有主按钮 / 二级入口', home.screen === 'home' && home.buttons >= 5, home);
+    check('浏览器未发布环境广告走 Mock', home.ad === 'mock', home);
 
-    var titleStats = await canvasStats();
-    check('标题画布已绘制（非空、颜色丰富）',
-      titleStats.nonDark > titleStats.samples * 0.18 && titleStats.colors > 40, titleStats);
-    check('标题页有粉色巴掌与暖色地台',
-      titleStats.pink > 30 && titleStats.warm > 120, titleStats);
-    var s1 = await shot('01-title');
-    check('标题截图是有效 PNG 且为 780×1688',
+    var homeStats = await canvasStats();
+    check('首页画布已绘制（非空、颜色丰富）',
+      homeStats.nonDark > homeStats.samples * 0.18 && homeStats.colors > 40, homeStats);
+    check('首页有粉色巴掌与暖色地台',
+      homeStats.pink > 30 && homeStats.warm > 120, homeStats);
+    var s1 = await shot('01-home');
+    check('首页截图是有效 PNG 且为 780×1688',
       s1.size.ok && s1.size.width === 780 && s1.size.height === 1688, s1.size);
+    var homeButtons = await buttons();
+    var cta = findBtn(homeButtons, 'homeStart');
+    check('首页主按钮热区 ≥ 44pt', cta && cta.w >= 200 && cta.h >= 44, cta);
+    check('首页有每日奖励 / 关卡 / 皮肤 / 成就入口',
+      !!findBtn(homeButtons, 'homeDaily') && !!findBtn(homeButtons, 'home:关卡') &&
+      !!findBtn(homeButtons, 'home:皮肤') && !!findBtn(homeButtons, 'home:成就'), homeButtons.map(function (b) { return b.id; }));
 
-    // 进入章节选关
-    var startBtn = findBtn(await buttons(), 'start');
-    check('开始按钮热区 ≥ 44pt', startBtn && startBtn.w >= 180 && startBtn.h >= 44, startBtn);
-    await mouseClick(startBtn.x + startBtn.w / 2, startBtn.y + startBtn.h / 2);
+    // 首页领取每日奖励
+    var dailyBefore = await evaluate('__SLAP_DEBUG__.game.gold');
+    var dailyBtn = findBtn(homeButtons, 'homeDaily');
+    await mouseClick(dailyBtn.x + dailyBtn.w / 2, dailyBtn.y + dailyBtn.h / 2);
+    var dailyAfter = await evaluate('__SLAP_DEBUG__.game.gold');
+    check('首页每日奖励真实入账', dailyAfter > dailyBefore, { before: dailyBefore, after: dailyAfter });
+
+    // 从二级入口进入章节选关
+    var levelEntry = findBtn(await buttons(), 'home:关卡');
+    await mouseClick(levelEntry.x + levelEntry.w / 2, levelEntry.y + levelEntry.h / 2);
     var levelsState = await state('{screen:__SLAP_DEBUG__.state.screen}');
-    check('点击开始进入章节选关', levelsState.screen === 'levels', levelsState);
+    check('点击「关卡」进入章节选关', levelsState.screen === 'levels', levelsState);
 
     var list = await buttons();
     var nodes = list.filter(function (b) { return b.id.indexOf('level:') === 0; });
@@ -276,8 +289,8 @@ async function main() {
     var levelsStats = await canvasStats();
     check('选关页有足够亮色关卡卡片', levelsStats.bright > 30 && levelsStats.nonDark > levelsStats.samples * 0.2, levelsStats);
     var s2 = await shot('02-levels');
-    check('选关截图与标题截图不同', s2.hash !== s1.hash && diffStats(titleStats, levelsStats) > 0.04,
-      { diff: diffStats(titleStats, levelsStats).toFixed(3) });
+    check('选关截图与首页截图不同', s2.hash !== s1.hash && diffStats(homeStats, levelsStats) > 0.04,
+      { diff: diffStats(homeStats, levelsStats).toFixed(3) });
 
     // 进入第 1 关
     await mouseClick(nodes[0].x + nodes[0].w / 2, nodes[0].y + nodes[0].h / 2);
@@ -376,16 +389,63 @@ async function main() {
     check('通关结算含星级、奖励并解锁下一关',
       clear.stars >= 1 && clear.reward > 0 && clear.unlocked >= 4, clear);
     var clearButtons = await buttons();
-    check('通关弹窗提供下一关 / 重打', !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry'));
+    check('通关弹窗提供下一关 / 重打 / 广告翻倍',
+      !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry') && !!findBtn(clearButtons, 'adDouble'));
     var s6 = await shot('06-clear');
     check('通关截图与 Boss 截图不同', s6.hash !== s5.hash);
+
+    // 激励视频 Mock：点击后出现明确标注的模拟广告，看完才发奖
+    var adBtn = findBtn(clearButtons, 'adDouble');
+    var goldBeforeAd = await evaluate('__SLAP_DEBUG__.game.gold');
+    await mouseClick(adBtn.x + adBtn.w / 2, adBtn.y + adBtn.h / 2);
+    await sleep(120);
+    var adState = await state(`(function(){
+      var a = __SLAP_DEBUG__.adsState();
+      var bs = __SLAP_DEBUG__.buttons();
+      return {
+        active: a.active, mode: a.mode, label: a.label,
+        rewardText: a.rewarded && a.rewarded.rewardText,
+        cancel: !!bs.filter(function (b) { return b.id === 'adCancel'; }).length
+      };
+    })()`);
+    check('激励视频 Mock 覆盖层出现且标注模拟广告',
+      adState.active && adState.mode === 'mock' && adState.cancel === true, adState);
+    check('广告覆盖层显示奖励金额', /金币/.test(adState.rewardText || ''), adState);
+    var s6b = await shot('06b-ad-mock');
+    check('模拟广告截图与通关截图不同', s6b.hash !== s6.hash);
+
+    await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
+    await sleep(120);
+    var adDone = await state(`{
+      gold: __SLAP_DEBUG__.game.gold,
+      doubled: __SLAP_DEBUG__.state.levelResult.adDoubled,
+      active: __SLAP_DEBUG__.adsState().active
+    }`);
+    check('看完广告后奖励翻倍入账且覆盖层关闭',
+      adDone.doubled === true && adDone.active === false && adDone.gold > goldBeforeAd, { before: goldBeforeAd, after: adDone });
+    var s6c = await shot('06c-clear-doubled');
+    check('翻倍后结算截图与广告截图不同', s6c.hash !== s6b.hash);
+
+    // 插屏：结算后回选关触发一次 Mock 插屏
+    await evaluate('__SLAP_DEBUG__.app.resultsSinceAd = 2; __SLAP_DEBUG__.app.interstitialAt = 0;');
+    var levelsBtn = findBtn(await buttons(), 'toLevels');
+    await mouseClick(levelsBtn.x + levelsBtn.w / 2, levelsBtn.y + levelsBtn.h / 2);
+    await sleep(120);
+    var inter = await state('{screen:__SLAP_DEBUG__.state.screen,inter:__SLAP_DEBUG__.adsState().interstitial,active:__SLAP_DEBUG__.adsState().active}');
+    check('结算后回选关触发 Mock 插屏', inter.screen === 'levels' && inter.active === true && !!inter.inter, inter);
+    var s6d = await shot('06d-interstitial');
+    check('插屏截图与结算截图不同', s6d.hash !== s6c.hash);
+    await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
+    await sleep(100);
 
     // 失败弹窗
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
       d.state.modal = 'fail';
       d.state.levelResult = {
-        level: d.game.level, index: 2, reason: 'bossEscaped', progress: 0, levelGold: 1200
+        level: { id: 3, name: '夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 40 } },
+        index: 2, reason: 'bossEscaped', progress: 0, levelGold: 1200,
+        bossHp: 9, bossMaxHp: 40
       };
       d.render();
     })()`);
@@ -406,6 +466,14 @@ async function main() {
     check('皮肤弹窗有 3 个皮肤入口', skinButtons.length === 3, skinButtons.length);
     var s9 = await shot('09-skins');
     check('皮肤截图与成就截图不同', s9.hash !== s8.hash);
+    var trialBtn = findBtn(await buttons(), 'skin:iron');
+    check('未解锁皮肤提供看广告试用', trialBtn && trialBtn.action === 'skinTrial' && trialBtn.disabled === false, trialBtn);
+    await mouseClick(trialBtn.x + trialBtn.w / 2, trialBtn.y + trialBtn.h / 2);
+    await sleep(120);
+    check('皮肤试用触发激励视频 Mock', (await evaluate('__SLAP_DEBUG__.adsState().active')) === true);
+    await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
+    await sleep(120);
+    check('看完广告后试用皮肤生效', (await evaluate('__SLAP_DEBUG__.game.trialSkin')) === 'iron');
 
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
@@ -416,9 +484,172 @@ async function main() {
     check('离线收益弹窗可展示与领取', !!findBtn(await buttons(), 'collect'));
     var s10 = await shot('10-offline');
     check('离线截图与皮肤截图不同', s10.hash !== s9.hash);
+    var offBtn = findBtn(await buttons(), 'adOffline');
+    check('离线收益提供看广告翻倍', !!offBtn);
+    var goldBeforeOffline = await evaluate('__SLAP_DEBUG__.game.gold');
+    await mouseClick(offBtn.x + offBtn.w / 2, offBtn.y + offBtn.h / 2);
+    await sleep(120);
+    await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
+    await sleep(120);
+    var offDone = await state('{doubled:__SLAP_DEBUG__.state.offlineDoubled,gold:__SLAP_DEBUG__.game.gold}');
+    check('离线收益看广告后翻倍入账', offDone.doubled === true && offDone.gold > goldBeforeOffline + 400000, offDone);
+    var s10b = await shot('10b-offline-double');
+    check('离线翻倍截图与原截图不同', s10b.hash !== s10.hash);
+
+    // 四种手机尺寸 + 桌面容器：画布不超框、热区 ≥44、面板不裁切
+    var SIZES = [
+      { w: 320, h: 568, name: '320x568' },
+      { w: 375, h: 667, name: '375x667' },
+      { w: 390, h: 844, name: '390x844' },
+      { w: 430, h: 932, name: '430x932' }
+    ];
+    for (var si = 0; si < SIZES.length; si++) {
+      var size = SIZES[si];
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: size.w, height: size.h, deviceScaleFactor: 2, mobile: true
+      });
+      await send('Page.navigate', { url: URL });
+      await sleep(900);
+      var homeLayout = await state('{w:__SLAP_DEBUG__.app.layout.width,h:__SLAP_DEBUG__.app.layout.height}');
+      var homeBtns = await buttons();
+      var homeFit = homeBtns.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= homeLayout.w + 0.5 &&
+          b.y + b.h <= homeLayout.h + 0.5;
+      });
+      var homeCta = findBtn(homeBtns, 'homeStart');
+      check(size.name + ' 首页按钮不裁切且主按钮 ≥44', homeFit && homeCta && homeCta.h >= 44, {
+        count: homeBtns.length, cta: homeCta
+      });
+      var sHome = await shot('14-home-' + size.name);
+      check(size.name + ' 首页截图有效', sHome.size.ok && sHome.size.width === size.w * 2);
+
+      await send('Page.navigate', { url: URL + '?play=1' });
+      await sleep(800);
+      await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
+
+      var rect = await state(`(function(){
+        var c = document.getElementById('game-canvas');
+        var r = c.getBoundingClientRect();
+        return {
+          left: r.left, top: r.top, width: r.width, height: r.height,
+          right: r.right, bottom: r.bottom,
+          vw: window.innerWidth, vh: window.innerHeight,
+          bw: c.width, bh: c.height, dpr: window.devicePixelRatio
+        };
+      })()`);
+      check(size.name + ' 画布不超框且铺满视口',
+        rect.left >= -0.5 && rect.top >= -0.5 &&
+        rect.right <= rect.vw + 0.5 && rect.bottom <= rect.vh + 0.5 &&
+        Math.abs(rect.width - rect.vw) < 1.5 && Math.abs(rect.height - rect.vh) < 1.5, rect);
+      check(size.name + ' 画布后备分辨率按 DPR 放大',
+        Math.abs(rect.bw - rect.width * Math.min(2, rect.dpr)) < 2 &&
+        Math.abs(rect.bh - rect.height * Math.min(2, rect.dpr)) < 2, rect);
+
+      var levelButtons = await buttons();
+      var nodes2 = levelButtons.filter(function (b) { return b.id.indexOf('level:') === 0; });
+      var levelLayout = await state('{w:__SLAP_DEBUG__.app.layout.width,h:__SLAP_DEBUG__.app.layout.height}');
+      var nodesFit = nodes2.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= levelLayout.w + 0.5 &&
+          b.y + b.h <= levelLayout.h + 0.5 && b.h >= 44;
+      });
+      check(size.name + ' 15 个关卡节点完整且在画布内（热区 ≥44）',
+        nodes2.length === 15 && nodesFit, {
+          count: nodes2.length,
+          minH: Math.min.apply(null, nodes2.map(function (b) { return b.h; })),
+          layout: levelLayout
+        });
+      var bottomFit = levelButtons.filter(function (b) {
+        return b.id === 'open:achievements' || b.id === 'open:skins';
+      }).every(function (b) { return b.y + b.h <= levelLayout.h + 0.5 && b.h >= 44; });
+      check(size.name + ' 选关底部按钮不裁切', bottomFit);
+      var sLevel = await shot('11-levels-' + size.name);
+      check(size.name + ' 选关截图有效', sLevel.size.ok && sLevel.size.width === size.w * 2);
+
+      await evaluate('__SLAP_DEBUG__.startLevel(0); __SLAP_DEBUG__.render();');
+      await sleep(220);
+      var playLayout = await state(`(function(){
+        var d = __SLAP_DEBUG__;
+        return {
+          w: d.app.layout.width, h: d.app.layout.height,
+          panelBottom: d.app.layout.panel.y + d.app.layout.panel.h,
+          arenaH: d.app.layout.arena.h,
+          rowH: d.app.layout.panel.rowH,
+          actions: d.app.layout.hud.actions.size,
+          goldRight: d.app.layout.hud.gold.x + d.app.layout.hud.gold.w,
+          actionsLeft: d.app.layout.width - d.app.layout.hud.actions.right -
+            (d.app.layout.hud.actions.count * d.app.layout.hud.actions.size +
+             (d.app.layout.hud.actions.count - 1) * d.app.layout.hud.actions.gap)
+        };
+      })()`);
+      check(size.name + ' 升级行 / 顶部按钮热区 ≥44',
+        playLayout.rowH >= 44 && playLayout.actions >= 44, playLayout);
+      check(size.name + ' 金币栏与右上按钮不重叠 / 面板不越界',
+        playLayout.goldRight <= playLayout.actionsLeft + 0.5 &&
+        playLayout.panelBottom <= playLayout.h + 0.5 && playLayout.arenaH >= 120, playLayout);
+      var playButtons = await buttons();
+      var fits = playButtons.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      check(size.name + ' 关卡内所有按钮都在画布内', fits);
+      var sPlay = await shot('12-play-' + size.name);
+      check(size.name + ' 关卡截图有效', sPlay.size.ok && sPlay.size.height === size.h * 2);
+      check(size.name + ' 选关与关卡截图不同', sLevel.hash !== sPlay.hash);
+
+      // 结算 / 皮肤弹窗在小屏也不能越界
+      await evaluate(`(function(){
+        var d = __SLAP_DEBUG__;
+        d.state.modal = 'clear';
+        d.state.levelResult = {
+          level: { id: 3, name: '夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 40 } },
+          index: 2, stars: 3, time: 18.2, killGold: 12000, reward: 404,
+          bestCombo: 22, first: true
+        };
+        d.render();
+      })()`);
+      var modalButtons = await buttons();
+      var modalFit = modalButtons.every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      check(size.name + ' 通关结算按钮不越界', modalFit && !!findBtn(modalButtons, 'adDouble'), {
+        count: modalButtons.length
+      });
+      await evaluate('__SLAP_DEBUG__.state.modal = "skins"; __SLAP_DEBUG__.render();');
+      var skinFit = (await buttons()).every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      check(size.name + ' 皮肤弹窗按钮不越界', skinFit);
+      await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
+    }
+
+    // 桌面预览：不铺满窗口，居中 9:16 画布
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1214, height: 860, deviceScaleFactor: 1, mobile: false
+    });
+    await send('Page.navigate', { url: URL });
+    await sleep(1100);
+    var desktopRect = await state(`(function(){
+      var c = document.getElementById('game-canvas');
+      var r = c.getBoundingClientRect();
+      return {
+        left: r.left, top: r.top, width: r.width, height: r.height,
+        right: r.right, bottom: r.bottom,
+        vw: window.innerWidth, vh: window.innerHeight,
+        desktop: __SLAP_DEBUG__.platform.desktop
+      };
+    })()`);
+    check('桌面预览限制为居中的 9:16 画布',
+      desktopRect.desktop === true && desktopRect.width <= 430.5 &&
+      Math.abs(desktopRect.width / desktopRect.height - 9 / 16) < 0.01 &&
+      Math.abs(desktopRect.left - (desktopRect.vw - desktopRect.width) / 2) < 2 &&
+      Math.abs(desktopRect.top - (desktopRect.vh - desktopRect.height) / 2) < 2, desktopRect);
+    var sDesk = await shot('13-desktop-1214x860');
+    check('桌面截图有效且不铺满窗口', sDesk.size.ok && sDesk.size.width === 1214 * 1, sDesk.size);
 
     var gallery = Object.keys(screenshots).map(function (k) { return screenshots[k].hash; });
-    check('10 张截图哈希全部不同', new Set(gallery).size === gallery.length, gallery);
+    check('全部截图哈希互不相同', new Set(gallery).size === gallery.length, gallery);
     check('运行期间无 JS 异常 / 控制台错误', bg.length === 0, bg.slice(0, 5));
 
     console.log('\n截图产物：');

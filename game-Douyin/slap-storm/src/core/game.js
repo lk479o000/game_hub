@@ -25,6 +25,27 @@
     return v < min ? min : (v > max ? max : v);
   }
 
+  function pad2(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  // 本地日期键（不依赖时区字符串解析），每日登录按玩家本地自然日结算
+  function dayKey(ms) {
+    var d = new Date(Number(ms) || 0);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function dayDiff(fromKey, toKey) {
+    if (!fromKey || !toKey) return 9999;
+    var a = String(fromKey).split('-');
+    var b = String(toKey).split('-');
+    if (a.length !== 3 || b.length !== 3) return 9999;
+    var ta = Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]));
+    var tb = Date.UTC(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+    if (!isFinite(ta) || !isFinite(tb)) return 9999;
+    return Math.round((tb - ta) / 86400000);
+  }
+
   function Game(options) {
     options = options || {};
     this.cfg = CONFIG;
@@ -84,6 +105,9 @@
     this.levelBestCombo = 0;
     this.lastClear = null;
     this.progress = { cleared: {}, unlocked: 1 };
+    this.daily = { lastDay: '', streak: 0, total: 0 };
+    this.trialSkin = null;
+    this.demo = false;
     this.manualEnergy = MANUAL.maxEnergy;
     this.startPalmSlot(0.35);
     this.checkAchievements();
@@ -111,6 +135,7 @@
     this.combo = 0;
     this.comboTimer = 0;
     this.manualEnergy = MANUAL.maxEnergy;
+    this.demo = false;
     while (this.palms.length < this.palmCount()) this.startPalmSlot(0.35);
     return this;
   };
@@ -141,6 +166,7 @@
     this.manualEnergy = MANUAL.maxEnergy;
     this.crowdWarnAt = -10;
     this.levelGoalTarget = level.goal.target || 0;
+    this.demo = false;
     if (level.goal.type === 'gold') {
       var seconds = level.goal.seconds || 20;
       // 动态下限：上一关的实际金币/秒 × 目标秒数 × 1.35，最多抬到静态目标的 1.5 倍，
@@ -410,6 +436,16 @@
     if (crit) gold *= CONFIG.crit.multiplier;
     gold = Math.max(1, Math.round(gold));
 
+    // 首页动态演示：只播放击杀表现，不产生金币 / 统计 / 成就，避免挂机刷资源
+    if (this.demo) {
+      if (index >= 0) this.villagers.splice(index, 1);
+      this.events.push({
+        type: 'kill', x: v.x, z: v.z, typeId: v.type, gold: gold,
+        crit: crit, combo: this.combo, boss: false, demo: true
+      });
+      return 0;
+    }
+
     this.gold += gold;
     this.stats.kills += 1;
     this.stats.totalGold += gold;
@@ -475,6 +511,7 @@
     if (ratio >= 0.24 && this.levelBestCombo >= 5) stars += 1;
     stars = Math.min(3, stars);
     var first = !this.progress.cleared[level.id];
+    var beforeStars = this.starsTotal();
     var reward = first
       ? Math.round(level.reward * (1 + 0.15 * (stars - 1))) + level.first
       : Math.round(level.reward * 0.25);
@@ -497,6 +534,12 @@
       Math.min(Levels.count, level.id + 1)
     );
     this.stats.stars = this.starsTotal();
+    for (var si = 0; si < CONFIG.skins.length; si++) {
+      if (beforeStars < CONFIG.skins[si].unlockStars && this.stats.stars >= CONFIG.skins[si].unlockStars) {
+        this.events.push({ type: 'skinUnlock', id: CONFIG.skins[si].id, name: CONFIG.skins[si].name });
+      }
+    }
+    this.trialSkin = null;
     this.lastClear = {
       level: level,
       index: this.levelIndex,
@@ -529,13 +572,18 @@
     if (this.mode !== 'level' || this.levelState !== 'playing' || !this.level) return null;
     this.levelState = 'failed';
     this.stats.lastRate = this.levelTime > 0 ? this.levelGold / this.levelTime : 0;
+    this.trialSkin = null;
+    var bossMax = this.level.boss ? this.level.boss.hp : 0;
+    var bossHp = this.boss ? Math.max(0, this.boss.hp) : 0;
     var data = {
       level: this.level,
       index: this.levelIndex,
       reason: reason || 'timeout',
       time: this.levelTime,
       progress: this.goalProgress,
-      levelGold: this.levelGold
+      levelGold: this.levelGold,
+      bossHp: bossHp,
+      bossMaxHp: bossMax
     };
     this.events.push({
       type: 'levelFail',
@@ -543,7 +591,9 @@
       index: this.levelIndex,
       reason: data.reason,
       progress: this.goalProgress,
-      levelGold: this.levelGold
+      levelGold: this.levelGold,
+      bossHp: bossHp,
+      bossMaxHp: bossMax
     });
     return data;
   };
@@ -768,7 +818,7 @@
     if (!isFinite(dt) || dt <= 0) return this;
     dt = Math.min(dt, 0.1);
     this.time += dt;
-    this.playTime += dt;
+    if (!this.demo) this.playTime += dt;
     this.manualEnergy = Math.min(MANUAL.maxEnergy, this.manualEnergy + MANUAL.regen * dt);
 
     if (this.mode === 'level') {
@@ -887,16 +937,87 @@
     }
     if (!skin || this.starsTotal() < skin.unlockStars) return false;
     this.skin = id;
+    this.trialSkin = null;
     this.events.push({ type: 'skin', id: id, name: skin.name });
     return true;
   };
 
-  Game.prototype.skinDef = function () {
+  // 广告试用：不写入永久皮肤，只在本关内生效
+  Game.prototype.grantSkinTrial = function (id) {
     for (var i = 0; i < CONFIG.skins.length; i++) {
-      if (CONFIG.skins[i].id === this.skin) return CONFIG.skins[i];
+      if (CONFIG.skins[i].id === id) {
+        this.trialSkin = id;
+        this.events.push({ type: 'skinTrial', id: id, name: CONFIG.skins[i].name });
+        return true;
+      }
+    }
+    return false;
+  };
+
+  Game.prototype.skinDef = function () {
+    var id = this.trialSkin || this.skin;
+    for (var i = 0; i < CONFIG.skins.length; i++) {
+      if (CONFIG.skins[i].id === id) return CONFIG.skins[i];
     }
     return CONFIG.skins[0];
   };
+
+  /* ------------------------------------------------------------------ *
+   * 每日登录 / 广告发奖
+   * ------------------------------------------------------------------ */
+
+  Game.prototype.dailyStatus = function (nowMs) {
+    var today = dayKey(nowMs);
+    var diff = dayDiff(this.daily.lastDay, today);
+    var claimed = this.daily.lastDay === today;
+    // 本地时钟被回拨时不允许重复领取
+    var future = diff < 0;
+    var streak;
+    if (claimed) streak = Math.max(1, this.daily.streak);
+    else if (diff === 1) streak = Math.max(0, this.daily.streak) + 1;
+    else streak = 1;
+    var rewards = CONFIG.daily.rewards;
+    var index = (streak - 1) % rewards.length;
+    return {
+      dayKey: today,
+      claimed: claimed,
+      claimable: !claimed && !future,
+      future: future,
+      streak: streak,
+      cycleDay: index + 1,
+      cycleLength: rewards.length,
+      reward: rewards[index],
+      label: CONFIG.daily.labels[index],
+      nextReward: rewards[(streak) % rewards.length],
+      total: this.daily.total || 0
+    };
+  };
+
+  Game.prototype.claimDaily = function (nowMs) {
+    var status = this.dailyStatus(nowMs);
+    if (!status.claimable) return { ok: false, reason: 'claimed', status: status };
+    this.daily.lastDay = status.dayKey;
+    this.daily.streak = status.streak;
+    this.daily.total = (this.daily.total || 0) + 1;
+    this.grantGold(status.reward, 'daily');
+    this.events.push({
+      type: 'daily',
+      reward: status.reward,
+      streak: status.streak,
+      label: status.label
+    });
+    return { ok: true, reward: status.reward, streak: status.streak, status: this.dailyStatus(nowMs) };
+  };
+
+  Game.prototype.grantGold = function (amount, reason) {
+    var add = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!add) return 0;
+    this.gold += add;
+    this.stats.totalGold += add;
+    this.events.push({ type: 'grant', amount: add, reason: reason || 'ad' });
+    return add;
+  };
+
 
   /* ------------------------------------------------------------------ *
    * 离线收益
@@ -952,7 +1073,7 @@
       }
     }
     return {
-      v: 2,
+      v: 3,
       gold: Math.floor(this.gold),
       upgrades: {
         palmSpeed: this.upgrades.palmSpeed,
@@ -977,6 +1098,12 @@
       },
       currentLevel: Math.max(0, Math.min(Levels.count - 1, this.progress.unlocked - 1)),
       skin: this.skin,
+      trialSkin: this.trialSkin,
+      daily: {
+        lastDay: this.daily.lastDay,
+        streak: this.daily.streak,
+        total: this.daily.total
+      },
       achievements: unlocked,
       lastSeen: isFinite(Number(nowMs)) ? Number(nowMs) : Date.now()
     };
@@ -1037,7 +1164,18 @@
       this.progress.unlocked = 1;
     }
     this.stats.stars = this.starsTotal();
-
+    this.daily = { lastDay: '', streak: 0, total: 0 };
+    var daily = data.daily || {};
+    if (typeof daily.lastDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(daily.lastDay)) {
+      this.daily.lastDay = daily.lastDay;
+      this.daily.streak = clamp(Math.floor(Number(daily.streak) || 0), 0, 999);
+      this.daily.total = Math.max(0, Math.floor(Number(daily.total) || 0));
+    }
+    var trialOk = false;
+    for (var t = 0; t < CONFIG.skins.length; t++) {
+      if (CONFIG.skins[t].id === data.trialSkin) trialOk = true;
+    }
+    this.trialSkin = trialOk ? data.trialSkin : null;
     this.achievements = {};
     var list = Array.isArray(data.achievements) ? data.achievements : [];
     for (var i = 0; i < list.length; i++) this.achievements[list[i]] = true;
@@ -1081,6 +1219,9 @@
       levelGold: this.levelGold,
       manualEnergy: this.manualEnergy,
       stars: this.stats.stars,
+      dailyStreak: this.daily.streak,
+      dailyClaimable: this.dailyStatus(Date.now()).claimable,
+      trialSkin: this.trialSkin,
       cleared: Object.keys(this.progress.cleared).length,
       unlocked: this.progress.unlocked,
       upgrades: {
