@@ -181,6 +181,24 @@ function drawRules(ctx, app) {
   state.rulesContentH = drawnH;
   ctx.restore();
 
+  // 内容超出时的底部渐隐（用多条半透明横带叠加，兼容各端 canvas 对渐变的支持差异）
+  if (drawnH > viewH) {
+    var strips = 8;
+    var bandH = (30 * s) / strips;
+    for (var si = 0; si < strips; si += 1) {
+      ctx.fillStyle = 'rgba(16, 23, 40, ' + (0.06 + (si / strips) * 0.16).toFixed(3) + ')';
+      ctx.fillRect(panelX + 1, viewTop + viewH - 30 * s + si * bandH, panelW - 2, bandH + 0.5);
+    }
+    ctx.fillStyle = 'rgba(16, 23, 40, 1)';
+    ctx.fillRect(panelX + 1, viewTop + viewH - 2 * s, panelW - 2, 2 * s);
+    theme.text(ctx, '上下滑动查看', innerX + innerW, panelY + 44 * s, {
+      size: 8 * s,
+      weight: 600,
+      color: 'rgba(154, 167, 199, 0.75)',
+      align: 'right',
+    });
+  }
+
   var maxScroll = Math.max(0, drawnH - viewH + 12 * s);
   if (state.rulesScroll < -maxScroll) state.rulesScroll = -maxScroll;
   if (state.rulesScroll > 0) state.rulesScroll = 0;
@@ -249,15 +267,16 @@ function drawResult(ctx, app) {
   var panelX = (W - panelW) / 2;
   var panelY = Math.max(app.platform.safeTop + 10 * s, (H - panelH) / 2);
   var enterAge = app.now() - (state.resultShownAt || 0);
-  var enterT = enterAge >= 0 && enterAge < 240 ? enterAge / 240 : 1;
+  var enterT = enterAge >= 0 && enterAge < 220 ? enterAge / 220 : 1;
   var enterEase = 1 - Math.pow(1 - enterT, 3);
-  panelY += (1 - enterEase) * 18 * s;
+  panelY += (1 - enterEase) * 16 * s;
 
-  ctx.save();
-  ctx.globalAlpha = 0.3 + 0.7 * enterEase;
+  // 遮罩始终实心，只让面板做淡入上滑，避免中途画面透出棋盘
   ctx.fillStyle = C.mask;
   ctx.fillRect(0, 0, W, H);
   app.addHotspot('result-mask', 0, 0, W, H, function () {});
+  ctx.save();
+  ctx.globalAlpha = 0.5 + 0.5 * enterEase;
   theme.fillRR(ctx, panelX, panelY, panelW, panelH, 18 * s, '#101728');
   theme.strokeRR(ctx, panelX, panelY, panelW, panelH, 18 * s, 'rgba(245, 196, 81, 0.28)', 1);
 
@@ -370,9 +389,15 @@ function drawResult(ctx, app) {
 
   // 每日挑战战报
   if (state.dailyReport) {
+    var dailyParts = ['每日挑战'];
+    if (state.dailyReport.tierName) dailyParts.push(state.dailyReport.tierName);
+    dailyParts.push('最佳 ' + state.dailyReport.best);
+    dailyParts.push('连续 ' + state.dailyReport.streak + ' 天');
+    if (state.dailyReport.tierBonus > 0) dailyParts.push('段位 +' + state.dailyReport.tierBonus);
+    if (state.dailyReport.streakBonus > 0) dailyParts.push('连签 +' + state.dailyReport.streakBonus);
     theme.textFit(
       ctx,
-      '每日挑战 · 最佳 ' + state.dailyReport.best + ' · 连续 ' + state.dailyReport.streak + ' 天 · 首胜奖励 +' + gameConfig.DAILY_REWARD,
+      dailyParts.join(' · '),
       cx,
       cursor + 6 * s,
       panelW - 28 * s,

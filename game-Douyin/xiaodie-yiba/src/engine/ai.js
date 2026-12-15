@@ -66,7 +66,7 @@ function rankMoves(state, playerIndex) {
     return moves;
 }
 /**
- * AI 选点。level 1 轻松（会漏最佳）、2 标准（贪心）、3 压迫（优先压制对手点数）。
+ * AI 选点。level 1 轻松（会随手乱下）、2 标准（贪心压点）、3 压迫（一步前瞻，避免把点数白送给下一家）。
  * 同一牌局状态与 level 下结果确定，便于回归测试。
  */
 function chooseAiMove(state, playerIndex, level = 2) {
@@ -74,18 +74,49 @@ function chooseAiMove(state, playerIndex, level = 2) {
     if (moves.length === 0)
         return null;
     const lv = Math.max(1, Math.min(3, Math.floor(level || 2)));
+    const rng = (0, random_1.createRng)((state.seed + state.turnCount * 104729 + playerIndex * 313) >>> 0);
     if (lv === 1) {
-        const rng = (0, random_1.createRng)((state.seed + state.turnCount * 104729 + playerIndex * 313) >>> 0);
-        const pool = moves.slice(0, Math.min(4, moves.length));
-        const pick = Math.floor(rng() * pool.length) % pool.length;
-        return pool[pick].placement;
+        // 轻松：六成概率随手乱下，其余仍按最优出牌，新手既能赢一局也不会觉得 AI 很蠢
+        if (rng() < 0.6) {
+            const pick = Math.floor(rng() * moves.length) % moves.length;
+            return moves[pick].placement;
+        }
+        return moves[0].placement;
     }
     if (lv >= 3) {
-        const top = moves.filter((m) => m.score >= moves[0].score - 1.2).slice(0, 6);
-        top.sort((a, b) => (b.coveredDots - a.coveredDots) || (b.score - a.score));
-        return top[0].placement;
+        // 压迫：对前 4 个候选做一步前瞻，扣掉「下一家能压回来多少点」的威胁值
+        const candidates = moves.slice(0, 4);
+        let best = candidates[0];
+        let bestValue = -Infinity;
+        candidates.forEach((move) => {
+            const threat = threatAfterMove(state, move.placement, playerIndex);
+            const value = move.score + move.coveredDots * 0.6 - threat * 0.55;
+            if (value > bestValue) {
+                bestValue = value;
+                best = move;
+            }
+        });
+        return best.placement;
     }
     return moves[0].placement;
+}
+/** 估算落子后下一家一手里最多能压回多少点（一步前瞻的代价项） */
+function threatAfterMove(state, placement, playerIndex) {
+    const clone = (0, rules_1.cloneMatch)(state);
+    if (!(0, rules_1.applyPlacement)(clone, placement))
+        return 0;
+    if (clone.ended)
+        return 0;
+    const next = clone.players[clone.turn];
+    if (!next || next.index === playerIndex)
+        return 0;
+    const replies = rankMoves(clone, next.index);
+    let max = 0;
+    replies.slice(0, 3).forEach((reply) => {
+        if (reply.coveredDots > max)
+            max = reply.coveredDots;
+    });
+    return max;
 }
 /** 提示始终按最强评估给出，与玩家当前 AI 强度无关 */
 function chooseHintMove(state, playerIndex) {

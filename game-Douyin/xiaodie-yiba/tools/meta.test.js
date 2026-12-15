@@ -57,7 +57,7 @@ assert.deepStrictEqual(second.unlocked, [], '成就只解锁一次');
 assert.strictEqual(second.profile.matches, 2);
 assert.strictEqual(second.profile.starCoins, 32);
 
-// 4. 每日挑战：首次完成给额外星币 + 打卡天数
+// 4. 每日挑战：首次完成给额外星币 + 段位奖励 + 打卡天数
 var daily = meta.recordMatch(first.profile, {
   score: 12,
   bestCombo: 2,
@@ -71,11 +71,12 @@ assert.strictEqual(daily.profile.daily.key, '20261215');
 assert.strictEqual(daily.profile.daily.plays, 1);
 assert.strictEqual(daily.profile.daily.best, 12);
 assert.strictEqual(daily.profile.daily.rewarded, true);
-assert.strictEqual(daily.profile.starCoins, first.profile.starCoins + 14 + cfg.DAILY_REWARD, '首次完成应加每日奖励');
+assert.strictEqual(daily.profile.starCoins, first.profile.starCoins + 14 + cfg.DAILY_REWARD + 45, '12 点应拿到银牌 +45');
 assert.strictEqual(daily.profile.streak.count, 1, '首日打卡记为 1 天');
-assert.strictEqual(daily.daily.streak, 1);
+assert.strictEqual(daily.daily.tierName, '银牌');
+assert.strictEqual(daily.daily.tierBonus, 45);
 
-// 5. 同一天再挑战：不再给每日奖励，但会刷新最佳
+// 5. 同一天再挑战：不再给每日基础奖励，但刷新最佳并补发更高段位
 var replay = meta.recordMatch(daily.profile, {
   score: 18,
   bestCombo: 2,
@@ -86,9 +87,10 @@ var replay = meta.recordMatch(daily.profile, {
 });
 assert.strictEqual(replay.profile.daily.plays, 2);
 assert.strictEqual(replay.profile.daily.best, 18, '同一天只记最佳成绩');
-assert.strictEqual(replay.profile.starCoins, daily.profile.starCoins + 18, '同一天不重复给每日奖励');
+assert.strictEqual(replay.profile.starCoins, daily.profile.starCoins + 18 + 80, '跨到金牌补发 +80，但不重复给首胜 60');
+assert.strictEqual(replay.daily.tierName, '金牌');
 
-// 6. 次日继续挑战：连续天数 +1，且每日成绩重置
+// 6. 次日继续挑战：连续天数 +1、每日成绩重置、给铜牌奖励
 var nextDay = meta.recordMatch(replay.profile, {
   score: 9,
   bestCombo: 1,
@@ -100,6 +102,7 @@ var nextDay = meta.recordMatch(replay.profile, {
 assert.strictEqual(nextDay.profile.daily.key, '20261216');
 assert.strictEqual(nextDay.profile.daily.plays, 1, '跨天重新计数');
 assert.strictEqual(nextDay.profile.streak.count, 2, '连续两天应 +1');
+assert.strictEqual(nextDay.profile.starCoins, replay.profile.starCoins + 13 + cfg.DAILY_REWARD + 20, '9 点铜牌 +20');
 
 // 7. 断签后连续天数重置
 var afterGap = meta.recordMatch(nextDay.profile, {
@@ -111,6 +114,26 @@ var afterGap = meta.recordMatch(nextDay.profile, {
   now: new Date(2026, 11, 19, 9, 0, 0).getTime(),
 });
 assert.strictEqual(afterGap.profile.streak.count, 1, '断签后连续天数重置');
+assert.strictEqual(afterGap.daily.tierName, '', '7 点未达铜牌');
+
+// 7b. 连签第 3 天里程碑奖励 + 成就
+var streakProfile = Object.assign({}, nextDay.profile, {
+  streak: { count: 2, lastKey: '20261216' },
+});
+var streak3 = meta.recordMatch(streakProfile, {
+  score: 10,
+  bestCombo: 1,
+  won: false,
+  mode: 'daily',
+  reward: 13,
+  now: new Date(2026, 11, 17, 9, 0, 0).getTime(),
+});
+assert.strictEqual(streak3.profile.streak.count, 3);
+assert.strictEqual(streak3.daily.streakBonus, cfg.DAILY_STREAK_REWARDS[3], '第 3 天应发连签里程碑');
+assert.ok(
+  streak3.unlocked.some(function (item) { return item.id === 'daily_streak3'; }),
+  '连签 3 天应解锁成就',
+);
 
 // 8. 每日视图
 var view = meta.dailyView(first.profile, day1);

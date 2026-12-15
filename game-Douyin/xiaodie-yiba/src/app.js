@@ -72,7 +72,8 @@ function createApp(platform, options) {
     selectedPlacement: null,
     noLegalMoves: false,
     hintTarget: null,
-    hintFreeUsed: false,
+    hintFreeUsed: 0,
+    guidePlacements: 0,
 
     pileLegalCounts: { top: 0, bottom: 0 },
     visibleScores: [],
@@ -170,7 +171,8 @@ function createApp(platform, options) {
       resultShownAt: 0,
       aiThinking: false,
       adBusy: false,
-      hintFreeUsed: false,
+      hintFreeUsed: 0,
+      guidePlacements: 0,
       combo: 0,
       bestCombo: 0,
       coverFx: null,
@@ -195,6 +197,14 @@ function createApp(platform, options) {
     });
     syncDerived();
     actions.scheduleAiIfNeeded();
+  }
+
+  /** 新手引导：首局完成 3 次落子后自动收起，避免整局都在提示 */
+  function tickGuide() {
+    if (!state.guideVisible) return;
+    var placed = (state.guidePlacements || 0) + 1;
+    setState({ guidePlacements: placed });
+    if (placed >= cfg.FIRST_MATCH_GUIDE_PLACEMENTS) actions.completeGuide();
   }
 
   var actions = {
@@ -251,8 +261,10 @@ function createApp(platform, options) {
     },
 
     startMatch: function (count, modeKey) {
-      var playerCount = count || state.playerCount;
+      var firstTimer = !state.profile.onboardingDone && state.profile.matches < cfg.NEW_PLAYER_MATCHES;
+      var playerCount = count || (firstTimer ? 2 : state.playerCount);
       var mode = cfg.GAME_MODES[modeKey] || cfg.GAME_MODES[state.mode] || cfg.GAME_MODES.classic;
+      if (!modeKey && firstTimer) mode = cfg.GAME_MODES.blitz;
       beginMatch(playerCount, mode, Date.now() >>> 0);
     },
 
@@ -494,7 +506,10 @@ function createApp(platform, options) {
         message: cover.dots > 0 ? '压制 ' + cover.dots + ' 点！' : player.name + ' 已放置',
       });
       syncDerived();
-      if (state.guideVisible) actions.completeGuide();
+      if (cover.dots > 0 && nextCombo === 1) {
+        actions.toast('压住对手 ' + cover.dots + ' 点，叠击开始');
+      }
+      tickGuide();
       if (match.ended) {
         actions.finishCurrentMatch();
         return;
@@ -528,7 +543,7 @@ function createApp(platform, options) {
         message: '已单独放置在空白处',
       });
       syncDerived();
-      if (state.guideVisible) actions.completeGuide();
+      tickGuide();
       if (match.ended) {
         actions.finishCurrentMatch();
         return;
@@ -590,8 +605,9 @@ function createApp(platform, options) {
         });
       }
 
-      if (!state.hintFreeUsed) {
-        setState({ hintFreeUsed: true });
+      var freeBudget = state.profile.matches < cfg.NEW_PLAYER_MATCHES ? cfg.NEW_PLAYER_FREE_HINTS : 1;
+      if (state.hintFreeUsed < freeBudget) {
+        setState({ hintFreeUsed: state.hintFreeUsed + 1 });
         applyHint();
         return Promise.resolve();
       }
@@ -760,7 +776,8 @@ function createApp(platform, options) {
         resultShownAt: 0,
         aiThinking: false,
         adBusy: false,
-        hintFreeUsed: false,
+        hintFreeUsed: 0,
+        guidePlacements: 0,
         combo: 0,
         bestCombo: 0,
         coverFx: null,

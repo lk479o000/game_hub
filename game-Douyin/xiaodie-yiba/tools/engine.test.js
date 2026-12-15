@@ -34,7 +34,8 @@ assert.strictEqual(rules.expectedTotalCards(2, 12), 24, 'expectedTotalCards shou
 assert.strictEqual(cfg.aiLevelFor('classic', 0), 1);
 assert.strictEqual(cfg.aiLevelFor('classic', 5), 2);
 assert.strictEqual(cfg.aiLevelFor('classic', 50), 3);
-assert.strictEqual(cfg.aiLevelFor('expert', 0), 3);
+assert.strictEqual(cfg.aiLevelFor('expert', 0), 2, 'expert starts at standard, ramps to pressure');
+assert.strictEqual(cfg.aiLevelFor('expert', 5), 3);
 assert.strictEqual(cfg.calcStarReward(9, 2, 2), Math.round((10 + 3 + 4) * 2), 'mode multiplier should scale reward');
 
 // AI 分级：都能给出合法落点，且同状态同等级结果确定
