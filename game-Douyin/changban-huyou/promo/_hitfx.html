@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;background:#0d0a12;font-family:"Noto Serif CJK SC",serif;color:#f2ecff}
+canvas{display:block}</style>
+<canvas id="c" width="1440" height="1080"></canvas>
+<script src="/src/config.js"></script><script src="/src/theme.js"></script><script src="/src/hitfx.js"></script>
+<script>
+const T = CBH.Theme; T.apply('neon');
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const H = CBH.HitFx, fx = new H.HitFx();
+ctx.fillStyle = '#0d0a12'; ctx.fillRect(0,0,1440,1080);
+const rows = [["player","赵云 · 枪"],["qiang","枪兵"],["dao","刀兵"],["gong","弓兵"],["qi","骑兵"],["spear","曹枪兵"],["archer","曹弓手"],["shield","盾卫"],["charge","曹轻骑"],["horn","曹号角兵"],["boss","曹军都督"],["banner","督战旗"]];
+ctx.font = 'bold 30px "Noto Serif CJK SC",serif';
+ctx.fillStyle = '#ffd98a'; ctx.fillText('单位 × 打击项样张（烽火霓虹）', 40, 56);
+ctx.font = '18px "Noto Sans CJK SC",sans-serif'; ctx.fillStyle = '#8d8199';
+ctx.fillText('每行一个单位：起手 → 命中 → 收束；形状/颜色/碎片数各不相同', 40, 88);
+rows.forEach((r, i) => {
+  const y = 168 + i * 80;
+  const st = H.STYLES[r[0]];
+  ctx.fillStyle = '#f2ecff'; ctx.font = 'bold 22px "Noto Serif CJK SC",serif';
+  ctx.fillText(r[1], 40, y + 6);
+  ctx.fillStyle = '#8d8199'; ctx.font = '15px "Noto Sans CJK SC",sans-serif';
+  ctx.fillText(st.shape + ' · ' + st.len + 'px / ' + st.dur + 's', 40, y + 28);
+  [0.18, 0.45, 0.78].forEach((p, k) => {
+    const x = 300 + k * 340;
+    fx.items = [{
+      kind: 'hit', key: r[0], st, x, y: y - 8, angle: -Math.PI / 2,
+      t: p * st.dur, dur: st.dur, heavy: k === 1, crit: false, tint: st.color
+    }];
+    fx.draw(ctx);
+  });
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.beginPath(); ctx.moveTo(30, y + 56); ctx.lineTo(1400, y + 56); ctx.stroke();
+});
+</script>

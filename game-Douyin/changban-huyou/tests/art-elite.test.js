@@ -9,6 +9,8 @@ const CoreMod = require('../src/core.js');
 const GameCore = CoreMod.GameCore || CoreMod;
 
 test('三套美术方案：色板互不相同，且可切回墨卷', () => {
+  // 默认已切到 neon，比较前先回到 ink 取基准
+  Theme.apply('ink');
   const base = Config.COLORS.paper;
   const ids = Theme.ids();
   assert.deepEqual(ids, ['ink', 'cel', 'neon']);
@@ -102,4 +104,31 @@ test('号角兵：半径内敌军被催快，半径外不受影响', () => {
   assert.ok(mul > 1, '近处敌军应被催快');
   assert.equal(core.hornAuraMul(core.enemies[2]), 1, '远处敌军不受影响');
   assert.equal(core.hornAuraMul(core.enemies[0]), 1, '号角自己不吃自己的光环');
+});
+
+
+test('打击美术：每类单位都有独立造型，不会共用一束火花', () => {
+  const H = require('../src/hitfx.js');
+  const need = ['player', 'qiang', 'dao', 'gong', 'qi', 'spear', 'archer', 'shield', 'charge', 'horn', 'boss', 'banner'];
+  for (const k of need) {
+    assert.ok(H.STYLES[k], k + ' 必须有独立打击配置');
+    assert.ok(H.STYLES[k].shape && H.STYLES[k].color && H.STYLES[k].dur > 0, k + ' 要有形状/颜色/时长');
+  }
+  const shapes = new Set(need.map((k) => H.STYLES[k].shape));
+  assert.ok(shapes.size >= 4, '形状语言至少 4 类，避免全是同一种火花');
+  const colors = new Set(need.map((k) => H.STYLES[k].color));
+  assert.ok(colors.size >= 8, '颜色要有区分度');
+});
+
+test('打击层：出手/命中入队、按寿命回收、重击更重', () => {
+  const H = require('../src/hitfx.js');
+  const fx = new H.HitFx();
+  fx.spawnShot('gong', 0, 0, 100, 0, { rarity: 4 });
+  fx.spawnHit('shield', 10, 10, { heavy: true });
+  fx.spawnPlayerStrike(0, 0, 0, false);
+  assert.equal(fx.items.length, 3);
+  assert.ok(fx.shakeOf('boss', true) > fx.shakeOf('boss', false), '重击震屏更强');
+  assert.ok(fx.haltOf('player', true) >= 0.05, '重击要有顿帧');
+  fx.update(5);
+  assert.equal(fx.items.length, 0, '超时自动回收');
 });

@@ -209,6 +209,23 @@
     this.drawAdou(core);
     this.drawProjectiles(core);
     if (this.vfx) this.vfx.drawWorld(ctx);
+    // 单位级打击层：每类单位自己的轨迹与命中反馈
+    if (this.app && this.app.hitfx) {
+      var pl = this.app.core.player;
+      if (pl) {
+        if (this._prevAtkCd != null && pl.attackCd > this._prevAtkCd + 0.05) {
+          // 挥枪起点：沿朝向甩出一束枪芒（重击在 core 里带 heavy 标记时更长）
+          this.app.hitfx.spawnPlayerStrike(
+            pl.x + Math.cos(pl.face) * 26,
+            pl.y + Math.sin(pl.face) * 26,
+            pl.face,
+            !!(pl.heavyAtk || this.app.core.hitStop > 0.035)
+          );
+        }
+        this._prevAtkCd = pl.attackCd;
+      }
+      this.app.hitfx.draw(ctx);
+    }
     app.fx.drawWorld(ctx);
     this.drawWaveBanner(core);
     this.drawBossPhaseBanner(core);

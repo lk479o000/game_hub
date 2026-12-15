@@ -99,7 +99,7 @@
   };
 
   var ORDER = ['ink', 'cel', 'neon'];
-  var current = 'ink';
+  var current = 'neon';
 
   /* -------------------- 颜色重映射：一处拦截，全画面生效 --------------------
    * 渲染层大量使用字面量色值，逐处替换不可维护。这里按方案对颜色做解析式变换，
@@ -238,8 +238,9 @@
   function ids() { return ORDER.slice(); }
   function normalize(id) { return DEFS[id] ? id : 'ink'; }
 
-  // 默认即「墨卷」：与改动前的画面一致，老截图/老测试不受影响
+  // 用户实机看完三套后定版：默认「烽火霓虹」，ink / cel 仍可用 ?art= 切换
   snapshotBase();
+  apply('neon');
 
   return {
     DEFS: DEFS, ORDER: ORDER, apply: apply, art: art, ids: ids, normalize: normalize,

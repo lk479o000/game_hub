@@ -18,6 +18,7 @@
   var VfxMod = hasNode ? require('./vfx.js') : root.CBH.Vfx;
   var RendererMod = hasNode ? require('./renderer.js') : root.CBH.Renderer;
   var Theme = hasNode ? require('./theme.js') : root.CBH.Theme;
+  var HitFxMod = hasNode ? require('./hitfx.js') : root.CBH.HitFx;
   var Layout = hasNode ? require('./layout.js') : root.CBH.Layout;
   var PlatformMod = hasNode ? require('./platform.js') : root.CBH.Platform;
   var InputMod = hasNode ? require('./input.js') : root.CBH.Input;
@@ -60,6 +61,7 @@
     this.core = new Core.GameCore({ seed: this.seed, difficulty: this.difficultyId });
     this.fx = new FxMod.Fx();
     // 汉字特效运行时：所有时长/倍率来自 spec/vfx-contract.json，这里不写死任何特效参数
+    this.hitfx = HitFxMod ? new HitFxMod.HitFx() : null;
     this.vfx = new VfxMod.GlyphFx();
     this.renderer = new RendererMod.Renderer(platform.canvas);
 
@@ -827,7 +829,23 @@
       var ev = events[i];
       switch (ev.type) {
         case 'slash': this.play('slash', 45); break;
-        case 'damage': this.play(ev.crit ? 'crit' : 'hit', 40); break;
+        case 'damage':
+          this.play(ev.crit ? 'crit' : 'hit', 40);
+          // 命中：形状/颜色/碎片数按「被打的是谁」取，重击才加冲击波
+          if (this.hitfx && ev.enemyType) {
+            this.hitfx.spawnHit(ev.enemyType, ev.x, ev.y, { heavy: ev.heavy, crit: ev.crit });
+          }
+          break;
+        case 'companionShot':
+          // 我方兵种出手：枪=突刺、刀=弧月、弓=箭线、骑=楔形冲击
+          if (this.hitfx) {
+            var c = null;
+            for (var ci = 0; ci < this.core.companions.length; ci++) {
+              if (this.core.companions[ci].id === ev.cid) { c = this.core.companions[ci]; break; }
+            }
+            this.hitfx.spawnShot(ev.kind, ev.x, ev.y, ev.tx, ev.ty, { rarity: c && c.rarity });
+          }
+          break;
         // 重击：只有命中才播重音，空挥不占听觉
         case 'heavySlash':
           if (ev.hits) {
@@ -997,6 +1015,7 @@
       }
       this.fx.update(dt);
       this.vfx.update(dt);
+      if (this.hitfx) this.hitfx.update(dt);
       if (this.mockAd.active) this.updateMockAd(dt);
     } else {
       this.fx.update(dt * 0.5);
