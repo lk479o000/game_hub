@@ -1,0 +1,17 @@
+{
+  "name": "ink-siege",
+  "version": "1.0.0",
+  "private": true,
+  "description": "墨临城下 —— 水墨 1v1 据点攻城（原生 JS + Canvas，程序化美术与音效，无构建步骤）",
+  "scripts": {
+    "start": "python3 -m http.server 8158",
+    "test": "node test/core.test.js && node test/tt-smoke.js",
+    "test:core": "node test/core.test.js",
+    "test:tt": "node test/tt-smoke.js",
+    "test:e2e": "node test/browser.e2e.js",
+    "sim": "node tools/sim-levels.js",
+    "audio": "node tools/gen-audio.js",
+    "capture": "node test/browser.e2e.js --capture-only"
+  },
+  "license": "MIT"
+}

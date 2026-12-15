@@ -1,0 +1,14 @@
+{
+  "appid": "tt0000000000000000",
+  "projectname": "ink-siege",
+  "compileType": "game",
+  "libVersion": "3.5.0",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "minified": false,
+    "postcss": false
+  },
+  "condition": {},
+  "description": "墨临城下 —— 水墨 1v1 据点攻城（原生 Canvas，无构建；广告/支付均未接入）"
+}
