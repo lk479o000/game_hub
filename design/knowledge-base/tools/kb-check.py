@@ -18,7 +18,10 @@ CARDS = os.path.join(ROOT, "cards")
 TEMPLATES = os.path.join(ROOT, "templates")
 DOCS_KIT = os.path.join(ROOT, "docs-kit")
 
-CATEGORIES = {"核心循环", "经济", "关卡节奏", "战斗手感", "单位与稀有度", "UI反馈", "美术动画", "商业化", "QA度量"}
+CATEGORIES = {
+    "核心循环", "经济", "关卡节奏", "战斗手感", "单位与稀有度", "UI反馈", "美术动画", "商业化", "QA度量",
+    "社交与PvP", "赛季与运营", "新手与留存",
+}
 STATUSES = {"已验证", "实验性", "已否决"}
 REQUIRED_FM = ["id", "name", "category", "status", "templates", "source_games", "summary"]
 REQUIRED_HEADINGS = ["解决的问题", "规则与可调参数", "表现与反馈", "代价 / 反例", "证据", "适配模板", "验证方式"]
@@ -26,10 +29,10 @@ TEMPLATE_HEADINGS = ["适用目标", "核心循环", "经济", "关卡节奏", "
 CORE_DOCS = ["gdd.md", "balance-sheet.md", "wave-pacing.md", "ui-flow.md", "vfx-contract.md", "acceptance.md", "milestones.md"]
 OPTIONAL_DOCS = ["meta-liveops.md", "device-matrix.md", "audio-contract.md"]
 ALLOWED_EXTENSIONS = {".md", ".py", ".json", ".yaml", ".yml", ".txt"}
-MAX_CARDS = 72
-MIN_TEMPLATES = 6
-MAX_TEMPLATES = 8
-CARD_ID = re.compile(r"\b((?:UI|C|E|P|F|U|A|M|Q)\d{2})\b")
+MAX_CARDS = 103
+MIN_TEMPLATES = 9
+MAX_TEMPLATES = 12
+CARD_ID = re.compile(r"\b((?:UI|C|E|P|F|U|A|M|Q|S|L|N)\d{2})\b")
 TEMPLATE_ID = re.compile(r"^T\d")
 
 
@@ -126,7 +129,7 @@ def check_template_mapping(cards):
             if not match:
                 continue
             label, body = match.group(1), match.group(2)
-            for card_id in re.findall(r"\b((?:UI|C|E|P|F|U|A|M|Q)\d{2})\b", body):
+            for card_id in CARD_ID.findall(body):
                 card = by_id.get(card_id)
                 if card is None:
                     errors.append(f"{filename}: {label} references missing {card_id}")

@@ -3,7 +3,7 @@ id: M03
 name: 广告不进入平衡模型
 category: 商业化
 status: 已验证
-templates: [T1, T2, T3, T4, T5, T6, T7]
+templates: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]
 source_games: [篝火守夜人, 烽火合成守城]
 summary: 机器人跑批不使用广告，先证明「完全不看广告也能通关」，再谈广告收入。
 ---

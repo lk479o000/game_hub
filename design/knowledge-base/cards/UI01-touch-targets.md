@@ -3,7 +3,7 @@ id: UI01
 name: 竖屏触控热区 ≥44pt
 category: UI反馈
 status: 已验证
-templates: [T1, T2, T3, T4, T5, T6, T7]
+templates: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 360pt 宽屏上主操作热区不低于 44pt，暂停键、格子、补给按钮都要按 pt 换算后验收。
 ---

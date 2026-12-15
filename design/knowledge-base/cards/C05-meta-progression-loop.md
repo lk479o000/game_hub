@@ -3,7 +3,7 @@ id: C05
 name: 局外成长闭环：局内 → 局外 → 下一局
 category: 核心循环
 status: 实验性
-templates: [T1, T2, T3, T6]
+templates: [T1, T2, T3, T6, T8]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用「本地纪录 + 轻量解锁 + 不直接加战力」把单局接成多局，但首版不要把局外货币接进局内商店。
 ---
