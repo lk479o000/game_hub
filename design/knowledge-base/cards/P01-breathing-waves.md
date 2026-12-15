@@ -3,7 +3,7 @@ id: P01
 name: 呼吸波次：喘息波与压力波交替
 category: 关卡节奏
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T4, T6]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 每 2–3 波插入一波低压力、高奖励的喘息波，让难度曲线有起伏而不是线性爬坡。
 ---

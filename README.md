@@ -24,7 +24,7 @@ game_hub/
 
 ## 设计知识库
 
-[design/knowledge-base](design/knowledge-base/README.md) 沉淀抖音竖屏小游戏的机制结论：36 张机制卡、3 套立项模板（汉字合成塔防 / 动作护送 / 巡逻符印守城）、选择索引与文档生成清单，证据来自 `game-Douyin` 三款切片。
+[design/knowledge-base](design/knowledge-base/README.md) 沉淀抖音竖屏小游戏的机制结论：72 张机制卡、7 套立项模板（汉字合成塔防 / 动作护送 / 巡逻符印守城 / Roguelite 自动割草 / 背包构筑 / 放置经营 / 卡牌构筑）、选择索引与文档生成清单。证据分两层：`game-Douyin` 三款切片的实测，以及 15 款商业/独立作品的公开资料对照（无实测的卡标为实验性）。
 
 ## 游戏列表
 

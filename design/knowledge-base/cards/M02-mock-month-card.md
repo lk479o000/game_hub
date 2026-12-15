@@ -3,7 +3,7 @@ id: M02
 name: Mock 月卡与免广告
 category: 商业化
 status: 实验性
-templates: [T3]
+templates: [T3, T6]
 source_games: [篝火守夜人]
 summary: 每日领 25 币 + 免广告，作为订阅制的占位验证；没有支付、没有真实权益。
 ---

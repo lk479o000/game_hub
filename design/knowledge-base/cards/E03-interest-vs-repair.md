@@ -3,7 +3,7 @@ id: E03
 name: 波末利息 vs 即时修补
 category: 经济
 status: 实验性
-templates: [T3]
+templates: [T3, T4, T6, T7]
 source_games: [篝火守夜人]
 summary: 清波按持有金币给利息（每 20 币 +1，上限 3），与 10 币修补 14 耐久形成「现在花还是留着生息」的取舍。
 ---
@@ -44,6 +44,9 @@ summary: 清波按持有金币给利息（每 20 币 +1，上限 3），与 10 �
 - 同仓库 `README.md`「v2.3 改了什么」：补给按钮、波末利息、机器人 55% 血量修补策略；「平衡审计」：L6 平均补给花费 30–40 币。
 - 同仓库 `README.md`「已知限制」：第 1 波后金币消耗口只有补给与利息，没有做更丰富的后期经济。
 - 公开资料：[Kingdom Rush 护甲分级](https://www.levelwinner.com/kingdom-rush-beginners-guide-tips-tricks-strategies-to-vanquish-the-evil-forces/)（用明确的上位解法而非无限续航控制难度）。
+
+- 外部对照：[《巴拉特罗》经济指南](https://games.gg/ja/balatro/guides/balatro%E7%B5%8C%E6%B8%88%E3%82%AC%E3%82%A4%E3%83%89%E5%88%A9%E6%81%AF%E3%81%8A%E9%87%91%E3%82%B8%E3%83%A7%E3%83%BC%E3%82%AB%E3%83%BC%E3%81%AE%E3%83%9E%E3%82%B9%E3%82%BF%E3%83%BC/)（利息默认每回合上限 $5，持有 $25 以上才吃满）、[《土豆兄弟》商店](https://brotato.wiki.spellsandguns.com/Shop)（刷新费与价格随波上涨，构成另一种「现在花 vs 留着」的取舍）。
+- **合并记录（v2）**：本卡已吸收 Brotato/Balatro 的「利息型存款」变体，参数写在上面表格；不再单独开「利息」卡。
 
 ## 适配模板
 

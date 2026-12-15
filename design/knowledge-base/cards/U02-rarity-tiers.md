@@ -3,7 +3,7 @@ id: U02
 name: 稀有度颜色分级与确定性提纯
 category: 单位与稀有度
 status: 已验证
-templates: [T1, T2, T3]
+templates: [T1, T2, T3, T5, T7]
 source_games: [烽火合成守城, 长坂护幼, 篝火守夜人]
 summary: 用白/绿/蓝/橙（或六档）给单位一个可读品质，只加小幅数值，并用「同档提纯」代替随机升阶。
 ---
@@ -45,6 +45,8 @@ summary: 用白/绿/蓝/橙（或六档）给单位一个可读品质，只加�
 - 长坂护幼（分支 `trae/changban-huyou`）· `game-Douyin/changban-huyou/src/config.js:57-76`：6 档 `stat 1.00–1.18`、`score 0–48`、`hpStatFactor 0.5`、逐波权重；`README.md`「改动 C」：压白后 normal 85.4%、hard 生存 81.3% 并 W6 翻车。
 - 篝火守夜人（分支 `feat/ember-watch-douyin`）· `game-Douyin/ember-watch/src/core/config.js:76-90`：6 档 `growthBonus`；`README.md`「v2.9」：稀有度接进升级、携带池与商店。
 - 公开资料：[《向僵尸开炮》装备 7 档品质](https://www.taptap.cn/moment/622603197478864223)；[Brotato Wiki：Rarity](https://brotato.wiki.spellsandguns.com/Weapons#Rarity)。
+
+- **合并记录（v2）**：4 档（烽火）/6 档（长坂、篝火）/7 档（外部装备品质）属同一机制的参数变体，统一收在本卡，不另开卡；档位数按「单位在 360pt 宽上的可辨识度」决定。
 
 ## 适配模板
 
