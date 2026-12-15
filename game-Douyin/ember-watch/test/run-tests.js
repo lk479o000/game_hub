@@ -435,6 +435,33 @@ test('箱压火头：堵塞期间篝火耐久上限下降，解除后上限恢�
   assert(battle.baseHp <= healedHp, '解除后耐久不会自动补回上限');
 });
 
+test('长夜护甲：霜纹命中冻裂护甲，护甲未碎时长夜持续侵蚀篝火', function () {
+  var battle = new Battle({ seed: 35, levelIndex: 5 });
+  battle.wave = 6;
+  battle.state = 'fighting';
+  var boss = battle.spawnEnemy('treant');
+  boss.hp = 5000;
+  boss.maxHp = 5000;
+  assertEqual(boss.armorLayers, 3, '首领取三层长夜护甲');
+  var chip = Config.LEVELS[5].rule.armor.chip;
+  for (var i = 0; i < chip; i++) battle.hitEnemy(boss, 10, 'frost');
+  assertEqual(boss.armorLayers, 2, '霜纹命中 ' + chip + ' 次冻裂一层');
+  // 非霜纹命中不会冻裂
+  for (var j = 0; j < chip; j++) battle.hitEnemy(boss, 10, 'spear');
+  assertEqual(boss.armorLayers, 2, '纯物理打不裂护甲');
+  // 护甲还在：长夜侵蚀会掉耐久
+  var hpBefore = battle.baseHp;
+  for (var k = 0; k < 300; k++) battle.step(1 / 60);
+  assert(battle.nightDrain > 0, '长夜侵蚀累计伤害: ' + battle.nightDrain);
+  assert(battle.baseHp < hpBefore, '篝火耐久被侵蚀');
+  // 护甲全碎：长夜停止侵蚀
+  boss.hp = 5000;
+  boss.armorLayers = 0;
+  var drainBefore = battle.nightDrain;
+  for (var m = 0; m < 300; m++) battle.step(1 / 60);
+  assertEqual(battle.nightDrain, drainBefore, '护甲全碎后长夜不再侵蚀');
+});
+
 test('关卡机制 · 兽潮分裂：石背獾倒下裂成两只苔团', function () {
   var battle = new Battle({ seed: 30, levelIndex: 4 });
   var brute = battle.spawnEnemy('brute', 0);

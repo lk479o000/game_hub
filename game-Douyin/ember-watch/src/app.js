@@ -1197,6 +1197,20 @@ function (C, Sigils, Battle, Tutorial, Monetize, UI, Effects, Painter) {
           this.showToast('空投箱压住火头 · 篝火耐久上限降到 ' + e.cap, 'warn');
           break;
         }
+        case 'armorBreak': {
+          this.effects.ring(pos.x, pos.y, 34, '#9fe8ff', 0.5, 3);
+          this.playSound('merge');
+          this.showToast(e.left > 0
+            ? '霜裂护甲 · 还剩 ' + e.left + ' 层（长夜仍在侵蚀篝火）'
+            : '护甲全碎 · 长夜侵蚀停止');
+          break;
+        }
+        case 'nightDrain': {
+          var ndAt = UI.worldToScreen(0, 0);
+          this.effects.ring(ndAt.x, ndAt.y, 58, '#8fb6ff', 0.4, 2);
+          this.effects.text(ndAt.x, ndAt.y - 48, '长夜 -' + e.amount, '#9fbcff', 11, -26);
+          break;
+        }
         case 'reinforce': {
           var rc = UI.cellCenter(e.index);
           this.effects.ring(rc.x, rc.y, 36, '#7fc6c4', 0.6, 3);

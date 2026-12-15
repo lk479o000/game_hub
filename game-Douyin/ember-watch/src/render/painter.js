@@ -2097,6 +2097,22 @@
       fillRoundRect(ctx, bossX, bossY, bossW * bossRatio, 8, 4, bossGrad);
       txt(ctx, '首领 · ' + boss.name, W / 2, bossY - 11, 10, '#ffc3a4',
         'center', '700', 'rgba(20,10,6,0.85)');
+      // 长夜护甲：三层冰甲，被霜纹冻裂一层就少一颗；全碎后长夜停止侵蚀
+      if (boss.armorTotal) {
+        for (var ai = 0; ai < boss.armorTotal; ai++) {
+          var ax = bossX + bossW - 8 - ai * 15;
+          var alive = ai < boss.armorLayers;
+          ctx.strokeStyle = alive ? 'rgba(150,220,255,0.95)' : 'rgba(90,110,120,0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(ax, bossY - 10, 5, 0, Math.PI * 2);
+          ctx.stroke();
+          if (alive) {
+            ctx.fillStyle = 'rgba(120,200,245,0.35)';
+            ctx.fill();
+          }
+        }
+      }
     }
 
     // 号角

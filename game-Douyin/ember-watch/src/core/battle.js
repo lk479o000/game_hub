@@ -90,6 +90,8 @@
     this.supplyBlocks = 0;
     this.crateSqueeze = 0;
     this.blockedCount = 0;
+    this.armorBroken = 0;
+    this.nightDrain = 0;
     this.ward = 0;
     this.wardAbsorbed = 0;
     this.wardGained = 0;
@@ -392,6 +394,7 @@
         var pickIndex = rule.lockStrongest ? 0 : this.rng.int(pool.length);
         var pick = pool.splice(pickIndex, 1)[0];
         pick.item.lockTimer = lock;
+        pick.item.lockKind = 'crate';
         if (!first) first = pick;
       }
       this.supplyBlocks += 1;
@@ -791,6 +794,14 @@
       enemy.shadow = !!chargeRule.shadowLane;
       enemy.color = '#ff8a5a';
     }
+    // L6「长夜护甲」：首领带护甲层，先吃伤害再掉血；护甲在时长夜持续侵蚀篝火
+    var armorRule = chargeRule.armor;
+    if (armorRule && stats.tier === 'boss') {
+      enemy.armorTotal = armorRule.layers || 0;
+      enemy.armorLayers = enemy.armorTotal;
+      enemy.armorChip = 0;
+      enemy.nightTick = 0;
+    }
     this.enemies.push(enemy);
     this.spawnSideCount[point.side] = (this.spawnSideCount[point.side] || 0) + 1;
     this.events.push({
@@ -815,6 +826,37 @@
       var frostSlow = frostBase === 1 ? 1 : (1 - (1 - frostBase) * (1 - resist));
       var slowFactor = Math.min(hornSlow, frostSlow);
       e.px = e.x;
+      // L6「长夜侵蚀」：首领护甲未碎时，长夜每 N 秒直接啃篝火（不是冲撞，霜盾挡不住）
+      var drainRule = this.level.rule && this.level.rule.nightDrain;
+      if (e.armorLayers > 0 && drainRule) {
+        e.nightTick = (e.nightTick || 0) + dt;
+        var every = drainRule.every || 8;
+        if (e.nightTick >= every) {
+          e.nightTick -= every;
+          var loss = drainRule.amount || 4;
+          // 长夜寒意先耗霜盾，再啃耐久：控制器（霜纹/霜盾）能拖住长夜，纯爆发拖不住
+          var absorbed = Math.min(this.ward, loss);
+          if (absorbed > 0) {
+            this.ward -= absorbed;
+            this.wardAbsorbed += absorbed;
+            loss -= absorbed;
+            this.events.push({
+              t: 'wardAbsorb', x: e.x, y: e.y, absorbed: absorbed, left: this.ward
+            });
+          }
+          this.nightDrain += loss;
+          this.baseHp = Math.max(0, this.baseHp - loss);
+          this.events.push({
+            t: 'nightDrain', x: e.x, y: e.y, amount: loss,
+            armor: e.armorLayers, hp: this.baseHp
+          });
+          if (this.baseHp <= 0) {
+            this.state = 'defeat';
+            this.events.push({ t: 'defeat', score: this.getScore(), wave: this.wave });
+            return;
+          }
+        }
+      }
       // 首领狂暴：在场超过 enrageAfter 秒后伤害提升，避免「治疗+减速」无限拖时间
       e.aliveTime += dt;
       if (!e.enraged && e.enrageAfter > 0 && e.aliveTime >= e.enrageAfter) {
@@ -961,6 +1003,23 @@
 
   Battle.prototype.hitEnemy = function (e, amount, kind) {
     if (!e.alive) return;
+    // L6「长夜护甲」：首领披着三层护甲，只有霜纹命中能把它冻裂；
+    // 护甲没碎完时长夜会持续侵蚀篝火——纯堆爆发会被拖到火灭，霜/控才是正解。
+    if (e.armorLayers > 0) {
+      var armorRule = this.level.rule.armor || {};
+      if (kind === 'frost') {
+        e.armorChip = (e.armorChip || 0) + 1;
+        if (e.armorChip >= (armorRule.chip || 6)) {
+          e.armorChip = 0;
+          e.armorLayers -= 1;
+          this.armorBroken += 1;
+          this.events.push({
+            t: 'armorBreak', x: e.x, y: e.y, id: e.id,
+            left: e.armorLayers, total: e.armorTotal
+          });
+        }
+      }
+    }
     var real = Math.min(amount, e.hp);
     e.hp -= amount;
     this.damageDealt += real;
@@ -1238,6 +1297,8 @@
       reinforceCount: this.reinforceCount,
       supplyBlocks: this.supplyBlocks,
       crateSqueeze: this.crateSqueeze,
+      armorBroken: this.armorBroken,
+      nightDrain: this.nightDrain,
       wardAbsorbed: this.wardAbsorbed,
       wardGained: this.wardGained,
       bought: this.bought,

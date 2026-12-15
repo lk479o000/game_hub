@@ -524,6 +524,24 @@ async function main() {
   check('耐久被压到上限、治疗填不回来', capState.hp <= capState.cap, capState);
   await screenshot('32-rule-supply-block.png');
 
+  // 关卡机制：L6 长夜护甲（霜纹冻裂 + 长夜侵蚀）
+  await evaluate('window.__QA__.openLoadout(5)');
+  await sleep(250);
+  await click(240, 690, 700);
+  var armor = await evaluate('(function(){var b=window.__QA__.app.battle;b.wave=6;b.state="fighting";' +
+    'var boss=b.spawnEnemy("treant");boss.hp=5000;boss.maxHp=5000;' +
+    'var before=boss.armorLayers;' +
+    'for(var i=0;i<6;i++)b.hitEnemy(boss,10,"frost");' +
+    'for(var j=0;j<6;j++)b.hitEnemy(boss,10,"spear");' +
+    'return {total:boss.armorTotal,before:before,left:boss.armorLayers,rule:b.level.rule.armor.layers};})()');
+  check('首领带三层长夜护甲', armor.total === 3 && armor.before === 3, armor);
+  check('只有霜纹能冻裂护甲（纯物理打不裂）', armor.left === 2, armor);
+  var drain = await evaluate('(function(){var b=window.__QA__.app.battle;var hp=b.baseHp;' +
+    'for(var i=0;i<300;i++)b.step(1/60);' +
+    'return {drain:b.nightDrain,hpBefore:hp,hpAfter:b.baseHp};})()');
+  check('护甲没碎完时长夜持续侵蚀篝火', drain.drain > 0 && drain.hpAfter < drain.hpBefore, drain);
+  await screenshot('33-rule-night-armor.png');
+
   // 失败 + mock 广告复活
   await evaluate('window.__QA__.bareBattle(4242)');
   await evaluate('window.__QA__.idle(220)');

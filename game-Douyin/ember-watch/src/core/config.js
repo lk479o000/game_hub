@@ -14,7 +14,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.6.0';
+  var VERSION = '2.7.0';
 
   // 逻辑分辨率（竖屏 9:16 附近），渲染时等比缩放并居中
   var WIDTH = 480;
@@ -435,7 +435,7 @@
         id: 'swarm', name: '兽潮',
         maxHp: 70,
         splitOnDeath: { type: 'brute', into: 'mite', count: 3, hpScale: 0.45 },
-        tip: '篝火只有 70 耐久；石背獾倒下会裂成两只苔团，纯单体很难清干净'
+        tip: '篝火只有 70 耐久；石背獾倒下会裂成三只苔团，纯单体很难清干净'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'], typeLimit: 3, countLimit: 4,
       layout: 'cross',
@@ -450,11 +450,14 @@
     },
     {
       id: 'L6', name: '长夜', subtitle: '古树守卫',
-      tip: '长夜 + 首领强攻：首领冲撞伤害与频率提升，要在它拆掉篝火前击杀',
+      tip: '长夜守夜：首领带三层护甲，护甲没碎时长夜会持续侵蚀篝火，纯堆输出会拖到火灭',
       rule: {
-        id: 'long-night', name: '长夜强攻',
+        id: 'long-night', name: '长夜护甲',
         bossDamageScale: 1.12,
-        tip: '首领冲撞更狠、来得更快：这一关考的是「在它拆掉篝火前结束战斗」'
+        armor: { layers: 3, chip: 6 },
+        nightDrain: { every: 4, amount: 6 },
+        tip: '首领披着三层长夜护甲：护甲没碎完时，长夜每 4 秒侵蚀篝火 6 点（不是冲撞）；'
+          + '每 6 次霜纹命中冻裂 1 层——先冻甲，长夜才会停'
       },
       pool: ['spear', 'bow', 'flame', 'herb', 'haste', 'frost'],
       typeLimit: 5, countLimit: 6, layout: 'hedge',
