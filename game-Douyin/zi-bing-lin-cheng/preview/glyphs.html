@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>字兵字形校验台</title>
+<style>
+  html, body { margin: 0; background: #efe6d4; color: #2a2118; font-family: "PingFang SC", "Noto Sans CJK SC", serif; }
+  #sheet { display: block; }
+</style>
+</head>
+<body>
+<canvas id="sheet" width="1300" height="1420"></canvas>
+<script src="../src/core/glyphs.js"></script>
+<script src="../src/core/rig.js"></script>
+<script src="../src/render/glyph-pen.js"></script>
+<script>
+(function () {
+  var G = window.ZiBing.Glyphs;
+  var Rig = window.ZiBing.Rig;
+  var Pen = window.ZiBing.GlyphPen;
+  var canvas = document.getElementById('sheet');
+  var ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#efe6d4';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (var i = 0; i < 1400; i++) {
+    ctx.fillStyle = 'rgba(90,70,40,' + (0.01 + (i % 7) * 0.0025) + ')';
+    ctx.fillRect((i * 137) % 1300, (i * 61) % 1420, 2, 2);
+  }
+
+  var small = [
+    { label: '走', state: 'walk', t: 0.36 },
+    { label: '攻', state: 'attack', t: 0.5, prog: 0.5, style: 'slash' },
+    { label: '伤', state: 'hurt', t: 1, prog: 0.2 },
+    { label: '倒', state: 'die', t: 1, prog: 0.6 }
+  ];
+
+  var cols = 4;
+  var cw = 320;
+  var ch = 350;
+
+  G.ORDER.forEach(function (name, index) {
+    var glyph = G.get(name);
+    var col = index % cols;
+    var row = Math.floor(index / cols);
+    var x0 = 14 + col * cw;
+    var y0 = 16 + row * ch;
+    ctx.strokeStyle = 'rgba(70,50,30,0.2)';
+    ctx.strokeRect(x0 + 4, y0 + 4, cw - 16, ch - 20);
+    ctx.font = '14px sans-serif';
+    ctx.fillStyle = 'rgba(70,50,30,0.7)';
+    ctx.fillText(glyph.char + ' · ' + glyph.role + ' · ' + glyph.strokes.length + '笔', x0 + 14, y0 + 26);
+
+    // 参考字形（系统字体），用于比对笔画对不对
+    ctx.save();
+    ctx.font = '116px serif';
+    ctx.fillStyle = 'rgba(120,96,60,0.28)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(glyph.char, x0 + 86, y0 + 150);
+    ctx.restore();
+
+    // 自创笔画（站立）
+    var idle = Rig.pose('idle', 0, {});
+    Pen.draw(ctx, Rig.apply(glyph, idle), {
+      x: x0 + 196, footY: y0 + 250, size: 210, ink: '#181310', halo: 'rgba(24,19,16,0.10)'
+    });
+
+    // 动作
+    small.forEach(function (pz, k) {
+      var opts = { prog: pz.prog || 0, style: pz.style || 'slash' };
+      var pose = Rig.pose(pz.state, pz.t, opts);
+      var sx = x0 + 56 + k * 76;
+      Pen.draw(ctx, Rig.apply(glyph, pose), {
+        x: sx, footY: y0 + 328, size: 96, ink: '#241a14', halo: 'rgba(24,19,16,0.10)'
+      });
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = 'rgba(70,50,30,0.45)';
+      ctx.textAlign = 'center';
+      ctx.fillText(pz.label, sx, y0 + 342);
+      ctx.textAlign = 'left';
+    });
+  });
+
+  window.__READY__ = true;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>字兵临城 · 画面校验台</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #14100c; height: 100%; overflow: hidden; }
+  #game-canvas { display: block; width: 390px; height: 844px; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<script src="../src/core/glyphs.js"></script>
+<script src="../src/core/rig.js"></script>
+<script src="../src/core/rng.js"></script>
+<script src="../src/core/units.js"></script>
+<script src="../src/core/levels.js"></script>
+<script src="../src/core/battle.js"></script>
+<script src="../src/core/save.js"></script>
+<script src="../src/audio.js"></script>
+<script src="../src/render/glyph-pen.js"></script>
+<script src="../src/render/layout.js"></script>
+<script src="../src/render/field.js"></script>
+<script src="../src/render/hud.js"></script>
+<script src="../src/platform.js"></script>
+<script src="../src/app.js"></script>
+<script>
+window.onerror = function (m, u, l, c) { document.title = 'ERR: ' + m + ' @' + l + ':' + c; };
+(function () {
+  var q = function (k, d) {
+    var m = new RegExp('[?&]' + k + '=([^&]+)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : d;
+  };
+  var platform = window.ZiBing.Platform.create();
+  var app = new window.ZiBing.App(platform);
+  window.__ZB_APP__ = app;
+  app.start();
+  var level = Number(q('level', '3'));
+  var secs = Number(q('seconds', '0'));
+  var bot = q('bot', '1') === '1';
+  app.startLevel(level);
+  if (secs > 0) app.stepFor(secs, bot);
+  app.paused = true;
+  if (q('screen', 'battle') === 'levels') app.goto('levels');
+  if (q('screen', 'battle') === 'result') app.goto('result');
+  app.render();
+  window.__READY__ = true;
+  var c = app.ctx.canvas;
+  var mid = app.ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+  document.title = 'DBG ' + JSON.stringify({canvas: [c.width, c.height], win: [window.innerWidth, window.innerHeight], dpr: app.view.dpr, scale: app.view.scale, off: [app.view.offX, app.view.offY], mid: [mid[0], mid[1], mid[2]]});
+})();
+</script>
+</body>
+</html>

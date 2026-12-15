@@ -1,0 +1,17 @@
+{
+  "name": "zi-bing-lin-cheng",
+  "version": "1.0.0",
+  "private": true,
+  "description": "字兵临城 —— 水墨字兵推进小游戏（原生 JS + Canvas，自创字兵字形，无构建步骤）",
+  "scripts": {
+    "start": "python3 -m http.server 8137",
+    "test": "node test/core.test.js && node test/tt-smoke.js",
+    "test:core": "node test/core.test.js",
+    "test:tt": "node test/tt-smoke.js",
+    "test:e2e": "node test/browser.e2e.js",
+    "sim": "node tools/sim-campaign.js",
+    "audio": "node tools/gen-audio.js",
+    "capture": "node test/browser.e2e.js --capture-only"
+  },
+  "license": "MIT"
+}

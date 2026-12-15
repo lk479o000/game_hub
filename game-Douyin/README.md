@@ -19,6 +19,7 @@
 | [`changban-huyou/`](./changban-huyou/) | 长坂护幼 | 5×5 动作护送，6 波 × 3 难度 × 3 路线 | 73 项测试通过；真机待验 |
 | [`ember-watch/`](./ember-watch/) | 篝火守夜人 | 3×3 巡逻符印守城，6 关 | headless 与 E2E 记录通过；真机待验 |
 | [`slap-storm/`](./slap-storm/) | 巴掌风暴 | 竖屏放置拍打，5 条升级线，透视地台 + 巴巴掌 | 26 项核心单测 / 11 项 tt 冒烟 / 29 项截图 E2E 通过；真机待验 |
+| [`zi-bing-lin-cheng/`](./zi-bing-lin-cheng/) | 字兵临城 | 水墨字兵推进：每个兵是一个汉字，笔画即四肢；三兵道 12 关，出兵/合成换字/墨升级/夺关隘 | 34 项核心单测 / 26 项 tt 冒烟 / 36 项截图 E2E 通过；真机待验 |
 
 验证证据与阻塞点见各子项目 `README.md` / `qa/`；小叠一把另见 [`xiaodie-yiba/docs/VERIFICATION.md`](./xiaodie-yiba/docs/VERIFICATION.md)。
 

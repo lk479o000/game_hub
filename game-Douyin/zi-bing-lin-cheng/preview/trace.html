@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><title>字格描红</title>
+<style>html,body{margin:0;background:#fff;} #c{display:block;}</style>
+</head>
+<body>
+<canvas id="c" width="1240" height="1280"></canvas>
+<script>
+(function () {
+  var chars = ['卒', '兵', '众', '士', '从', '城', '弩'];
+  var c = document.getElementById('c');
+  var ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  var S = 380;
+  var cols = 3;
+  chars.forEach(function (ch, i) {
+    var x0 = 20 + (i % cols) * 410;
+    var y0 = 30 + Math.floor(i / cols) * 410;
+    ctx.font = S + 'px "Noto Serif CJK SC", "Songti SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(190,40,30,0.5)';
+    ctx.fillText(ch, x0 + S / 2, y0 + S / 2 + S * 0.02);
+    // 10×10 格
+    ctx.strokeStyle = 'rgba(60,90,160,0.45)';
+    ctx.lineWidth = 1;
+    for (var g = 0; g <= 10; g++) {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + g * S / 10);
+      ctx.lineTo(x0 + S, y0 + g * S / 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0 + g * S / 10, y0);
+      ctx.lineTo(x0 + g * S / 10, y0 + S);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#123';
+    ctx.font = '13px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (var t = 0; t <= 10; t++) {
+      ctx.fillText(String(t * 10), x0 + t * S / 10 + 2, y0 + 2);
+      ctx.fillText(String(t * 10), x0 + 2, y0 + t * S / 10 + 2);
+    }
+    ctx.font = '16px sans-serif';
+    ctx.fillText(ch, x0, y0 - 22);
+  });
+  window.__READY__ = true;
+})();
+</script>
+</body>
+</html>
