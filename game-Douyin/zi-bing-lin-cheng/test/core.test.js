@@ -9,6 +9,8 @@ var Rig = require('../src/core/rig.js');
 var Units = require('../src/core/units.js');
 var Levels = require('../src/core/levels.js');
 var Battle = require('../src/core/battle.js');
+var Boons = require('../src/core/boons.js');
+var AdState = require('../src/core/ad-state.js');
 var Save = require('../src/core/save.js');
 var Sim = require('../tools/sim-campaign.js');
 
@@ -178,8 +180,8 @@ test('将军光环提升全军', function () {
 
 // ---------------- 关卡表 ----------------
 
-test('12 关，编号连续、有难度曲线', function () {
-  assert(Levels.count() === 12, '关卡数应为 12');
+test('16 关，编号连续、有难度曲线', function () {
+  assert(Levels.count() === 16, '关卡数应为 16');
   var prevHp = 0;
   Levels.LEVELS.forEach(function (lv, i) {
     assert(lv.id === i + 1, '关卡编号不连续');
@@ -198,6 +200,8 @@ test('12 关，编号连续、有难度曲线', function () {
 test('兵种按关卡逐步解锁', function () {
   assert(Levels.get(1).unlock.indexOf('gong') < 0, '第一关不该有弓手');
   assert(Levels.get(3).unlock.indexOf('gong') >= 0, '第三关应解锁弓手');
+  assert(Levels.get(3).unlock.indexOf('chi') < 0, '斥候不该太早出现');
+  assert(Levels.get(4).unlock.indexOf('chi') >= 0, '第四关应解锁斥候');
   assert(Levels.get(5).unlock.indexOf('jiang') < 0, '将军不该太早出现');
   assert(Levels.get(6).unlock.indexOf('jiang') >= 0, '第六关应解锁将军');
 });
@@ -349,9 +353,81 @@ test('同屏友军不会挤成一个人（保持身位）', function () {
   }
 });
 
+// ---------------- 词条 ----------------
+
+test('词条三选一：同种子结果一致、三个不重复、第一关不出', function () {
+  var a = Boons.offer(5, 42).map(function (x) { return x.key; }).join(',');
+  var b = Boons.offer(5, 42).map(function (x) { return x.key; }).join(',');
+  assert(a === b, '同种子抽到的词条不一致');
+  var list = Boons.offer(5, 42);
+  assert(list.length === 3, '应给 3 个词条');
+  var set = {};
+  list.forEach(function (x) { set[x.key] = true; });
+  assert(Object.keys(set).length === 3, '词条重复了');
+  assert(Boons.offer(1, 1).length === 0, '第一关是新手引导，不出词条');
+});
+
+test('词条进战斗：攻击 / 生命 / 主城血量按词条加成', function () {
+  var plain = new Battle(); plain.reset(Levels.get(3), 9, null);
+  var edge = new Battle(); edge.reset(Levels.get(3), 9, 'edge');
+  var wall = new Battle(); wall.reset(Levels.get(3), 9, 'wall');
+  var u1 = plain.spawnUnit('player', 'dao', 1, 0, 300);
+  var u2 = edge.spawnUnit('player', 'dao', 1, 0, 300);
+  var u3 = wall.spawnUnit('player', 'dao', 1, 0, 300);
+  assert(u2.atk > u1.atk, '锋锐没有加攻');
+  assert(u3.maxHp > u1.maxHp, '坚壁没有加血');
+  var rampart = new Battle(); rampart.reset(Levels.get(3), 9, 'rampart');
+  assert(rampart.sides.player.baseMaxHp > plain.sides.player.baseMaxHp, '固垒没有加主城血量');
+});
+
+test('「破关」词条与斥候都加快拆关', function () {
+  assert(Units.stats('chi', 1).fortMul > 1, '斥候没有拆关加成');
+  var b = new Battle(); b.reset(Levels.get(4), 3, 'ram');
+  var plain = new Battle(); plain.reset(Levels.get(4), 3, null);
+  b.forts[0].hp = 999999;
+  plain.forts[0].hp = 999999;
+  var u = b.spawnUnit('player', 'zu', 1, 1, b.forts[0].x - 30);
+  var u2 = plain.spawnUnit('player', 'zu', 1, 1, plain.forts[0].x - 30);
+  u.state = 'walk'; u.age = 1;
+  u2.state = 'walk'; u2.age = 1;
+  for (var i = 0; i < 40; i++) { b.update(1 / 60); plain.update(1 / 60); }
+  assert(b.forts[0].hp < plain.forts[0].hp, '破关词条没有提高拆关伤害');
+});
+
+test('占城会回复友军生命并积累士气', function () {
+  var b = fresh(2);
+  var u = unitNear(b, 'player', 430, 1, 'dao', 1);
+  u.hp = Math.round(u.maxHp * 0.4);
+  b.forts[0].hp = 6;
+  for (var i = 0; i < 240 && b.forts[0].owner !== 'player'; i++) b.update(1 / 60);
+  assert(b.forts[0].owner === 'player', '没有占下关隘');
+  assert(u.hp > Math.round(u.maxHp * 0.4), '占城没有回血');
+  assert(b.sides.player.captures === 1, '没有累计占城次数');
+});
+
+// ---------------- 广告频控 ----------------
+
+test('广告频控：冷却 / 次数上限 / 连续失败退避', function () {
+  var st = AdState.create();
+  assert(AdState.canShow(st, 'offline_supply', 0).ok, '首次应可展示');
+  AdState.markShown(st, 'offline_supply', 10);
+  assert(AdState.canShow(st, 'offline_supply', 20).reason === 'cooldown', '冷却没生效');
+  assert(AdState.canShow(st, 'offline_supply', 120).ok, '冷却结束后应恢复');
+  var st2 = AdState.create();
+  for (var i = 0; i < AdState.SLOTS.offline_supply.sessionMax; i++) {
+    AdState.markShown(st2, 'offline_supply', i * 200);
+  }
+  assert(AdState.canShow(st2, 'offline_supply', 99999).reason === 'cap', '次数上限没生效');
+  var st3 = AdState.create();
+  AdState.markFail(st3, 'battle_supply', 0);
+  AdState.markFail(st3, 'battle_supply', 1);
+  assert(AdState.canShow(st3, 'battle_supply', 5).reason === 'backoff', '连续失败没有退避');
+  assert(AdState.canShow(st3, 'battle_supply', AdState.FAIL_BACKOFF + 10).ok, '退避到期应恢复');
+});
+
 // ---------------- 存档 ----------------
 
-test('存档默认值、读写与坏档兜底', function () {
+test('存档默认值、读写、v1 旧档迁移与坏档兜底', function () {
   var store = {};
   var storage = {
     get: function (k) { return store[k] === undefined ? null : store[k]; },
@@ -359,9 +435,19 @@ test('存档默认值、读写与坏档兜底', function () {
   };
   var d = Save.load(storage);
   assert(d.cleared === 0 && Array.isArray(d.stars), '默认档不对');
-  Save.save(storage, { cleared: 5, stars: [3, 2, 1], muted: true, totalKills: 9 });
+  assert(d.tutorialDone === false && d.skinTrial === 0 && d.bonus && d.bonus.supply === 0, 'v2 默认字段不对');
+  Save.save(storage, {
+    cleared: 5, stars: [3, 2, 1], muted: true, totalKills: 9,
+    tutorialDone: true, skinTrial: 2, bonus: { supply: 4, ink: 5 }
+  });
   var back = Save.load(storage);
   assert(back.cleared === 5 && back.stars[0] === 3 && back.muted === true, '读档不一致');
+  assert(back.tutorialDone === true && back.skinTrial === 2 && back.bonus.ink === 5, 'v2 字段丢失');
+  // v1 旧档：没有新字段，读出来补默认值
+  storage.set(Save.KEY, JSON.stringify({ version: 1, cleared: 2, stars: [3] }));
+  var old = Save.load(storage);
+  assert(old.cleared === 2 && old.stars[0] === 3, 'v1 旧档读不出来');
+  assert(old.tutorialDone === false && old.skinTrial === 0 && old.bonus.supply === 0, 'v1 没有补默认字段');
   storage.set(Save.KEY, '{坏档');
   var broken = Save.load(storage);
   assert(broken.cleared === 0, '坏档没有兜底');
@@ -369,7 +455,7 @@ test('存档默认值、读写与坏档兜底', function () {
 
 // ---------------- 战役平衡 ----------------
 
-test('机器人能打通全部 12 关', function () {
+test('机器人能打通全部 16 关', function () {
   var fails = [];
   Levels.LEVELS.forEach(function (lv) {
     var r = Sim.runLevel(lv, { seed: 11 });

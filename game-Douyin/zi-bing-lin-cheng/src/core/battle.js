@@ -10,12 +10,12 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./rng.js'), require('./units.js'));
+    module.exports = factory(require('./rng.js'), require('./units.js'), require('./boons.js'));
   } else {
     root.ZiBing = root.ZiBing || {};
-    root.ZiBing.Battle = factory(root.ZiBing.RNG, root.ZiBing.Units);
+    root.ZiBing.Battle = factory(root.ZiBing.RNG, root.ZiBing.Units, root.ZiBing.Boons);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (RNG, Units) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (RNG, Units, Boons) {
   'use strict';
 
   var FIELD = 1000;
@@ -46,9 +46,10 @@
     this.reset(null, 1);
   }
 
-  Battle.prototype.reset = function (level, seed) {
+  Battle.prototype.reset = function (level, seed, boon) {
     this.level = level;
     this.rng = new RNG(seed === undefined ? 1 : seed);
+    this.boon = Boons.normalize(boon);
     this.time = 0;
     this.acc = 0;
     this.status = 'playing';
@@ -88,13 +89,21 @@
       ? ((level && level.base && level.base.hp) || 1000)
       : (cfg.baseHp || 800);
     var maxSupply = cfg.max || (isPlayer ? 12 : 10);
+    var boon = isPlayer ? this.boon : null;
+    var supplyRate = cfg.rate === undefined ? (isPlayer ? 0.62 : 0.5) : cfg.rate;
+    var inkRate = isPlayer ? 0.45 : 0;
+    if (boon) {
+      supplyRate *= 1 + (boon.supplyRate || 0);
+      inkRate *= 1 + (boon.inkRate || 0);
+      baseHp = Math.round(baseHp * (1 + (boon.baseHp || 0)));
+    }
     return {
       side: side,
       supply: cfg.start === undefined ? (isPlayer ? 6 : 0) : cfg.start,
       maxSupply: maxSupply,
-      supplyRate: cfg.rate === undefined ? (isPlayer ? 0.62 : 0.5) : cfg.rate,
+      supplyRate: supplyRate,
       ink: isPlayer ? ((level && level.ink) || 8) : 0,
-      inkRate: isPlayer ? 0.45 : 0,
+      inkRate: inkRate,
       baseHp: baseHp,
       baseMaxHp: baseHp,
       baseTower: (isPlayer ? (level && level.base && level.base.tower) : (level && level.enemy && level.enemy.tower)) || null,
@@ -103,6 +112,7 @@
       cooldowns: {},
       kills: 0,
       lost: 0,
+      captures: 0,
       buff: 0,
       skillCd: 0,
       aiTimer: 1.1
@@ -145,16 +155,34 @@
     return true;
   };
 
+  /** 单位在「当前关卡 + 兵种升级 + 玩家词条 + 战场词条」下的实际数值。 */
+  Battle.prototype.unitStats = function (side, key, tier) {
+    var s = this.sides[side];
+    var lv = (s && s.upgrades[key]) || 0;
+    var st = Units.stats(key, tier, lv, this.auraFor(side));
+    if (!st) return null;
+    var e = (side === 'enemy' && this.level && this.level.enemy) || {};
+    var b = side === 'player' ? this.boon : null;
+    var storm = this.mods.indexOf('storm') >= 0 && st.ranged;
+    return {
+      hp: Math.round(st.hp * (e.hpMul || 1) * (b ? 1 + b.hp : 1)),
+      atk: st.atk * (e.atkMul || 1) * (b ? 1 + b.atk : 1),
+      range: st.range * (b ? 1 + b.range : 1),
+      speed: st.speed * (e.speedMul || 1) * (b ? 1 + b.speed : 1),
+      interval: st.interval * (storm ? 1.35 : 1),
+      size: st.size,
+      glyph: st.glyph,
+      style: st.style,
+      ranged: st.ranged,
+      fortMul: st.fortMul || 1
+    };
+  };
+
   Battle.prototype.spawnUnit = function (side, key, tier, lane, x) {
     var type = Units.def(key);
     if (!type) return null;
-    var s = this.sides[side];
-    var level = s.upgrades[key] || 0;
-    var aura = this.auraFor(side);
-    var st = Units.stats(key, tier, level, aura);
-    var hpMul = side === 'enemy' ? ((this.level && this.level.enemy && this.level.enemy.hpMul) || 1) : 1;
-    var atkMul = side === 'enemy' ? ((this.level && this.level.enemy && this.level.enemy.atkMul) || 1) : 1;
-    var spdMul = side === 'enemy' ? ((this.level && this.level.enemy && this.level.enemy.speedMul) || 1) : 1;
+    var st = this.unitStats(side, key, tier || 1);
+    if (!st) return null;
     var unit = {
       id: this.nextId++,
       side: side,
@@ -166,11 +194,12 @@
       size: st.size,
       style: st.style,
       ranged: st.ranged,
-      maxHp: Math.round(st.hp * hpMul),
-      hp: Math.round(st.hp * hpMul),
-      atk: st.atk * atkMul,
+      fortMul: st.fortMul,
+      maxHp: st.hp,
+      hp: st.hp,
+      atk: st.atk,
       range: st.range,
-      speed: st.speed * spdMul,
+      speed: st.speed,
       interval: st.interval,
       cd: 0.35,
       state: 'spawn',
@@ -223,8 +252,9 @@
       var u = this.units[i];
       if (u.side !== 'player' || u.key !== key || u.dead) continue;
       var ratio = u.hp / u.maxHp;
-      var st = Units.stats(key, u.tier, s.upgrades[key], this.auraFor('player'));
-      u.maxHp = Math.round(st.hp);
+      var st = this.unitStats('player', key, u.tier);
+      if (!st) continue;
+      u.maxHp = st.hp;
       u.hp = Math.round(u.maxHp * ratio + (u.maxHp - u.maxHp * ratio) * 0.5);
       u.atk = st.atk;
       u.range = st.range;
@@ -233,11 +263,16 @@
     return true;
   };
 
+  Battle.prototype.skillCost = function () {
+    return Math.max(4, 8 + (this.boon ? this.boon.skillCost || 0 : 0));
+  };
+
   Battle.prototype.skill = function () {
     var s = this.sides.player;
-    if (this.status !== 'playing' || s.ink < 8 || s.skillCd > 0) return false;
-    s.ink -= 8;
-    s.skillCd = 20;
+    var cost = this.skillCost();
+    if (this.status !== 'playing' || s.ink < cost || s.skillCd > 0) return false;
+    s.ink -= cost;
+    s.skillCd = 20 * (this.boon ? this.boon.skillCdMul || 1 : 1);
     s.buff = 6;
     this.events.push({ type: 'skill', side: 'player' });
     return true;
@@ -373,7 +408,9 @@
   Battle.prototype.attackStats = function (u) {
     var s = this.sides[u.side];
     var boost = s.buff > 0 ? 1.3 : 1;
-    return { atk: u.atk * boost, speed: u.speed * (s.buff > 0 ? 1.2 : 1) };
+    // 占城士气：每占一座关隘全军攻击 +5%，最多叠 3 层
+    var morale = 1 + Math.min(3, s.captures || 0) * 0.05;
+    return { atk: u.atk * boost * morale, speed: u.speed * (s.buff > 0 ? 1.2 : 1) };
   };
 
   Battle.prototype.moveUnit = function (u, dt) {
@@ -505,14 +542,15 @@
     // 目标已散架：改打关隘 / 主城（远程同样要能破墙，否则弓手会卡死在城下）
     var fort = this.fortNear(u);
     if (fort && fort.owner !== u.side) {
+      var fortDmg = dmg * (1 + (this.boon ? this.boon.fortDmg || 0 : 0)) * (u.fortMul || 1);
       if (u.ranged) {
         this.shots.push({
-          id: this.nextId++, x: u.x, lane: u.lane, tx: fort.x, dmg: dmg,
+          id: this.nextId++, x: u.x, lane: u.lane, tx: fort.x, dmg: fortDmg,
           side: u.side, targetId: 0, fortX: fort.x, life: 0, speed: 900
         });
         this.events.push({ type: 'shot', x: u.x, lane: u.lane, side: u.side });
       } else {
-        this.damageFort(fort, dmg, u);
+        this.damageFort(fort, fortDmg, u);
       }
       return;
     }
@@ -561,7 +599,14 @@
       s.supply = Math.min(s.maxSupply, s.supply + (first ? 3 : 1));
       if (first) s.supplyRate += 0.12;
       if (source.side === 'player') s.ink += first ? 5 : 2;
-      this.events.push({ type: 'capture', x: fort.x, side: source.side, first: first });
+      s.captures = (s.captures || 0) + 1;
+      // 占城回血：己方场上单位回复 12% 最大生命，「抢关」比「死守」更有收益
+      for (var i = 0; i < this.units.length; i++) {
+        var u = this.units[i];
+        if (u.side !== source.side || u.dead || u.state === 'die') continue;
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.12);
+      }
+      this.events.push({ type: 'capture', x: fort.x, side: source.side, first: first, heal: true });
     }
   };
 
@@ -685,7 +730,7 @@
         if (a.side !== b.side || a.key !== b.key || a.tier !== b.tier || a.lane !== b.lane) continue;
         if (Math.abs(a.x - b.x) > MERGE_GAP) continue;
         var res = Units.mergeResult(a.key, a.tier);
-        var st = Units.stats(a.key, res.tier, this.sides[a.side].upgrades[a.key] || 0, null);
+        var st = this.unitStats(a.side, a.key, res.tier);
         a.tier = res.tier;
         a.glyph = st.glyph;
         a.size = st.size;
@@ -694,6 +739,11 @@
         a.atk = st.atk;
         a.range = st.range;
         a.speed = st.speed;
+        a.interval = st.interval;
+        // 「合流」词条：合成后的兵攻击 +10%（每个兵最多合两次，不会无限叠）
+        if (a.side === 'player' && this.boon && this.boon.mergeAtk) {
+          a.atk *= 1 + this.boon.mergeAtk;
+        }
         a.state = 'walk';
         a.stateT = 0;
         b.dead = true;
@@ -712,7 +762,8 @@
   };
 
   Battle.prototype.fireMods = function (dt) {
-    if (this.mods.indexOf('fire') < 0) return;
+    // 暴雨天火油点不着
+    if (this.mods.indexOf('fire') < 0 || this.mods.indexOf('storm') >= 0) return;
     this.fireTick = (this.fireTick || 0) + dt;
     if (this.fireTick < 7) return;
     this.fireTick = 0;
