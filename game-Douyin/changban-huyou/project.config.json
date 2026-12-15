@@ -1,0 +1,15 @@
+{
+  "appid": "tt0000000000000000",
+  "projectname": "changban-huyou",
+  "description": "长坂护幼：原创三国题材竖屏动作护幼垂直切片（非商业原型）",
+  "compileType": "game",
+  "miniprogramRoot": "./",
+  "setting": {
+    "es6": true,
+    "minified": false,
+    "urlCheck": false,
+    "postcss": false,
+    "autoAudits": false
+  },
+  "condition": {}
+}

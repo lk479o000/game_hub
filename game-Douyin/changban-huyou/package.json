@@ -1,0 +1,21 @@
+{
+  "name": "changban-huyou",
+  "version": "0.2.0",
+  "private": true,
+  "description": "长坂护幼：原创三国题材竖屏动作护幼垂直切片（抖音小游戏 / 浏览器双端）",
+  "scripts": {
+    "test": "node --test tests/core.test.js tests/vfx.test.js tests/bot.test.js tests/tt-smoke.test.js",
+    "test:core": "node --test tests/core.test.js",
+    "test:vfx": "node --test tests/vfx.test.js",
+    "test:bot": "node --test tests/bot.test.js",
+    "test:tt": "node --test tests/tt-smoke.test.js",
+    "build:contract": "node scripts/build-contract.mjs",
+    "qa": "node scripts/qa-vfx.mjs",
+    "bot": "node scripts/bot-report.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "preview": "python3 -m http.server 8090"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

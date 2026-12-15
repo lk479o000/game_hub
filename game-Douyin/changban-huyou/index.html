@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#171310" />
+  <link rel="icon" href="data:," />
+  <title>长坂护幼 · 浏览器预览</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #171310;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: "Noto Serif CJK SC", "Songti SC", serif;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    #boot {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #d9c39a;
+      letter-spacing: 0.2em;
+      font-size: 14px;
+      pointer-events: none;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="boot">长坂护幼 · 载入中</div>
+
+  <script src="spec/vfx-contract.js"></script>
+  <script src="src/config.js"></script>
+  <script src="src/rng.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/layout.js"></script>
+  <script src="src/fx.js"></script>
+  <script src="src/core.js"></script>
+  <script src="src/platform.js"></script>
+  <script src="src/vfx.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/input.js"></script>
+  <script src="src/main.js"></script>
+  <script>
+    (function () {
+      var boot = document.getElementById('boot');
+      try {
+        CBH.Main.start();
+        if (boot) boot.style.display = 'none';
+      } catch (err) {
+        if (boot) {
+          boot.textContent = '启动失败：' + (err && err.message ? err.message : err);
+          boot.style.color = '#e08a70';
+        }
+        if (window.console) window.console.error(err);
+      }
+    })();
+  </script>
+</body>
+</html>
