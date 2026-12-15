@@ -1,1 +1,33 @@
-{"miniprogramRoot":"dist/","projectname":"xiaodie-yiba","description":"小叠一把 - 几何卡牌叠放覆盖小游戏","appid":"tta0d4d6693ea446b302","compileType":"miniprogram","setting":{"urlCheck":false,"es6":false,"postcss":false,"minified":false,"autoCompile":false,"compileHotReLoad":false},"condition":{}}
+{
+  "appid": "tta0d4d6693ea446b302",
+  "projectname": "xiaodie-yiba",
+  "description": "小叠一把 - 几何卡牌叠放覆盖小游戏（原生 Canvas 抖音小游戏）",
+  "compileType": "game",
+  "miniprogramRoot": "./",
+  "libVersion": "3.5.0",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": false,
+    "minified": false,
+    "autoCompile": false,
+    "compileHotReLoad": false,
+    "ignoreDevUnusedFiles": true
+  },
+  "condition": {},
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "tools" },
+      { "type": "folder", "value": "docs" },
+      { "type": "folder", "value": "node_modules" },
+      { "type": "file", "value": "package.json" },
+      { "type": "file", "value": "package-lock.json" },
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": ".gitignore" },
+      { "type": "file", "value": "src/engine/selftest.js" },
+      { "type": "suffix", "value": ".md" },
+      { "type": "suffix", "value": ".log" }
+    ],
+    "include": []
+  }
+}
