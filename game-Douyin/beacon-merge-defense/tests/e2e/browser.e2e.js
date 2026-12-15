@@ -394,11 +394,14 @@ function serve(port) {
     d.render();
     return {
       styleKeys: Object.keys(window.BMD.Heroes.STYLES).sort(),
-      heroKeys: Object.keys(C.HEROES).sort()
+      heroKeys: Object.keys(C.HEROES).sort(),
+      build: window.BMD.Config.BUILD
     };
   });
   check('六名武将都有独立视觉条目（外形/武器/命中/技能）',
     JSON.stringify(heroInfo.styleKeys) === JSON.stringify(heroInfo.heroKeys), JSON.stringify(heroInfo));
+  check('画面带 build 版本角标（用于排查开发者工具缓存）',
+    /^\d{8}/.test(String(heroInfo.build)), JSON.stringify(heroInfo));
   await page.screenshot({
     path: path.join(OUT, '10-heroes.png'),
     clip: { x: 40, y: 140, width: 470, height: 640 }
@@ -440,6 +443,10 @@ function serve(port) {
   await page.screenshot({
     path: path.join(OUT, '10c-hz-rain.png'),
     clip: { x: 180, y: 220, width: 300, height: 250 }
+  });
+  await page.screenshot({
+    path: path.join(OUT, '11-build.png'),
+    clip: { x: 500, y: 1232, width: 220, height: 44 }
   });
   await page.evaluate(() => {
     const an = window.__BMD_DEBUG__.app.world.anim;

@@ -1077,6 +1077,17 @@
       else if (screen === 'pause') drawPause();
       else if (screen === 'result') drawResult();
       else drawWorldScene();
+      drawBuildMark();
+    }
+
+    // 版本角标：缓存排查用，任何界面都能看到
+    function drawBuildMark() {
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      A.text(ctx, 'build ' + C.BUILD, W - 8, H - 6, 10, '#4a3a28', {
+        align: 'right', stroke: 'rgba(252,244,226,0.9)', strokeWidth: 3
+      });
+      ctx.restore();
     }
 
     // ---------- 主循环 ----------

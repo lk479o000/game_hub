@@ -98,7 +98,10 @@
     var fa = C.FRAGMENTS[a.frag], fb = C.FRAGMENTS[b.frag];
     if (!fa || !fb) return null;
     if (fa.hero !== fb.hero) return null;
-    if (fa.index !== 0 || fb.index !== 1) return { error: 'order' };
+    // 左字 + 右字，谁在上/谁被拖过去都算：
+    // 玩家会按「张 → 飞」的阅读顺序把左字拖到右字上，旧版只认「右下左上」，于是变成换位。
+    var pair = (fa.index === 0 && fb.index === 1) || (fa.index === 1 && fb.index === 0);
+    if (!pair) return { error: 'pair' };
     return { hero: fa.hero };
   }
 

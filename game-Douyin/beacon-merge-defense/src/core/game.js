@@ -1018,8 +1018,7 @@
         return { ok: true, kind: 'frag' };
       }
       var fm = R.fragmentMerge(cell, { frag: piece.frag });
-      if (!fm) return this._reject('字牌需与同一位武将的另一半合体');
-      if (fm.error === 'order') return this._reject('顺序不对：先把左字落在格内，再叠右字');
+      if (!fm || fm.error) return this._reject('字牌需与同一位武将的另一半合体');
       var hero = fm.hero;
       var hu = this._makeUnit(C.HEROES[hero].type, C.LEVELS.max, undefined, hero);
       this._place(hu, lane, col);

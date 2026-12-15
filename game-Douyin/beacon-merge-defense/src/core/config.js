@@ -13,6 +13,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // 构建标记：画面右下角显示，用来确认「开发者工具到底加载了哪一版」
+  var BUILD = '20261215';
+
   var VIEW = { w: 720, h: 1280 };
 
   // 画布分区：全部用设计坐标（720x1280），渲染时整体等比缩放
@@ -381,6 +384,7 @@
 
   return {
     VIEW: VIEW,
+    BUILD: BUILD,
     LAYOUT: LAYOUT,
     BASE: BASE,
     UNLOCK: UNLOCK,

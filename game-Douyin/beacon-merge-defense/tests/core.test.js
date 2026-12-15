@@ -184,25 +184,63 @@ test('解锁限制：未解锁格不能放兵，铲子只能挖相邻格', funct
   assert.strictEqual(g.unlocked[3 * B.cols + 2], true);
 });
 
-test('字牌：左字在前 + 右字叠放 = 名将；顺序反了被拒绝', function () {
+test('字牌：左右字任意顺序叠放都合体（修掉「只能换位」）', function () {
+  // 顺序 A：右字先落格，左字叠上去
   var g = new Game({ seed: 1 });
   g.tray[0] = piece('frag', null, 1, 'f_zhaoyun_1');
   g.tray[1] = piece('frag', null, 1, 'f_zhaoyun_0');
-  var bad = g.deploy(0, 3, 1);
-  assert.strictEqual(bad.ok, true, '右字可以单独落格');
-  var wrong = g.deploy(1, 3, 1);
-  assert.strictEqual(wrong.ok, false, '右字上叠左字应拒绝');
-  assert.ok(/顺序/.test(wrong.text));
+  assert.strictEqual(g.deploy(0, 3, 1).ok, true, '右字可以单独落格');
+  var a = g.deploy(1, 3, 1);
+  assert.ok(a.ok && a.kind === 'hero', '右字上叠左字也应合体，实际 ' + JSON.stringify(a));
+  assert.strictEqual(g.board[3 * B.cols + 1].hero, 'zhaoyun');
 
+  // 顺序 B：左字先落格，右字叠上去（旧版唯一认可的路径）
   var h = new Game({ seed: 2 });
   h.tray[0] = piece('frag', null, 1, 'f_zhaoyun_0');
   h.tray[1] = piece('frag', null, 1, 'f_zhaoyun_1');
   h.deploy(0, 3, 1);
-  var ok = h.deploy(1, 3, 1);
-  assert.strictEqual(ok.ok, true);
-  assert.strictEqual(ok.kind, 'hero');
-  assert.strictEqual(h.board[3 * B.cols + 1].hero, 'zhaoyun');
+  var b = h.deploy(1, 3, 1);
+  assert.ok(b.ok && b.kind === 'hero');
   assert.ok(h.board[3 * B.cols + 1].maxHp > R.unitStats('spear', C.LEVELS.max).maxHp);
+});
+
+test('棋盘拖拽字牌：左拖到右必须合体，不能被换位抢走', function () {
+  var g = new Game({ seed: 11 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var left = g._makeUnit(null, 1, 'f_zhangfei_0');
+  var right = g._makeUnit(null, 1, 'f_zhangfei_1');
+  g._place(left, 3, 1);
+  g._place(right, 4, 1);
+  var r = g.moveUnit(3, 1, 4, 1);   // 左字拖到右字上
+  assert.ok(r.ok && r.kind === 'hero', '应合体成张飞，实际 ' + JSON.stringify(r));
+  assert.strictEqual(r.hero, 'zhangfei');
+  assert.strictEqual(g.board[4 * B.cols + 1].hero, 'zhangfei');
+  assert.strictEqual(g.board[3 * B.cols + 1], null);
+});
+
+test('拖拽优先级：同兵同阶一定合成，不能变成换位', function () {
+  var g = new Game({ seed: 12 });
+  g.wavePhase = 'fight';
+  g.queue = [];
+  g.spawned = 1;
+  var a = put(g, 3, 0, 'blade', 1);
+  var b = put(g, 4, 0, 'blade', 1);
+  var r = g.moveUnit(3, 0, 4, 0);
+  assert.ok(r.ok && r.kind === 'merge', '应合成，实际 ' + JSON.stringify(r));
+  assert.strictEqual(g.board[3 * B.cols + 0], null);
+  assert.strictEqual(g.board[4 * B.cols + 0].level, 2);
+
+  // 对照：不同兵种才是换位
+  var c = put(g, 5, 0, 'bow', 1);
+  var d = put(g, 6, 0, 'spear', 1);
+  var sw = g.moveUnit(5, 0, 6, 0);
+  assert.ok(sw.ok && sw.kind === 'swap', '不能合成时才换位，实际 ' + JSON.stringify(sw));
+});
+
+test('构建标记：版本号可用于排查开发者工具缓存', function () {
+  assert.ok(/^\d{8}/.test(C.BUILD), 'BUILD 应为日期串，实际 ' + C.BUILD);
 });
 
 test('字牌不能合成不同武将', function () {
