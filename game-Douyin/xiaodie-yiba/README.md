@@ -21,7 +21,7 @@ npm run check # 工程体检：JSON、入口、小程序残留、require 解析�
 
 1. 打开抖音开发者工具 → 左侧选择「小游戏」（不是「小程序」）。
 2. 项目目录选择 `game-Douyin/xiaodie-yiba/`（本目录，不要选 `game-Douyin/`）。
-3. 项目名称 `xiaodie-yiba`，AppID 填 `tta0d4d6693ea446b302`（或先用测试号）。
+3. 项目名称 `xiaodie-yiba`，AppID 填 `testAppId`（本地调试用值，用户指定；正式上传前换成自己的小游戏 appid）。
 4. 点击「导入」，工具会在根目录读到 `game.js` / `game.json`，即可在模拟器中运行。
 
 如果之前已把本目录当成「小程序」导入过，请先在启动页删除旧项目再按上面的方式重新导入。
