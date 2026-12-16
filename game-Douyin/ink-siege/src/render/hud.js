@@ -49,6 +49,7 @@
       ink: { x: areaX, y: bar.y + 9, w: Math.max(60, areaR - areaX), h: 8 },
       queue: { x: pause.x, y: bar.y + 8, r: 3.4, gap: 11 },
       selectText: { x: w / 2, y: bar.y - 20 },
+      tutorial: { x: 8, y: lay.field.y + 6, w: 104, h: 24 },
       level: level
     };
   }
@@ -283,12 +284,13 @@
       ctx.restore();
     }
 
-    // 新手关标签
+    // 新手关标签：贴在战场左上角（引导条从它右侧起排，避免叠字）
     if (lay.level && lay.level.tutorial) {
+      var tut = lay.tutorial;
       ctx.save();
       ctx.globalAlpha = 0.9;
-      Pen.inkBanner(ctx, 8, Math.max(20, opts.safeTop || 0) + 6, 104, 26, 'tut' + lay.level.id, 0.85);
-      Pen.text(ctx, lay.level.name, 60, Math.max(20, opts.safeTop || 0) + 19, 11, '#f3e9d6', 'center', 'middle', 'bold', true);
+      Pen.inkBanner(ctx, tut.x, tut.y, tut.w, tut.h, 'tut' + lay.level.id, 0.85);
+      Pen.text(ctx, lay.level.name, tut.x + tut.w / 2, tut.y + tut.h / 2 + 1, 11, '#f3e9d6', 'center', 'middle', 'bold', true);
       ctx.restore();
     }
 

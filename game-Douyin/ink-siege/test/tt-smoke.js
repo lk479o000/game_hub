@@ -79,6 +79,7 @@ process.on('uncaughtException', function (e) { errors.push(e); });
 var started = require('../game.js');
 var app = started.app;
 var Config = require('../src/core/config.js');
+var Guide = require('../src/render/guide.js');
 
 function tick(ms) {
   now += (ms === undefined ? 16.7 : ms);
@@ -139,6 +140,30 @@ check('开局各方同等起步（无特权的回墨/上限）', sim.factions.ev
 check('地图与人数匹配', sim.map.capacity >= sim.players, { map: sim.map.name, players: sim.players, cap: sim.map.capacity });
 check('没有上下主城（旧 sides 字段已移除）', sim.sides === undefined);
 
+console.log('\n[战斗：新手引导]');
+check('第 1 关进入引导态（3 步）', !!app.guide && app.guide.index === 0 && app.guide.steps.length === 3,
+  app.guide ? { i: app.guide.index, n: app.guide.steps.length } : null);
+check('引导有提示文案与目标标签', !!(app.guide && app.guide.steps[0].tip && app.guide.steps[0].label));
+frames(3);
+var gT = app.guide.t, gI = app.guide.index;
+tap(lay.pause.x, lay.pause.y);
+frames(20);
+check('暂停时引导停住（可恢复）', !!app.guide && app.guide.t === gT && app.guide.index === gI,
+  app.guide ? { t: app.guide.t - gT, i: app.guide.index } : null);
+tap(app.layouts.pause.resume.x + 20, app.layouts.pause.resume.y + 20);
+frames(2);
+check('继续后引导仍在原步骤', !!app.guide && app.guide.index === gI, app.guide && app.guide.index);
+var gu = sim.units.filter(function (u) { return u.faction === 0; })[0];
+var gp = cellOf(sim, lay, gu.x, gu.y);
+tap(gp.x, gp.y);
+frames(2);
+check('圈到自己的兵后引导推进到第 2 步', !!app.guide && app.guide.index >= 1, app.guide && app.guide.index);
+var gskip = Guide.skipRect(app.w, app.h, app.platform.safeTop);
+tap(gskip.x + gskip.w / 2, gskip.y + gskip.h / 2);
+frames(2);
+check('可跳过引导并写入存档', app.guide === null && app.save.data.guideDone === true,
+  { guide: app.guide, done: app.save.data.guideDone });
+
 console.log('\n[战斗：出兵卡 → 己方城池]');
 sim.factions[0].ink = 10;
 var unitIdx = 0;
@@ -175,7 +200,8 @@ check('重整手牌消耗 1 墨', Math.abs(sim.factions[0].ink - 9) < 0.4, sim.f
 check('重整后手牌变化', sim.factions[0].hand.join(',') !== beforeHand, sim.factions[0].hand);
 
 console.log('\n[战斗：圈选与下令移动]');
-var pick = sim.units.filter(function (u) { return u.faction === 0; })[0];
+app.selectedIds = [];
+var pick = sim.units.filter(function (u) { return u.faction === 0 && !u.dead; })[0];
 var pp = cellOf(sim, lay, pick.x, pick.y);
 tap(pp.x, pp.y);
 check('点兵可选中', app.selectedIds.length >= 1, app.selectedIds.length);
@@ -203,18 +229,39 @@ var cp = cellOf(sim, lay, city.x, city.y);
 check('城池在战场范围内', cp.x > 0 && cp.y > 0 && cp.x < lay.w && cp.y < lay.h);
 check('战场绘制了城池/墨团/兵', (drawCalls.arc || 0) > 0 && (drawCalls.fill || 0) > 0);
 
-console.log('\n[战斗：占城获胜 → 结算]');
+console.log('\n[战斗：新手关达成 → 任务达成]');
 sim.cities.forEach(function (c) { c.owner = 0; c.hp = c.maxHp; });
 sim.units = sim.units.filter(function (u) { return u.faction === 0; });
 sim.recount();
 frames(90);
-check('占下全部城池后进入结算', app.modal === 'result' && sim.status === 'win', { modal: app.modal, status: sim.status });
-check('结算有排名与战利品卡', !!app.resultInfo && app.resultInfo.place === 1 && !!app.resultInfo.reward,
-  app.resultInfo ? { place: app.resultInfo.place, reward: app.resultInfo.reward } : null);
-check('结算记录胜场', app.save.data.wins >= 1, app.save.data.wins);
-check('解锁下一关', app.save.data.unlocked >= 2, app.save.data.unlocked);
+check('新手关占下全城后弹出「任务达成」', app.modal === 'guideDone' && sim.status === 'win',
+  { modal: app.modal, status: sim.status });
+check('任务达成页不给战利品（与参照一致）', !app.resultInfo || !app.resultInfo.reward,
+  app.resultInfo);
+check('任务达成记录胜场与解锁', app.save.data.wins >= 1 && app.save.data.unlocked >= 2,
+  { wins: app.save.data.wins, unlocked: app.save.data.unlocked });
 frames(3);
-check('结算界面绘制了“胜”', (drawCalls.fillText || 0) > 40);
+check('任务达成页绘制了文字', (drawCalls.fillText || 0) > 40);
+var gdone = Guide.doneRect(app.w, app.h, app.platform.safeTop, app.platform.safeBottom);
+tap(gdone.x + gdone.w / 2, gdone.y + gdone.h / 2);
+frames(2);
+check('点下一关进入第 2 关匹配', app.levelId === 2 && app.screen === 'matching',
+  { level: app.levelId, screen: app.screen });
+
+console.log('\n[普通关卡：结算与战利品]');
+app.save.data.lastLevel = 4;
+app.startLevel(4);
+frames(240);
+check('进入普通关卡战斗', app.screen === 'battle' && app.levelId === 4, app.screen);
+var sim2 = app.battle;
+sim2.cities.forEach(function (c) { c.owner = 0; c.hp = c.maxHp; });
+sim2.units = sim2.units.filter(function (u) { return u.faction === 0; });
+sim2.recount();
+frames(90);
+check('普通关卡结算含名次与战利品', app.modal === 'result' && !!app.resultInfo &&
+  app.resultInfo.place === 1 && !!app.resultInfo.reward,
+  app.resultInfo ? { modal: app.modal, place: app.resultInfo.place, reward: app.resultInfo.reward } : null);
+frames(3);
 
 console.log('\n[结算：看广告再得一张]');
 var casesBefore = JSON.stringify(app.save.data.collection);

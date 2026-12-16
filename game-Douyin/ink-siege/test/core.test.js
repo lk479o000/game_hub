@@ -7,6 +7,7 @@
 var Config = require('../src/core/config.js');
 var Battle = require('../src/core/battle.js');
 var Rng = require('../src/core/rng.js');
+var Guide = require('../src/render/guide.js');
 
 var passed = 0, failed = 0;
 
@@ -775,6 +776,75 @@ check('兵力/城池统计随局势更新', (function () {
   return sim.factions.every(function (f) {
     return f.cityCount + f.unitCount >= 0 && f.cityCount <= sim.cities.length;
   });
+})());
+
+/* ---------------- 新手引导（步骤机） ---------------- */
+
+group('新手引导');
+check('三关新手关都有引导步骤，每关 2~3 步', (function () {
+  var ok = true;
+  [1, 2, 3].forEach(function (id) {
+    var flow = Guide.flowOf(id);
+    ok = ok && !!flow && flow.length >= 2 && flow.length <= 3;
+    ok = ok && flow.every(function (s) { return !!s.tip && !!s.target && !!s.gesture; });
+  });
+  return ok;
+})());
+check('第 4 关以后没有引导（Guide.create 返回 null）', Guide.create(4, makeFlat('g4')) === null);
+check('第 1 关按「选兵 → 下令 → 填人口」推进', (function () {
+  var sim = makeFlat('g1');
+  var st = Guide.create(1, sim);
+  if (!st || st.index !== 0) return false;
+  if (Guide.poll(st, { sim: sim, selected: 0 }) !== null) return false;
+  if (Guide.poll(st, { sim: sim, selected: 2 }) !== 'step') return false;
+  if (st.index !== 1) return false;
+  if (Guide.poll(st, { sim: sim, selected: 2 }) !== null) return false;
+  sim.stats.orders++;
+  if (Guide.poll(st, { sim: sim, selected: 2 }) !== 'step') return false;
+  sim.cityById('m').pop = 1;
+  if (Guide.poll(st, { sim: sim, selected: 2 }) !== 'finish') return false;
+  return st.done === true && st.index === 3;
+})());
+check('引导不会被无关状态误推进', (function () {
+  var sim = makeFlat('g2');
+  var st = Guide.create(1, sim);
+  sim.stats.upgrades++;
+  sim.stats.broken++;
+  sim.factions[0].cityCount++;
+  return Guide.poll(st, { sim: sim, selected: 0 }) === null && st.index === 0;
+})());
+check('引导步骤在暂停时不前进（tick 由 app 控制）', (function () {
+  var sim = makeFlat('g3');
+  var st = Guide.create(2, sim);
+  var t0 = st.t;
+  Guide.tick(st, 1.5);
+  return st.t > t0 && st.index === 0;
+})());
+check('跳过引导后状态置完成且不再推进', (function () {
+  var sim = makeFlat('g5');
+  var st = Guide.create(3, sim);
+  Guide.skip(st);
+  return st.done === true && st.skipped === true && Guide.poll(st, { sim: sim, selected: 3 }) === null;
+})());
+check('引导目标定位：己方 / 无主 / 敌方各取对的城', (function () {
+  var sim = makeFlat('g6');
+  var own = Guide.resolveTarget(Guide.flowOf(1)[0], sim);
+  var neutral = Guide.resolveTarget(Guide.flowOf(1)[1], sim);
+  var enemy = Guide.resolveTarget(Guide.flowOf(3)[1], sim);
+  return !!own && own.kind === 'own' && Math.abs(own.x - sim.cityById('a').x) < 1e-6
+    && !!neutral && neutral.kind === 'neutral' && Math.abs(neutral.x - sim.cityById('m').x) < 1e-6
+    && !!enemy && enemy.kind === 'enemy' && Math.abs(enemy.x - sim.cityById('b').x) < 1e-6;
+})());
+check('跳过按钮与完成按钮都在屏幕内且不重叠', (function () {
+  var sim = makeFlat('g7');
+  var st = Guide.create(1, sim);
+  var sk = Guide.skipRect(390, 844, 24);
+  var dn = Guide.doneRect(390, 844, 24, 0);
+  var inside = function (r) { return r.x >= 0 && r.y >= 0 && r.x + r.w <= 390 && r.y + r.h <= 844; };
+  var apart = sk.y + sk.h <= dn.y || dn.y + dn.h <= sk.y;
+  return !!st && inside(sk) && inside(dn) && apart
+    && Guide.hitSkip(st, 390, 844, 24, sk.x + sk.w / 2, sk.y + sk.h / 2)
+    && Guide.hitDone(390, 844, 24, 0, dn.x + dn.w / 2, dn.y + dn.h / 2);
 })());
 
 /* ---------------- 汇总 ---------------- */

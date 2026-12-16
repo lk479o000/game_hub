@@ -473,9 +473,9 @@
   /* ---------------- 10 关（人数曲线） ---------------- */
 
   var LEVELS = [
-    { id: 1, name: '新手关 1/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 110, tutorial: '选一队兵，点地面移动去占空城' },
-    { id: 2, name: '新手关 2/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 120, tutorial: '兵走进空城会变人口，填满就归你' },
-    { id: 3, name: '新手关 3/3', officer: '初级军士', players: 2, aiSkill: 2, duration: 130, tutorial: '人口填满可升级城池，等级越高出兵越快' },
+    { id: 1, name: '新手关 1/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 110, guide: true, tutorial: '选一队兵，点地面移动去占空城' },
+    { id: 2, name: '新手关 2/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 120, guide: true, tutorial: '兵走进空城会变人口，填满就归你' },
+    { id: 3, name: '新手关 3/3', officer: '初级军士', players: 2, aiSkill: 2, duration: 130, guide: true, tutorial: '人口填满可升级城池，等级越高出兵越快' },
     { id: 4, name: '乡勇·壹', officer: '初级军士', players: 2, aiSkill: 3, duration: 150 },
     { id: 5, name: '乡勇·贰', officer: '中级军士', players: 3, aiSkill: 4, duration: 165 },
     { id: 6, name: '伍长', officer: '中级军士', players: 3, aiSkill: 5, duration: 180 },

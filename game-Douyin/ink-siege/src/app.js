@@ -7,17 +7,18 @@
       require('./platform.js'), require('./audio.js'),
       require('./core/config.js'), require('./core/battle.js'), require('./core/save.js'), require('./core/rng.js'),
       require('./render/pen.js'), require('./render/units.js'), require('./render/field.js'),
-      require('./render/hud.js'), require('./render/ui.js')
+      require('./render/hud.js'), require('./render/guide.js'), require('./render/ui.js')
     );
   } else {
     root.InkSiege = root.InkSiege || {};
     root.InkSiege.App = factory(
       root.InkSiege.Platform, root.InkSiege.Audio,
       root.InkSiege.Config, root.InkSiege.Battle, root.InkSiege.Save, root.InkSiege.Rng,
-      root.InkSiege.Pen, root.InkSiege.Units, root.InkSiege.Field, root.InkSiege.Hud, root.InkSiege.Ui
+      root.InkSiege.Pen, root.InkSiege.Units, root.InkSiege.Field, root.InkSiege.Hud,
+      root.InkSiege.Guide, root.InkSiege.Ui
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (PlatformMod, AudioMod, Config, BattleMod, SaveMod, RngMod, Pen, Units, FieldMod, Hud, Ui) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (PlatformMod, AudioMod, Config, BattleMod, SaveMod, RngMod, Pen, Units, FieldMod, Hud, Guide, Ui) {
   'use strict';
 
   var RULE = Config.RULE;
@@ -56,6 +57,8 @@
     this.rankRows = [];
     this.foes = [];
     this.paused = false;
+    this.guide = null;
+    this.guideDoneInfo = null;
     this.today = todayKey();
     this.dailyCardId = this.pickDailyCard();
     this.buildLayouts();
@@ -220,9 +223,24 @@
     this.goto('battle');
     this.hudLay();
     var hint = lv.tutorial || '点自己的兵圈选，再点地面下令占城';
-    this.setAnnounce('战起', lv.players + ' 人局 · ' + this.battle.map.name, 3.2);
     void hint;
+    this.guide = (lv.guide && !this.save.data.guideDone) ? Guide.create(this.levelId, this.battle) : null;
+    this.guideDoneInfo = null;
+    // 引导中不再叠「战起」横幅，避免和引导条抢同一块地方
+    if (!this.guide) this.setAnnounce('战起', lv.players + ' 人局 · ' + this.battle.map.name, 3.2);
     this.audio.play('capture');
+  };
+
+  /** 跳过引导：本关以及后续新手关都不再出引导（写进存档）。 */
+  App.prototype.skipGuide = function () {
+    if (!this.guide) return false;
+    Guide.skip(this.guide);
+    this.guide = null;
+    this.save.data.guideDone = true;
+    this.save.flush();
+    this.setToast('已跳过引导');
+    this.audio.play('tap');
+    return true;
   };
 
   App.prototype.setAnnounce = function (text, sub, life) {
@@ -232,6 +250,8 @@
   App.prototype.quitToHome = function () {
     this.battle = null;
     this.paused = false;
+    this.guide = null;
+    this.guideDoneInfo = null;
     this.goto('home');
   };
 
@@ -275,9 +295,18 @@
     }
     this.field.update(dt);
     this.pruneSelection();
+    if (this.guide) {
+      Guide.tick(this.guide, dt);
+      var ev = Guide.poll(this.guide, { sim: sim, selected: this.selectedIds.length });
+      if (ev === 'step') this.audio.play('tap');
+      else if (ev === 'finish') {
+        this.guide = null;
+        this.setAnnounce('引导完毕', '往下自己打', 2);
+      }
+    }
     if (sim.status !== 'running') {
       this.finishT += dt;
-      if (this.finishT > 0.9 && this.modal !== 'result') this.showResult();
+      if (this.finishT > 0.9 && this.modal !== 'result' && this.modal !== 'guideDone') this.showResult();
     }
   };
 
@@ -335,11 +364,25 @@
 
   App.prototype.showResult = function () {
     var sim = this.battle;
+    var win = sim.status === 'win';
+    var draw = sim.status === 'draw';
+    // 新手关：过关只给「任务达成」+ 下一关，不给战利品（与参照包的节奏一致）
+    if (win && sim.level.guide) {
+      this.modal = 'guideDone';
+      this.paused = true;
+      this.guideDoneInfo = {
+        levelId: this.levelId,
+        name: sim.level.name,
+        hasNext: this.levelId < Config.LEVELS.length,
+        button: this.levelId < Config.LEVELS.length ? '下一关' : '回营'
+      };
+      this.save.record(this.levelId, 'win', sim.t);
+      this.rebuildMeta();
+      return;
+    }
     this.modal = 'result';
     this.paused = true;
     if (this.resultInfo) return;
-    var win = sim.status === 'win';
-    var draw = sim.status === 'draw';
     var me = sim.factions[0];
     var cardId = this.randomCard('reward' + this.levelId);
     var gained = this.save.grantCard(cardId);
@@ -384,6 +427,10 @@
       return;
     }
     if (this.screen === 'battle' && this.battle) {
+      if (this.guide && Guide.hitSkip(this.guide, this.w, this.h, this.platform.safeTop, x, y)) {
+        this.skipGuide();
+        return;
+      }
       var lay = this.hudLay();
       var hit = Hud.hit(lay, x, y);
       if (!hit) return;
@@ -664,6 +711,18 @@
       if (this.hitRect(p.quit, x, y)) { this.quitToHome(); return; }
       return;
     }
+    if (this.modal === 'guideDone') {
+      if (Guide.hitDone(this.w, this.h, this.platform.safeTop, this.platform.safeBottom, x, y)) {
+        var info = this.guideDoneInfo;
+        if (info && info.hasNext) {
+          this.levelId = Math.min(Config.LEVELS.length, this.levelId + 1);
+          this.startLevel(this.levelId);
+        } else {
+          this.quitToHome();
+        }
+      }
+      return;
+    }
     if (this.modal === 'result') {
       var r = lay.result;
       if (this.hitRect(r.ad, x, y)) {
@@ -796,6 +855,14 @@
 
     if (this.modal === 'pause') Ui.renderPause(ctx, this.layouts.pause, state);
     else if (this.modal === 'deck') Ui.renderDeck(ctx, this.layouts.deck, state);
+    else if (this.modal === 'guideDone' && this.guideDoneInfo) {
+      Guide.renderDone(ctx, {
+        w: this.w, h: this.h,
+        safeTop: this.platform.safeTop, safeBottom: this.platform.safeBottom,
+        button: this.guideDoneInfo.button,
+        sub: this.guideDoneInfo.name + ' · ' + this.guideDoneInfo.levelId + ' / ' + Config.LEVELS.length
+      });
+    }
     else if (this.modal === 'result' && this.resultInfo) Ui.renderResult(ctx, this.layouts.result, state, this.resultInfo);
     else if (this.modal === 'daily') Ui.renderDaily(ctx, this.layouts.daily, state, this.time);
     else if (this.modal === 'ad') Ui.renderAd(ctx, this.layouts.ad, state, this.ad);
@@ -859,6 +926,12 @@
       announce: this.announce,
       safeTop: this.platform.safeTop
     });
+    if (this.guide) {
+      Guide.draw(ctx, {
+        state: this.guide, sim: sim, field: lay.field,
+        w: this.w, h: this.h, safeTop: this.platform.safeTop
+      });
+    }
   };
 
   App.prototype.debug = function () {
@@ -872,7 +945,9 @@
       save: this.save.data,
       selectedIndex: this.selectedIndex,
       selected: this.selectedIds.length,
-      queue: this.battle ? this.battle.factions[0].queue.length : 0
+      queue: this.battle ? this.battle.factions[0].queue.length : 0,
+      guide: Guide.summary(this.guide),
+      guideDone: this.modal === 'guideDone' ? this.guideDoneInfo : null
     };
   };
 

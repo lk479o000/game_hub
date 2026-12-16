@@ -34,6 +34,7 @@
       deck: Config.DEFAULT_DECK.slice(),
       collection: defaultCollection(),   // 卡牌 -> 级别 1/2/3
       adCards: 0,                         // 通过看视频获得的卡牌数
+      guideDone: false,                   // 是否已跳过新手引导
       battles: 0
     };
   }

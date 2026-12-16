@@ -282,8 +282,63 @@ function pixelStats() {
   check('卡组写入存档', (await evaluate('__IS_APP__.save.deck().length')) === 8 &&
     (await evaluate('__IS_APP__.save.deck().indexOf("' + picks.add.id + '")')) >= 0);
 
+  console.log('\n[新手引导]');
+  await evaluate('__IS_APP__.save.data.guideDone = false; __IS_APP__.levelId = 1; __IS_APP__.startLevel(1); true');
+  await sleep(3400);
+  var g0 = await evaluate('({ screen: __IS_APP__.screen, guide: __IS_APP__.debug().guide })');
+  check('新手关进入引导态（第 1 步 / 共 3 步）', g0.screen === 'battle' && !!g0.guide &&
+    g0.guide.index === 0 && g0.guide.total === 3, g0);
+  check('引导带自写提示文案', !!(g0.guide && g0.guide.tip), g0.guide);
+  await sleep(300);
+  shot = await screenshot('03c-guide');
+  check('引导截图有内容（> 20KB）', shot.length > 20480, shot.length);
+  px = await pixelStats();
+  check('引导层没有压暗战场（亮像素 > 18%）', px.cream > 0.18, px);
+  var guideSel = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var u = app.battle.units.filter(function (x) { return x.faction === 0; })[0];
+    var f = app.hudLay().field;
+    return { x: f.ox + u.x * f.scale, y: f.oy + u.y * f.scale };
+  });
+  await tap(guideSel.x, guideSel.y);
+  await sleep(200);
+  check('圈到自己的兵后引导推进到第 2 步', (await evaluate('__IS_APP__.debug().guide.index')) >= 1);
+  await screenshot('03d-guide-step2');
+  var gSkip = await evalFn(function () {
+    var r = window.InkSiege.Guide.skipRect(window.__IS_APP__.w, window.__IS_APP__.h, 24);
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  });
+  await tap(gSkip.x, gSkip.y);
+  check('可点「跳过引导」直接进自由操作', (await evaluate('__IS_APP__.debug().guide')) === null &&
+    (await evaluate('__IS_APP__.save.data.guideDone')) === true);
+
+  console.log('\n[新手关任务达成]');
+  await evalFn(function () {
+    var sim = window.__IS_APP__.battle;
+    sim.cities.forEach(function (c) { c.owner = 0; c.hp = c.maxHp; });
+    sim.units = sim.units.filter(function (u) { return u.faction === 0; });
+    sim.recount();
+    return true;
+  });
+  await sleep(1600);
+  var gdState = await evaluate('({ modal: __IS_APP__.modal, info: __IS_APP__.guideDoneInfo, reward: __IS_APP__.resultInfo })');
+  check('新手关过关只给「任务达成」不给战利品', gdState.modal === 'guideDone' && !!gdState.info &&
+    gdState.info.button === '下一关' && !gdState.reward, gdState);
+  await sleep(200);
+  shot = await screenshot('03e-guide-done');
+  check('任务达成截图有内容（> 15KB）', shot.length > 15360, shot.length);
+  px = await pixelStats();
+  check('任务达成页压暗（暗像素 > 25%）', px.dark > 0.25, px);
+  var gDone = await evalFn(function () {
+    var r = window.InkSiege.Guide.doneRect(window.__IS_APP__.w, window.__IS_APP__.h, 24, 0);
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  });
+  await tap(gDone.x, gDone.y);
+  check('点下一关进入第 2 关匹配', (await evaluate('__IS_APP__.levelId')) === 2 &&
+    (await evaluate('__IS_APP__.screen')) === 'matching');
+
   console.log('\n[多人对战 → 战斗]');
-  await evaluate('__IS_APP__.levelId = 5; __IS_APP__.save.data.lastLevel = 5; true');
+  await evaluate('__IS_APP__.quitToHome(); __IS_APP__.goto("level"); __IS_APP__.levelId = 5; __IS_APP__.save.data.lastLevel = 5; true');
   await evaluate('__IS_APP__.layouts.level = window.InkSiege.Ui.buildLevel(__IS_APP__.w, __IS_APP__.h, 24, 0, window.InkSiege.Config.levelById(5)); true');
   var pvpBtn = await evaluate('__IS_APP__.layouts.level.pvp');
   await tap(pvpBtn.x + pvpBtn.w / 2, pvpBtn.y + pvpBtn.h / 2);
