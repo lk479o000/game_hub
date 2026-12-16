@@ -1,0 +1,2106 @@
+{
+  "generatedAt": "2026-12-16T06:42:37.854Z",
+  "sprite": {
+    "mo": {
+      "unitH1": 40,
+      "unitW1": 37,
+      "perCls": {
+        "spear": 34,
+        "cav": 40,
+        "shield": 34,
+        "bow": 33,
+        "sword": 34,
+        "boar": 23,
+        "ghost": 29,
+        "beast": 26
+      },
+      "towerH1": 47,
+      "towerW1": 30
+    },
+    "qing": {
+      "unitH1": 40,
+      "unitW1": 37,
+      "perCls": {
+        "spear": 34,
+        "cav": 40,
+        "shield": 34,
+        "bow": 33,
+        "sword": 34,
+        "boar": 23,
+        "ghost": 29,
+        "beast": 26
+      },
+      "towerH1": 47,
+      "towerW1": 30
+    },
+    "zhe": {
+      "unitH1": 40,
+      "unitW1": 37,
+      "perCls": {
+        "spear": 34,
+        "cav": 40,
+        "shield": 34,
+        "bow": 33,
+        "sword": 34,
+        "boar": 23,
+        "ghost": 29,
+        "beast": 26
+      },
+      "towerH1": 47,
+      "towerW1": 30
+    }
+  },
+  "cityProbe": {
+    "8": {
+      "w": 47,
+      "h": 47
+    },
+    "13": {
+      "w": 59,
+      "h": 59
+    },
+    "20": {
+      "w": 77,
+      "h": 76
+    },
+    "30": {
+      "w": 101,
+      "h": 105
+    }
+  },
+  "summary": {
+    "total": 1380,
+    "oldMax": {
+      "ratio": 0.543,
+      "map": "m507",
+      "skin": "mo",
+      "viewport": "412x915",
+      "cityDrawnD": 68,
+      "unitPx": 36.9
+    },
+    "newMax": {
+      "ratio": 0.4,
+      "map": "m1",
+      "skin": "mo",
+      "viewport": "360x640",
+      "cityDrawnD": 68,
+      "unitPx": 27.2
+    },
+    "over50Old": 1191,
+    "over50New": 0
+  },
+  "field": [
+    {
+      "cityD": 84,
+      "blobs": 1,
+      "maxH": 33,
+      "maxW": 31,
+      "ratio": 0.393,
+      "best": {
+        "id": 2,
+        "cls": "cav",
+        "h": 33,
+        "w": 31,
+        "ratio": 0.393,
+        "blobs": 2
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 33,
+          "w": 31,
+          "ratio": 0.393,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 33,
+          "w": 20,
+          "ratio": 0.393,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 32,
+          "w": 20,
+          "ratio": 0.381,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 30,
+          "w": 16,
+          "ratio": 0.357,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.357,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 19,
+          "w": 31,
+          "ratio": 0.226,
+          "blobs": 3
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.42,
+        "unitPx": 16.8,
+        "cityDcalc": 42,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 459.2
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "mo",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 68,
+      "blobs": 1,
+      "maxH": 27,
+      "maxW": 16,
+      "ratio": 0.397,
+      "best": {
+        "id": 1,
+        "cls": "spear",
+        "h": 27,
+        "w": 16,
+        "ratio": 0.397,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 27,
+          "w": 16,
+          "ratio": 0.397,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.34,
+        "unitPx": 13.6,
+        "cityDcalc": 34,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 337
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "mo",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 92,
+      "blobs": 1,
+      "maxH": 40,
+      "maxW": 34,
+      "ratio": 0.435,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 40,
+        "w": 34,
+        "ratio": 0.435,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 40,
+          "w": 34,
+          "ratio": 0.435,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 39,
+          "w": 35,
+          "ratio": 0.424,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 35,
+          "w": 22,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 33,
+          "w": 19,
+          "ratio": 0.359,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 33,
+          "w": 19,
+          "ratio": 0.359,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 31,
+          "w": 19,
+          "ratio": 0.337,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.46,
+        "unitPx": 18.4,
+        "cityDcalc": 46,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 571.6
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "mo",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 76,
+      "blobs": 2,
+      "maxH": 30,
+      "maxW": 18,
+      "ratio": 0.395,
+      "best": {
+        "id": 2,
+        "cls": "spear",
+        "h": 30,
+        "w": 18,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 27,
+          "w": 17,
+          "ratio": 0.355,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 388.5
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "mo",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 96,
+      "blobs": 1,
+      "maxH": 41,
+      "maxW": 36,
+      "ratio": 0.427,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 41,
+        "w": 36,
+        "ratio": 0.427,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 41,
+          "w": 36,
+          "ratio": 0.427,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 41,
+          "w": 36,
+          "ratio": 0.427,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 37,
+          "w": 23,
+          "ratio": 0.385,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 36,
+          "w": 23,
+          "ratio": 0.375,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 20,
+          "w": 20,
+          "ratio": 0.208,
+          "blobs": 3
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 11,
+          "w": 20,
+          "ratio": 0.115,
+          "blobs": 6
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.48,
+        "unitPx": 19.2,
+        "cityDcalc": 48,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 618.8
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "mo",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 76,
+      "blobs": 2,
+      "maxH": 30,
+      "maxW": 18,
+      "ratio": 0.395,
+      "best": {
+        "id": 2,
+        "cls": "spear",
+        "h": 30,
+        "w": 18,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 472.9
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "mo",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 100,
+      "blobs": 1,
+      "maxH": 43,
+      "maxW": 37,
+      "ratio": 0.43,
+      "best": {
+        "id": 2,
+        "cls": "cav",
+        "h": 43,
+        "w": 37,
+        "ratio": 0.43,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 43,
+          "w": 37,
+          "ratio": 0.43,
+          "blobs": 1
+        },
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 42,
+          "w": 37,
+          "ratio": 0.42,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 38,
+          "w": 23,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 37,
+          "w": 24,
+          "ratio": 0.37,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 36,
+          "w": 21,
+          "ratio": 0.36,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 11,
+          "w": 8,
+          "ratio": 0.11,
+          "blobs": 7
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.5,
+        "unitPx": 20,
+        "cityDcalc": 50,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 645
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "mo",
+      "viewport": "430x932"
+    },
+    {
+      "cityD": 76,
+      "blobs": 2,
+      "maxH": 30,
+      "maxW": 18,
+      "ratio": 0.395,
+      "best": {
+        "id": 6,
+        "cls": "spear",
+        "h": 30,
+        "w": 18,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 16,
+          "ratio": 0.342,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 294
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "mo",
+      "viewport": "430x932"
+    },
+    {
+      "cityD": 84,
+      "blobs": 1,
+      "maxH": 36,
+      "maxW": 32,
+      "ratio": 0.429,
+      "best": {
+        "id": 2,
+        "cls": "cav",
+        "h": 36,
+        "w": 32,
+        "ratio": 0.429,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 36,
+          "w": 32,
+          "ratio": 0.429,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 32,
+          "w": 20,
+          "ratio": 0.381,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 30,
+          "w": 17,
+          "ratio": 0.357,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.357,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 21,
+          "w": 32,
+          "ratio": 0.25,
+          "blobs": 5
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 13,
+          "w": 10,
+          "ratio": 0.155,
+          "blobs": 4
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.42,
+        "unitPx": 16.8,
+        "cityDcalc": 42,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 456.8
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "qing",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 68,
+      "blobs": 1,
+      "maxH": 27,
+      "maxW": 16,
+      "ratio": 0.397,
+      "best": {
+        "id": 1,
+        "cls": "spear",
+        "h": 27,
+        "w": 16,
+        "ratio": 0.397,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 27,
+          "w": 16,
+          "ratio": 0.397,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 24,
+          "w": 14,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 23,
+          "w": 13,
+          "ratio": 0.338,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.34,
+        "unitPx": 13.6,
+        "cityDcalc": 34,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 303.6
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "qing",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 92,
+      "blobs": 1,
+      "maxH": 39,
+      "maxW": 35,
+      "ratio": 0.424,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 39,
+        "w": 35,
+        "ratio": 0.424,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 39,
+          "w": 35,
+          "ratio": 0.424,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 39,
+          "w": 33,
+          "ratio": 0.424,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 33,
+          "w": 20,
+          "ratio": 0.359,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 32,
+          "w": 19,
+          "ratio": 0.348,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 15,
+          "w": 16,
+          "ratio": 0.163,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 10,
+          "w": 6,
+          "ratio": 0.109,
+          "blobs": 5
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.46,
+        "unitPx": 18.4,
+        "cityDcalc": 46,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 556.6
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "qing",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 76,
+      "blobs": 0,
+      "maxH": 31,
+      "maxW": 19,
+      "ratio": 0.408,
+      "best": {
+        "id": 3,
+        "cls": "spear",
+        "h": 31,
+        "w": 19,
+        "ratio": 0.408,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 31,
+          "w": 19,
+          "ratio": 0.408,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 26,
+          "w": 9,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 4,
+          "w": 2,
+          "ratio": 0.053,
+          "blobs": 1
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 437.1
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "qing",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 96,
+      "blobs": 1,
+      "maxH": 41,
+      "maxW": 36,
+      "ratio": 0.427,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 41,
+        "w": 36,
+        "ratio": 0.427,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 41,
+          "w": 36,
+          "ratio": 0.427,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 41,
+          "w": 36,
+          "ratio": 0.427,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 36,
+          "w": 23,
+          "ratio": 0.375,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 34,
+          "w": 20,
+          "ratio": 0.354,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 34,
+          "w": 20,
+          "ratio": 0.354,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 16,
+          "w": 6,
+          "ratio": 0.167,
+          "blobs": 3
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.48,
+        "unitPx": 19.2,
+        "cityDcalc": 48,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 603.3
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "qing",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 76,
+      "blobs": 2,
+      "maxH": 30,
+      "maxW": 19,
+      "ratio": 0.395,
+      "best": {
+        "id": 3,
+        "cls": "spear",
+        "h": 30,
+        "w": 19,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 30,
+          "w": 19,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 16,
+          "w": 6,
+          "ratio": 0.211,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 421.1
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "qing",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 100,
+      "blobs": 1,
+      "maxH": 42,
+      "maxW": 38,
+      "ratio": 0.42,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 42,
+        "w": 38,
+        "ratio": 0.42,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 42,
+          "w": 38,
+          "ratio": 0.42,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 42,
+          "w": 37,
+          "ratio": 0.42,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 38,
+          "w": 24,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 36,
+          "w": 21,
+          "ratio": 0.36,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 19,
+          "w": 21,
+          "ratio": 0.19,
+          "blobs": 3
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 17,
+          "w": 21,
+          "ratio": 0.17,
+          "blobs": 4
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.5,
+        "unitPx": 20,
+        "cityDcalc": 50,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 626.8
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "qing",
+      "viewport": "430x932"
+    },
+    {
+      "cityD": 76,
+      "blobs": 2,
+      "maxH": 30,
+      "maxW": 18,
+      "ratio": 0.395,
+      "best": {
+        "id": 4,
+        "cls": "spear",
+        "h": 30,
+        "w": 18,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 27,
+          "w": 17,
+          "ratio": 0.355,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 26,
+          "w": 16,
+          "ratio": 0.342,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 9,
+          "w": 16,
+          "ratio": 0.118,
+          "blobs": 1
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 280.9
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "qing",
+      "viewport": "430x932"
+    },
+    {
+      "cityD": 84,
+      "blobs": 1,
+      "maxH": 36,
+      "maxW": 32,
+      "ratio": 0.429,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 36,
+        "w": 32,
+        "ratio": 0.429,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 36,
+          "w": 32,
+          "ratio": 0.429,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 36,
+          "w": 32,
+          "ratio": 0.429,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 33,
+          "w": 20,
+          "ratio": 0.393,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 33,
+          "w": 20,
+          "ratio": 0.393,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 31,
+          "w": 18,
+          "ratio": 0.369,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 30,
+          "w": 17,
+          "ratio": 0.357,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.42,
+        "unitPx": 16.8,
+        "cityDcalc": 42,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 490
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "zhe",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 68,
+      "blobs": 2,
+      "maxH": 24,
+      "maxW": 15,
+      "ratio": 0.353,
+      "best": {
+        "id": 1,
+        "cls": "spear",
+        "h": 24,
+        "w": 15,
+        "ratio": 0.353,
+        "blobs": 2
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 24,
+          "w": 15,
+          "ratio": 0.353,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 23,
+          "w": 15,
+          "ratio": 0.338,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.34,
+        "unitPx": 13.6,
+        "cityDcalc": 34,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 339.7
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "zhe",
+      "viewport": "360x640"
+    },
+    {
+      "cityD": 92,
+      "blobs": 1,
+      "maxH": 40,
+      "maxW": 34,
+      "ratio": 0.435,
+      "best": {
+        "id": 2,
+        "cls": "cav",
+        "h": 40,
+        "w": 34,
+        "ratio": 0.435,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 40,
+          "w": 34,
+          "ratio": 0.435,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 35,
+          "w": 22,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 35,
+          "w": 21,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 33,
+          "w": 16,
+          "ratio": 0.359,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 26,
+          "w": 22,
+          "ratio": 0.283,
+          "blobs": 4
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 9,
+          "w": 8,
+          "ratio": 0.098,
+          "blobs": 6
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.46,
+        "unitPx": 18.4,
+        "cityDcalc": 46,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 557.6
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "zhe",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 76,
+      "blobs": 0,
+      "maxH": 30,
+      "maxW": 15,
+      "ratio": 0.395,
+      "best": {
+        "id": 2,
+        "cls": "spear",
+        "h": 30,
+        "w": 15,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 30,
+          "w": 15,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 16,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 0,
+          "w": 0,
+          "ratio": 0,
+          "blobs": 0
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 383.9
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "zhe",
+      "viewport": "390x844"
+    },
+    {
+      "cityD": 96,
+      "blobs": 2,
+      "maxH": 41,
+      "maxW": 36,
+      "ratio": 0.427,
+      "best": {
+        "id": 1,
+        "cls": "cav",
+        "h": 41,
+        "w": 36,
+        "ratio": 0.427,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 41,
+          "w": 36,
+          "ratio": 0.427,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 40,
+          "w": 33,
+          "ratio": 0.417,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 37,
+          "w": 23,
+          "ratio": 0.385,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 34,
+          "w": 20,
+          "ratio": 0.354,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 34,
+          "w": 20,
+          "ratio": 0.354,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 8,
+          "w": 7,
+          "ratio": 0.083,
+          "blobs": 6
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.48,
+        "unitPx": 19.2,
+        "cityDcalc": 48,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 597.6
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "zhe",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 76,
+      "blobs": 1,
+      "maxH": 31,
+      "maxW": 18,
+      "ratio": 0.408,
+      "best": {
+        "id": 1,
+        "cls": "spear",
+        "h": 31,
+        "w": 18,
+        "ratio": 0.408,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 31,
+          "w": 18,
+          "ratio": 0.408,
+          "blobs": 1
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 31,
+          "w": 18,
+          "ratio": 0.408,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 16,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 7,
+          "w": 13,
+          "ratio": 0.092,
+          "blobs": 3
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 466.7
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "zhe",
+      "viewport": "412x915"
+    },
+    {
+      "cityD": 100,
+      "blobs": 1,
+      "maxH": 42,
+      "maxW": 37,
+      "ratio": 0.42,
+      "best": {
+        "id": 2,
+        "cls": "cav",
+        "h": 42,
+        "w": 37,
+        "ratio": 0.42,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 2,
+          "cls": "cav",
+          "h": 42,
+          "w": 37,
+          "ratio": 0.42,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 38,
+          "w": 24,
+          "ratio": 0.38,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "bow",
+          "h": 35,
+          "w": 21,
+          "ratio": 0.35,
+          "blobs": 2
+        },
+        {
+          "id": 5,
+          "cls": "bow",
+          "h": 32,
+          "w": 17,
+          "ratio": 0.32,
+          "blobs": 3
+        },
+        {
+          "id": 1,
+          "cls": "cav",
+          "h": 14,
+          "w": 26,
+          "ratio": 0.14,
+          "blobs": 4
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 11,
+          "w": 12,
+          "ratio": 0.11,
+          "blobs": 6
+        }
+      ],
+      "diag": {
+        "cls": "cav",
+        "unitSize": 0.5,
+        "unitPx": 20,
+        "cityDcalc": 50,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 638.8
+      },
+      "units": 9,
+      "map": "m305",
+      "skin": "zhe",
+      "viewport": "430x932"
+    },
+    {
+      "cityD": 76,
+      "blobs": 1,
+      "maxH": 30,
+      "maxW": 18,
+      "ratio": 0.395,
+      "best": {
+        "id": 1,
+        "cls": "spear",
+        "h": 30,
+        "w": 18,
+        "ratio": 0.395,
+        "blobs": 1
+      },
+      "per": [
+        {
+          "id": 1,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 2,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 5,
+          "cls": "spear",
+          "h": 30,
+          "w": 18,
+          "ratio": 0.395,
+          "blobs": 1
+        },
+        {
+          "id": 3,
+          "cls": "spear",
+          "h": 29,
+          "w": 18,
+          "ratio": 0.382,
+          "blobs": 1
+        },
+        {
+          "id": 4,
+          "cls": "spear",
+          "h": 26,
+          "w": 17,
+          "ratio": 0.342,
+          "blobs": 2
+        },
+        {
+          "id": 6,
+          "cls": "spear",
+          "h": 25,
+          "w": 16,
+          "ratio": 0.329,
+          "blobs": 2
+        }
+      ],
+      "diag": {
+        "cls": "spear",
+        "unitSize": 0.38,
+        "unitPx": 15.2,
+        "cityDcalc": 38,
+        "spriteIsoH": -1000000000,
+        "cell": 2,
+        "unitScreenY": 416.6
+      },
+      "units": 12,
+      "map": "m1304",
+      "skin": "zhe",
+      "viewport": "430x932"
+    }
+  ],
+  "fieldWorst": {
+    "cityD": 92,
+    "blobs": 1,
+    "maxH": 40,
+    "maxW": 34,
+    "ratio": 0.435,
+    "best": {
+      "id": 1,
+      "cls": "cav",
+      "h": 40,
+      "w": 34,
+      "ratio": 0.435,
+      "blobs": 1
+    },
+    "per": [
+      {
+        "id": 1,
+        "cls": "cav",
+        "h": 40,
+        "w": 34,
+        "ratio": 0.435,
+        "blobs": 1
+      },
+      {
+        "id": 2,
+        "cls": "cav",
+        "h": 39,
+        "w": 35,
+        "ratio": 0.424,
+        "blobs": 1
+      },
+      {
+        "id": 3,
+        "cls": "spear",
+        "h": 35,
+        "w": 22,
+        "ratio": 0.38,
+        "blobs": 1
+      },
+      {
+        "id": 4,
+        "cls": "bow",
+        "h": 33,
+        "w": 19,
+        "ratio": 0.359,
+        "blobs": 2
+      },
+      {
+        "id": 5,
+        "cls": "bow",
+        "h": 33,
+        "w": 19,
+        "ratio": 0.359,
+        "blobs": 2
+      },
+      {
+        "id": 6,
+        "cls": "spear",
+        "h": 31,
+        "w": 19,
+        "ratio": 0.337,
+        "blobs": 2
+      }
+    ],
+    "diag": {
+      "cls": "cav",
+      "unitSize": 0.46,
+      "unitPx": 18.4,
+      "cityDcalc": 46,
+      "spriteIsoH": -1000000000,
+      "cell": 2,
+      "unitScreenY": 571.6
+    },
+    "units": 9,
+    "map": "m305",
+    "skin": "mo",
+    "viewport": "390x844"
+  },
+  "gif": [
+    {
+      "name": "01-tutorial",
+      "frame": "390x844",
+      "cityD": 62,
+      "soldierMaxH": 6,
+      "ratio": 0.097,
+      "worst": {
+        "x": 241,
+        "y": 684,
+        "w": 11,
+        "h": 6,
+        "area": 33
+      },
+      "blobs": 3
+    },
+    {
+      "name": "02-city-upgrade",
+      "frame": "390x844",
+      "cityD": 46,
+      "soldierMaxH": 23,
+      "ratio": 0.5,
+      "worst": {
+        "x": 210,
+        "y": 575,
+        "w": 15,
+        "h": 23,
+        "area": 146
+      },
+      "blobs": 11
+    },
+    {
+      "name": "03-surrender-npc",
+      "frame": "390x844",
+      "cityD": 46,
+      "soldierMaxH": 27,
+      "ratio": 0.587,
+      "worst": {
+        "x": 213,
+        "y": 551,
+        "w": 14,
+        "h": 27,
+        "area": 219
+      },
+      "blobs": 14
+    },
+    {
+      "name": "04-spectate-end",
+      "frame": "390x844",
+      "cityD": 46,
+      "soldierMaxH": 18,
+      "ratio": 0.391,
+      "worst": {
+        "x": 49,
+        "y": 238,
+        "w": 13,
+        "h": 18,
+        "area": 88
+      },
+      "blobs": 6
+    }
+  ]
+}

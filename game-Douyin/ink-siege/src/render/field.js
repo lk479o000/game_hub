@@ -15,6 +15,122 @@
   var bgCache = {};
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  /**
+   * 尺寸实测：不再相信「配置里的比例 = 画面上的比例」。
+   *
+   * 兵/塔的绘制函数会超出名义高度（骑兵的枪、马头、脚下墨影），城池又会被层级环、
+   * 人口弧、城名文字撑大，所以配置里写 0.72 并不等于屏幕上 0.72。
+   * 这里用离屏 canvas 把同一个绘制函数单独画一遍，读回不透明像素包围盒，
+   * 得到「兵 size=1 的真实绘制高」「城半径 r 的真实绘制直径」，再反推尺寸。
+   * 结果按皮肤 + 半径缓存，一次战斗只算一次。
+   */
+  var artCache = {};
+  /** 兜底值来自 tools/measure-scale.js 的实测输出（取不到像素时用）。 */
+  var FALLBACK = { unitH1: 41, towerH1: 52, cityK: 1.62 };
+
+  function alphaBox(platform, size, draw) {
+    var cv = platform.createCanvas(size, size);
+    var ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    draw(ctx);
+    ctx.restore();
+    var data;
+    try { data = ctx.getImageData(0, 0, size, size).data; } catch (e) { return null; }
+    if (!data || !data.length) return null;
+    var minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
+        if (data[(y * size + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    return { w: maxX - minX + 1, h: maxY - minY + 1 };
+  }
+
+  function measureArt(platform, skinId) {
+    var key = skinId || 'mo';
+    if (artCache[key]) return artCache[key];
+    var m = { unitH1: 0, unitW1: 0, towerH1: 0, city: {} };
+    var classes = ['spear', 'cav', 'shield', 'bow', 'sword', 'boar', 'ghost', 'beast'];
+    // 走动/挥击会改变剪影高度（马腿摆动、枪尖上挑），所以按多个动画相位取最大值，
+    // 否则「平均相位」量出来的 40px 在战场上会出现 44px 的帧。
+    var phases = [0, 0.13, 0.26, 0.39, 0.52, 0.65, 0.78, 0.91];
+    for (var i = 0; i < classes.length; i++) {
+      for (var ph = 0; ph < phases.length; ph++) {
+        var bb = alphaBox(platform, 128, (function (cls, t, bob) {
+          return function (ctx) {
+            Units.soldier(ctx, {
+              cls: cls, x: 64, y: 100, size: 1, color: '#1b1815',
+              t: t, bob: bob, ratio: 1, engaged: true, moving: true
+            });
+          };
+        })(classes[i], phases[ph], ph * 0.7));
+        if (bb && bb.h > m.unitH1) { m.unitH1 = bb.h; m.unitW1 = Math.max(m.unitW1, bb.w); }
+      }
+    }
+    var tb = alphaBox(platform, 128, function (ctx) {
+      Units.tower(ctx, { x: 64, y: 100, size: 1, color: '#1b1815', t: 0.35, ratio: 1, side: 0 });
+    });
+    if (tb) m.towerH1 = tb.h;
+    if (!m.unitH1) m.unitH1 = FALLBACK.unitH1;
+    if (!m.towerH1) m.towerH1 = FALLBACK.towerH1;
+    artCache[key] = m;
+    return m;
+  }
+
+  /**
+   * 城池「外圈直径」：用空名、0 级、无人口的城单独画一遍量包围盒，
+   * 量到的是 r×1.52 的虚线圈 + 描边，不含城名/角标/层级字母（那些在圈内，不改变外圈大小）。
+   */
+  function cityDrawn(platform, m, r, dense) {
+    var key = r.toFixed(2) + (dense ? 'd' : '');
+    if (m.city[key] !== undefined) return m.city[key];
+    var box = 180;
+    // 固定用 dense 模式量：dense 下不画类型角标与层级字母（那些是贴在圈外的装饰，
+    // 会把包围盒撑大 18%，量出来的「城直径」就不是外圈了）。
+    var bb = alphaBox(platform, box, function (ctx) {
+      Units.city(ctx, {
+        r: r, dense: true, t: 0.4, scale: 1,
+        city: {
+          id: 1, name: '', x: box / 2, y: box / 2, owner: 0, type: 'attack',
+          // cap/hp 置 0：不画驻兵数字与血条文字，量到的是「外圈 + 墨晕」这个可见轮廓
+          tier: 0, maxLevel: 0, pop: 0, need: 1, cap: 0, hp: 0, maxHp: 0
+        }
+      });
+    });
+    var d = bb ? Math.max(bb.w, bb.h) : r * FALLBACK.cityK * 2;
+    m.city[key] = d;
+    return d;
+  }
+
+  /**
+   * 战场尺寸：兵高 = 城池绘制直径 × RULE.unitToCityDrawn，再除以实测的 sprite 溢出系数。
+   * 没有独立最小值：密图把城缩到 9px，兵就跟着等比缩到 4px，不会把人撑大。
+   */
+  function sizesFor(platform, cityRx, dense, skinId) {
+    var m = measureArt(platform, skinId);
+    var cityD = cityDrawn(platform, m, cityRx, dense);
+    var R = Config.RULE;
+    var unitPx = cityD * R.unitToCityDrawn;
+    var towerPx = cityD * R.towerToCityDrawn;
+    var propPx = cityD * R.propToCityDrawn;
+    return {
+      cityD: cityD,
+      unitPx: unitPx, unitSize: unitPx / m.unitH1,
+      towerPx: towerPx, towerSize: towerPx / m.towerH1,
+      propPx: propPx,
+      unitH1: m.unitH1, towerH1: m.towerH1
+    };
+  }
+
   function factionColor(fid) {
     if (fid === 0) return (Pen.palette && Pen.palette().ink) || '#1e1a17';
     if (fid === undefined || fid === null || fid < 0) return (Pen.palette && Pen.palette().neutral) || '#7d7466';
@@ -398,16 +514,16 @@
 
     // 城池
     var cityRx = Math.max(4.5, (sim.cityR || 20) * lay.scale);
+    var denseMap = cityRx < 13;
     /**
-     * 尺寸规范（所有皮肤共用）：兵/塔/道具全部按城池直径换算，
-     * 保证「兵不会比城大」。比例与上下限来自 Config.RULE，见 docs/美术尺寸规范.md。
+     * 尺寸规范（所有皮肤共用）：兵/塔/道具全部按「城池真实绘制直径」换算，
+     * 比例与实测方法见 docs/美术尺寸规范.md 与 tools/measure-scale.js。
      */
-    var spec = Config.RULE;
-    var unitPx = clamp(cityRx * 2 * spec.unitToCity, spec.unitPxMin, spec.unitPxMax);
-    var unitSize = unitPx / 34;
-    var towerPx = clamp(cityRx * 2 * spec.towerToCity, spec.towerPxMin, spec.towerPxMax);
-    var towerSize = towerPx / 46;
-    var propPx = clamp(cityRx * 2 * spec.propToCity, spec.propPxMin, 14);
+    var sz = sizesFor(opts.platform, cityRx, denseMap, (Pen.palette && Pen.palette().id) || 'mo');
+    var unitPx = sz.unitPx;
+    var unitSize = sz.unitSize;
+    var towerSize = sz.towerSize;
+    var propPx = sz.propPx;
     for (var i = 0; i < sim.cities.length; i++) {
       var c = sim.cities[i];
       var p = toScreen(lay, c.x, c.y);
@@ -424,7 +540,7 @@
         },
         r: cityRx,
         scale: lay.scale * 1.2,
-        dense: cityRx < 13,
+        dense: denseMap,
         t: this.time
       });
     }
@@ -474,11 +590,12 @@
       ctx.restore();
     }
 
-    // 兵（按 y 排序）
-    var units = sim.units.slice().sort(function (a, b) { return a.y - b.y; });
+    // 兵（按 y 排序）；opts.hideUnits 只给 tools/measure-scale.js 量像素用
+    var units = opts.hideUnits ? [] : sim.units.slice().sort(function (a, b) { return a.y - b.y; });
     var selected = opts.selectedIds || [];
     for (var u = 0; u < units.length; u++) {
       var un = units[u];
+      if (opts.onlyUnit && un.id !== opts.onlyUnit) continue;
       var up = toScreen(lay, un.x, un.y);
       var ratio = clamp(un.ink / un.maxInk, 0.06, 1);
       var color = factionColor(un.faction);
@@ -489,22 +606,26 @@
         color: color, t: this.time, bob: un.bob,
         moving: !un.engaged, engaged: un.engaged, ratio: ratio
       });
-      // 血条（宽度跟兵高走，别比兵还宽）
-      var bw = Math.max(10, unitPx * 0.6);
+      // 血条：宽、高、离脚的距离全部跟兵高走。
+      // 旧写法固定 4px 偏移 + 2.6px 高，密图里兵只有 18px 时血条把包围盒撑大 37%，
+      // 屏幕上就成了「兵比城大」。现在整块随 unitPx 缩，总高 = 1.15 × unitPx。
+      var bw = Math.max(4, unitPx * 0.5);
+      var bh = Math.max(1.1, unitPx * 0.055);
+      var by = up.y + Math.max(1.8, unitPx * 0.1);
       ctx.save();
       ctx.fillStyle = 'rgba(28,24,20,0.4)';
-      ctx.fillRect(up.x - bw / 2, up.y + 4, bw, 2.6);
+      ctx.fillRect(up.x - bw / 2, by, bw, bh);
       ctx.fillStyle = ratio > 0.5 ? color : '#a5352c';
-      ctx.fillRect(up.x - bw / 2, up.y + 4, bw * ratio, 2.6);
+      ctx.fillRect(up.x - bw / 2, by, bw * ratio, bh);
       ctx.restore();
-      // 选中圈
+      // 选中圈（跟兵高一起缩，密图里不会比城还大）
       if (isSel) {
         ctx.save();
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = '#c8a45c';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = Math.max(0.9, unitPx * 0.07);
         ctx.beginPath();
-        ctx.ellipse(up.x, up.y + 2, 11, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(up.x, up.y + unitPx * 0.05, Math.max(3.5, unitPx * 0.34), Math.max(1.6, unitPx * 0.13), 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -512,9 +633,9 @@
         ctx.save();
         ctx.globalAlpha = 0.45;
         ctx.strokeStyle = '#c8a45c';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = Math.max(0.9, unitPx * 0.06);
         ctx.beginPath();
-        ctx.arc(up.x, up.y - 12, 14 * lay.scale * 1.6, 0, Math.PI * 2);
+        ctx.arc(up.x, up.y - unitPx * 0.5, Math.max(4, unitPx * 0.45), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -632,6 +753,11 @@
     toScreen: toScreen,
     toWorld: toWorld,
     inField: inField,
-    buildBackground: buildBackground
+    buildBackground: buildBackground,
+    /** 供 tools/measure-scale.js 复核：返回与 draw() 完全一致的实测尺寸。 */
+    sizesFor: sizesFor,
+    measureArt: measureArt,
+    cityDrawn: cityDrawn,
+    scaleTrace: function () { return { art: artCache, fallback: FALLBACK }; }
   };
 }));

@@ -161,6 +161,21 @@ function gif(dir, name) {
   return out;
 }
 
+/**
+ * 采集旁车：写下当前帧的城池屏幕坐标与「外圈直径」（CSS px）。
+ * GIF 抽帧测量（tools/measure-scale.js 模式 B）用它把城盘里的墨块排除掉，
+ * 剩下的墨块才是兵，才能在不看代码的情况下量出「兵 / 城」的真实比值。
+ */
+async function writeMeta(name) {
+  var meta = await evaluate('(function(){var a=window.__IS_APP__;var b=a.battle;if(!b)return null;' +
+    'var f=a.hudLay().field;var r=Math.max(4.5,b.cityR*f.scale);' +
+    'var sz=window.InkSiege.Field.sizesFor(a.platform,r,r<13,a.artStyleId);' +
+    'var cs=b.cities.map(function(c){return {x:+(f.ox+c.x*f.scale).toFixed(1),' +
+    'y:+(f.oy+c.y*f.scale).toFixed(1),d:+sz.cityD.toFixed(1)};});' +
+    'return {vw:a.w,vh:a.h,cities:cs,field:{x:(f.ox||f.x||0),y:(f.oy||f.y||0),w:f.w,h:f.h}};})()');
+  if (meta) fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify(meta));
+}
+
 (async function main() {
   fs.mkdirSync(TMP, { recursive: true });
   await startServer();
@@ -189,6 +204,7 @@ function gif(dir, name) {
   var gskip = await evaluate('(function(){var r=window.InkSiege.Guide.skipRect(window.__IS_APP__.w,window.__IS_APP__.h,24);' +
     'return {x:r.x+r.w/2,y:r.y+r.h/2};})()');
   await record(d1, 1000, 300, async function () { await tap(gskip.x, gskip.y); });
+  await writeMeta('01-tutorial');
   gif(d1, '01-tutorial');
 
   /* 2. 城池升级：人口满自动升（层级圈 + 人口条清零 + 飘字） */
@@ -204,6 +220,7 @@ function gif(dir, name) {
       'for(var i=0;i<sim.cities.length;i++){var c=sim.cities[i];if(c.owner===0){' +
       'sim.addPop(c,' + 'window.InkSiege.Config.RULE.popNeed[0]' + ',0);return true;}}return false;})()');
   });
+  await writeMeta('02-city-upgrade');
   gif(d2, '02-city-upgrade');
 
   /* 3. 投降 → 无主 NPC 城 */
@@ -213,6 +230,7 @@ function gif(dir, name) {
   await evaluate('(function(){var a=window.__IS_APP__;a.levelId=6;a.mapId="";a.beginBattle();return true;})()');
   await record(d3, 900);
   await record(d3, 3400, 150, async function () { await evaluate('window.__IS_APP__.doSurrender()'); });
+  await writeMeta('03-surrender-npc');
   gif(d3, '03-surrender-npc');
 
   /* 4. 观战 → 剩余玩家全灭立即收尾 */
@@ -225,6 +243,7 @@ function gif(dir, name) {
   await record(d4, 2400, 600, async function () {
     await evaluate('(function(){var a=window.__IS_APP__;var s=a.battle;for(var f=1;f<s.factions.length;f++)s.factions[f].alive=false;return true;})()');
   });
+  await writeMeta('04-spectate-end');
   gif(d4, '04-spectate-end');
 
   console.log('\nGIF 目录：' + OUT);

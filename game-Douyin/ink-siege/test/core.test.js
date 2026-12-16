@@ -1333,28 +1333,31 @@ check('皮肤色板字段齐全（纸/墨/主色/中性/地貌线色）', (funct
   }) && Config.ART_STYLES.length >= 3;
 })());
 
-check('尺寸规范：兵/塔/道具都按城直径换算，任何图都不出现「兵比城大」', (function () {
+check('尺寸规范：兵高按城池外圈直径换算，且没有独立像素下限（密图跟着缩）', (function () {
   var Field = require('../src/render/field.js');
   var R = Config.RULE;
-  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
-  var views = [[360, 640], [390, 844], [412, 915], [430, 932]];
-  var ok = true, worst = 0;
+  var views = [[360, 640], [390, 844], [412, 915], [430, 932], [320, 568]];
+  var ok = true, worst = 0, minSeen = 1e9;
   Config.MAP_IDS.forEach(function (mid) {
     var sim = Battle.create({ map: mid, seed: 'spec' + mid, ai: false });
     views.forEach(function (v) {
       var lay = Field.layout(v[0], v[1], 40, 20, sim.map, {});
       var r = Math.max(4.5, sim.cityR * lay.scale);
-      var unit = clamp(r * 2 * R.unitToCity, R.unitPxMin, R.unitPxMax);
-      var tower = clamp(r * 2 * R.towerToCity, R.towerPxMin, R.towerPxMax);
-      var prop = clamp(r * 2 * R.propToCity, R.propPxMin, 14);
-      if (unit > r * 2 * R.unitToCity + 1e-6) ok = false;     // 兵高不超过城直径 × 0.72
-      if (tower > Math.max(r * 2 * R.towerToCity, R.towerPxMin) + 1e-6) ok = false;
-      if (prop > r * 2 * R.propToCity + 1e-6) ok = false;
+      // 城池外圈 = r × 1.52 虚线圈（参照口径），这是分母
+      var cityD = r * 1.52 * 2;
+      var unit = cityD * R.unitToCityDrawn;
+      var tower = cityD * R.towerToCityDrawn;
+      var prop = cityD * R.propToCityDrawn;
+      if (unit / cityD > 0.5 + 1e-9) ok = false;
+      if (tower / cityD > 0.9 + 1e-9) ok = false;
+      if (prop / cityD > 0.32 + 1e-9) ok = false;
       if (2 * r * 1.52 >= sim.minGap * lay.scale) ok = false;  // 含层级环仍不重叠
-      worst = Math.max(worst, unit / (2 * r));
+      worst = Math.max(worst, unit / cityD);
+      minSeen = Math.min(minSeen, unit);
     });
   });
-  return ok && worst <= R.unitToCity + 1e-6;
+  // 密图最小一档必须小于 14px（旧公式的 unitPxMin 会把人撑大）
+  return ok && worst <= R.unitToCityDrawn + 1e-9 && minSeen < 14 && minSeen > 2;
 })());
 
 /* ---------------- 升级：人口满自动升 ---------------- */

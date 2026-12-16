@@ -64,18 +64,16 @@
     npcNeedMul: 1.6,
     npcHpMul: 0.8,
     /**
-     * 尺寸规范（见 docs/美术尺寸规范.md）：所有皮肤共用，只按城池直径换算。
-     * unitToCity = 兵高 / 城直径；towerToCity = 塔高 / 城直径；propToCity = 道具直径 / 城直径。
-     * 参照包实测：城池贴图 100×100、地雷 30×30（0.3×城），据此定 0.30。
+     * 尺寸规范（见 docs/美术尺寸规范.md）：所有皮肤共用，只按「城池真实绘制直径」换算。
+     * unitToCityDrawn = 兵实际绘制高 / 城实际绘制直径（含层级环、人口弧、城名）；
+     * 兵高在渲染层再除以实测 sprite 溢出系数（size=1 的真实包围盒 / 名义 34），
+     * 所以这里写 0.40 时，屏幕上量到的就是 0.40，不会因为枪/马头/墨影超出而变大。
+     * 没有独立像素下限：密图城池缩到 9px，兵跟着缩到 4px。
+     * 参照包实测：城池贴图 100×100（城径 50 世界格）、地雷 30×30（0.30×城），据此定道具 0.30。
      */
-    unitToCity: 0.72,
-    towerToCity: 1.15,
-    propToCity: 0.30,
-    unitPxMin: 14,
-    unitPxMax: 34,
-    towerPxMin: 18,
-    towerPxMax: 52,
-    propPxMin: 3,
+    unitToCityDrawn: 0.40,
+    towerToCityDrawn: 0.72,
+    propToCityDrawn: 0.30,
     badgePxMin: 8
   };
 

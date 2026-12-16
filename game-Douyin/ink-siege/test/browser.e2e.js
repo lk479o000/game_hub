@@ -602,6 +602,30 @@ function pixelStats() {
         await screenshot('12-size-' + S.w + 'x' + S.h + '-' + mapId);
       }
     }
+    /* 像素复核：不比对配置值，直接把兵按战场实际 size 画到离屏 canvas，量包围盒。
+     * 分母是城池外圈（r×1.52 虚线圈 + 描边）的真实像素直径。三套皮肤都过一遍。 */
+    var pxm = await evaluate('(function(){' +
+      'var IS=window.InkSiege,F=IS.Field,U=IS.Units,C=IS.Config;' +
+      'function canvas(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c;}' +
+      'var plat={createCanvas:canvas};var out={};' +
+      'function box(draw,size){var cv=canvas(size,size);var ctx=cv.getContext("2d");' +
+      'ctx.clearRect(0,0,size,size);ctx.save();draw(ctx);ctx.restore();' +
+      'var d=ctx.getImageData(0,0,size,size).data;var mnY=1e9,mxY=-1,mnX=1e9,mxX=-1;' +
+      'for(var y=0;y<size;y++)for(var x=0;x<size;x++){if(d[(y*size+x)*4+3]>8){if(y<mnY)mnY=y;if(y>mxY)mxY=y;if(x<mnX)mnX=x;if(x>mxX)mxX=x;}}' +
+      'return mxY<0?{w:0,h:0}:{w:mxX-mnX+1,h:mxY-mnY+1};}' +
+      'var skins=C.ART_STYLES.map(function(s){return s.id;});' +
+      'for(var i=0;i<skins.length;i++){window.__IS_APP__.applyArtStyle(skins[i],true);' +
+      'var f=window.__IS_APP__.hudLay().field;var sim=window.__IS_APP__.battle;' +
+      'var r=Math.max(4.5,sim.cityR*f.scale);var sz=F.sizesFor(plat,r,r<13,skins[i]);' +
+      'var bb=box(function(ctx){U.soldier(ctx,{cls:"cav",x:120,y:170,size:sz.unitSize,color:"#1b1815",t:0.35,ratio:1,engaged:true,moving:true});},240);' +
+      'out[skins[i]]={cityD:+sz.cityD.toFixed(2),unitPx:+sz.unitPx.toFixed(2),drawnH:bb.h,' +
+      'ratio:+(bb.h/sz.cityD).toFixed(3),unitSize:+sz.unitSize.toFixed(3)};}' +
+      'window.__IS_APP__.applyArtStyle("mo",true);return out;})()');
+    Object.keys(pxm).forEach(function (skin) {
+      var q = pxm[skin];
+      check('[' + S.w + '×' + S.h + '] 像素实测：兵包围盒 ≤ 城直径 × 0.5（' + skin + ' ' + q.ratio + '）',
+        q.drawnH > 0 && q.ratio <= 0.5 && Math.abs(q.drawnH - q.unitPx) <= 1.5, q);
+    });
   }
   // 320×568 这类超小屏上，最密的图才会触发「整图放大 + 拖视野」
   await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
