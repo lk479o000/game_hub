@@ -105,7 +105,8 @@ test('配置文件合法（game.json / project.config.json）', function () {
   var pc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'project.config.json'), 'utf8'));
   assert.strictEqual(gj.deviceOrientation, 'portrait');
   assert.strictEqual(pc.compileType, 'game');
-  assert.ok(/^tt0+/.test(pc.appid), 'appid 为占位值');
+  // 本地调试用值：testAppId（用户指定）；同时兼容历史占位 tt0000000000000000
+  assert.ok(pc.appid === 'testAppId' || /^tt0+/.test(pc.appid), 'appid 应为 testAppId 或占位值');
 });
 
 test('入口注入调试句柄，标题页可渲染', function () {

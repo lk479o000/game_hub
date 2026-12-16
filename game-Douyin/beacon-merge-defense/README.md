@@ -1117,7 +1117,7 @@ E2E 由 39 项增加到 **53 项**，新增 4 尺寸 × 3 断言（可视区 / �
 beacon-merge-defense/
 ├── game.js                 # 抖音小游戏入口（也是 Node 冒烟测试入口）
 ├── game.json               # 竖屏配置
-├── project.config.json     # appid 占位 tt0000000000000000
+├── project.config.json     # appid 本地调试值 testAppId
 ├── index.html              # 浏览器预览（无构建，按顺序加载脚本）
 ├── src/
 │   ├── core/               # 纯规则层，无 canvas / tt 依赖
@@ -1161,7 +1161,7 @@ npm install && npm run test:e2e
 npm run media
 ```
 
-抖音端：用抖音开发者工具导入本目录，把 `project.config.json` 的 `appid` 换成自己的小游戏 appid 即可运行；入口 `game.js` 走 `src/platform.js` 的 tt 分支（`tt.createCanvas` / `tt.onTouchStart` / `tt.getStorageSync` / `tt.vibrateShort`）。
+抖音端：用抖音开发者工具导入本目录，`project.config.json` 的 `appid` 现为本地调试用值 `testAppId`（用户指定），上传前换成自己的小游戏 appid 即可运行；入口 `game.js` 走 `src/platform.js` 的 tt 分支（`tt.createCanvas` / `tt.onTouchStart` / `tt.getStorageSync` / `tt.vibrateShort`）。
 
 ---
 
@@ -1206,7 +1206,7 @@ npm run media
 2. **局外养成未实现**：参考的神秘商人（随机道具/装备槽/主动被动）、武器掉落（白绿蓝紫金）、每日地图轮换、省榜均未做；只保留本地纪录与局内三路升级。
 3. **变现是 Mock**：广告按钮只改本地数值，没有 `tt.createRewardedVideoAd`；也没有任何支付入口。
 4. **音频**：音效是 WebAudio 实时合成，抖音端若基础库不提供 `AudioContext` 会静默降级（游戏可玩但无声），未接 `tt.createInnerAudioContext` 音频文件。
-5. **appid 占位**：`project.config.json` 内为 `tt0000000000000000`，需替换；未在真机/抖音 IDE 内实测（本环境无抖音开发者工具）。
+5. **appid 为本地调试值**：`project.config.json` 内为 `testAppId`（本地调试用，用户指定），上线前需替换；未在真机/抖音 IDE 内实测（本环境无抖音开发者工具）。
 6. **棋盘差异**：参考为 8 列，本作 7 列（触控热区更大）；起始只解锁 2 列。审计数据表明 14 格对当前经济已经完全够用（30s 只站 4.1 兵），铲子更多是「扩张仪式感」。
 7. **5 阶仍是长期目标**：一局约 19 次抽卡，5 阶需要 8 张同兵种 2 阶；§0.10 的 64 局里 27 局能摸到 5 阶（4 阶 64/64）。不打算再送高阶牌，靠稀有度提纯与「只合不铺」的取舍来拉开差距。
 8. **性能**：Canvas 2D 单线程，粒子上限 240，低端机建议锁 30fps（当前按 rAF 60fps 渲染）。帧动画只多画几条笔触，E2E 单帧 p50 0.6ms / p95 1.6ms。

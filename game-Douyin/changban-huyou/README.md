@@ -618,7 +618,7 @@ python3 -m http.server 8090
 ### 抖音小游戏
 
 1. 用抖音开发者工具「导入项目」选择本目录。
-2. `project.config.json` 中 `appid` 为占位符 `tt0000000000000000`，请替换为自己的小游戏 appid。
+2. `project.config.json` 中 `appid` 为本地调试用值 `testAppId`（用户指定），正式上传前请替换为自己的小游戏 appid。
 3. 入口为 `game.js`，`game.json` 已固定竖屏、隐藏状态栏。
 4. CommonJS + Canvas 2D，无构建步骤、无外部资源文件。
 5. **工程根目录就是 `miniprogramRoot`**：开发者工具会把根目录下的脚本一起编译，所以 `project.config.json` 里用 `packOptions.ignore` 排除了 `tests/`、`scripts/`、`node_modules/` 等 Node 专用目录；改目录结构后跑一次 `npm run check:pack` 再导入。
@@ -1149,7 +1149,7 @@ node scripts/bot-report.mjs             # 3 路线 × 16 种子（normal + hard�
 
 ## 已知限制
 
-- `project.config.json` 的 appid 为占位符，**未在抖音开发者工具/真机验证**。
+- `project.config.json` 的 appid 为本地调试用值 `testAppId`，**未在抖音开发者工具/真机验证**。
 - 抖音端音频用 `InnerAudioContext` 播放 base64 WAV，部分基础库可能静音。
 - 单关 6 波，没有局外养成、排行榜、真实广告、支付、云存档。
 - 汉字特效只覆盖 `idle/selected/attack/hit/death`；`merge`/`skill` 仍复用兵营选中与 `fx.js` 的旧特效，没有单独的状态。

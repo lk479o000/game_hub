@@ -33,16 +33,16 @@ src/ads/
 
 已在以下文件写入：
 
-- `project.config.json`
-- `project.tt.json`
+- `project.config.json`（当前值 `testAppId`，本地调试用值）
+- `project.tt.json`（Taro 时期的旧工程文件，现已不使用）
 
 ```json
 {
-  "appid": "tta0d4d6693ea446b302"
+  "appid": "testAppId"
 }
 ```
 
-> 后续如更换主体/应用，只需同步修改上述两个文件的 `appid`，并在抖音开放平台重新创建广告位。
+> 当前 `project.config.json` 的 `appid` 已统一为本地调试用值 `testAppId`（用户指定的临时值）；历史正式应用 ID `tta0d4d6693ea446b302` 仅作记录，正式上传前需改回，并在抖音开放平台重新创建广告位。
 
 ### 3.2 广告位 ID
 

@@ -184,7 +184,7 @@
 ink-siege/
 ├── index.html              浏览器入口（直接打开即可玩）
 ├── game.js                 抖音小游戏入口（CommonJS，可被 Node 直接 require）
-├── game.json / project.config.json   compileType: game，appid tt0000000000000000
+├── game.json / project.config.json   compileType: game，appid testAppId（本地调试值）
 ├── src/
 │   ├── platform.js         tt / 浏览器适配（canvas、安全区、指针、存储、帧循环）
 │   ├── audio.js            程序化音效（WebAudio 实时合成 + tt 播 WAV）
@@ -220,7 +220,7 @@ python3 -m http.server 8158
 # 浏览器打开 http://127.0.0.1:8158/index.html
 ```
 
-抖音开发者工具：以「小游戏」项目导入本目录（含 `game.json`），AppID 用 `tt0000000000000000`。
+抖音开发者工具：以「小游戏」项目导入本目录（含 `game.json`），AppID 用 `testAppId`（本地调试用值，用户指定）。
 
 ```bash
 npm test          # 核心单测 + tt 冒烟

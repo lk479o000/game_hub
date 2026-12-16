@@ -5,7 +5,7 @@
 本轮在 15 关战役与广告/留存之上做了一轮**全流程自查 + 三处弱项修补**：新手 3 步任务（前 60 秒即时目标与金币）、升级面板推荐与购买力进度、连击 10/25/50 里程碑横幅、8/16/24/32/45 星「星途」长线奖励，并修正 Boss 关自动掌被小怪分散火力的问题。存档升到 v4。
 
 - 浏览器入口：`index.html`（原生 JS + Canvas，无构建步骤）
-- 抖音小游戏入口：`game.js` / `game.json` / `project.config.json`（`compileType: "game"`，占位 AppID `tt0000000000000000`）
+- 抖音小游戏入口：`game.js` / `game.json` / `project.config.json`（`compileType: "game"`，本地调试 AppID `testAppId`）
 - 独立目录：`game-Douyin/slap-storm/`，不依赖也不修改其它游戏
 
 ## 1. 怎么玩
@@ -333,7 +333,7 @@ python3 -m http.server 8136
 
 ### 抖音开发者工具
 
-用「小游戏」项目直接导入 `game-Douyin/slap-storm/`（含 `game.json` 的目录）。项目为 CommonJS + Canvas 2D，基础库 3.5.0，无 npm 依赖、无构建步骤。`project.config.json` 中 AppID 为占位值，上传前替换。音效走 `assets/audio/` 下的本地 WAV。
+用「小游戏」项目直接导入 `game-Douyin/slap-storm/`（含 `game.json` 的目录）。项目为 CommonJS + Canvas 2D，基础库 3.5.0，无 npm 依赖、无构建步骤。`project.config.json` 中 AppID 为本地调试用值 `testAppId`（用户指定），上传前替换。音效走 `assets/audio/` 下的本地 WAV。
 
 ### 测试
 
@@ -388,7 +388,7 @@ slap-storm/
 ├── index.html              # 浏览器入口，按顺序加载模块
 ├── game.js                 # 抖音小游戏入口（CommonJS）
 ├── game.json               # 竖屏 / 状态栏配置
-├── project.config.json     # compileType: game，占位 AppID
+├── project.config.json     # compileType: game，AppID testAppId（本地调试值）
 ├── assets/audio/           # tt 本地音效（6 个 WAV，共 92KB）
 ├── src/
 │   ├── core/
@@ -453,7 +453,7 @@ slap-storm/
 
 ## 15. 已知限制
 
-1. **未在真机 / 真实抖音客户端验证**：tt 相关结论来自 mock 冒烟，`project.config.json` 为占位 AppID；真机需重新校准安全区、字重、触控与音频音量。
+1. **未在真机 / 真实抖音客户端验证**：tt 相关结论来自 mock 冒烟，`project.config.json` 为本地调试值 `testAppId`；真机需重新校准安全区、字重、触控与音频音量。
 2. **音效为合成/程序生成**：浏览器端是 WebAudio 实时合成，tt 端是脚本生成的短 WAV；音色偏「电子」，不是录制素材。
 3. **广告只在 Mock 下完整验证**：真实广告位 ID 为占位值，未在抖音后台创建 / 联调；`isEnded` 发奖逻辑有单测，但填充率、eCPM、审核与真机拉起仍需上线前验证。
 4. **DPR 上限为 2**：高分屏按 2 倍后备分辨率渲染以控制开销，极限细腻度不如原生 3 倍。
