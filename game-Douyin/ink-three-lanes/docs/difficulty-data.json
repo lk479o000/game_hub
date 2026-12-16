@@ -1,6 +1,6 @@
 {
-  "seeds": 60,
-  "generatedAt": "2026-12-16T18:30:25.251Z",
+  "seeds": 240,
+  "generatedAt": "2026-12-16T20:04:00.059Z",
   "rows": [
     {
       "id": 1,
@@ -18,9 +18,9 @@
         0.95,
         1
       ],
-      "winRate": 0.967,
+      "winRate": 0.958,
       "avgReach": 4,
-      "avgTime": 66.8
+      "avgTime": 67.3
     },
     {
       "id": 2,
@@ -38,9 +38,9 @@
         0.95,
         1
       ],
-      "winRate": 0.967,
+      "winRate": 0.975,
       "avgReach": 5,
-      "avgTime": 83.4
+      "avgTime": 82.9
     },
     {
       "id": 3,
@@ -60,7 +60,7 @@
       ],
       "winRate": 0.983,
       "avgReach": 6,
-      "avgTime": 98.6
+      "avgTime": 98.4
     },
     {
       "id": 4,
@@ -78,9 +78,9 @@
         0.95,
         1
       ],
-      "winRate": 1,
+      "winRate": 0.996,
       "avgReach": 7,
-      "avgTime": 115.2
+      "avgTime": 114.9
     },
     {
       "id": 5,
@@ -98,9 +98,9 @@
         0.95,
         1
       ],
-      "winRate": 0.983,
+      "winRate": 0.996,
       "avgReach": 8,
-      "avgTime": 130.5
+      "avgTime": 130.7
     },
     {
       "id": 6,
@@ -118,9 +118,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.917,
-      "avgReach": 5,
-      "avgTime": 82.3
+      "winRate": 0.892,
+      "avgReach": 4.9,
+      "avgTime": 81.4
     },
     {
       "id": 7,
@@ -138,9 +138,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.933,
-      "avgReach": 6,
-      "avgTime": 97.4
+      "winRate": 0.921,
+      "avgReach": 5.9,
+      "avgTime": 97
     },
     {
       "id": 8,
@@ -158,9 +158,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.917,
-      "avgReach": 6.8,
-      "avgTime": 111.6
+      "winRate": 0.933,
+      "avgReach": 6.9,
+      "avgTime": 112.8
     },
     {
       "id": 9,
@@ -178,9 +178,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.9,
-      "avgReach": 7.8,
-      "avgTime": 126.9
+      "winRate": 0.929,
+      "avgReach": 7.7,
+      "avgTime": 125
     },
     {
       "id": 10,
@@ -198,9 +198,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.95,
-      "avgReach": 8.9,
-      "avgTime": 145.3
+      "winRate": 0.938,
+      "avgReach": 8.8,
+      "avgTime": 144.1
     },
     {
       "id": 11,
@@ -218,9 +218,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.883,
-      "avgReach": 4.8,
-      "avgTime": 79.7
+      "winRate": 0.863,
+      "avgReach": 4.9,
+      "avgTime": 79.9
     },
     {
       "id": 12,
@@ -238,9 +238,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.817,
+      "winRate": 0.846,
       "avgReach": 6.6,
-      "avgTime": 106.5
+      "avgTime": 107.6
     },
     {
       "id": 13,
@@ -258,9 +258,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.683,
-      "avgReach": 6.8,
-      "avgTime": 110.4
+      "winRate": 0.871,
+      "avgReach": 7.6,
+      "avgTime": 123.8
     },
     {
       "id": 14,
@@ -278,9 +278,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.85,
+      "winRate": 0.854,
       "avgReach": 8.4,
-      "avgTime": 137.4
+      "avgTime": 137.8
     },
     {
       "id": 15,
@@ -298,9 +298,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.917,
-      "avgReach": 9.7,
-      "avgTime": 158.1
+      "winRate": 0.875,
+      "avgReach": 9.4,
+      "avgTime": 153.9
     },
     {
       "id": 16,
@@ -318,9 +318,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.717,
+      "winRate": 0.754,
       "avgReach": 5.5,
-      "avgTime": 88.1
+      "avgTime": 87.5
     },
     {
       "id": 17,
@@ -338,9 +338,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.717,
-      "avgReach": 6.2,
-      "avgTime": 98.6
+      "winRate": 0.742,
+      "avgReach": 6.3,
+      "avgTime": 100.8
     },
     {
       "id": 18,
@@ -358,9 +358,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.7,
-      "avgReach": 7.8,
-      "avgTime": 125.7
+      "winRate": 0.767,
+      "avgReach": 7.9,
+      "avgTime": 127.3
     },
     {
       "id": 19,
@@ -378,9 +378,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.7,
-      "avgReach": 8.7,
-      "avgTime": 141.5
+      "winRate": 0.767,
+      "avgReach": 8.8,
+      "avgTime": 144
     },
     {
       "id": 20,
@@ -398,9 +398,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.767,
-      "avgReach": 10,
-      "avgTime": 166.3
+      "winRate": 0.771,
+      "avgReach": 9.9,
+      "avgTime": 164.7
     },
     {
       "id": 21,
@@ -418,9 +418,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.617,
-      "avgReach": 4.9,
-      "avgTime": 76.9
+      "winRate": 0.604,
+      "avgReach": 4.8,
+      "avgTime": 75
     },
     {
       "id": 22,
@@ -438,9 +438,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.65,
-      "avgReach": 6.3,
-      "avgTime": 100.8
+      "winRate": 0.608,
+      "avgReach": 6.2,
+      "avgTime": 98.6
     },
     {
       "id": 23,
@@ -458,9 +458,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.65,
+      "winRate": 0.621,
       "avgReach": 7.8,
-      "avgTime": 128
+      "avgTime": 126.4
     },
     {
       "id": 24,
@@ -478,9 +478,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.583,
-      "avgReach": 8.7,
-      "avgTime": 141.5
+      "winRate": 0.613,
+      "avgReach": 8.9,
+      "avgTime": 146
     },
     {
       "id": 25,
@@ -500,7 +500,7 @@
       ],
       "winRate": 0.633,
       "avgReach": 10.1,
-      "avgTime": 165.5
+      "avgTime": 166.1
     },
     {
       "id": 26,
@@ -518,9 +518,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.367,
-      "avgReach": 4.7,
-      "avgTime": 71.2
+      "winRate": 0.438,
+      "avgReach": 4.6,
+      "avgTime": 70.2
     },
     {
       "id": 27,
@@ -538,9 +538,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.5,
-      "avgReach": 6.3,
-      "avgTime": 99.1
+      "winRate": 0.45,
+      "avgReach": 5.9,
+      "avgTime": 92.7
     },
     {
       "id": 28,
@@ -558,9 +558,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.417,
+      "winRate": 0.454,
       "avgReach": 7.7,
-      "avgTime": 124.6
+      "avgTime": 123.7
     },
     {
       "id": 29,
@@ -578,9 +578,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.467,
-      "avgReach": 9.1,
-      "avgTime": 148.6
+      "winRate": 0.47,
+      "avgReach": 9.3,
+      "avgTime": 152.5
     },
     {
       "id": 30,
@@ -598,9 +598,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.367,
-      "avgReach": 12,
-      "avgTime": 200.9
+      "winRate": 0.483,
+      "avgReach": 12.5,
+      "avgTime": 210.9
     },
     {
       "id": 31,
@@ -618,9 +618,9 @@
         0.36,
         0.46
       ],
-      "winRate": 0.467,
-      "avgReach": 4.3,
-      "avgTime": 67.7
+      "winRate": 0.371,
+      "avgReach": 4,
+      "avgTime": 61.6
     },
     {
       "id": 32,
@@ -638,9 +638,9 @@
         0.36,
         0.46
       ],
-      "winRate": 0.417,
-      "avgReach": 4.7,
-      "avgTime": 72.5
+      "winRate": 0.392,
+      "avgReach": 4.6,
+      "avgTime": 70.7
     },
     {
       "id": 33,
@@ -658,9 +658,9 @@
         0.36,
         0.46
       ],
-      "winRate": 0.267,
-      "avgReach": 4.9,
-      "avgTime": 75.7
+      "winRate": 0.417,
+      "avgReach": 5.4,
+      "avgTime": 84.9
     },
     {
       "id": 34,
@@ -678,9 +678,9 @@
         0.36,
         0.46
       ],
-      "winRate": 0.317,
-      "avgReach": 6,
-      "avgTime": 93
+      "winRate": 0.425,
+      "avgReach": 6.1,
+      "avgTime": 96.3
     },
     {
       "id": 35,
@@ -698,9 +698,9 @@
         0.36,
         0.46
       ],
-      "winRate": 0.35,
-      "avgReach": 9.1,
-      "avgTime": 145.7
+      "winRate": 0.442,
+      "avgReach": 9.3,
+      "avgTime": 151.8
     },
     {
       "id": 36,
@@ -718,9 +718,9 @@
         0.34,
         0.44
       ],
-      "winRate": 0.383,
-      "avgReach": 4,
-      "avgTime": 60.2
+      "winRate": 0.362,
+      "avgReach": 4.1,
+      "avgTime": 62.5
     },
     {
       "id": 37,
@@ -738,9 +738,9 @@
         0.34,
         0.44
       ],
-      "winRate": 0.4,
-      "avgReach": 5,
-      "avgTime": 79.2
+      "winRate": 0.367,
+      "avgReach": 5.4,
+      "avgTime": 84.9
     },
     {
       "id": 38,
@@ -758,9 +758,9 @@
         0.34,
         0.44
       ],
-      "winRate": 0.467,
-      "avgReach": 6,
-      "avgTime": 96.2
+      "winRate": 0.379,
+      "avgReach": 5.9,
+      "avgTime": 93.2
     },
     {
       "id": 39,
@@ -778,9 +778,9 @@
         0.34,
         0.44
       ],
-      "winRate": 0.533,
-      "avgReach": 7.7,
-      "avgTime": 125
+      "winRate": 0.4,
+      "avgReach": 6.9,
+      "avgTime": 112.1
     },
     {
       "id": 40,
@@ -798,9 +798,9 @@
         0.34,
         0.44
       ],
-      "winRate": 0.55,
-      "avgReach": 12.2,
-      "avgTime": 204.2
+      "winRate": 0.421,
+      "avgReach": 11,
+      "avgTime": 183.6
     },
     {
       "id": 41,
@@ -818,9 +818,9 @@
         0.33,
         0.43
       ],
-      "winRate": 0.433,
-      "avgReach": 4.3,
-      "avgTime": 69.2
+      "winRate": 0.367,
+      "avgReach": 4.2,
+      "avgTime": 64.8
     },
     {
       "id": 42,
@@ -838,8 +838,8 @@
         0.33,
         0.43
       ],
-      "winRate": 0.317,
-      "avgReach": 4.6,
+      "winRate": 0.371,
+      "avgReach": 4.7,
       "avgTime": 72.4
     },
     {
@@ -858,9 +858,9 @@
         0.33,
         0.43
       ],
-      "winRate": 0.35,
+      "winRate": 0.392,
       "avgReach": 5.3,
-      "avgTime": 82.8
+      "avgTime": 84.1
     },
     {
       "id": 44,
@@ -878,9 +878,9 @@
         0.33,
         0.43
       ],
-      "winRate": 0.317,
-      "avgReach": 6,
-      "avgTime": 94.5
+      "winRate": 0.404,
+      "avgReach": 6.4,
+      "avgTime": 102.5
     },
     {
       "id": 45,
@@ -898,9 +898,9 @@
         0.33,
         0.43
       ],
-      "winRate": 0.35,
-      "avgReach": 10.1,
-      "avgTime": 164.7
+      "winRate": 0.421,
+      "avgReach": 10.5,
+      "avgTime": 170.6
     },
     {
       "id": 46,
@@ -918,9 +918,9 @@
         0.31,
         0.41
       ],
-      "winRate": 0.317,
-      "avgReach": 4.3,
-      "avgTime": 66.4
+      "winRate": 0.338,
+      "avgReach": 4.5,
+      "avgTime": 69.8
     },
     {
       "id": 47,
@@ -938,9 +938,9 @@
         0.31,
         0.41
       ],
-      "winRate": 0.317,
-      "avgReach": 5.2,
-      "avgTime": 78.8
+      "winRate": 0.338,
+      "avgReach": 5.1,
+      "avgTime": 77.7
     },
     {
       "id": 48,
@@ -958,9 +958,9 @@
         0.31,
         0.41
       ],
-      "winRate": 0.367,
-      "avgReach": 5.8,
-      "avgTime": 90.7
+      "winRate": 0.375,
+      "avgReach": 6.1,
+      "avgTime": 95
     },
     {
       "id": 49,
@@ -978,9 +978,9 @@
         0.31,
         0.41
       ],
-      "winRate": 0.483,
-      "avgReach": 7.5,
-      "avgTime": 119.6
+      "winRate": 0.367,
+      "avgReach": 6.9,
+      "avgTime": 109.2
     },
     {
       "id": 50,
@@ -998,9 +998,9 @@
         0.31,
         0.41
       ],
-      "winRate": 0.55,
-      "avgReach": 10.3,
-      "avgTime": 167.8
+      "winRate": 0.4,
+      "avgReach": 9.8,
+      "avgTime": 158
     },
     {
       "id": 51,
@@ -1018,9 +1018,9 @@
         0.3,
         0.4
       ],
-      "winRate": 0.35,
-      "avgReach": 4.8,
-      "avgTime": 74.7
+      "winRate": 0.346,
+      "avgReach": 4.7,
+      "avgTime": 73
     },
     {
       "id": 52,
@@ -1038,9 +1038,9 @@
         0.3,
         0.4
       ],
-      "winRate": 0.367,
-      "avgReach": 5.3,
-      "avgTime": 84.2
+      "winRate": 0.338,
+      "avgReach": 5.4,
+      "avgTime": 84.3
     },
     {
       "id": 53,
@@ -1058,9 +1058,9 @@
         0.3,
         0.4
       ],
-      "winRate": 0.283,
+      "winRate": 0.367,
       "avgReach": 6.1,
-      "avgTime": 93.9
+      "avgTime": 96.1
     },
     {
       "id": 54,
@@ -1078,9 +1078,9 @@
         0.3,
         0.4
       ],
-      "winRate": 0.383,
+      "winRate": 0.375,
       "avgReach": 6.9,
-      "avgTime": 111.4
+      "avgTime": 111.2
     },
     {
       "id": 55,
@@ -1098,9 +1098,9 @@
         0.3,
         0.4
       ],
-      "winRate": 0.4,
-      "avgReach": 10.7,
-      "avgTime": 175.2
+      "winRate": 0.392,
+      "avgReach": 10.8,
+      "avgTime": 178.4
     },
     {
       "id": 56,
@@ -1118,9 +1118,9 @@
         0.28,
         0.38
       ],
-      "winRate": 0.3,
-      "avgReach": 4.3,
-      "avgTime": 66.2
+      "winRate": 0.304,
+      "avgReach": 4.4,
+      "avgTime": 67.2
     },
     {
       "id": 57,
@@ -1138,9 +1138,9 @@
         0.28,
         0.38
       ],
-      "winRate": 0.317,
+      "winRate": 0.329,
       "avgReach": 5,
-      "avgTime": 76.4
+      "avgTime": 77.8
     },
     {
       "id": 58,
@@ -1158,9 +1158,9 @@
         0.28,
         0.38
       ],
-      "winRate": 0.367,
-      "avgReach": 6.9,
-      "avgTime": 110.2
+      "winRate": 0.333,
+      "avgReach": 6.8,
+      "avgTime": 107.3
     },
     {
       "id": 59,
@@ -1178,9 +1178,9 @@
         0.28,
         0.38
       ],
-      "winRate": 0.35,
-      "avgReach": 8,
-      "avgTime": 128.4
+      "winRate": 0.321,
+      "avgReach": 7.8,
+      "avgTime": 124.4
     },
     {
       "id": 60,
@@ -1198,9 +1198,9 @@
         0.28,
         0.38
       ],
-      "winRate": 0.3,
-      "avgReach": 10.7,
-      "avgTime": 174.7
+      "winRate": 0.354,
+      "avgReach": 10.9,
+      "avgTime": 177.8
     },
     {
       "id": 61,
@@ -1218,9 +1218,9 @@
         0.27,
         0.38
       ],
-      "winRate": 0.483,
-      "avgReach": 5.3,
-      "avgTime": 83.3
+      "winRate": 0.333,
+      "avgReach": 4.8,
+      "avgTime": 74.3
     },
     {
       "id": 62,
@@ -1238,9 +1238,9 @@
         0.27,
         0.38
       ],
-      "winRate": 0.317,
-      "avgReach": 5.1,
-      "avgTime": 78.5
+      "winRate": 0.338,
+      "avgReach": 5.4,
+      "avgTime": 84.6
     },
     {
       "id": 63,
@@ -1258,9 +1258,9 @@
         0.27,
         0.38
       ],
-      "winRate": 0.483,
-      "avgReach": 7.1,
-      "avgTime": 113.4
+      "winRate": 0.354,
+      "avgReach": 6.4,
+      "avgTime": 100.4
     },
     {
       "id": 64,
@@ -1278,9 +1278,9 @@
         0.27,
         0.38
       ],
-      "winRate": 0.433,
-      "avgReach": 7.4,
-      "avgTime": 117.7
+      "winRate": 0.338,
+      "avgReach": 7.3,
+      "avgTime": 116.1
     },
     {
       "id": 65,
@@ -1298,9 +1298,9 @@
         0.27,
         0.38
       ],
-      "winRate": 0.183,
-      "avgReach": 10.7,
-      "avgTime": 169.8
+      "winRate": 0.354,
+      "avgReach": 11.3,
+      "avgTime": 181.5
     },
     {
       "id": 66,
@@ -1318,9 +1318,9 @@
         0.25,
         0.36
       ],
-      "winRate": 0.283,
-      "avgReach": 4.4,
-      "avgTime": 67.9
+      "winRate": 0.329,
+      "avgReach": 4.9,
+      "avgTime": 75.9
     },
     {
       "id": 67,
@@ -1338,9 +1338,9 @@
         0.25,
         0.36
       ],
-      "winRate": 0.35,
-      "avgReach": 5.4,
-      "avgTime": 84.5
+      "winRate": 0.333,
+      "avgReach": 5.5,
+      "avgTime": 86.3
     },
     {
       "id": 68,
@@ -1358,9 +1358,9 @@
         0.25,
         0.36
       ],
-      "winRate": 0.267,
-      "avgReach": 6.5,
-      "avgTime": 101.6
+      "winRate": 0.329,
+      "avgReach": 6.6,
+      "avgTime": 104.3
     },
     {
       "id": 69,
@@ -1378,9 +1378,9 @@
         0.25,
         0.36
       ],
-      "winRate": 0.3,
-      "avgReach": 8,
-      "avgTime": 125.1
+      "winRate": 0.354,
+      "avgReach": 7.7,
+      "avgTime": 121
     },
     {
       "id": 70,
@@ -1398,9 +1398,9 @@
         0.25,
         0.36
       ],
-      "winRate": 0.233,
-      "avgReach": 10.8,
-      "avgTime": 173.7
+      "winRate": 0.35,
+      "avgReach": 11.1,
+      "avgTime": 180.2
     },
     {
       "id": 71,
@@ -1418,9 +1418,9 @@
         0.25,
         0.35
       ],
-      "winRate": 0.367,
-      "avgReach": 4.7,
-      "avgTime": 72.2
+      "winRate": 0.3,
+      "avgReach": 4.5,
+      "avgTime": 69.6
     },
     {
       "id": 72,
@@ -1438,9 +1438,9 @@
         0.25,
         0.35
       ],
-      "winRate": 0.283,
-      "avgReach": 5.1,
-      "avgTime": 79
+      "winRate": 0.321,
+      "avgReach": 5.2,
+      "avgTime": 80.4
     },
     {
       "id": 73,
@@ -1458,9 +1458,9 @@
         0.25,
         0.35
       ],
-      "winRate": 0.317,
-      "avgReach": 5.8,
-      "avgTime": 90.1
+      "winRate": 0.321,
+      "avgReach": 5.5,
+      "avgTime": 84.8
     },
     {
       "id": 74,
@@ -1478,9 +1478,9 @@
         0.25,
         0.35
       ],
-      "winRate": 0.367,
+      "winRate": 0.338,
       "avgReach": 6.8,
-      "avgTime": 109.8
+      "avgTime": 108.2
     },
     {
       "id": 75,
@@ -1498,9 +1498,9 @@
         0.25,
         0.35
       ],
-      "winRate": 0.35,
-      "avgReach": 9.5,
-      "avgTime": 152.2
+      "winRate": 0.342,
+      "avgReach": 9.2,
+      "avgTime": 147.4
     },
     {
       "id": 76,
@@ -1518,9 +1518,9 @@
         0.25,
         0.34
       ],
-      "winRate": 0.333,
-      "avgReach": 5,
-      "avgTime": 78.1
+      "winRate": 0.317,
+      "avgReach": 4.7,
+      "avgTime": 73.7
     },
     {
       "id": 77,
@@ -1538,9 +1538,9 @@
         0.25,
         0.34
       ],
-      "winRate": 0.283,
-      "avgReach": 5.2,
-      "avgTime": 82.3
+      "winRate": 0.275,
+      "avgReach": 5.4,
+      "avgTime": 84.1
     },
     {
       "id": 78,
@@ -1558,9 +1558,9 @@
         0.25,
         0.34
       ],
-      "winRate": 0.267,
-      "avgReach": 6.7,
-      "avgTime": 104.8
+      "winRate": 0.313,
+      "avgReach": 6.8,
+      "avgTime": 107.7
     },
     {
       "id": 79,
@@ -1578,9 +1578,9 @@
         0.25,
         0.34
       ],
-      "winRate": 0.367,
-      "avgReach": 8,
-      "avgTime": 130
+      "winRate": 0.304,
+      "avgReach": 7.6,
+      "avgTime": 121.8
     },
     {
       "id": 80,
@@ -1598,9 +1598,9 @@
         0.25,
         0.34
       ],
-      "winRate": 0.25,
-      "avgReach": 10.3,
-      "avgTime": 162.8
+      "winRate": 0.32,
+      "avgReach": 10.6,
+      "avgTime": 171.8
     },
     {
       "id": 81,
@@ -1620,7 +1620,7 @@
       ],
       "winRate": 0.3,
       "avgReach": 4.3,
-      "avgTime": 65.2
+      "avgTime": 64.1
     },
     {
       "id": 82,
@@ -1638,9 +1638,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 4.5,
-      "avgTime": 69.4
+      "winRate": 0.308,
+      "avgReach": 4.7,
+      "avgTime": 73
     },
     {
       "id": 83,
@@ -1658,9 +1658,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 5.4,
-      "avgTime": 84.5
+      "winRate": 0.292,
+      "avgReach": 5.9,
+      "avgTime": 92.8
     },
     {
       "id": 84,
@@ -1678,9 +1678,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 6.5,
-      "avgTime": 102.7
+      "winRate": 0.287,
+      "avgReach": 6.9,
+      "avgTime": 109.1
     },
     {
       "id": 85,
@@ -1698,9 +1698,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.25,
-      "avgReach": 9.9,
-      "avgTime": 161.2
+      "winRate": 0.317,
+      "avgReach": 10.1,
+      "avgTime": 164.3
     },
     {
       "id": 86,
@@ -1718,9 +1718,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 4.8,
-      "avgTime": 72.9
+      "winRate": 0.296,
+      "avgReach": 4.9,
+      "avgTime": 74.9
     },
     {
       "id": 87,
@@ -1738,9 +1738,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 5.3,
-      "avgTime": 81.2
+      "winRate": 0.271,
+      "avgReach": 5.8,
+      "avgTime": 90.2
     },
     {
       "id": 88,
@@ -1758,9 +1758,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.25,
-      "avgReach": 5.8,
-      "avgTime": 91
+      "winRate": 0.308,
+      "avgReach": 6.7,
+      "avgTime": 105.8
     },
     {
       "id": 89,
@@ -1778,9 +1778,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.233,
-      "avgReach": 8.2,
-      "avgTime": 128.7
+      "winRate": 0.304,
+      "avgReach": 8,
+      "avgTime": 126.5
     },
     {
       "id": 90,
@@ -1798,9 +1798,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.433,
-      "avgReach": 11.6,
-      "avgTime": 189.2
+      "winRate": 0.329,
+      "avgReach": 11.4,
+      "avgTime": 184
     },
     {
       "id": 91,
@@ -1818,9 +1818,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.4,
-      "avgReach": 5.4,
-      "avgTime": 84.9
+      "winRate": 0.267,
+      "avgReach": 4.8,
+      "avgTime": 74.3
     },
     {
       "id": 92,
@@ -1838,9 +1838,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.3,
-      "avgReach": 5.6,
-      "avgTime": 88.6
+      "winRate": 0.296,
+      "avgReach": 5.2,
+      "avgTime": 81.2
     },
     {
       "id": 93,
@@ -1858,9 +1858,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.267,
-      "avgReach": 6,
-      "avgTime": 95.2
+      "winRate": 0.283,
+      "avgReach": 6.4,
+      "avgTime": 101.4
     },
     {
       "id": 94,
@@ -1878,9 +1878,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.25,
-      "avgReach": 9.5,
-      "avgTime": 153.2
+      "winRate": 0.29,
+      "avgReach": 8.8,
+      "avgTime": 140.8
     },
     {
       "id": 95,
@@ -1898,9 +1898,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.367,
-      "avgReach": 10.9,
-      "avgTime": 179.1
+      "winRate": 0.313,
+      "avgReach": 11,
+      "avgTime": 179.9
     },
     {
       "id": 96,
@@ -1918,9 +1918,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.3,
+      "winRate": 0.275,
       "avgReach": 4.7,
-      "avgTime": 74
+      "avgTime": 73.2
     },
     {
       "id": 97,
@@ -1938,9 +1938,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.3,
-      "avgReach": 5.5,
-      "avgTime": 86.4
+      "winRate": 0.271,
+      "avgReach": 5.2,
+      "avgTime": 81
     },
     {
       "id": 98,
@@ -1958,9 +1958,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.283,
-      "avgReach": 7,
-      "avgTime": 109.3
+      "winRate": 0.313,
+      "avgReach": 6.9,
+      "avgTime": 108.2
     },
     {
       "id": 99,
@@ -1978,9 +1978,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.35,
-      "avgReach": 9.1,
-      "avgTime": 146.7
+      "winRate": 0.304,
+      "avgReach": 9.2,
+      "avgTime": 148.3
     },
     {
       "id": 100,
@@ -1998,9 +1998,9 @@
         0.25,
         0.33
       ],
-      "winRate": 0.383,
-      "avgReach": 12,
-      "avgTime": 194.8
+      "winRate": 0.308,
+      "avgReach": 12.2,
+      "avgTime": 198.6
     }
   ]
 }

@@ -97,7 +97,7 @@ if (zrows) {
   svg.push('<text x="' + legendX + '" y="' + (padT + 238) + '" font-family="serif" font-size="10" fill="#2f5f8f">裸装最低 L' + zmin.id + ' ' + (zmin.winRate * 100).toFixed(1) + '%</text>');
 }
 svg.push('<text x="' + padL + '" y="' + (H - 14) + '" font-family="serif" font-size="10" fill="#6b6257">' +
-  '数据：正常成长每关 ' + (rows[0].n || '?') + ' 局' + (zrows ? '，裸装每关 ' + (zrows[0].n || '?') + ' 局' : '') +
+  '数据：正常成长每关 ' + (data.seeds || rows[0].n || '?') + ' 局' + (zrows ? '，裸装每关 ' + (zdata.seeds || zrows[0].n || '?') + ' 局' : '') +
   '，60Hz 固定步长，种子哈希散布 · tools/difficulty-chart.js</text>');
 svg.push('</svg>');
 

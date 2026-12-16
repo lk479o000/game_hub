@@ -23,19 +23,19 @@
 
   var UPGRADES = [
     {
-      id: 'atk', name: '墨力', glyph: '攻', max: 20,
+      id: 'atk', name: '墨力', glyph: '攻', max: 40,
       desc: '初始攻击 +1 / 级',
       effect: function (n) { return '攻击 +' + n; },
       cost: function (n) { return 30 + n * 25; }
     },
     {
-      id: 'speed', name: '轻身', glyph: '身', max: 10,
+      id: 'speed', name: '轻身', glyph: '身', max: 20,
       desc: '移动速度 +4% / 级',
       effect: function (n) { return '移速 +' + (n * 4) + '%'; },
       cost: function (n) { return 40 + n * 30; }
     },
     {
-      id: 'crit', name: '锐目', glyph: '目', max: 10,
+      id: 'crit', name: '锐目', glyph: '目', max: 20,
       desc: '暴击率 +1.5% / 级',
       effect: function (n) { return '暴击 +' + (n * 1.5).toFixed(1) + '%'; },
       cost: function (n) { return 50 + n * 40; }
@@ -270,7 +270,7 @@
     return { ok: true, cost: E.shardReviveCost };
   }
 
-  /** 无尽模式解锁条件：通关第 30 关 */
+  /** 无尽模式解锁条件：通关第 100 关（终章） */
   function endlessUnlocked(state) {
     return !!(state && state.wins && state.wins[LEVEL_CAP]);
   }

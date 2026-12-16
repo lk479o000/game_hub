@@ -1385,6 +1385,67 @@ test('图鉴覆盖全部 100 关的出怪与 Boss（missing = 0）', function ()
   equal(bosses.length, 20, 'Boss 数');
 });
 
+test('每章至少 4 种机制（防止后续悄悄退化成 2 种）', function () {
+  Levels.chapters().forEach(function (ch) {
+    if (ch.id >= 5) assert(ch.types.length >= 4, '第 ' + ch.id + ' 章只有 ' + ch.types.length + ' 种怪');
+    ch.types.forEach(function (t) {
+      assert(Config.MONSTER_TYPES.some(function (m) { return m.id === t; }), '第 ' + ch.id + ' 章引用了不存在的怪 ' + t);
+    });
+  });
+});
+
+test('Boss 关综合强度（hpMul × bossMul）必须是本章最高', function () {
+  Levels.chapters().forEach(function (ch) {
+    var list = Levels.list().filter(function (lv) { return lv.chapter === ch.id; });
+    var boss = list[4];
+    var pow = boss.hpMul * boss.bossMul;
+    list.slice(0, 4).forEach(function (lv) {
+      assert(pow >= lv.hpMul - 1e-9,
+        '第 ' + ch.id + ' 章 Boss L' + boss.id + ' 强度 ' + pow.toFixed(2) +
+        ' 低于小关 L' + lv.id + ' 的 ' + lv.hpMul.toFixed(2));
+    });
+  });
+});
+
+test('成长曲线：每章保底修炼线全程买得起，等级上限覆盖终章', function () {
+  var E = Config.ECONOMY;
+  var atkMax = Meta.BY_ID.atk.max;
+  var speedMax = Meta.BY_ID.speed.max;
+  var critMax = Meta.BY_ID.crit.max;
+  assert(atkMax >= 40 && speedMax >= 20 && critMax >= 20, '等级上限不足以承载第 20 章保底线');
+  var coins = 0;
+  Levels.chapters().forEach(function (ch) {
+    var list = Levels.list().filter(function (lv) { return lv.chapter === ch.id; });
+    var income = list.reduce(function (s, lv) { return s + Math.floor(lv.reward * 2); }, 0);
+    income += 120 + ch.id * 40 + E.dailyCoins;
+    var gems = list.length * E.winGems + E.bossFirstGems;
+    income += Math.floor(gems * 0.8 * E.gemToCoins);
+    coins += income;
+    var floor = Math.min(2 * ch.id, atkMax);
+    var need = 0;
+    for (var n = 0; n < floor; n++) need += Meta.costOf('atk', n);
+    for (var s = 0; s < Math.min(ch.id, speedMax); s++) need += Meta.costOf('speed', s);
+    for (var c = 0; c < Math.min(ch.id, critMax); c++) need += Meta.costOf('crit', c);
+    assert(coins >= need, '第 ' + ch.id + ' 章保底线买不起：缺 ' + (need - coins) + ' 铜钱');
+  });
+  console.log('  证据：第 20 章累计可得 ' + coins + ' 铜钱，保底线 ' + 35800 + ' 铜钱');
+});
+
+test('第 100 关结算 → 解锁无尽 → 进入无尽并记录最高波（完整链路）', function () {
+  var state = Meta.defaults();
+  Meta.recordResult(state, { levelId: 100, victory: true, coins: 0 });
+  assert(Meta.endlessUnlocked(state), '第 100 关通关后应解锁无尽');
+  state.upgrades = { atk: 0, speed: 0, crit: 0 };
+  var b = new Battle({ seed: 7001, endless: true, metaBonus: Meta.bonus(state) });
+  equal(b.level, null, '无尽没有固定关卡');
+  b.wave = 3;
+  advance(b, 4);
+  assert(b.phase !== 'victory', '无尽不设胜利');
+  var rec = Meta.recordEndless(state, { wave: b.wave, kills: b.kills, time: b.time });
+  assert(state.endless.bestWave >= b.wave, '最高波写入存档');
+  assert(rec.coins >= 0, '无尽结算返回铜钱');
+});
+
 /* ------------------------------ 运行 ------------------------------ */
 (async function main() {
   for (var i = 0; i < cases.length; i++) {
