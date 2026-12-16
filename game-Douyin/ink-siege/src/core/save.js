@@ -31,6 +31,7 @@
       sound: true,
       lastDaily: '',
       lastLevel: 1,
+      lastMapId: '',                      // 选图页最后选中的参照图（空 = 用关卡默认图）
       deck: Config.DEFAULT_DECK.slice(),
       collection: defaultCollection(),   // 卡牌 -> 级别 1/2/3
       adCards: 0,                         // 通过看视频获得的卡牌数

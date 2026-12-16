@@ -22,7 +22,7 @@
   "sources": {
    "priceInk": "价格 10/20/50/100/200 五档 -> 墨费 2/3/4/5/6（离散映射，参照包只有这五档价）",
    "cityRatio": "t6.createTime 每级 x0.8（2 / 1.6 / 1.28 / 1.024 / 0.8192）",
-   "cityProduction": "t6.createTime x 4.5（把参照 2 秒/兵拉伸到我们 180 秒对局的 9 秒/兵）",
+   "cityProduction": "t6.createTime x 4.5（PACE）-> production[0..4]，级差仍精确为 0.8",
    "towerDps": "t7.atk x 连发数 / t7.shootTime（只有镖塔 id=3 连发 3 枚）",
    "cardFamily": "34 个家族按同名/同义对齐参照 t3 的 58 张卡"
   }
@@ -1633,9 +1633,7 @@
     "layerNums": [
      12
     ],
-    "ratioToPrev": 1.0,
-    "localProduction": 9.0,
-    "localLevel": 1
+    "ratioToPrev": 1.0
    },
    {
     "id": 2,
@@ -1645,9 +1643,7 @@
      14,
      22
     ],
-    "ratioToPrev": 0.8,
-    "localProduction": 7.2,
-    "localLevel": 1
+    "ratioToPrev": 0.8
    },
    {
     "id": 3,
@@ -1658,9 +1654,7 @@
      24,
      32
     ],
-    "ratioToPrev": 0.8,
-    "localProduction": 5.76,
-    "localLevel": 2
+    "ratioToPrev": 0.8
    },
    {
     "id": 4,
@@ -1672,9 +1666,7 @@
      36,
      42
     ],
-    "ratioToPrev": 0.8,
-    "localProduction": 4.608,
-    "localLevel": 3
+    "ratioToPrev": 0.8
    },
    {
     "id": 5,
@@ -1687,9 +1679,7 @@
      46,
      52
     ],
-    "ratioToPrev": 0.8,
-    "localProduction": 3.686,
-    "localLevel": 4
+    "ratioToPrev": 0.8
    }
   ],
   "tower": [
@@ -2211,13 +2201,14 @@
   },
   "cityLocal": {
    "production": [
-    9.0,
+    9,
     7.2,
     5.76,
-    4.608
+    4.608,
+    3.6864
    ],
    "ratio": 0.8,
-   "note": "与我们 RULE.production=[9,7.2,5.6,4.3] 的级差比例一致（0.8）"
+   "note": "参照 createTime x 4.5（把 2 秒/兵拉伸到我们 180 秒对局的 9 秒/兵），5 档对应城池等级 1~5"
   },
   "rankCurve": [
    {

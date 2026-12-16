@@ -4,7 +4,7 @@
 > 不含参照包的任何代码/图集/音频拷贝。还原脚本等价实现见 `/tmp/ref/decode.py`（复刻 `cxo.lgl` + `cxo.zqo`）。
 >
 > 结论：两张表**不是明文 JSON**，但加载链、解密算法、列分隔、字段表、类型与默认值全部可 100% 还原。
-> 唯一缺的是「服务器端按日下发」的部分业务含义（如 `mode` 个位），已在第 8 节显式标注。
+> 第 3 轮已拿到未加密 bundle，`mode` / `extra` / 手牌两区 / 成片块 / 「按日覆盖」全部按代码复核过，见第 8.1 节。
 
 ## 0. 一句话链路
 
@@ -132,13 +132,25 @@ for (let r = 2; r < rows.length; r++) {
 
 * `cityId` 编码：`x = digit(id,4,2)*25 + 12.5`，`y = digit(id,2,2)*25 + 12.5`，`digit` 为十进制窗口取位（`plo.kti = 25` 格宽）。
   实测 x∈[62.5, 937.5]、y∈[287.5, 1812.5]，即 40×73 格的竖屏棋盘。
-* `kind < 100`：十位 = **势力编号 0–6**（0 中立，1 玩家，2–6 AI），个位 = **城池等级 1–5**。
+* `kind < 100`：十位 = **势力编号 0–6**（0 中立，1 玩家，2–6 AI），个位 = **城池当前等级 1–5**。
   `kind == 9` 是特例：**齿轮机关**（`lku`，`scene/base/gear.png`），不是城池。
-* `kind >= 100`：代码支持「成片城池块」，`[id, kind, rows, cols, extra]` 会被 `Scene.createMap` 展开成
-  `rows*cols` 个城池，id 依次 `id + 100*row + col`（+100 即 x+1 格）。**当前 115 张数据里没有这种条目**。
-* `mode`：`gjy(mode)` 拆成 `wjx = digit(mode,2)`（满员图标帧）与 `hew = digit(mode,1)`（初始规模，会被「连营」卡 +1/+2）。
-  实测取值 `0–5 / 11–13 / 21–25`。
-* `extra`：任意的额外脚本参数，原样塞进城市 `vfr[]`，实测长度 0–5。
+  代码证据：`awt.create(int(kind,2), int(kind,1))` → `bkc(势力)` + `wcb(等级)`，`wcb` 里 `this.wml = 等级`
+  并取 `this.phr = kzv.wfs[等级]`（t6 行）。
+* `kind >= 100`：成片城池块，`[id, kind, rows, cols, extra]` 由 `Scene.createMap` 展开：
+  ```js
+  for (k = 0; k < rows*cols; k++) push([id + 100*Math.floor(k/cols) + (k%cols), kind, null, null, extra])
+  ```
+  即 **每行 +100（x 挪 1 格）、每列 +1（y 挪 1 格）**，随后 `wzb.create(int(kind,3), int(kind,2,2), extra)`
+  （百位 = 势力，后两位 = mode）。当前 115 张数据里没有这种条目，但展开公式已按此实现并单测。
+* `mode` = `10*wjx + hew`，由 `gla.gjy(mode)` 拆位，**两位都是"上限/外观"，不是初始兵力**：
+  * `hew = digit(mode,1)` = **城池等级上限 1–5**。`wcb(t)` 里 `this.hew < t && (this.hew = t)`，
+    `bck()` 升级条件 `this.wml >= this.hew` 即封顶；「连营」类卡 `i.hew = min(i.hew+1, 5)` 抬高上限。
+    实测 5 级城 9/9 全部 `hew=5`，4 级城 16/17 为 `hew=4`，1 级城多为 1–3。
+  * `wjx = digit(mode,2)` = **满员图标帧 0–2**，`gjy` 里 `new ftn("editor/base/icon-full-1.png"); this.iev.frame = wjx`，
+    `0` 表示不显示。实测只有 0/1/2 三档，0 占 1200+ 城。
+* `extra` = **该城预置附属塔 id 列表**，不是任意脚本参数。`jjj()` 对每个值执行 `vbx.create(e)`，
+  `vbx` 的 11 个分支正好对应 t7 的 10 行塔（`1..10`）+ 运行时追加的 `99`（我方主城标志）。
+  实测 196 座城共 253 条，值域恰为 1–10；城等级越高越多（1 级城均 1.01 座 → 5 级城均 3.89 座）。
 
 ### t2 `exy`（vqb=2）天数 × 局数
 
@@ -333,10 +345,37 @@ for (let i = 0; i < simp.length; i++) mof.kai[simp[i]] = trad[i];
 
 | 项 | 现状 | 影响 |
 | --- | --- | --- |
-| `mode` 个位 `hew` 的精确语义 | 只能从「连营 +1/+2 会加 `hew`」反推为「初始规模/驻军档」 | 低，已按推断实现 |
-| `kind>=100` 的成片城池块 | 代码路径存在，但 115 张数据里 0 条 | 无 |
-| 单位换算 | `t7` 射程是「格」，1 格 = `plo.kti=25px`；伤害→血量换算在战斗类里，未逐行核完 | 中，卡牌数值按相对关系推 |
-| 服务器下发 | 包内只有首包表；`api.mihuangame.com` 后续可能覆盖 | 低 |
+| ~~`mode` 个位 `hew`~~ | **已考据**：等级上限，见第 5 节与「代码级复核」 | — |
+| ~~`kind>=100` 成片块~~ | **已考据**：展开公式见上，数据里 0 条 | — |
+| `t7` 塔的逐塔特殊机制 | `vbx` 分支能看出来（5 鬼爪标记目标、6 升星全向索敌、4 炮塔全向、9/10 转向瞄准），但具体数值效果仍要录屏 | 中，预置塔先按 atk/射程/射速实装，atk=0 的两座跳过 |
+| 单位换算 | 塔射程是格（1 格 = 25px），兵 hp=10、塔 atk 3–10；我方按「塔 atk × 平均墨量/10」换算 | 低 |
+| 服务器下发 | **已排除**："按日覆盖表"实际是本地地图编辑器：`wzl.zxb = app_isPlayEditor` 时用 `app_editorData`（`wzl.lne`）覆盖 `dns.wfs[id].data`。按日的是开服天数 `wzl.jkp`（首登日起算），控制卡牌解锁日 `owj` 与新手前两天 `ank = jkp<=2` | — |
+
+## 8.1 代码级复核（第 3 轮：直接读反编译 bundle）
+
+包内 `assets_temp/cache/stand.alone.version/162524a4` 是**未加密的游戏 bundle 明文**
+（Laya 引擎 + 业务代码，297KB，单行 JS）。不需要 `cxo.lgl` 解密，直接 `grep` 即可核对字段语义：
+
+| 结论 | 代码位置（bundle 内符号） | 证据 |
+| --- | --- | --- |
+| `mode` 拆位 | `class gla.gjy(t)` | `this.hew=int(t,1), this.wjx=int(t,2)`；`wcb` 里 `this.hew<t&&(this.hew=t)`；`bck()` 里 `this.wml>=this.hew` 禁止再升 |
+| `wjx` 是图标帧 | `gjy` 内 `new ftn("editor/base/icon-full-1.png")` + `this.iev.frame=this.wjx` | 0 时移除图标 |
+| `hew` 可被卡抬高 | `class ltq.gos()` / `fsy()` | `i.wml>=i.hew&&(i.hew=Math.min(i.hew+1,5))`；援军卡 `r.hew=Math.min(r.hew+int(a,1))` |
+| 城池当前等级 | `awt.create(t,s){ bkc(t); wcb(s); }` | `wcb` 里 `this.wml=t`、`this.phr=kzv.wfs[t]`、`this.leq=this.phr.mp` |
+| 升级阈值 | `awt.wcb` | `this.szb=this.leq+(this.oyu?this.oyu.mp-this.phr.mp:0)`（填到下一级上限） |
+| `layerNums` = 轨道分环 | `awt.hby(t)` / `hby` 里 `e=this.phr.azi` | 出兵时按 `azi` 累计找到所在环，用角度把兵摆到环上 |
+| `extra` = 预置塔 | `awt.jjj(s)` | 对每个值 `vbx.create(e)` → `ncm` 构造里 `this.mode=int(t,2,2)`、`this.phr=wdj.wfs[this.mode]`（t7 塔表） |
+| `vbx` 类型常量 | 静态赋值块 | `vbx.bqk=1 … vbx.nrj=10, vbx.quq=99`（99 = 我方主城标志，`jjj` 里对本地玩家 push） |
+| 成片块展开 | `Scene.createMap` | 见第 5 节公式 |
+| `holdHighCards` = 已解锁高级卡 | 存档字段映射 `mof.cow`（`"holdHighCards","hal"`）+ 解锁弹窗 | `uyr.start("解锁高级卡", gys.hal)` 后 `erz.hal.push(...)`；t3 的 `gtk=1` 就是高级卡标记 |
+| `holdTowerCards` = 塔卡使用记录 | `msp()` | 遍历 `player.qbe`，`-1==erz.klu.indexOf(h)` 才选，选中后 `erz.klu.push(n)` 并给城挂 `int(n,2,2)` 号塔 |
+| **手牌不分两区** | `xdm.gyi` / `xdm.initData` | 手牌是 `qbe` 单池随机抽（按 `wt` 权重与 `wzl.jkp` 解锁日过滤），没有"高级卡区/塔卡区" |
+| "服务器按日覆盖表"是误判 | `wzl.start` / `Scene.ndh` | `wzl.zxb = app_isPlayEditor`，`wzl.lne = JSON.parse(app_editorData)`；`s = wzl.zxb ? wzl.lne : dns.wfs[t].data` |
+| 开服天数 | `wzl.initData` | `wzl.jkp = (今天0点 - 首登0点)/86400 + 1`；`wzl.ank = jkp<=2` 新手期 |
+| 盘面常量 | `plo` | `kti=25`（格）、`jgm=50`（城径）、`ubw=[1,.85,.7,.6,.5]`、势力色 7 档 |
+
+> 仍未核到的：`vbx` 10 种塔的逐塔数值（部分在 `ywb/ovg/zkk` 里按 `this.mode` 分支），
+> 以及服务器是否会在首包后覆盖 `dns`/`fze`（代码里只找到 `app_editorData` 一条覆盖路径，没有远端拉表逻辑）。
 
 ## 9. 与 `ink-siege` 的对应
 

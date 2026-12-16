@@ -46,8 +46,11 @@
     this.place = 0;
     this.ranking = [];
     this.finalPhase = false;
-    this.players = clamp(level.players || opts.players || 2, 2, 5);
-    this.map = opts.map ? MapMod.create(opts.map) : MapMod.pick(this.players, this.rng);
+    this.players = clamp(level.players || opts.players || 2, 2, 6);
+    this.map = opts.map
+      ? MapMod.create(opts.map)
+      : (level.mapId && Config.MAPS[level.mapId] ? MapMod.create(level.mapId) : MapMod.pick(this.players, this.rng));
+    if (this.map.capacity) this.players = clamp(this.map.capacity, 2, 6);
     this.cardLevels = opts.cardLevels || {};
     this.nextId = 1;
     this.units = [];
@@ -56,11 +59,13 @@
     this.zones = [];
     this.fx = [];
     this.cities = this.map.cities.map(function (c) {
-      var maxLevel = clamp(c.level || 0, 0, 3);
-      var maxHp = RULE.cityHp[maxLevel];
+      var tier = clamp(c.tier !== undefined ? c.tier : (c.level || 1) - 1, 0, RULE.cityHp.length - 1);
+      var maxLevel = clamp(c.maxLevel !== undefined ? Math.max(c.maxLevel, tier) : tier, tier, RULE.cityHp.length - 1);
+      var maxHp = RULE.cityHp[tier];
       return {
         id: c.id, name: c.name, x: c.x, y: c.y, nx: c.nx, ny: c.ny,
-        type: c.type, maxLevel: maxLevel, tier: 0,
+        type: c.type, maxLevel: maxLevel, tier: tier,
+        refTowers: (c.towers || []).slice(),
         owner: -1, pop: 0, popSide: -1,
         hp: maxHp, maxHp: maxHp,
         spawnT: this.rng.range(1.5, 3.5),
@@ -72,10 +77,12 @@
     for (var i = 0; i < this.players; i++) this.factions.push(this.makeFaction(i));
     this.stats = {
       deploys: 0, annihilated: 0, captures: 0, upgrades: 0,
-      absorbs: 0, skills: 0, broken: 0, orders: 0
+      absorbs: 0, skills: 0, broken: 0, orders: 0,
+      refTowers: 0, refTowersSkipped: 0
     };
     this.assignStarts();
     this.spawnOpening();
+    this.seedRefTowers();
     this.recount();
     this.ais = [];
     if (opts.ai !== false) {
@@ -134,9 +141,21 @@
     return deck;
   };
 
-  /** 随机分配起始城池：池子固定，具体分到哪几座每局随机。 */
+  /** 起始归属：数据图按参照表的 owner 固定分配；旧手绘图仍从 startPool 随机抽。 */
   Battle.prototype.assignStarts = function () {
     var self = this;
+    if (this.map.owners) {
+      for (var c = 0; c < this.cities.length; c++) {
+        var city = this.cities[c];
+        var owner = this.map.cities[c].owner;
+        city.owner = owner === undefined ? -1 : owner;
+        city.pop = 0;
+        city.popSide = -1;
+        city.hp = city.maxHp;
+      }
+      this.recount();
+      return;
+    }
     var pool = this.map.startPool.filter(function (id) {
       for (var i = 0; i < self.cities.length; i++) if (self.cities[i].id === id) return true;
       return false;
@@ -177,8 +196,59 @@
     }
   };
 
-  Battle.prototype.pushFx = function (fx) {
-    fx.id = this.nextId++;
+  /**
+   * 参照图的预置塔：extra 里的 1..10 直接查参照 tower 表。
+   * 伤害换算 = 参照 atk × (我方兵平均墨量 / 参照兵血量 10)，射程 = 格数 × 25 × 盘面缩放。
+   * atk=0 的两座功能塔（鬼爪/升星）参照里是纯功能塔，这里跳过并计数，等机制补齐再接。
+   */
+  Battle.prototype.refTowerStats = function (refId) {
+    var ds = Config.DATASET;
+    var ref = ds && ds.towerOf ? ds.towerOf(refId) : null;
+    if (!ref || !ref.atk) return null;
+    var fit = (ds && ds.FIT) || 0.537;
+    var avgInk = (CLASSES.spear.ink + CLASSES.cav.ink + CLASSES.shield.ink + CLASSES.bow.ink + CLASSES.sword.ink) / 5;
+    return {
+      refId: ref.id,
+      name: ref.name,
+      range: Math.round(ref.range * 25 * fit * 10) / 10,
+      interval: ref.shootTime,
+      damage: Math.round(ref.atk * (avgInk / 10) * 100) / 100
+    };
+  };
+
+  /** 给一座/全部城池铺预置塔；传 city 时先清掉该城旧塔（换手后重建）。 */
+  Battle.prototype.seedRefTowers = function (city) {
+    var list = city ? [city] : this.cities;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c.refTowers || !c.refTowers.length) continue;
+      if (city) {
+        for (var k = this.towers.length - 1; k >= 0; k--) {
+          if (this.towers[k].cityId === c.id && this.towers[k].permanent) this.towers.splice(k, 1);
+        }
+      }
+      for (var t = 0; t < c.refTowers.length; t++) {
+        var st = this.refTowerStats(c.refTowers[t]);
+        if (!st) { this.stats.refTowersSkipped++; continue; }
+        var ang = Math.PI * 2 * (t / c.refTowers.length) - Math.PI / 2;
+        this.towers.push({
+          id: this.nextId++,
+          faction: c.owner,
+          cardId: 'ref' + st.refId,
+          refId: st.refId,
+          cityId: c.id,
+          x: c.x + Math.cos(ang) * (RULE.cityRadius * 0.9),
+          y: c.y + Math.sin(ang) * (RULE.cityRadius * 0.9),
+          ink: 1e9, maxInk: 1e9,
+          range: st.range, damage: st.damage, interval: st.interval,
+          splash: 0, cd: 0.3 + t * 0.12, life: 1e9, flash: 0, permanent: true
+        });
+        this.stats.refTowers++;
+      }
+    }
+  };
+
+  Battle.prototype.pushFx = function (fx) {    fx.id = this.nextId++;
     this.fx.push(fx);
     if (this.fx.length > 260) this.fx.splice(0, this.fx.length - 260);
   };
@@ -502,17 +572,19 @@
           this.pushFx({ t: 'capture', city: city.id, name: city.name, x: city.x, y: city.y, faction: fid });
           this.recount();
           this.recomputeBuffs();
+          this.seedRefTowers(city);
           return;
         }
         continue;
       }
       if (city.owner !== fid) return;
-      var need = RULE.popNeed[Math.min(3, city.tier)];
+      var need = RULE.popNeed[Math.min(RULE.popNeed.length - 1, city.tier)];
       city.pop++;
       if (city.pop >= need && city.tier < city.maxLevel) {
         city.pop = 0;
         city.tier = Math.min(city.maxLevel, city.tier + 1);
         city.pulse = 1;
+        city.maxHp = RULE.cityHp[city.tier];
         city.hp = Math.min(city.maxHp, city.hp + city.maxHp * 0.15);
         this.stats.upgrades++;
         this.pushFx({ t: 'upgrade', city: city.id, name: city.name, x: city.x, y: city.y, faction: fid, tier: city.tier });
@@ -1210,11 +1282,12 @@
         this.pushFx({ t: 'capture', city: city.id, name: city.name, x: city.x, y: city.y, faction: u.faction });
         this.recount();
         this.recomputeBuffs();
+        this.seedRefTowers(city);
       }
       return;
     }
     // 己方城：填人口升级（层级越高需要越多）
-    var need = RULE.popNeed[Math.min(3, city.tier)];
+    var need = RULE.popNeed[Math.min(RULE.popNeed.length - 1, city.tier)];
     if (city.tier >= city.maxLevel) {
       city.pop = Math.min(need, city.pop + 1);
       this.pushFx({ t: 'absorb', city: city.id, x: city.x, y: city.y, faction: u.faction, pop: city.pop, need: need });
@@ -1226,6 +1299,7 @@
       city.pop = 0;
       city.tier = Math.min(city.maxLevel, city.tier + 1);
       city.pulse = 1;
+      city.maxHp = RULE.cityHp[city.tier];
       city.hp = Math.min(city.maxHp, city.hp + city.maxHp * 0.15);
       this.stats.upgrades++;
       this.pushFx({ t: 'upgrade', city: city.id, name: city.name, x: city.x, y: city.y, faction: u.faction, tier: city.tier });

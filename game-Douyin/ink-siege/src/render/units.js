@@ -374,7 +374,7 @@
     var pulse = 1 + Math.sin(t * 2.2 + c.x * 0.01) * 0.02 + (c.pulse > 0 ? (1 - c.pulse) * 0.3 : 0);
 
     // 层级虚线圈：已升级 tier 层实虚线，未达上限画淡线
-    for (var lv = 0; lv < 3; lv++) {
+    for (var lv = 0; lv < 4; lv++) {
       var rr = r * 1.2 + lv * 6.5;
       if (lv < (c.tier || 0)) {
         Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [5, 4], 1.6, 0.75);
@@ -395,22 +395,26 @@
     }
     ctx.restore();
 
-    // 名称
+    // 名称：密集图（>12 城）只给有主城/可升级城留名字，避免糊成一团
+    var dense = !!opts.dense;
     var labelColor = owned ? '#f4ecdb' : '#3b352d';
-    Pen.text(ctx, c.name, c.x, c.y + 0.5, Math.max(10, r * 0.58), labelColor, 'center', 'middle', 'bold');
+    // 密集图缩字号但不省略名字：省掉的是类型角标与层级字母，避免糊成一片
+    Pen.text(ctx, c.name, c.x, c.y + 0.5, Math.max(9, r * (dense ? 0.46 : 0.58)), labelColor, 'center', 'middle', 'bold');
 
-    // 类型角标
-    var tx = c.x + r * 0.78;
-    var ty = c.y - r * 0.82;
-    ctx.save();
-    ctx.globalAlpha = 0.95;
-    Pen.inkBlob(ctx, tx, ty, r * 0.34, type.tint, 'tag' + c.id, 0.95, 0.1);
-    Pen.text(ctx, type.label, tx, ty + 0.5, Math.max(8, r * 0.4), '#f6eddb', 'center', 'middle', 'bold');
-    ctx.restore();
+    // 类型角标（密集图省略）
+    if (!dense) {
+      var tx = c.x + r * 0.78;
+      var ty = c.y - r * 0.82;
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      Pen.inkBlob(ctx, tx, ty, r * 0.34, type.tint, 'tag' + c.id, 0.95, 0.1);
+      Pen.text(ctx, type.label, tx, ty + 0.5, Math.max(8, r * 0.4), '#f6eddb', 'center', 'middle', 'bold');
+      ctx.restore();
+    }
 
-    // 层级字母（a/b/c/d）
-    if ((c.maxLevel || 0) > 0) {
-      var grade = ['a', 'b', 'c', 'd'][Math.min(3, c.maxLevel)];
+    // 层级字母（a~e）：密集图只标有主城
+    if ((c.maxLevel || 0) > 0 && (!dense || owned)) {
+      var grade = ['a', 'b', 'c', 'd', 'e'][Math.min(4, c.maxLevel)];
       Pen.text(ctx, grade, c.x - r * 0.82, c.y - r * 0.72, Math.max(8, r * 0.38), color, 'center', 'middle', 'bold', true);
     }
 

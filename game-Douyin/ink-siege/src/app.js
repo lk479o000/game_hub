@@ -43,6 +43,9 @@
     this.field = new Field();
     this.battle = null;
     this.levelId = clamp(this.save.data.lastLevel || 1, 1, Config.LEVELS.length);
+    this.mapId = Config.MAPS[this.save.data.lastMapId] ? this.save.data.lastMapId : '';
+    this.mapFilter = { factions: 0, theme: 0 };
+    this.mapPage = 0;
     this.matchingT = 0;
     this.vsT = 0;
     this.finishT = 0;
@@ -85,6 +88,7 @@
       title: Ui.buildTitle(w, h, st, sb),
       home: Ui.buildHome(w, h, st, sb, this.save, Config.levelById(this.levelId)),
       level: Ui.buildLevel(w, h, st, sb, Config.levelById(this.levelId)),
+      maps: Ui.buildMaps(w, h, st, sb),
       deck: Ui.buildDeck(w, h, st, sb),
       matching: Ui.buildMatching(w, h, st, sb),
       vs: Ui.buildVs(w, h, st, sb),
@@ -130,11 +134,13 @@
 
   App.prototype.foeListFor = function (levelId) {
     var lv = Config.levelById(levelId);
+    var m = this.selectedMap();
+    var players = m ? m.capacity : lv.players;
     var rng = RngMod.create('foe' + levelId + this.save.data.wins);
     var rank = lv.aiSkill <= 2 ? '乡勇' : lv.aiSkill <= 4 ? '亭长' : lv.aiSkill <= 6 ? '军侯' : lv.aiSkill <= 8 ? '校尉' : '中郎将';
     var list = [];
     var used = {};
-    for (var i = 0; i < lv.players - 1; i++) {
+    for (var i = 0; i < players - 1; i++) {
       var idx = rng.int(0, Config.AI_NAMES.length - 1);
       var guard = 0;
       while (used[idx] && guard++ < 20) idx = (idx + 1) % Config.AI_NAMES.length;
@@ -206,9 +212,11 @@
 
   App.prototype.beginBattle = function () {
     var lv = Config.levelById(this.levelId);
+    var mapDef = this.selectedMap();
     this.battle = BattleMod.create({
       level: lv,
       seed: 'battle-' + this.levelId + '-' + (Date.now() % 100000),
+      map: mapDef ? mapDef.id : undefined,
       playerDeck: this.save.deck(),
       cardLevels: this.save.cardLevels()
     });
@@ -227,7 +235,7 @@
     this.guide = (lv.guide && !this.save.data.guideDone) ? Guide.create(this.levelId, this.battle) : null;
     this.guideDoneInfo = null;
     // 引导中不再叠「战起」横幅，避免和引导条抢同一块地方
-    if (!this.guide) this.setAnnounce('战起', lv.players + ' 人局 · ' + this.battle.map.name, 3.2);
+    if (!this.guide) this.setAnnounce('战起', this.battle.players + ' 人局 · ' + this.battle.map.name, 3.2);
     this.audio.play('capture');
   };
 
@@ -426,6 +434,10 @@
       this.handleLevelDown(x, y);
       return;
     }
+    if (this.screen === 'maps') {
+      this.handleMapsDown(x, y);
+      return;
+    }
     if (this.screen === 'battle' && this.battle) {
       if (this.guide && Guide.hitSkip(this.guide, this.w, this.h, this.platform.safeTop, x, y)) {
         this.skipGuide();
@@ -609,6 +621,100 @@
     if (this.hitRect(lay.deck, x, y)) {
       this.deckDraft = this.save.deck();
       this.modal = 'deck';
+      this.audio.play('tap');
+      return;
+    }
+    if (lay.maps && this.hitRect(lay.maps, x, y)) {
+      this.openMaps();
+    }
+  };
+
+  /* ---------------- 选图 ---------------- */
+
+  /** 本局实际用的图：选图页选过的优先，否则用关卡默认图。 */
+  App.prototype.selectedMap = function () {
+    var id = this.mapId || Config.levelById(this.levelId).mapId;
+    return Config.MAPS[id] || null;
+  };
+
+  App.prototype.mapScreenInfo = function () {
+    var lay = this.layouts.maps;
+    var list = Config.filterMaps(this.mapFilter);
+    var size = lay.pageSize || 12;
+    var pages = Math.max(1, Math.ceil(list.length / size));
+    if (this.mapPage > pages - 1) this.mapPage = pages - 1;
+    if (this.mapPage < 0) this.mapPage = 0;
+    var page = this.mapPage;
+    var pick = this.selectedMap();
+    return {
+      items: list.slice(page * size, page * size + size),
+      total: list.length,
+      page: page,
+      pages: pages,
+      filter: this.mapFilter,
+      selected: pick ? pick.id : '',
+      levelMapId: Config.levelById(this.levelId).mapId
+    };
+  };
+
+  App.prototype.openMaps = function () {
+    if (!this.mapFilter) this.mapFilter = { factions: 0, theme: 0 };
+    this.layouts.maps = Ui.buildMaps(this.w, this.h, this.platform.safeTop, this.platform.safeBottom);
+    this.goto('maps');
+    this.audio.play('tap');
+  };
+
+  App.prototype.chooseMap = function (id) {
+    var m = Config.MAPS[id];
+    if (!m) return;
+    this.mapId = id;
+    this.save.data.lastMapId = id;
+    this.save.flush();
+    this.setToast('已选 图 ' + m.refId + ' · ' + m.capacity + ' 方 · ' + m.cityCount + ' 城');
+    this.audio.play('capture');
+    this.goto('level');
+  };
+
+  App.prototype.handleMapsDown = function (x, y) {
+    var lay = this.layouts.maps;
+    if (Math.abs(x - lay.back.x) < 26 && Math.abs(y - lay.back.y) < 26) {
+      this.goto('level');
+      this.audio.play('tap');
+      return;
+    }
+    var i;
+    for (i = 0; i < lay.factions.length; i++) {
+      if (!this.hitRect(lay.factions[i], x, y)) continue;
+      this.mapFilter.factions = lay.factions[i].key;
+      this.mapPage = 0;
+      this.audio.play('tap');
+      return;
+    }
+    for (i = 0; i < lay.themes.length; i++) {
+      if (!this.hitRect(lay.themes[i], x, y)) continue;
+      this.mapFilter.theme = lay.themes[i].key;
+      this.mapPage = 0;
+      this.audio.play('tap');
+      return;
+    }
+    var info = this.mapScreenInfo();
+    var g = lay.grid;
+    var row = Math.floor((y - g.y) / (g.tileH + g.gap));
+    var col = Math.floor((x - g.x) / (g.tileW + g.gap));
+    if (row >= 0 && row < lay.rows && col >= 0 && col < g.cols) {
+      var idx = row * g.cols + col;
+      if (idx < info.items.length) {
+        this.chooseMap(info.items[idx].id);
+        return;
+      }
+    }
+    if (this.hitRect(lay.pager.prev, x, y)) {
+      this.mapPage = Math.max(0, this.mapPage - 1);
+      this.audio.play('tap');
+      return;
+    }
+    if (this.hitRect(lay.pager.next, x, y)) {
+      this.mapPage = Math.min(info.pages - 1, this.mapPage + 1);
       this.audio.play('tap');
     }
   };
@@ -813,10 +919,11 @@
   };
 
   App.prototype.hudLay = function () {
-    if (!this._hudCache || this._hudW !== this.w || this._hudH !== this.h) {
+    if (!this._hudCache || this._hudW !== this.w || this._hudH !== this.h || this._hudLevel !== this.levelId) {
       this._hudCache = Hud.buildLayout(this.w, this.h, this.platform.safeTop, this.platform.safeBottom, Config.levelById(this.levelId));
       this._hudW = this.w;
       this._hudH = this.h;
+      this._hudLevel = this.levelId;
     }
     return this._hudCache;
   };
@@ -831,7 +938,8 @@
     var state = {
       platform: this.platform, save: this.save, today: this.today,
       logLines: this.logLines, rankRows: this.rankRows, dailyCardId: this.dailyCardId,
-      deckDraft: this.deckDraft
+      deckDraft: this.deckDraft,
+      map: this.selectedMap()
     };
     if (this.screen === 'title') {
       Ui.renderTitle(ctx, this.layouts.title, state, this.time);
@@ -839,11 +947,13 @@
       Ui.renderHome(ctx, this.layouts.home, state, this.time);
     } else if (this.screen === 'level') {
       Ui.renderLevel(ctx, this.layouts.level, state, this.time);
+    } else if (this.screen === 'maps') {
+      Ui.renderMaps(ctx, this.layouts.maps, state, this.time, this.mapScreenInfo());
     } else if (this.screen === 'matching') {
       Ui.renderMatching(ctx, this.layouts.matching, state, this.time, { text: '正在寻找同阶对手…' });
     } else if (this.screen === 'vs') {
       Ui.renderVs(ctx, this.layouts.vs, state, this.time, {
-        title: Config.levelById(this.levelId).players + ' 人混战',
+        title: (this.selectedMap() ? this.selectedMap().capacity : Config.levelById(this.levelId).players) + ' 人混战',
         ourName: '我', ourRank: Config.levelById(this.levelId).officer,
         foes: this.foes,
         mapName: Config.pickMap ? '随机地图' : '',

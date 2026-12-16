@@ -1,6 +1,6 @@
 /**
- * 地图：把配置里的归一化城池坐标换算成战场世界坐标（600 × 980）。
- * 本轮规则：地图没有上下主城，地图中间的具名城池就是唯一的城池。
+ * 地图：把数据层规整好的城池（归一化坐标 nx/ny）换算成战场世界坐标（600 × 980）。
+ * 参照图自带初始归属（owner）与等级上限（maxLevel），旧手绘图仍按 level + startPool 处理。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./config.js'));
@@ -13,33 +13,54 @@
 
   var WORLD = Config.WORLD;
 
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
   /** mapDef 可以是 mapId，也可以是 Config.MAPS 里的对象。 */
   function create(mapDef) {
     var map = typeof mapDef === 'string' ? Config.MAPS[mapDef] : mapDef;
     if (!map) map = Config.MAPS[Config.MAP_IDS[0]];
     var cities = map.cities.map(function (c) {
+      var nx = c.nx !== undefined ? c.nx : c.x;
+      var ny = c.ny !== undefined ? c.ny : c.y;
+      var tier = c.tier !== undefined ? c.tier : clamp((c.level || 1) - 1, 0, 4);
+      var maxLevel = c.maxLevel !== undefined ? c.maxLevel : tier;
       return {
         id: c.id,
+        refId: c.refId,
         name: c.name,
-        x: c.x * WORLD.w,
-        y: c.y * WORLD.h,
-        nx: c.x,
-        ny: c.y,
+        x: nx * WORLD.w,
+        y: ny * WORLD.h,
+        nx: nx,
+        ny: ny,
         type: c.type,
-        level: c.level || 0
+        level: c.level || tier + 1,
+        tier: clamp(tier, 0, 4),
+        maxLevel: clamp(Math.max(tier, maxLevel), tier, 4),
+        owner: c.owner === undefined ? -1 : c.owner,
+        towers: (c.towers || []).slice(),
+        cap: c.cap
       };
+    });
+    var gears = (map.gears || []).map(function (g) {
+      var nx = g.nx !== undefined ? g.nx : g.x / 950;
+      var ny = g.ny !== undefined ? g.ny : g.y / 1825;
+      return { id: g.id, refId: g.refId, x: nx * WORLD.w, y: ny * WORLD.h, nx: nx, ny: ny };
     });
     return {
       id: map.id,
+      refId: map.refId,
       name: map.name,
       capacity: map.capacity,
-      theme: Math.max(0, Config.MAP_IDS.indexOf(map.id)) % 4,
+      theme: map.refId !== undefined ? clamp((map.theme || 1) - 1, 0, 3) : Math.max(0, Config.MAP_IDS.indexOf(map.id)) % 4,
+      themeName: map.themeName || '',
       cities: cities,
-      startPool: map.startPool.slice()
+      gears: gears,
+      owners: !!map.owners,
+      startPool: (map.startPool || []).slice()
     };
   }
 
-  /** 按人数选图（可随机到容量更大的图）。 */
+  /** 按人数选图（数据图按势力数精确匹配，找不到再放宽）。 */
   function pick(players, rng) {
     var map = Config.pickMap(players, rng);
     return create(map);

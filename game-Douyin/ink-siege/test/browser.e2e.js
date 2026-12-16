@@ -282,6 +282,30 @@ function pixelStats() {
   check('卡组写入存档', (await evaluate('__IS_APP__.save.deck().length')) === 8 &&
     (await evaluate('__IS_APP__.save.deck().indexOf("' + picks.add.id + '")')) >= 0);
 
+  console.log('\n[选图页]');
+  var mapsBtn = await evaluate('__IS_APP__.layouts.level.maps');
+  check('关卡页有选图入口', !!mapsBtn && mapsBtn.w > 0);
+  await tap(mapsBtn.x + mapsBtn.w / 2, mapsBtn.y + mapsBtn.h / 2);
+  check('打开选图页', (await evaluate('__IS_APP__.screen')) === 'maps');
+  await sleep(250);
+  shot = await screenshot('03c-maps');
+  check('选图页截图有内容（> 20KB）', shot.length > 20480, shot.length);
+  var mapInfo = await evaluate('__IS_APP__.mapScreenInfo()');
+  check('共 115 张、分页展示', mapInfo.total === 115 && mapInfo.pages >= 2 && mapInfo.items.length > 0,
+    { total: mapInfo.total, pages: mapInfo.pages, items: mapInfo.items.length });
+  var chip6 = await evaluate('__IS_APP__.layouts.maps.factions[5]');
+  await tap(chip6.x + chip6.w / 2, chip6.y + chip6.h / 2);
+  var six = await evaluate('__IS_APP__.mapScreenInfo()');
+  check('按 6 方筛选后是 19 张且全是 6 方', six.total === 19 && six.items.every(function (m) { return m.capacity === 6; }),
+    { total: six.total });
+  var g0tile = await evaluate('({ g: __IS_APP__.layouts.maps.grid, first: __IS_APP__.mapScreenInfo().items[0] })');
+  await tap(g0tile.g.x + g0tile.g.tileW / 2, g0tile.g.y + g0tile.g.tileH / 2);
+  check('点缩略图选图并回关卡页', (await evaluate('__IS_APP__.screen')) === 'level');
+  var picked = await evaluate('({ id: __IS_APP__.selectedMap().id, cap: __IS_APP__.selectedMap().capacity, saved: __IS_APP__.save.data.lastMapId })');
+  check('所选图写进存档且人数跟随图', picked.cap === 6 && picked.saved === picked.id, picked);
+  await evaluate('__IS_APP__.mapId = ""; __IS_APP__.save.data.lastMapId = ""; __IS_APP__.save.flush(); true');
+  check('清掉选图后回到关卡默认图', (await evaluate('__IS_APP__.selectedMap().capacity')) === 2);
+
   console.log('\n[新手引导]');
   await evaluate('__IS_APP__.save.data.guideDone = false; __IS_APP__.levelId = 1; __IS_APP__.startLevel(1); true');
   await sleep(3400);
@@ -394,11 +418,30 @@ function pixelStats() {
   });
   await tap(selInfo.x, selInfo.y);
   check('点兵可选中', (await evaluate('__IS_APP__.selectedIds.length')) >= 1);
-  var targetPt = await evalFn(function () {
+  var targetPt = await evalFn(function (id) {
     var app = window.__IS_APP__;
+    var sim = app.battle;
     var f = app.hudLay().field;
-    return { x: f.ox + 300 * f.scale, y: f.oy + 760 * f.scale };
-  });
+    var u = sim.units.filter(function (x) { return x.id === id; })[0];
+    // 参照图城池很密：找一个离所有城 > 90 的空地，避免「下令即被城池吸收」
+    var best = null;
+    for (var r = 40; r <= 160 && !best; r += 20) {
+      for (var a = 0; a < 12; a++) {
+        var ang = Math.PI * 2 * a / 12;
+        var tx = u.x + Math.cos(ang) * r;
+        var ty = u.y + Math.sin(ang) * r;
+        if (tx < 30 || tx > 570 || ty < 40 || ty > 940) continue;
+        var ok = true;
+        for (var i = 0; i < sim.cities.length; i++) {
+          var c = sim.cities[i];
+          if (Math.sqrt(Math.pow(tx - c.x, 2) + Math.pow(ty - c.y, 2)) < 90) { ok = false; break; }
+        }
+        if (ok) { best = { x: tx, y: ty }; break; }
+      }
+    }
+    if (!best) best = { x: u.x + 30, y: u.y };
+    return { x: f.ox + best.x * f.scale, y: f.oy + best.y * f.scale };
+  }, selInfo.id);
   await tap(targetPt.x, targetPt.y);
   var ordered = await evalFn(function (id) {
     var u = window.__IS_APP__.battle.units.filter(function (x) { return x.id === id; })[0];

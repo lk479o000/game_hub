@@ -324,8 +324,9 @@
     for (var i = 0; i < sim.cities.length; i++) {
       var c = sim.cities[i];
       var p = toScreen(lay, c.x, c.y);
-      var need = c.owner < 0 ? sim.captureNeed(c) : Config.RULE.popNeed[Math.min(3, c.tier)];
-      var cap = Config.RULE.garrisonCap[Math.min(3, c.tier)];
+      var lastTier = Config.RULE.popNeed.length - 1;
+      var need = c.owner < 0 ? sim.captureNeed(c) : Config.RULE.popNeed[Math.min(lastTier, c.tier)];
+      var cap = Config.RULE.garrisonCap[Math.min(lastTier, c.tier)];
       Units.city(ctx, {
         city: {
           id: c.id, name: c.name, x: p.x, y: p.y,
@@ -333,8 +334,9 @@
           pop: c.pop, need: need, type: c.type, hp: c.hp, maxHp: c.maxHp,
           garrison: c.owner >= 0 ? sim.garrisonOf(c) : 0, cap: cap, pulse: c.pulse
         },
-        r: clamp(26 * lay.scale * 1.5, 17, 34),
+        r: clamp((sim.cities.length > 12 ? 21 : 26) * lay.scale * 1.5, 15, 34),
         scale: lay.scale * 1.2,
+        dense: sim.cities.length > 12,
         t: this.time
       });
     }

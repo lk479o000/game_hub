@@ -1,17 +1,18 @@
 /**
  * 全部可调数值集中在此：兵种、克制、卡牌（含级别）、城池类型、多人地图、10 关。
- * 本轮规则重做：删除双方主城，具名城池即城池；2~5 人地图；人口填充与城池升级。
+ * 本轮把地图 / 卡费 / 出兵间隔改成从 data/ink-data.js 驱动：
+ * 115 张参照图、1419 座城、初始归属与等级上限、预置塔全部读表，不再手写。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dataset.js'));
   else {
     root.InkSiege = root.InkSiege || {};
-    root.InkSiege.Config = factory();
+    root.InkSiege.Config = factory(root.InkSiege.Dataset);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Dataset) {
   'use strict';
 
-  var WORLD = { w: 600, h: 980 };
+  var WORLD = Dataset.WORLD;
 
   var RULE = {
     duration: 180,
@@ -25,14 +26,18 @@
     counterStrong: 1.65,
     counterWeak: 0.62,
     sight: 150,
-    absorbRadius: 44,
+    absorbRadius: 34,
     cityRadius: 30,
-    cityRuleRadius: 96,
-    production: [9.0, 7.2, 5.76, 4.608],
-    garrisonCap: [4, 6, 8, 12],
-    cityHp: [420, 620, 880, 1200],
+    cityRuleRadius: 72,
+    /**
+     * 产兵间隔（秒/兵）：直接取参照 cityLevel.createTime（jly）× PACE(4.5)，
+     * 共 5 档（城池等级 1~5），见 data/tables.json 与 docs/参照解包-schema.md。
+     */
+    production: [0, 1, 2, 3, 4].map(function (t) { return Dataset.productionOf(t); }),
+    garrisonCap: [4, 6, 8, 12, 16],
+    cityHp: [420, 620, 880, 1200, 1560],
     citySiege: 3.4,
-    popNeed: [3, 4, 6, 9],
+    popNeed: [3, 4, 6, 9, 13],
     neutralBase: 3,
     finalSeconds: 30,
     finalBoost: 1.5,
@@ -278,6 +283,20 @@
     'reinforce', 'march', 'ward', 'charge', 'firepit', 'monster', 'vanguard'
   ];
 
+  /**
+   * 卡费改为读参照 t3.price 推演出的 ink：价格 10/20/50/100/200 -> 墨 2/3/4/5/6。
+   * 数据缺失时保留上面手写的兜底值，保证老存档/离线环境仍可开局。
+   */
+  (function applyDataCosts() {
+    for (var i = 0; i < CARD_IDS.length; i++) {
+      var id = CARD_IDS[i];
+      var ink = Dataset.cardCostOf(id);
+      if (ink === null) continue;
+      CARDS[id].cost = ink;
+    }
+  })();
+
+
   var DEFAULT_DECK = [
     'levy', 'archer', 'rider', 'arrow', 'cannon', 'rocket', 'march', 'reinforce'
   ];
@@ -319,179 +338,63 @@
     return out;
   }
 
-  /* ---------------- 地图 ---------------- */
+  /* ---------------- 地图（115 张参照图，数据驱动） ---------------- */
 
-  function city(id, name, x, y, type, level) {
-    return { id: id, name: name, x: x, y: y, type: type, level: level };
+  /**
+   * MAPS 由 data/maps.json 规整而来（见 src/core/dataset.js）：
+   * - cities 自带初始归属 owner(-1 中立 / 0 玩家 / 1..5 AI)、当前等级 level、等级上限 maxLevel、预置塔 towers
+   * - gears 是参照的齿轮机关，暂时只做展示与统计（机制未实装）
+   * - startPool 仅旧手绘图使用；数据图走固定归属，不再随机抽起始城
+   */
+  var MAPS = Dataset.maps;
+  var MAP_IDS = Dataset.mapIds;
+
+  function pickMap(players, rng) {
+    return Dataset.pickFor(players, rng);
   }
 
-  /**
-   * 地图：capacity 为容量；startPool 为「可被默认占领」的城池 id；
-   * 每名玩家开局从 startPool 里随机抽 startCities 座（互不重复）。
-   */
-  var MAPS = {
-    ford: {
-      id: 'ford', name: '双雄·渡口', capacity: 2,
-      cities: [
-        city('tianshui', '天水', 0.14, 0.30, 'attack', 1),
-        city('youzhou', '幽州', 0.86, 0.30, 'defense', 1),
-        city('hanzhong', '汉中', 0.20, 0.62, 'resource', 1),
-        city('wujun', '吴郡', 0.80, 0.62, 'speed', 1),
-        city('yongchang', '永昌', 0.30, 0.84, 'medic', 0),
-        city('jianning', '建宁', 0.70, 0.84, 'archery', 0),
-        city('luoyang', '洛阳', 0.50, 0.47, 'central', 3)
-      ],
-      startPool: ['tianshui', 'youzhou', 'hanzhong', 'wujun']
-    },
-    pass: {
-      id: 'pass', name: '双雄·关隘', capacity: 2,
-      cities: [
-        city('liangzhou', '凉州', 0.16, 0.24, 'defense', 1),
-        city('jiaozhou', '交州', 0.84, 0.24, 'attack', 1),
-        city('tianshui', '天水', 0.12, 0.56, 'resource', 1),
-        city('wujun', '吴郡', 0.88, 0.56, 'archery', 1),
-        city('xiangyang', '襄阳', 0.32, 0.72, 'attack', 0),
-        city('xuchang', '许昌', 0.68, 0.72, 'defense', 0),
-        city('hanzhong', '汉中', 0.50, 0.30, 'speed', 2),
-        city('luoyang', '洛阳', 0.50, 0.54, 'central', 3)
-      ],
-      startPool: ['liangzhou', 'jiaozhou', 'tianshui', 'wujun']
-    },
-    tripod: {
-      id: 'tripod', name: '三足·鼎立', capacity: 3,
-      cities: [
-        city('tianshui', '天水', 0.18, 0.22, 'attack', 1),
-        city('youzhou', '幽州', 0.82, 0.22, 'defense', 1),
-        city('yongchang', '永昌', 0.50, 0.86, 'speed', 1),
-        city('hanzhong', '汉中', 0.16, 0.60, 'resource', 1),
-        city('wujun', '吴郡', 0.84, 0.60, 'archery', 1),
-        city('xiangyang', '襄阳', 0.34, 0.42, 'medic', 0),
-        city('xuchang', '许昌', 0.66, 0.42, 'defense', 0),
-        city('luoyang', '洛阳', 0.50, 0.55, 'central', 3)
-      ],
-      startPool: ['tianshui', 'youzhou', 'yongchang', 'hanzhong', 'wujun', 'xiangyang']
-    },
-    river: {
-      id: 'river', name: '三足·河洛', capacity: 3,
-      cities: [
-        city('liangzhou', '凉州', 0.14, 0.26, 'defense', 1),
-        city('jiaozhou', '交州', 0.86, 0.26, 'attack', 1),
-        city('yongchang', '永昌', 0.50, 0.88, 'attack', 1),
-        city('tianshui', '天水', 0.20, 0.56, 'speed', 1),
-        city('wujun', '吴郡', 0.80, 0.56, 'resource', 1),
-        city('hanzhong', '汉中', 0.30, 0.34, 'medic', 0),
-        city('xuchang', '许昌', 0.70, 0.34, 'archery', 0),
-        city('xiangyang', '襄阳', 0.36, 0.74, 'defense', 0),
-        city('jianning', '建宁', 0.64, 0.74, 'attack', 0),
-        city('luoyang', '洛阳', 0.50, 0.52, 'central', 3)
-      ],
-      startPool: ['liangzhou', 'jiaozhou', 'yongchang', 'tianshui', 'wujun', 'hanzhong']
-    },
-    four: {
-      id: 'four', name: '四方·中原', capacity: 4,
-      cities: [
-        city('tianshui', '天水', 0.16, 0.20, 'attack', 1),
-        city('youzhou', '幽州', 0.84, 0.20, 'defense', 1),
-        city('yongchang', '永昌', 0.16, 0.80, 'resource', 1),
-        city('jianning', '建宁', 0.84, 0.80, 'speed', 1),
-        city('hanzhong', '汉中', 0.20, 0.50, 'medic', 0),
-        city('wujun', '吴郡', 0.80, 0.50, 'archery', 0),
-        city('xiangyang', '襄阳', 0.36, 0.34, 'defense', 0),
-        city('xuchang', '许昌', 0.64, 0.34, 'attack', 0),
-        city('liangzhou', '凉州', 0.36, 0.68, 'speed', 0),
-        city('jiaozhou', '交州', 0.64, 0.68, 'resource', 0),
-        city('luoyang', '洛阳', 0.50, 0.50, 'central', 3)
-      ],
-      startPool: ['tianshui', 'youzhou', 'yongchang', 'jianning', 'hanzhong', 'wujun', 'xiangyang', 'xuchang']
-    },
-    field: {
-      id: 'field', name: '四方·四征', capacity: 4,
-      cities: [
-        city('liangzhou', '凉州', 0.12, 0.30, 'defense', 1),
-        city('youzhou', '幽州', 0.88, 0.30, 'attack', 1),
-        city('yongchang', '永昌', 0.12, 0.72, 'resource', 1),
-        city('jiaozhou', '交州', 0.88, 0.72, 'archery', 1),
-        city('tianshui', '天水', 0.30, 0.16, 'attack', 0),
-        city('wujun', '吴郡', 0.70, 0.16, 'defense', 0),
-        city('hanzhong', '汉中', 0.30, 0.86, 'speed', 0),
-        city('jianning', '建宁', 0.70, 0.86, 'medic', 0),
-        city('xiangyang', '襄阳', 0.30, 0.52, 'resource', 1),
-        city('xuchang', '许昌', 0.70, 0.52, 'speed', 1),
-        city('luoyang', '洛阳', 0.50, 0.48, 'central', 3)
-      ],
-      startPool: ['liangzhou', 'youzhou', 'yongchang', 'jiaozhou', 'tianshui', 'wujun', 'hanzhong', 'jianning']
-    },
-    warlords: {
-      id: 'warlords', name: '五路·群雄', capacity: 5,
-      cities: [
-        city('tianshui', '天水', 0.14, 0.18, 'attack', 1),
-        city('youzhou', '幽州', 0.86, 0.18, 'defense', 1),
-        city('yongchang', '永昌', 0.10, 0.58, 'resource', 1),
-        city('jianning', '建宁', 0.90, 0.58, 'archery', 1),
-        city('hanzhong', '汉中', 0.50, 0.88, 'speed', 1),
-        city('wujun', '吴郡', 0.26, 0.36, 'medic', 0),
-        city('xuchang', '许昌', 0.74, 0.36, 'attack', 0),
-        city('xiangyang', '襄阳', 0.26, 0.72, 'defense', 0),
-        city('jiaozhou', '交州', 0.74, 0.72, 'resource', 0),
-        city('liangzhou', '凉州', 0.50, 0.16, 'attack', 0),
-        city('luoyang', '洛阳', 0.50, 0.52, 'central', 3)
-      ],
-      startPool: ['tianshui', 'youzhou', 'yongchang', 'jianning', 'hanzhong', 'wujun', 'xuchang', 'xiangyang', 'jiaozhou', 'liangzhou']
-    },
-    chase: {
-      id: 'chase', name: '五路·逐鹿', capacity: 5,
-      cities: [
-        city('liangzhou', '凉州', 0.12, 0.30, 'defense', 1),
-        city('jiaozhou', '交州', 0.88, 0.30, 'attack', 1),
-        city('tianshui', '天水', 0.12, 0.70, 'attack', 1),
-        city('wujun', '吴郡', 0.88, 0.70, 'defense', 1),
-        city('yongchang', '永昌', 0.50, 0.90, 'resource', 1),
-        city('youzhou', '幽州', 0.36, 0.20, 'speed', 0),
-        city('jianning', '建宁', 0.64, 0.20, 'medic', 0),
-        city('hanzhong', '汉中', 0.22, 0.50, 'archery', 0),
-        city('xuchang', '许昌', 0.78, 0.50, 'resource', 0),
-        city('xiangyang', '襄阳', 0.36, 0.74, 'defense', 0),
-        city('luoyang', '洛阳', 0.50, 0.50, 'central', 3)
-      ],
-      startPool: ['liangzhou', 'jiaozhou', 'tianshui', 'wujun', 'yongchang', 'youzhou', 'jianning', 'hanzhong', 'xuchang', 'xiangyang']
-    }
-  };
+  /** 选图页用的筛选（势力数 / 主题 / 编号前缀）。 */
+  function filterMaps(opts) {
+    return Dataset.filterMaps(opts);
+  }
 
-  var MAP_IDS = Object.keys(MAPS);
-
-  /**
-   * 按人数选图：优先容量恰好的图；人数少于容量也可随机到（需求 2）。
-   */
-  function pickMap(players, rng) {
-    var exact = MAP_IDS.filter(function (id) { return MAPS[id].capacity === players; });
-    var bigger = MAP_IDS.filter(function (id) { return MAPS[id].capacity > players; });
-    var pool = exact.concat(bigger);
-    if (!pool.length) pool = MAP_IDS.slice();
-    var r = rng ? rng.next() : Math.random();
-    return MAPS[pool[Math.floor(r * pool.length) % pool.length]];
+  function mapById(id) {
+    return MAPS[id] || null;
   }
 
   /* ---------------- 10 关（人数曲线） ---------------- */
 
+  /**
+   * 10 关：每关绑定一张参照图（编号来自 data/maps.json），人数 = 该图势力数；
+   * 玩家仍可在选图页换图，换图后人数跟随所选图。
+   */
   var LEVELS = [
-    { id: 1, name: '新手关 1/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 110, guide: true, tutorial: '选一队兵，点地面移动去占空城' },
-    { id: 2, name: '新手关 2/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 120, guide: true, tutorial: '兵走进空城会变人口，填满就归你' },
-    { id: 3, name: '新手关 3/3', officer: '初级军士', players: 2, aiSkill: 2, duration: 130, guide: true, tutorial: '人口填满可升级城池，等级越高出兵越快' },
-    { id: 4, name: '乡勇·壹', officer: '初级军士', players: 2, aiSkill: 3, duration: 150 },
-    { id: 5, name: '乡勇·贰', officer: '中级军士', players: 3, aiSkill: 4, duration: 165 },
-    { id: 6, name: '伍长', officer: '中级军士', players: 3, aiSkill: 5, duration: 180 },
-    { id: 7, name: '什长', officer: '中级军士', players: 4, aiSkill: 6, duration: 180 },
-    { id: 8, name: '校尉', officer: '高级军士', players: 4, aiSkill: 7, duration: 180 },
-    { id: 9, name: '中郎将', officer: '高级军士', players: 5, aiSkill: 8, duration: 180 },
-    { id: 10, name: '大将军', officer: '高级军士', players: 5, aiSkill: 10, duration: 180 }
+    { id: 1, name: '新手关 1/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 110, guide: true, mapId: 'm106', tutorial: '选一队兵，点地面移动去占空城' },
+    { id: 2, name: '新手关 2/3', officer: '初级军士', players: 2, aiSkill: 1, duration: 120, guide: true, mapId: 'm104', tutorial: '兵走进空城会变人口，填满就归你' },
+    { id: 3, name: '新手关 3/3', officer: '初级军士', players: 2, aiSkill: 2, duration: 130, guide: true, mapId: 'm112', tutorial: '人口填满可升级城池，等级越高出兵越快' },
+    { id: 4, name: '乡勇·壹', officer: '初级军士', players: 2, aiSkill: 3, duration: 150, mapId: 'm108' },
+    { id: 5, name: '乡勇·贰', officer: '中级军士', players: 3, aiSkill: 4, duration: 165, mapId: 'm305' },
+    { id: 6, name: '伍长', officer: '中级军士', players: 3, aiSkill: 5, duration: 180, mapId: 'm309' },
+    { id: 7, name: '什长', officer: '中级军士', players: 4, aiSkill: 6, duration: 180, mapId: 'm406' },
+    { id: 8, name: '校尉', officer: '高级军士', players: 4, aiSkill: 7, duration: 180, mapId: 'm409' },
+    { id: 9, name: '中郎将', officer: '高级军士', players: 5, aiSkill: 8, duration: 180, mapId: 'm1401' },
+    { id: 10, name: '大将军', officer: '高级军士', players: 6, aiSkill: 10, duration: 190, mapId: 'm605' }
   ];
+
+  for (var li = 0; li < LEVELS.length; li++) {
+    var bound = MAPS[LEVELS[li].mapId];
+    if (bound) {
+      LEVELS[li].mapName = bound.name;
+      LEVELS[li].players = bound.capacity;
+    }
+  }
 
   var AI_NAMES = ['墨十三', '陈仓客', '白袍小将', '断水', '青崖', '洛水书生', '铁面', '孤城', '夜不收', '踏营'];
 
   /** 势力颜色：0 玩家=墨黑，其余为朱红/赭黄/青绿/靛紫（全部自创配色）。 */
-  var FACTION_COLORS = ['#1e1a17', '#a5352c', '#8a6a24', '#3f6b4a', '#4a4a72'];
-  var FACTION_TINTS = ['#4a443d', '#c7645a', '#b89a56', '#6b9678', '#7a7aa8'];
-  var FACTION_NAMES = ['我', '朱', '赭', '青', '靛'];
+  var FACTION_COLORS = ['#1e1a17', '#a5352c', '#8a6a24', '#3f6b4a', '#4a4a72', '#2f6a78'];
+  var FACTION_TINTS = ['#4a443d', '#c7645a', '#b89a56', '#6b9678', '#7a7aa8', '#6fa3ad'];
+  var FACTION_NAMES = ['我', '朱', '赭', '青', '靛', '黛'];
 
   var OFFICER_RANK = { 1: '乡勇', 4: '亭长', 6: '军侯', 8: '校尉', 10: '中郎将' };
 
@@ -535,6 +438,10 @@
     MAPS: MAPS,
     MAP_IDS: MAP_IDS,
     pickMap: pickMap,
+    filterMaps: filterMaps,
+    mapById: mapById,
+    DATASET: Dataset,
+    MAP_THEMES: Dataset.themes,
     LEVELS: LEVELS,
     AI_NAMES: AI_NAMES,
     FACTION_COLORS: FACTION_COLORS,

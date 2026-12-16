@@ -54,9 +54,9 @@ function flatMap() {
   return {
     id: 'flat', name: '试炼场', capacity: 2,
     cities: [
-      { id: 'a', name: '甲城', x: 0.08, y: 0.08, type: 'attack', level: 1 },
-      { id: 'b', name: '乙城', x: 0.92, y: 0.92, type: 'defense', level: 1 },
-      { id: 'm', name: '中城', x: 0.5, y: 0.5, type: 'resource', level: 0 }
+      { id: 'a', name: '甲城', x: 0.08, y: 0.08, type: 'attack', level: 1, maxLevel: 3 },
+      { id: 'b', name: '乙城', x: 0.92, y: 0.92, type: 'defense', level: 1, maxLevel: 1 },
+      { id: 'm', name: '中城', x: 0.5, y: 0.5, type: 'resource', level: 1, maxLevel: 0 }
     ],
     startPool: ['a', 'b']
   };
@@ -90,8 +90,9 @@ function forceOrder(u, x, y) {
 /* ---------------- 配置 ---------------- */
 
 group('配置 / 卡牌分级');
-check('10 关人数曲线 2/2/2/2/3/3/4/4/5/5',
-  Config.LEVELS.map(function (l) { return l.players; }).join(',') === '2,2,2,2,3,3,4,4,5,5');
+check('10 关人数曲线 2/2/2/2/3/3/4/4/5/6 且每关绑定参照图',
+  Config.LEVELS.map(function (l) { return l.players; }).join(',') === '2,2,2,2,3,3,4,4,5,6' &&
+  Config.LEVELS.every(function (l) { return !!Config.MAPS[l.mapId]; }));
 check('手牌 3 张', Config.RULE.handSize === 3, Config.RULE.handSize);
 check('卡池 34 家族（10 塔 / 9 兵 / 15 技）', Config.CARD_IDS.length === 34, Config.CARD_IDS.length);
 check('三类卡数量 10/9/15', (function () {
@@ -145,64 +146,81 @@ check('四向克制环仍成立', Config.counterMultiplier('spear', 'cav') > 1.5
 /* ---------------- 地图 ---------------- */
 
 group('地图 / 开局分配');
-check('8 张多人地图', Config.MAP_IDS.length === 8, Config.MAP_IDS.length);
-check('地图容量覆盖 2~5 人', [2, 3, 4, 5].every(function (n) {
+check('115 张参照图', Config.MAP_IDS.length === 115, Config.MAP_IDS.length);
+check('地图容量覆盖 2~6 人', [2, 3, 4, 5, 6].every(function (n) {
   return Config.MAP_IDS.some(function (id) { return Config.MAPS[id].capacity === n; });
 }));
-check('每张地图城池位置固定（配置只读坐标）', Config.MAP_IDS.every(function (id) {
+check('每张地图城池坐标只读且有归属', Config.MAP_IDS.every(function (id) {
   var m = Config.MAPS[id];
-  return m.cities.length >= 7 && m.cities.every(function (c) { return typeof c.x === 'number' && typeof c.y === 'number'; });
-}));
-check('每张地图都有起始池', Config.MAP_IDS.every(function (id) {
-  return Config.MAPS[id].startPool.length >= 2;
-}));
-check('具名城池含永昌 / 建宁 / 洛阳', (function () {
-  var names = {};
-  Config.MAP_IDS.forEach(function (id) {
-    Config.MAPS[id].cities.forEach(function (c) { names[c.name] = true; });
+  return m.cities.length >= 2 && m.cities.every(function (c) {
+    return typeof c.nx === 'number' && typeof c.ny === 'number' &&
+      c.nx > 0 && c.nx < 1 && c.ny > 0 && c.ny < 1 && c.refId > 0;
   });
-  return names['永昌'] && names['建宁'] && names['洛阳'];
-})());
-check('选图容量不小于人数', [2, 3, 4, 5].every(function (n) {
+}));
+check('数据图走固定归属（不再需要随机起始池）', Config.MAP_IDS.every(function (id) {
+  var m = Config.MAPS[id];
+  if (m.owners) return m.cities.some(function (c) { return c.owner >= 0; });
+  return m.startPool.length >= 2;
+}));
+check('每座城都有名字且同图不重名', Config.MAP_IDS.every(function (id) {
+  var seen = {};
+  return Config.MAPS[id].cities.every(function (c) {
+    if (!c.name || seen[c.name]) return false;
+    seen[c.name] = true;
+    return true;
+  });
+}));
+check('选图按势力数精确匹配', [2, 3, 4, 5, 6].every(function (n) {
   var rng = Rng.create('map' + n);
-  for (var i = 0; i < 30; i++) {
-    if (Config.pickMap(n, rng).capacity < n) return false;
+  for (var i = 0; i < 20; i++) {
+    if (Config.pickMap(n, rng).capacity !== n) return false;
   }
   return true;
 }));
-check('人数少于容量也能随机到更大图', (function () {
-  var rng = Rng.create('bigger');
-  for (var i = 0; i < 40; i++) {
-    if (Config.pickMap(2, rng).capacity > 2) return true;
-  }
-  return false;
-})());
+check('筛选：2~6 方分别 16/31/33/16/19 张', [2, 3, 4, 5, 6].map(function (n) {
+  return Config.filterMaps({ factions: n }).length;
+}).join(',') === '16,31,33,16,19');
+check('筛选叠加主题后仍按势力数收窄', Config.filterMaps({ factions: 4, theme: 1 }).every(function (m) {
+  return m.capacity === 4 && m.theme === 1;
+}) && Config.filterMaps({ factions: 4, theme: 1 }).length < Config.filterMaps({ factions: 4 }).length);
 check('没有上下主城字段（只有城池）', (function () {
   var sim = makeBattle({ level: 5 });
   return sim.cities.length > 0 && sim.sides === undefined && sim.factions.length === 3;
 })());
-check('起始城来自固定池，每方 2 座', (function () {
-  var ok = true;
+check('起始归属来自参照图 owner', (function () {
   for (var lv = 1; lv <= 10; lv++) {
     var sim = makeBattle({ level: lv, seed: 'start' + lv });
-    var pool = sim.map.startPool;
-    for (var f = 0; f < sim.factions.length; f++) {
-      var mine = sim.ownCities(f);
-      if (mine.length !== 2) ok = false;
-      for (var i = 0; i < mine.length; i++) if (pool.indexOf(mine[i].id) < 0) ok = false;
+    for (var i = 0; i < sim.cities.length; i++) {
+      if (sim.cities[i].owner !== sim.map.cities[i].owner) return false;
     }
+    if (sim.factions.length !== sim.map.capacity) return false;
   }
-  return ok;
+  return true;
 })());
-check('同一 seed 起始城一致 / 不同 seed 会变', (function () {
+check('固定归属与 seed 无关（换 seed 不变）', (function () {
   function sig(seed) {
     var sim = makeBattle({ level: 6, seed: seed });
     return sim.cities.map(function (c) { return c.id + ':' + c.owner; }).join(',');
   }
-  if (sig('same') !== sig('same')) return false;
-  var seen = {};
-  for (var i = 0; i < 12; i++) seen[sig('v' + i)] = true;
-  return Object.keys(seen).length > 1;
+  return sig('a') === sig('b');
+})());
+check('旧手绘图（无 owner）仍从 startPool 随机', (function () {
+  var m = {
+    id: 'legacy', name: '旧图', capacity: 2,
+    cities: [
+      { id: 'x', name: '西', x: 0.1, y: 0.1, type: 'attack', level: 1 },
+      { id: 'y', name: '东', x: 0.9, y: 0.9, type: 'defense', level: 1 },
+      { id: 'z', name: '中', x: 0.5, y: 0.5, type: 'resource', level: 1 }
+    ],
+    startPool: ['x', 'y', 'z']
+  };
+  var sim = makeBattle({ level: 2, seed: 'legacy', map: m });
+  for (var f = 0; f < sim.factions.length; f++) {
+    var mine = sim.ownCities(f);
+    if (!mine.length || mine.length > Config.RULE.startCities) return false;
+  }
+  return sim.cities.filter(function (c) { return c.owner < 0; }).length === 1 &&
+    sim.cities.every(function (c) { return c.owner >= 0 || m.startPool.indexOf(c.id) >= 0; });
 })());
 check('开局每方有起始守兵', (function () {
   var sim = makeBattle({ level: 5 });
@@ -210,6 +228,20 @@ check('开局每方有起始守兵', (function () {
     if (sim.factions[f].unitCount < 2) return false;
   }
   return true;
+})());
+check('预置塔只来自 extra 的 1~10', (function () {
+  var sim = makeBattle({ level: 10 });
+  var seen = 0;
+  for (var i = 0; i < sim.towers.length; i++) {
+    if (!sim.towers[i].permanent) return false;
+    if (!(sim.towers[i].refId >= 1 && sim.towers[i].refId <= 10)) return false;
+    seen++;
+  }
+  return seen > 0 && sim.stats.refTowers === seen;
+})());
+check('6 方图能开满 6 个势力', (function () {
+  var sim = makeBattle({ level: 10, ai: true });
+  return sim.players === 6 && sim.factions.length === 6 && sim.ais.length === 5;
 })());
 
 /* ---------------- 城池产兵 / 驻兵上限 ---------------- */
@@ -348,8 +380,8 @@ check('a 级（maxLevel 0）无法升级', (function () {
 check('b 级最多升 1 层，继续填人口不再升', (function () {
   var sim = makeFlat('b');
   quiet(sim);
-  var c = sim.cityById('a');
-  c.tier = 0; c.pop = 0;
+  var c = sim.cityById('b');
+  c.owner = 0; c.tier = 0; c.pop = 0;
   function fill(n) {
     for (var i = 0; i < n; i++) {
       var u = sim.spawnUnit(0, 'spear', c, { state: 'move' });
@@ -363,8 +395,10 @@ check('b 级最多升 1 层，继续填人口不再升', (function () {
   fill(Config.RULE.popNeed[1]);
   return first === 1 && c.tier === 1;
 })());
-check('城池层级上限来自地图（0~3）', Config.MAP_IDS.every(function (id) {
-  return Config.MAPS[id].cities.every(function (c) { return c.level >= 0 && c.level <= 3; });
+check('城池等级 1~5、等级上限 0~4 全部来自地图', Config.MAP_IDS.every(function (id) {
+  return Config.MAPS[id].cities.every(function (c) {
+    return c.level >= 1 && c.level <= 5 && c.maxLevel >= c.tier && c.maxLevel <= 4;
+  });
 }));
 
 /* ---------------- 战斗 ---------------- */
@@ -630,8 +664,9 @@ check('墨不足可入队列，回墨后自动出牌', (function () {
   f.ink = 1; f.deployCd = 0;
   var city = sim.ownCities(0)[0];
   var ok = sim.queueCard(0, 'levy', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  var before = sim.stats.deploys;
   step(sim, 6);
-  return ok && f.queue.length === 0 && f.hand.indexOf('levy') < 0;
+  return ok && f.queue.length === 0 && sim.stats.deploys > before;
 })());
 check('败后可继续观战（恢复模拟但不再判胜负）', (function () {
   var sim = makeFlat('spectate');
@@ -928,7 +963,7 @@ check('我方产兵间隔等于参照推演值（级差 0.8）', (function () {
     if (Math.abs(Config.RULE.production[i] - prod[i]) > 1e-9) return false;
     if (i > 0 && Math.abs(Config.RULE.production[i] / Config.RULE.production[i - 1] - 0.8) > 1e-9) return false;
   }
-  return Config.RULE.production.length === 4;
+  return Config.RULE.production.length === 5;
 })());
 check('塔表 10 种、射程 4~5 格、8 种有攻击力', (function () {
   var t = RefTables.tables.tower;
@@ -1027,6 +1062,88 @@ check('代表图 1501：6 方对局、城 19 座', (function () {
   for (var i = 0; i < RefMaps.maps.length; i++) if (RefMaps.maps[i].id === 1501) m = RefMaps.maps[i];
   return !!m && m.factions.length === 6 && m.cities.length === 19;
 })());
+
+/* ---------------- 反编译结论：mode / extra / kind 块 ---------------- */
+
+group('反编译结论：mode / extra / 成片城池块');
+check('mode 个位 = 等级上限（hew），十位 = 满员图标帧（wjx）', (function () {
+  var rows = RefMaps.maps;
+  var capHist = {}, frameHist = {}, bad = 0;
+  for (var i = 0; i < rows.length; i++) {
+    for (var j = 0; j < rows[i].cities.length; j++) {
+      var c = rows[i].cities[j];
+      var cap = c.mode % 10, frame = Math.floor(c.mode / 10);
+      capHist[cap] = (capHist[cap] || 0) + 1;
+      frameHist[frame] = (frameHist[frame] || 0) + 1;
+      if (cap < 1 || cap > 5 || frame < 0 || frame > 2) bad++;
+    }
+  }
+  // 等级上限 1~5 都有；图标帧只出现 0/1/2 三档（icon-full-1.png 的 3 帧）
+  return bad === 0 && Object.keys(capHist).sort().join(',') === '1,2,3,4,5' &&
+    Object.keys(frameHist).sort().join(',') === '0,1,2' && frameHist['0'] > 1200;
+})());
+check('等级上限随城等级单调（5 级城必是上限 5）', (function () {
+  var lv5 = 0, lv5cap5 = 0;
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    for (var j = 0; j < RefMaps.maps[i].cities.length; j++) {
+      var c = RefMaps.maps[i].cities[j];
+      if (c.level === 5) { lv5++; if (c.mode % 10 === 5) lv5cap5++; }
+    }
+  }
+  return lv5 === 9 && lv5cap5 === 9;
+})());
+check('数据层 maxLevel = max(当前层级, 上限-1) 且落在 0~4', (function () {
+  for (var i = 0; i < Config.MAP_IDS.length; i++) {
+    var m = Config.MAPS[Config.MAP_IDS[i]];
+    for (var j = 0; j < m.cities.length; j++) {
+      var c = m.cities[j];
+      var want = Math.max(c.tier, Math.min(4, c.cap - 1));
+      if (c.maxLevel !== want) return false;
+      if (c.maxLevel < c.tier || c.maxLevel > 4) return false;
+    }
+  }
+  return true;
+})());
+check('extra = 预置塔（1~10 全在 tower 表内）', (function () {
+  var towerIds = {};
+  for (var i = 0; i < RefTables.tables.tower.length; i++) towerIds[RefTables.tables.tower[i].id] = true;
+  var cities = 0, total = 0, bad = 0;
+  for (var m = 0; m < RefMaps.maps.length; m++) {
+    for (var j = 0; j < RefMaps.maps[m].cities.length; j++) {
+      var extra = RefMaps.maps[m].cities[j].extra || [];
+      if (extra.length) cities++;
+      for (var k = 0; k < extra.length; k++) {
+        total++;
+        if (!towerIds[extra[k]]) bad++;
+      }
+    }
+  }
+  return bad === 0 && cities === 196 && total === 253;
+})());
+check('城等级越高预置塔越多（5 级城均 > 3 座）', (function () {
+  var byLvl = {};
+  for (var m = 0; m < RefMaps.maps.length; m++) {
+    for (var j = 0; j < RefMaps.maps[m].cities.length; j++) {
+      var c = RefMaps.maps[m].cities[j];
+      var n = (c.extra || []).length;
+      if (!n) continue;
+      if (!byLvl[c.level]) byLvl[c.level] = { n: 0, sum: 0 };
+      byLvl[c.level].n++;
+      byLvl[c.level].sum += n;
+    }
+  }
+  var avg = function (l) { return byLvl[l] ? byLvl[l].sum / byLvl[l].n : 0; };
+  return avg(5) > 3 && avg(3) > avg(1) && avg(1) >= 1;
+})());
+check('kind>=100 成片块按 [id,kind,rows,cols] 展开（id+100*行+列）', (function () {
+  var out = Config.DATASET.expandBlocks([[1236, 221, 2, 3, 5]]);
+  var ids = out.map(function (e) { return e[0]; }).sort(function (a, b) { return a - b; });
+  return out.length === 6 && ids.join(',') === '1236,1237,1238,1336,1337,1338' &&
+    out[0][1] === 221 && out[0][4] === 5 &&
+    Config.DATASET.digit(221, 3) === 2 && Config.DATASET.digit(221, 2, 2) === 22;
+})());
+check('手牌是单区（没有 holdHighCards / holdTowerCards 两区逻辑）',
+  Config.RULE.handSize === 3 && Config.CARDS.hal === undefined && Config.CARDS.klu === undefined);
 
 /* ---------------- 汇总 ---------------- */
 

@@ -368,6 +368,7 @@
       three: { x: w / 2 - btnW / 2, y: top + 172, w: btnW, h: btnH },
       team: { x: w / 2 - btnW / 2, y: top + 246, w: btnW, h: btnH },
       deck: { x: w / 2 - 96, y: top + 306, w: 192, h: 38 },
+      maps: { x: w / 2 - 96, y: top + 352, w: 192, h: 36 },
       collectionY: h - Math.max(178, safeBottom + 172)
     };
   }
@@ -382,9 +383,10 @@
     Pen.text(ctx, lv.officer, w / 2, lay.title.y, Math.min(24, w * 0.062), '#f6ecd9', 'center', 'middle', 'bold');
     Pen.text(ctx, '墨  100', w - 58, lay.title.y + 2, 12, 'rgba(240,232,216,0.85)', 'center', 'middle', 'bold', true);
 
-    button(ctx, lay.pvp, '开战 · ' + lv.players + ' 人局', {
+    var players = state.map ? state.map.capacity : lv.players;
+    button(ctx, lay.pvp, '开战 · ' + players + ' 人局', {
       primary: true, size: 19,
-      sub: 'AI ' + (lv.players - 1) + ' 名 · 地图随机'
+      sub: 'AI ' + (players - 1) + ' 名 · ' + (state.map ? ('图 ' + state.map.refId) : '地图随机')
     });
     button(ctx, lay.three, lv.players >= 3 ? '三国之战 · 已并入本局' : '三国之战', {
       disabled: true, lock: lv.players < 3, size: 16,
@@ -397,7 +399,8 @@
       subColor: 'rgba(45,38,30,0.55)'
     });
     Pen.text(ctx, '· ' + lv.name + ' ·', w / 2, lay.pvp.y - 22, 11, 'rgba(235,225,205,0.65)', 'center', 'middle', 'normal', true);
-    Pen.text(ctx, '本局 ' + lv.players + ' 人 · 地图按人数随机（可能抽到更大容量的图）', w / 2, lay.pvp.y + lay.pvp.h + 12, 10, 'rgba(235,225,205,0.55)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, state.map ? (state.map.name + ' · ' + state.map.cityCount + ' 城') : ('本局 ' + lv.players + ' 人'),
+      w / 2, lay.pvp.y + lay.pvp.h + 12, 10, 'rgba(235,225,205,0.55)', 'center', 'middle', 'normal', true);
 
     // 出征卡组入口
     var d = lay.deck;
@@ -409,6 +412,15 @@
     ctx.strokeRect(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1);
     Pen.text(ctx, '出征卡组 · ' + (state.save.deck ? state.save.deck().length : 8) + ' 张', w / 2, d.y + d.h / 2, 13, '#f2e8d4', 'center', 'middle', 'bold');
     ctx.restore();
+
+    // 选图入口：显示本局地图与势力/城池数
+    var mm = lay.maps;
+    var pm = state.map;
+    button(ctx, mm, pm ? ('换图 · 图 ' + pm.refId + ' · ' + pm.capacity + ' 方') : '选图', {
+      size: 12,
+      sub: pm ? (pm.cityCount + ' 城 · 我 ' + pm.playerCities + ' / 敌 ' + pm.aiCities + ' · 齿轮 ' + pm.gearCount) : '共 115 张',
+      subColor: 'rgba(45,38,30,0.62)'
+    });
 
     // 收藏：塔卡 / 兵卡 / 技卡（全卡池预览，编辑在出征卡组里）
     var rows = [
@@ -903,6 +915,167 @@
     button(ctx, lay.done, '整军完毕', { primary: true, size: 17 });
   }
 
+  /* ---------------- 选图（115 张参照图，按势力数/主题筛选 + 分页） ---------------- */
+
+  var MAP_FILTER_FACTIONS = [
+    { key: 0, label: '全部' }, { key: 2, label: '2 方' }, { key: 3, label: '3 方' },
+    { key: 4, label: '4 方' }, { key: 5, label: '5 方' }, { key: 6, label: '6 方' }
+  ];
+  var MAP_FILTER_THEMES = [
+    { key: 0, label: '全主题' }, { key: 1, label: '寒林' }, { key: 2, label: '赤壁' },
+    { key: 3, label: '青原' }, { key: 4, label: '暮关' }
+  ];
+
+  function buildMaps(w, h, safeTop, safeBottom) {
+    var top = Math.max(24, safeTop || 0);
+    var pad = Math.max(14, w * 0.045);
+    var innerW = w - pad * 2;
+    var chipH = 28;
+    var fw = (innerW - 5 * 5) / 6;
+    var factions = [];
+    for (var i = 0; i < MAP_FILTER_FACTIONS.length; i++) {
+      factions.push({
+        key: MAP_FILTER_FACTIONS[i].key, label: MAP_FILTER_FACTIONS[i].label,
+        x: pad + i * (fw + 5), y: top + 56, w: fw, h: chipH
+      });
+    }
+    var tw = (innerW - 4 * 5) / 5;
+    var themes = [];
+    for (var t = 0; t < MAP_FILTER_THEMES.length; t++) {
+      themes.push({
+        key: MAP_FILTER_THEMES[t].key, label: MAP_FILTER_THEMES[t].label,
+        x: pad + t * (tw + 5), y: top + 92, w: tw, h: chipH
+      });
+    }
+    var gridY = top + 132;
+    var gap = 8;
+    var tileW = (innerW - gap) / 2;
+    var tileH = 94;
+    var pagerH = 40;
+    var pagerY = h - Math.max(46, (safeBottom || 0) + 42);
+    var rows = Math.max(3, Math.floor((pagerY - 12 - gridY) / (tileH + gap)));
+    var pageSize = rows * 2;
+    return {
+      w: w, h: h, safeTop: top, safeBottom: safeBottom || 0,
+      back: { x: 26, y: top + 26, r: 18 },
+      title: { x: w / 2, y: top + 30 },
+      factions: factions, themes: themes,
+      grid: { x: pad, y: gridY, w: innerW, h: rows * (tileH + gap), cols: 2, tileW: tileW, tileH: tileH, gap: gap },
+      rows: rows, pageSize: pageSize,
+      pager: {
+        y: pagerY, h: pagerH,
+        prev: { x: pad, y: pagerY, w: Math.min(96, innerW * 0.26), h: pagerH },
+        next: { x: w - pad - Math.min(96, innerW * 0.26), y: pagerY, w: Math.min(96, innerW * 0.26), h: pagerH }
+      }
+    };
+  }
+
+  function chip(ctx, rect, label, active) {
+    ctx.save();
+    ctx.fillStyle = active ? '#a5352c' : 'rgba(240,232,216,0.10)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 8);
+    else ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.fill();
+    ctx.strokeStyle = active ? '#e6cfa6' : 'rgba(240,232,216,0.45)';
+    ctx.lineWidth = active ? 1.6 : 1;
+    ctx.stroke();
+    ctx.restore();
+    Pen.text(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, 11,
+      active ? '#f7efdd' : 'rgba(238,230,212,0.82)', 'center', 'middle', 'bold', true);
+  }
+
+  function mapPreview(ctx, box, map) {
+    ctx.save();
+    ctx.fillStyle = '#e9e1d1';
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeStyle = 'rgba(44,37,30,0.5)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+    for (var g = 0; g < map.gears.length; g++) {
+      var gp = map.gears[g];
+      ctx.fillStyle = 'rgba(70,62,52,0.35)';
+      ctx.beginPath();
+      ctx.arc(box.x + 6 + gp.nx * (box.w - 12), box.y + 6 + gp.ny * (box.h - 12), 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (var i = 0; i < map.cities.length; i++) {
+      var c = map.cities[i];
+      var cx = box.x + 6 + c.nx * (box.w - 12);
+      var cy = box.y + 6 + c.ny * (box.h - 12);
+      var color = c.owner < 0 ? 'rgba(90,80,66,0.55)' : (Config.FACTION_COLORS[c.owner] || '#1e1a17');
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, c.owner < 0 ? 1.8 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (c.towers.length) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function renderMaps(ctx, lay, state, time, info) {
+    var w = lay.w, h = lay.h;
+    ctx.drawImage(bgFor(state.platform, w, h, 'dark'), 0, 0, w, h);
+    Pen.text(ctx, '‹', lay.back.x, lay.back.y, 30, CREAM, 'center', 'middle', 'bold');
+    var tw = Math.min(w * 0.62, 260);
+    Pen.inkBanner(ctx, w / 2 - tw / 2, lay.title.y - 24, tw, 48, 'mapsel', 0.92);
+    Pen.text(ctx, '选 图', w / 2, lay.title.y, Math.min(24, w * 0.062), '#f6ecd9', 'center', 'middle', 'bold');
+    Pen.text(ctx, '共 ' + info.total + ' 张', w - 58, lay.title.y + 2, 11, 'rgba(240,232,216,0.85)', 'center', 'middle', 'bold', true);
+
+    for (var i = 0; i < lay.factions.length; i++) {
+      var f = lay.factions[i];
+      chip(ctx, f, f.label, (info.filter.factions || 0) === f.key);
+    }
+    for (var t = 0; t < lay.themes.length; t++) {
+      var th = lay.themes[t];
+      chip(ctx, th, th.label, (info.filter.theme || 0) === th.key);
+    }
+
+    var g = lay.grid;
+    for (var k = 0; k < info.items.length; k++) {
+      var map = info.items[k];
+      var row = Math.floor(k / g.cols), col = k % g.cols;
+      var x = g.x + col * (g.tileW + g.gap);
+      var y = g.y + row * (g.tileH + g.gap);
+      var selected = info.selected === map.id;
+      ctx.save();
+      ctx.fillStyle = selected ? 'rgba(165,53,44,0.28)' : 'rgba(240,232,216,0.07)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, g.tileW, g.tileH, 8);
+      else ctx.rect(x, y, g.tileW, g.tileH);
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#e6cfa6' : 'rgba(240,232,216,0.28)';
+      ctx.lineWidth = selected ? 1.8 : 1;
+      ctx.stroke();
+      ctx.restore();
+      mapPreview(ctx, { x: x + 8, y: y + 8, w: 44, h: g.tileH - 16 }, map);
+      var tx = x + 58;
+      Pen.text(ctx, '图 ' + map.refId, tx, y + 18, 13, '#f4ecd9', 'left', 'middle', 'bold', true);
+      Pen.text(ctx, map.capacity + ' 方 · ' + map.cityCount + ' 城', tx, y + 36, 10, 'rgba(238,230,212,0.8)', 'left', 'middle', 'normal', true);
+      Pen.text(ctx, '我 ' + map.playerCities + ' / 敌 ' + map.aiCities + ' · 齿轮 ' + map.gearCount, tx, y + 52, 9, 'rgba(238,230,212,0.66)', 'left', 'middle', 'normal', true);
+      if (map.id === info.levelMapId) {
+        Pen.text(ctx, '关卡默认', tx, y + 70, 9, 'rgba(200,164,92,0.95)', 'left', 'middle', 'bold', true);
+      } else if (selected) {
+        Pen.text(ctx, '已选', tx, y + 70, 9, '#f0c98a', 'left', 'middle', 'bold', true);
+      }
+    }
+    if (!info.items.length) {
+      Pen.text(ctx, '这个筛选下没有图', w / 2, g.y + 40, 12, 'rgba(238,230,212,0.7)', 'center', 'middle', 'normal', true);
+    }
+
+    var p = lay.pager;
+    button(ctx, p.prev, '上一页', { size: 13, disabled: info.page <= 0 });
+    button(ctx, p.next, '下一页', { size: 13, disabled: info.page >= info.pages - 1 });
+    Pen.text(ctx, '第 ' + (info.page + 1) + ' / ' + Math.max(1, info.pages) + ' 页 · 每页 ' + lay.pageSize + ' 张',
+      w / 2, p.y + p.h / 2, 11, 'rgba(238,230,212,0.75)', 'center', 'middle', 'normal', true);
+  }
+
   /* ---------------- Mock 广告 ---------------- */
 
   function buildAd(w, h) {
@@ -945,6 +1118,8 @@
     buildTitle: buildTitle, renderTitle: renderTitle,
     buildHome: buildHome, renderHome: renderHome,
     buildLevel: buildLevel, renderLevel: renderLevel,
+    buildMaps: buildMaps, renderMaps: renderMaps,
+    mapFilterFactions: MAP_FILTER_FACTIONS, mapFilterThemes: MAP_FILTER_THEMES,
     buildDeck: buildDeck, renderDeck: renderDeck,
     buildMatching: buildMatching, renderMatching: renderMatching,
     buildVs: buildVs, renderVs: renderVs,
