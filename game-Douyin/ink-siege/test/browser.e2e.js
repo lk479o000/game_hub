@@ -425,6 +425,10 @@ function pixelStats() {
     var sim = app.battle;
     var target = sim.cities.filter(function (c) { return c.owner < 0; })[0];
     if (!target) return null;
+    // 先清掉城池附近的干扰单位（守军/路过兵），让「送兵占城」只受人口计数影响
+    sim.units = sim.units.filter(function (u) {
+      return Math.sqrt(Math.pow(u.x - target.x, 2) + Math.pow(u.y - target.y, 2)) > 140;
+    });
     var need = sim.captureNeed(target);
     for (var i = 0; i < need; i++) {
       var u = sim.spawnUnit(0, 'spear', target, { state: 'move' });

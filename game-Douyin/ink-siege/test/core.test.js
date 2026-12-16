@@ -847,6 +847,187 @@ check('跳过按钮与完成按钮都在屏幕内且不重叠', (function () {
     && Guide.hitDone(390, 844, 24, 0, dn.x + dn.w / 2, dn.y + dn.h / 2);
 })());
 
+/* ---------------- 参照数据（data/tables.json / data/maps.json） ---------------- */
+
+var fs = require('fs');
+var nodePath = require('path');
+var RefTables = JSON.parse(fs.readFileSync(nodePath.join(__dirname, '..', 'data', 'tables.json'), 'utf8'));
+var RefMaps = JSON.parse(fs.readFileSync(nodePath.join(__dirname, '..', 'data', 'maps.json'), 'utf8'));
+
+function refDigit(v, pos, len) {
+  return Math.floor(Math.abs(v) / Math.pow(10, pos - len)) % Math.pow(10, len);
+}
+
+group('参照表：tables.json');
+check('13 张表的字段结构与收录范围已归档', (function () {
+  var t = RefTables.tables;
+  var need = ['dayRound', 'card', 'god', 'aiWeight', 'cityLevel', 'tower', 'soldier', 'rank'];
+  var ok = need.every(function (k) { return Array.isArray(t[k]) && t[k].length > 0; });
+  return ok && Object.keys(RefTables.constants).length === 45
+    && !!RefTables.meta.excluded['map(t1)'] && !!RefTables.meta.excluded['nickname(t11)']
+    && RefTables.meta.included.length === 9;
+})());
+check('常量表关键值与参照一致', (function () {
+  var c = RefTables.constants;
+  return c.ai_time.value === 8 && c.gear_time.value === 0.3
+    && c.ending_scores.values.join(',') === '5,2,-1,-2'
+    && c.ai_terminate_time.value === 180 && c.first_day_maps.values.length === 5
+    && c.increase_man_1.values.length === 8 && c.shop_god_prices.values.join(',') === '100,150,300,500';
+})());
+check('卡牌 58 张，价格只有 10/20/50/100/200 五档', (function () {
+  var cards = RefTables.tables.card;
+  var prices = {};
+  for (var i = 0; i < cards.length; i++) prices[cards[i].price] = 1;
+  return cards.length === 58 && Object.keys(prices).sort(function (a, b) { return a - b; }).join(',') === '10,20,50,100,200';
+})());
+check('价格→墨费映射单调且只有 2~6', (function () {
+  var p = RefTables.derived.priceInk;
+  var tiers = [10, 20, 50, 100, 200];
+  for (var i = 0; i < tiers.length; i++) {
+    var ink = p[String(tiers[i])];
+    if (ink < 2 || ink > 6) return false;
+    if (i > 0 && ink <= p[String(tiers[i - 1])]) return false;
+  }
+  return Object.keys(p).length === 5;
+})());
+check('10 塔 / 9 兵 / 15 技 与参照 58 张卡对齐', (function () {
+  var cards = RefTables.tables.card;
+  var tower = 0, unit = 0, spell = 0;
+  for (var i = 0; i < cards.length; i++) {
+    if (cards[i].cat === 'tower') tower++;
+    else if (cards[i].cat === 'unit') unit++;
+    else spell++;
+  }
+  var fam = Object.keys(RefTables.derived.cardCost);
+  var spells = fam.filter(function (k) { return Config.CARDS[k].cat === 'spell'; });
+  return tower === 10 && unit === 9 && spell === 39 && fam.length === 34 && spells.length === 15
+    && Object.keys(Config.CARDS).length === 34;
+})());
+check('我方 34 家族的费用等于参照价格档推演值', (function () {
+  var cost = RefTables.derived.cardCost;
+  var ids = Object.keys(Config.CARDS);
+  for (var i = 0; i < ids.length; i++) {
+    var id = ids[i];
+    if (!cost[id] || Config.CARDS[id].cost !== cost[id].ink) return false;
+  }
+  return ids.length === 34;
+})());
+check('城池等级：造兵速度每级 ×0.8，驻军与轨道层数递增', (function () {
+  var lv = RefTables.tables.cityLevel;
+  if (lv.length !== 5) return false;
+  for (var i = 1; i < lv.length; i++) {
+    if (Math.abs(lv[i].createTime / lv[i - 1].createTime - 0.8) > 1e-9) return false;
+    if (lv[i].mp <= lv[i - 1].mp) return false;
+    if (lv[i].layerNums.length !== lv[i].id) return false;
+  }
+  return Math.abs(lv[0].createTime - 2) < 1e-9 && lv[4].mp === 80;
+})());
+check('我方产兵间隔等于参照推演值（级差 0.8）', (function () {
+  var prod = RefTables.derived.cityLocal.production;
+  for (var i = 0; i < Config.RULE.production.length; i++) {
+    if (Math.abs(Config.RULE.production[i] - prod[i]) > 1e-9) return false;
+    if (i > 0 && Math.abs(Config.RULE.production[i] / Config.RULE.production[i - 1] - 0.8) > 1e-9) return false;
+  }
+  return Config.RULE.production.length === 4;
+})());
+check('塔表 10 种、射程 4~5 格、8 种有攻击力', (function () {
+  var t = RefTables.tables.tower;
+  if (t.length !== 10) return false;
+  var hit = 0;
+  for (var i = 0; i < t.length; i++) {
+    if (t[i].range < 4 || t[i].range > 5 || !(t[i].shootTime > 0)) return false;
+    if (t[i].dps > 0) hit++;
+  }
+  return hit === 8 && t[8].atk === 10 && t[9].shootTime === 0.2;
+})());
+check('兵表 12 种，基础四兵 hp/atk = 10', (function () {
+  var s = RefTables.tables.soldier;
+  if (s.length !== 12) return false;
+  for (var i = 1; i <= 4; i++) if (s[i - 1].hp !== 10 || s[i - 1].atk !== 10) return false;
+  return s[10].hp === 300 && s[11].hp === 150;
+})());
+check('军衔 20 级，积分与金币严格递增', (function () {
+  var r = RefTables.tables.rank;
+  if (r.length !== 20) return false;
+  for (var i = 1; i < r.length; i++) {
+    if (r[i].score <= r[i - 1].score || r[i].gold !== r[i - 1].gold + 1) return false;
+  }
+  return r[19].name === '皇帝' && r[19].score === 1060;
+})());
+
+group('参照地图：maps.json');
+check('115 张地图 / 1419 座城 / 373 个齿轮', (function () {
+  var city = 0, gear = 0;
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    city += RefMaps.maps[i].cities.length;
+    gear += RefMaps.maps[i].gears.length;
+  }
+  return RefMaps.maps.length === 115 && city === 1419 && gear === 373
+    && RefMaps.meta.counts.cities === city && RefMaps.meta.counts.gears === gear;
+})());
+check('全部坐标都能由城 id 反算（格宽 25、偏移 12.5）', (function () {
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    var cs = RefMaps.maps[i].cities;
+    for (var j = 0; j < cs.length; j++) {
+      var x = refDigit(cs[j].id, 4, 2) * 25 + 12.5;
+      var y = refDigit(cs[j].id, 2, 2) * 25 + 12.5;
+      if (Math.abs(x - cs[j].x) > 1e-9 || Math.abs(y - cs[j].y) > 1e-9) return false;
+    }
+  }
+  return true;
+})());
+check('每张图 factions 与 owner 集合一致，owner ∈ 0..6、等级 1..5', (function () {
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    var m = RefMaps.maps[i];
+    var set = {};
+    for (var j = 0; j < m.cities.length; j++) {
+      var c = m.cities[j];
+      if (c.owner < 0 || c.owner > 6) return false;
+      if (c.level < 1 || c.level > 5) return false;
+      if (c.owner !== 0) set[c.owner] = 1;
+    }
+    if (Object.keys(set).map(Number).sort().join(',') !== m.factions.join(',')) return false;
+  }
+  return true;
+})());
+check('对局人数分布 2~6 方 = 16/31/33/16/19', (function () {
+  var cnt = {};
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    var n = RefMaps.maps[i].factions.length;
+    cnt[n] = (cnt[n] || 0) + 1;
+  }
+  return cnt[2] === 16 && cnt[3] === 31 && cnt[4] === 33 && cnt[5] === 16 && cnt[6] === 19;
+})());
+check('玩家初始 1 城的图恰好 91 张，主题 4 套', (function () {
+  var one = 0, themes = {};
+  for (var i = 0; i < RefMaps.maps.length; i++) {
+    var m = RefMaps.maps[i], mine = 0;
+    for (var j = 0; j < m.cities.length; j++) if (m.cities[j].owner === 1) mine++;
+    if (mine === 1) one++;
+    themes[m.theme] = 1;
+  }
+  return one === 91 && Object.keys(themes).sort().join(',') === '1,2,3,4';
+})());
+check('代表图 401：4 方各 1 城、13 城 8 齿轮', (function () {
+  var m = null;
+  for (var i = 0; i < RefMaps.maps.length; i++) if (RefMaps.maps[i].id === 401) m = RefMaps.maps[i];
+  if (!m) return false;
+  var owned = {};
+  for (var j = 0; j < m.cities.length; j++) {
+    var c = m.cities[j];
+    if (c.owner) owned[c.owner] = (owned[c.owner] || 0) + 1;
+    if (c.owner && c.y !== 462.5 && c.y !== 1212.5) return false;
+  }
+  return m.cities.length === 13 && m.gears.length === 8
+    && Object.keys(owned).length === 4
+    && Object.keys(owned).every(function (k) { return owned[k] === 1; });
+})());
+check('代表图 1501：6 方对局、城 19 座', (function () {
+  var m = null;
+  for (var i = 0; i < RefMaps.maps.length; i++) if (RefMaps.maps[i].id === 1501) m = RefMaps.maps[i];
+  return !!m && m.factions.length === 6 && m.cities.length === 19;
+})());
+
 /* ---------------- 汇总 ---------------- */
 
 console.log('\n----------------------------------------');

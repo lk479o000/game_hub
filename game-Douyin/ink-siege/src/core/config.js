@@ -28,7 +28,7 @@
     absorbRadius: 44,
     cityRadius: 30,
     cityRuleRadius: 96,
-    production: [9.0, 7.2, 5.6, 4.3],
+    production: [9.0, 7.2, 5.76, 4.608],
     garrisonCap: [4, 6, 8, 12],
     cityHp: [420, 620, 880, 1200],
     citySiege: 3.4,
@@ -100,11 +100,12 @@
    * 卡牌：按参照包《墨战》的卡池还原为 10 塔 / 9 兵 / 15 技（共 34 家族）。
    * tiers 按级别取数组下标（只有 1~2 级的家族取最后一档），tierNames 是各级改名。
    * target: city 需选己方城池 / enemy 选区域 / ally 选区域
+   * cost 由参照 t3 的价格档推演：10/20/50/100/200 -> 2/3/4/5/6（见 data/tables.json derived.cardCost）。
    */
   var CARDS = {
     /* ---- 兵卡 9 ---- */
     levy: {
-      id: 'levy', cat: 'unit', cls: 'spear', name: '征兵卡', cost: 3, target: 'city',
+      id: 'levy', cat: 'unit', cls: 'spear', name: '征兵卡', cost: 5, target: 'city',
       tiers: { count: [3, 4, 5] }, brief: '3/4/5 枪兵 · 克骑'
     },
     archer: {
@@ -112,15 +113,15 @@
       tiers: { count: [2, 3, 4] }, brief: '2/3/4 弓兵 · 克枪'
     },
     guard: {
-      id: 'guard', cat: 'unit', cls: 'shield', name: '护盾卡', cost: 4, target: 'city',
+      id: 'guard', cat: 'unit', cls: 'shield', name: '护盾卡', cost: 3, target: 'city',
       tiers: { count: [2, 3, 4] }, brief: '2/3/4 盾兵 · 克弓'
     },
     wall: {
-      id: 'wall', cat: 'unit', kind: 'fortify', name: '城防卡', cost: 5, target: 'city',
+      id: 'wall', cat: 'unit', kind: 'fortify', name: '城防卡', cost: 4, target: 'city',
       tiers: { heal: [120, 180, 260] }, brief: '目标城补城墙 · 回血'
     },
     coolie: {
-      id: 'coolie', cat: 'unit', cls: 'spear', name: '壮丁卡', cost: 3, target: 'city',
+      id: 'coolie', cat: 'unit', cls: 'spear', name: '壮丁卡', cost: 5, target: 'city',
       tiers: { count: [4, 5, 7] }, brief: '4/5/7 壮丁 · 便宜量大'
     },
     quick: {
@@ -132,32 +133,32 @@
       tiers: { duration: [10, 12, 14], boost: [0.34, 0.28, 0.22] }, brief: '该城出兵加速'
     },
     elite: {
-      id: 'elite', cat: 'unit', cls: 'sword', name: '雄兵卡', cost: 5, target: 'city',
+      id: 'elite', cat: 'unit', cls: 'sword', name: '雄兵卡', cost: 3, target: 'city',
       tiers: { count: [2, 3, 4] }, brief: '2/3/4 剑侠 · 高机动近战'
     },
     rider: {
-      id: 'rider', cat: 'unit', cls: 'cav', name: '骑兵卡', cost: 5, target: 'city',
+      id: 'rider', cat: 'unit', cls: 'cav', name: '骑兵卡', cost: 4, target: 'city',
       tiers: { count: [2, 3, 4] }, brief: '2/3/4 骑兵 · 克盾'
     },
 
     /* ---- 塔卡 10 ---- */
     arrow: {
-      id: 'arrow', cat: 'tower', name: '箭塔卡', cost: 4, target: 'city',
+      id: 'arrow', cat: 'tower', name: '箭塔卡', cost: 3, target: 'city',
       tiers: { interval: [1.05, 0.88, 0.72], damage: [1.0, 1.35, 1.75], range: [118, 128, 140], ink: [14, 16, 18] },
       brief: '速射 · 守城'
     },
     crossbow: {
-      id: 'crossbow', cat: 'tower', name: '弩塔卡', cost: 6, target: 'city',
+      id: 'crossbow', cat: 'tower', name: '弩塔卡', cost: 4, target: 'city',
       tiers: { interval: [1.5, 1.3, 1.1], damage: [1.6, 2.1, 2.7], range: [150, 165, 180], ink: [16, 18, 21] },
       brief: '远弩 · 单体重击'
     },
     dart: {
-      id: 'dart', cat: 'tower', name: '镖塔卡', cost: 4, target: 'city',
+      id: 'dart', cat: 'tower', name: '镖塔卡', cost: 3, target: 'city',
       tiers: { interval: [0.45, 0.38, 0.30], damage: [0.5, 0.66, 0.85], range: [110, 120, 130], ink: [13, 15, 17] },
       brief: '掷镖 · 高频骚扰'
     },
     cannon: {
-      id: 'cannon', cat: 'tower', name: '炮塔卡', cost: 7, target: 'city',
+      id: 'cannon', cat: 'tower', name: '炮塔卡', cost: 5, target: 'city',
       tiers: { interval: [2.8, 2.4, 2.0], damage: [2.4, 3.1, 4.0], range: [176, 190, 205], ink: [20, 22, 25], splash: [52, 58, 66] },
       brief: '远投 · 溅射'
     },
@@ -167,7 +168,7 @@
       brief: '鬼爪 · 近身重击'
     },
     bowup: {
-      id: 'bowup', cat: 'tower', name: '升弓塔卡', cost: 5, target: 'city',
+      id: 'bowup', cat: 'tower', name: '升弓塔卡', cost: 3, target: 'city',
       tiers: { interval: [1.7, 1.5, 1.3], damage: [1.4, 1.8, 2.3], range: [168, 182, 196], ink: [17, 19, 22] },
       brief: '抛射 · 超远射程'
     },
@@ -177,12 +178,12 @@
       brief: '喷火 · 近距溅射'
     },
     bolt: {
-      id: 'bolt', cat: 'tower', name: '闪电塔卡', cost: 6, target: 'city',
+      id: 'bolt', cat: 'tower', name: '闪电塔卡', cost: 5, target: 'city',
       tiers: { interval: [2.2, 1.9, 1.6], damage: [2.0, 2.6, 3.3], range: [140, 152, 164], ink: [19, 21, 24] },
       brief: '落雷 · 高伤'
     },
     musket: {
-      id: 'musket', cat: 'tower', name: '火枪塔卡', cost: 5, target: 'city',
+      id: 'musket', cat: 'tower', name: '火枪塔卡', cost: 4, target: 'city',
       tiers: { interval: [1.25, 1.05, 0.88], damage: [1.3, 1.7, 2.2], range: [132, 144, 156], ink: [15, 17, 20] },
       brief: '火铳 · 中距点射'
     },
@@ -194,27 +195,27 @@
 
     /* ---- 技卡 15 ---- */
     convert: {
-      id: 'convert', cat: 'spell', kind: 'convert', name: '劝降', cost: 5, target: 'enemy',
+      id: 'convert', cat: 'spell', kind: 'convert', name: '劝降', cost: 3, target: 'enemy',
       tiers: { radius: [90, 105, 120], count: [2, 3, 4] },
       tierNames: ['劝降', '离间计', '招降纳顺'], brief: '范围内敌兵倒戈'
     },
     reorg: {
-      id: 'reorg', cat: 'spell', kind: 'reorg', name: '重组', cost: 4, target: 'city',
+      id: 'reorg', cat: 'spell', kind: 'reorg', name: '重组', cost: 3, target: 'city',
       tiers: { heal: [140, 200, 280], pop: [2, 3, 4] },
       tierNames: ['重组', '重组令', '重振旗鼓'], brief: '该城修城 + 补人口'
     },
     rocket: {
-      id: 'rocket', cat: 'spell', kind: 'rocket', name: '火箭', cost: 4, target: 'enemy',
+      id: 'rocket', cat: 'spell', kind: 'rocket', name: '火箭', cost: 3, target: 'enemy',
       tiers: { radius: [82, 92, 104], damage: [3.0, 4.2, 5.8], siege: [90, 140, 200] },
       tierNames: ['火箭', '火箭烈', '火箭狂轰'], brief: '范围伤害 · 攻城'
     },
     boar: {
-      id: 'boar', cat: 'spell', kind: 'boar', name: '野猪', cost: 5, target: 'enemy',
+      id: 'boar', cat: 'spell', kind: 'boar', name: '野猪', cost: 4, target: 'enemy',
       tiers: { count: [1, 2] },
       tierNames: ['野猪', '玉石俱焚'], brief: '放野猪冲阵'
     },
     mine: {
-      id: 'mine', cat: 'spell', kind: 'mine', name: '地雷', cost: 3, target: 'enemy',
+      id: 'mine', cat: 'spell', kind: 'mine', name: '地雷', cost: 2, target: 'enemy',
       tiers: { count: [2, 3, 4], damage: [3, 4.5, 6], radius: [46, 52, 60] },
       tierNames: ['地雷', '地雷阵', '平地惊雷'], brief: '布雷 · 踩中炸'
     },
@@ -224,17 +225,17 @@
       tierNames: ['百鬼夜行'], brief: '召一队鬼兵'
     },
     volley: {
-      id: 'volley', cat: 'spell', kind: 'volley', name: '射手', cost: 4, target: 'ally',
+      id: 'volley', cat: 'spell', kind: 'volley', name: '射手', cost: 3, target: 'ally',
       tiers: { duration: [8, 10, 12], boost: [0.45, 0.35, 0.28] },
       tierNames: ['射手', '射手营', '全军射击'], brief: '全城箭塔加速'
     },
     chain: {
-      id: 'chain', cat: 'spell', kind: 'chain', name: '连营', cost: 5, target: 'enemy',
+      id: 'chain', cat: 'spell', kind: 'chain', name: '连营', cost: 2, target: 'enemy',
       tiers: { count: [2, 3, 4], damage: [1.5, 2, 2.6] },
       tierNames: ['连营', '连环营', '烽火连营'], brief: '各城连锁齐射'
     },
     reinforce: {
-      id: 'reinforce', cat: 'spell', kind: 'reinforce', name: '援军', cost: 4, target: 'city',
+      id: 'reinforce', cat: 'spell', kind: 'reinforce', name: '援军', cost: 3, target: 'city',
       tiers: { count: [4, 5, 7] },
       tierNames: ['援军', '援军营', '天降神兵'], brief: '目标城立刻补兵'
     },
@@ -244,7 +245,7 @@
       tierNames: ['行军', '急行军', '神速行军'], brief: '范围友军加速'
     },
     ward: {
-      id: 'ward', cat: 'spell', kind: 'ward', name: '卫兵', cost: 4, target: 'city',
+      id: 'ward', cat: 'spell', kind: 'ward', name: '卫兵', cost: 2, target: 'city',
       tiers: { count: [3, 4, 5], heal: [90, 140, 200] },
       tierNames: ['卫兵', '卫兵营', '卫兵满营'], brief: '该城回血 + 出卫兵'
     },
@@ -259,12 +260,12 @@
       tierNames: ['防护火坑'], brief: '布火坑 · 灼烧来敌'
     },
     monster: {
-      id: 'monster', cat: 'spell', kind: 'monster', name: '野怪', cost: 5, target: 'enemy',
+      id: 'monster', cat: 'spell', kind: 'monster', name: '野怪', cost: 3, target: 'enemy',
       tiers: { count: [3, 4, 6], ink: [2.5, 3, 3.5] },
       tierNames: ['野怪', '野怪营', '野怪围城'], brief: '放野怪乱场'
     },
     vanguard: {
-      id: 'vanguard', cat: 'spell', kind: 'vanguard', name: '先锋', cost: 4, target: 'city',
+      id: 'vanguard', cat: 'spell', kind: 'vanguard', name: '先锋', cost: 3, target: 'city',
       tiers: { count: [3, 4, 5] },
       tierNames: ['先锋', '先锋营', '气贯长虹'], brief: '最前线的城出先锋'
     }

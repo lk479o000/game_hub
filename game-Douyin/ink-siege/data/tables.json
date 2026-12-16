@@ -1,0 +1,2325 @@
+{
+ "meta": {
+  "schema": "docs/参照解包-schema.md",
+  "source": "assets_temp/cache/.../98fdf16d（/data/tables.json），cxo.lgl(密文,\"dream\") + cxo.zqo 解析",
+  "included": [
+   "sll 常量表(t0)",
+   "dayRound(t2)",
+   "card(t3)",
+   "god(t4)",
+   "aiWeight(t5)",
+   "cityLevel(t6)",
+   "tower(t7)",
+   "soldier(t8)",
+   "rank(t10)"
+  ],
+  "excluded": {
+   "nation(t9)": "纯国名文本",
+   "nickname(t11)": "纯昵称文本",
+   "emote(t12)": "纯表情文本",
+   "map(t1)": "单独落在 data/maps.json，避免重复"
+  },
+  "sources": {
+   "priceInk": "价格 10/20/50/100/200 五档 -> 墨费 2/3/4/5/6（离散映射，参照包只有这五档价）",
+   "cityRatio": "t6.createTime 每级 x0.8（2 / 1.6 / 1.28 / 1.024 / 0.8192）",
+   "cityProduction": "t6.createTime x 4.5（把参照 2 秒/兵拉伸到我们 180 秒对局的 9 秒/兵）",
+   "towerDps": "t7.atk x 连发数 / t7.shootTime（只有镖塔 id=3 连发 3 枚）",
+   "cardFamily": "34 个家族按同名/同义对齐参照 t3 的 58 张卡"
+  }
+ },
+ "constants": {
+  "ai_time": {
+   "name": "AI思考一次的时间",
+   "value": 8,
+   "values": null
+  },
+  "gear_time": {
+   "name": "齿轮伤害时间",
+   "value": 0.3,
+   "values": null
+  },
+  "gear_atk": {
+   "name": "齿轮伤害力",
+   "value": 10,
+   "values": null
+  },
+  "gear_send_ratio": {
+   "name": "齿轮方向出兵概率",
+   "value": 0.3,
+   "values": null
+  },
+  "tower_build_ratio": {
+   "name": "升塔基础概率",
+   "value": 0.1,
+   "values": null
+  },
+  "ending_scores": {
+   "name": "游戏结算得分",
+   "value": null,
+   "values": [
+    5,
+    2,
+    -1,
+    -2
+   ]
+  },
+  "ending_boss_scores": {
+   "name": "斗地主结算得分",
+   "value": null,
+   "values": [
+    10,
+    5,
+    3,
+    1
+   ]
+  },
+  "magic_sets": {
+   "name": "军神设置",
+   "value": null,
+   "values": [
+    1,
+    1,
+    9,
+    30,
+    45
+   ]
+  },
+  "ai_magic_sets": {
+   "name": "AI军神设置",
+   "value": null,
+   "values": [
+    80,
+    20,
+    0.3
+   ]
+  },
+  "ai_magic_rounds": {
+   "name": "AI军神局数",
+   "value": null,
+   "values": [
+    4,
+    1
+   ]
+  },
+  "ai_magic_num_wts": {
+   "name": "AI军神每局数量权重",
+   "value": null,
+   "values": [
+    [
+     8,
+     3,
+     2,
+     1
+    ],
+    [
+     5,
+     3,
+     2,
+     1
+    ],
+    [
+     3,
+     3,
+     2,
+     1
+    ]
+   ]
+  },
+  "ai_think_sets": {
+   "name": "AI加快思考设置",
+   "value": null,
+   "values": [
+    10,
+    150
+   ]
+  },
+  "ai_mad_time": {
+   "name": "AI全力进攻开始时间",
+   "value": 150,
+   "values": null
+  },
+  "ai_assist_rounds": {
+   "name": "AI发动助攻局数",
+   "value": null,
+   "values": [
+    10,
+    4,
+    9,
+    3
+   ]
+  },
+  "ai_focus_rounds": {
+   "name": "针对玩家AI局数",
+   "value": null,
+   "values": [
+    9,
+    4,
+    6,
+    4
+   ]
+  },
+  "ai_focus_ratio": {
+   "name": "针对玩家出兵概率",
+   "value": 0.8,
+   "values": null
+  },
+  "ai_focus_time": {
+   "name": "针对玩家开始时间",
+   "value": 60,
+   "values": null
+  },
+  "ai_support_rounds": {
+   "name": "扶持一家AI局数",
+   "value": null,
+   "values": [
+    9,
+    3,
+    7,
+    3
+   ]
+  },
+  "ai_terminate_time": {
+   "name": "AI终结者开始时间",
+   "value": 180,
+   "values": null
+  },
+  "ai_terminate_ratio": {
+   "name": "AI终结者出兵概率",
+   "value": 0.9,
+   "values": null
+  },
+  "ai_add_single_rounds": {
+   "name": "AI额外加次卡局数",
+   "value": null,
+   "values": [
+    8,
+    3
+   ]
+  },
+  "ai_add_day_rounds": {
+   "name": "AI额外加日卡局数",
+   "value": null,
+   "values": [
+    7,
+    3
+   ]
+  },
+  "ai_add_day_nums": {
+   "name": "AI额外加日卡数量",
+   "value": null,
+   "values": [
+    4,
+    7,
+    10,
+    15,
+    20,
+    30
+   ]
+  },
+  "ai_reinforce_rounds": {
+   "name": "AI援助几率加倍关卡",
+   "value": null,
+   "values": [
+    9,
+    4,
+    8,
+    3
+   ]
+  },
+  "ai_attention_rounds": {
+   "name": "AI再次打同一个城关卡",
+   "value": null,
+   "values": [
+    10,
+    3,
+    7,
+    3,
+    99
+   ]
+  },
+  "role_grade_matches": {
+   "name": "对手官阶匹配权重",
+   "value": null,
+   "values": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    9,
+    9,
+    9,
+    9,
+    8,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2,
+    1
+   ]
+  },
+  "desk_rewards": {
+   "name": "添加到桌面奖励",
+   "value": null,
+   "values": [
+    3082
+   ]
+  },
+  "follow_rewards": {
+   "name": "添加到桌面奖励",
+   "value": null,
+   "values": [
+    3171
+   ]
+  },
+  "sidebar_rewards": {
+   "name": "侧边栏奖励",
+   "value": null,
+   "values": [
+    3012,
+    3032
+   ]
+  },
+  "record_rewards": {
+   "name": "分享录屏奖励",
+   "value": null,
+   "values": [
+    3063,
+    3112
+   ]
+  },
+  "skin_rounds": {
+   "name": "皮肤投放的局数",
+   "value": null,
+   "values": [
+    3,
+    3
+   ]
+  },
+  "skin_ai_grade": {
+   "name": "AI拥有皮肤的起始官阶",
+   "value": 3,
+   "values": null
+  },
+  "skin_ai_ratio": {
+   "name": "AI拥有皮肤的概率",
+   "value": 0.3,
+   "values": null
+  },
+  "beast_paw_ratio": {
+   "name": "神兽被俘概率",
+   "value": 0.1,
+   "values": null
+  },
+  "lottery_rounds": {
+   "name": "抽奖投放的局数",
+   "value": null,
+   "values": [
+    2,
+    3
+   ]
+  },
+  "ghost_num_wts": {
+   "name": "白鬼夜行目标数量权重",
+   "value": null,
+   "values": [
+    5,
+    3,
+    2
+   ]
+  },
+  "first_day_maps": {
+   "name": "指定首日地图列表",
+   "value": null,
+   "values": [
+    301,
+    302,
+    303,
+    304,
+    305
+   ]
+  },
+  "ending_gain_golds": {
+   "name": "结算时获得蜜獾币",
+   "value": null,
+   "values": [
+    10,
+    3
+   ]
+  },
+  "increase_man_1": {
+   "name": "玩家前两日造兵增速",
+   "value": null,
+   "values": [
+    0.3,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.1
+   ]
+  },
+  "increase_man_2": {
+   "name": "玩家后期造兵增速",
+   "value": null,
+   "values": [
+    0.3,
+    0.3,
+    0.2,
+    0.3,
+    0.2,
+    0.2,
+    0.2,
+    0.1
+   ]
+  },
+  "shop_god_nums": {
+   "name": "商店神卡数量",
+   "value": null,
+   "values": [
+    1,
+    2,
+    6,
+    12
+   ]
+  },
+  "shop_god_prices": {
+   "name": "商店神卡价格",
+   "value": null,
+   "values": [
+    100,
+    150,
+    300,
+    500
+   ]
+  },
+  "shop_god_wts": {
+   "name": "商店神卡出现权重",
+   "value": null,
+   "values": [
+    10,
+    5,
+    0.5,
+    0.1
+   ]
+  },
+  "suprise_wts": {
+   "name": "惊喜奖励出现权重",
+   "value": null,
+   "values": [
+    3,
+    5,
+    2
+   ]
+  },
+  "suprise_quick": {
+   "name": "惊喜奖励后下一局造兵增速",
+   "value": 0.3,
+   "values": null
+  }
+ },
+ "tables": {
+  "dayRound": [
+   {
+    "id": 1,
+    "day": 1,
+    "rounds": [
+     1,
+     2,
+     3
+    ],
+    "wts": [
+     3
+    ]
+   },
+   {
+    "id": 2,
+    "day": 1,
+    "rounds": [
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "wts": [
+     3,
+     4
+    ]
+   },
+   {
+    "id": 3,
+    "day": 1,
+    "rounds": [
+     9,
+     10,
+     11,
+     12,
+     13
+    ],
+    "wts": [
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "id": 4,
+    "day": 1,
+    "rounds": [
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "wts": [
+     3,
+     4,
+     5,
+     5,
+     6,
+     6
+    ]
+   },
+   {
+    "id": 5,
+    "day": 1,
+    "rounds": null,
+    "wts": [
+     3,
+     4,
+     5,
+     5,
+     5,
+     6,
+     6,
+     6
+    ]
+   },
+   {
+    "id": 6,
+    "day": 2,
+    "rounds": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "wts": [
+     3,
+     4,
+     4
+    ]
+   },
+   {
+    "id": 7,
+    "day": 2,
+    "rounds": [
+     6,
+     7,
+     8,
+     9,
+     10
+    ],
+    "wts": [
+     3,
+     4,
+     5,
+     5,
+     6,
+     6
+    ]
+   },
+   {
+    "id": 8,
+    "day": 2,
+    "rounds": [
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "wts": [
+     3,
+     4,
+     5,
+     5,
+     5,
+     6,
+     6,
+     6
+    ]
+   },
+   {
+    "id": 9,
+    "day": 2,
+    "rounds": null,
+    "wts": [
+     3,
+     4,
+     5,
+     5,
+     5,
+     5,
+     6,
+     6,
+     6,
+     6
+    ]
+   }
+  ],
+  "card": [
+   {
+    "id": 101,
+    "name": "箭塔卡",
+    "cat": "tower",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 102,
+    "name": "弩塔卡",
+    "cat": "tower",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 103,
+    "name": "镖塔卡",
+    "cat": "tower",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 104,
+    "name": "炮塔卡",
+    "cat": "tower",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 105,
+    "name": "鬼爪塔卡",
+    "cat": "tower",
+    "level": 5,
+    "price": 200,
+    "vip": 1,
+    "wt": 1,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 6
+   },
+   {
+    "id": 106,
+    "name": "升弓塔卡",
+    "cat": "tower",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 107,
+    "name": "喷火塔卡",
+    "cat": "tower",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 108,
+    "name": "闪电塔卡",
+    "cat": "tower",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 109,
+    "name": "火枪塔卡",
+    "cat": "tower",
+    "level": 3,
+    "price": 50,
+    "vip": 1,
+    "wt": 9,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 110,
+    "name": "连铳塔卡",
+    "cat": "tower",
+    "level": 5,
+    "price": 200,
+    "vip": 1,
+    "wt": 1,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 0.1,
+    "power": 0,
+    "ink": 6
+   },
+   {
+    "id": 201,
+    "name": "征兵卡",
+    "cat": "unit",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 20,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 202,
+    "name": "弓兵卡",
+    "cat": "unit",
+    "level": 3,
+    "price": 50,
+    "vip": 1,
+    "wt": 9,
+    "maxNum": 12,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 203,
+    "name": "护盾卡",
+    "cat": "unit",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 20,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 204,
+    "name": "城防卡",
+    "cat": "unit",
+    "level": 3,
+    "price": 50,
+    "vip": 1,
+    "wt": 9,
+    "maxNum": 20,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 205,
+    "name": "壮丁卡",
+    "cat": "unit",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 20,
+    "castTime": 0,
+    "rate": 1,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 206,
+    "name": "速召卡",
+    "cat": "unit",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 5,
+    "castTime": 0,
+    "rate": 1,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 207,
+    "name": "练兵卡",
+    "cat": "unit",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 5,
+    "castTime": 0,
+    "rate": 1,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 208,
+    "name": "雄兵卡",
+    "cat": "unit",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 10,
+    "castTime": 0,
+    "rate": 1,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 209,
+    "name": "银枪卡",
+    "cat": "unit",
+    "level": 3,
+    "price": 50,
+    "vip": 1,
+    "wt": 9,
+    "maxNum": 12,
+    "castTime": 0,
+    "rate": 0.05,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3011,
+    "name": "劝降",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 45,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3012,
+    "name": "离间计",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 45,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3013,
+    "name": "招降纳顺",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 45,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3021,
+    "name": "重组",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 35,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3022,
+    "name": "重组令",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 35,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3023,
+    "name": "重振旗鼓",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 35,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3031,
+    "name": "火箭",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3032,
+    "name": "火箭烈",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3033,
+    "name": "火箭狂轰",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3041,
+    "name": "凤舞九天",
+    "cat": "spell",
+    "level": 5,
+    "price": 200,
+    "vip": 1,
+    "wt": 1,
+    "maxNum": 0,
+    "castTime": 80,
+    "rate": 0,
+    "power": 0,
+    "ink": 6
+   },
+   {
+    "id": 3042,
+    "name": "野猪",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 60,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3051,
+    "name": "玉石俱焚",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 20,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3061,
+    "name": "地雷",
+    "cat": "spell",
+    "level": 1,
+    "price": 10,
+    "vip": 0,
+    "wt": 17,
+    "maxNum": 0,
+    "castTime": 25,
+    "rate": 0,
+    "power": 0,
+    "ink": 2
+   },
+   {
+    "id": 3062,
+    "name": "地雷阵",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 25,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3063,
+    "name": "平地惊雷",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 25,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3071,
+    "name": "百鬼夜行",
+    "cat": "spell",
+    "level": 5,
+    "price": 200,
+    "vip": 1,
+    "wt": 1,
+    "maxNum": 0,
+    "castTime": 50,
+    "rate": 0,
+    "power": 0,
+    "ink": 6
+   },
+   {
+    "id": 3081,
+    "name": "射手",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3082,
+    "name": "射手营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3083,
+    "name": "全军射击",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3091,
+    "name": "连营",
+    "cat": "spell",
+    "level": 1,
+    "price": 10,
+    "vip": 0,
+    "wt": 17,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 1,
+    "power": 0,
+    "ink": 2
+   },
+   {
+    "id": 3092,
+    "name": "连环营",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 2,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3093,
+    "name": "烽火连营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 40,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3111,
+    "name": "援军",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 50,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3112,
+    "name": "援军营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 50,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3113,
+    "name": "天降神兵",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 50,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3121,
+    "name": "行军",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3122,
+    "name": "急行军",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3123,
+    "name": "神速行军",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3141,
+    "name": "卫兵",
+    "cat": "spell",
+    "level": 1,
+    "price": 10,
+    "vip": 0,
+    "wt": 17,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 2
+   },
+   {
+    "id": 3142,
+    "name": "卫兵营",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3143,
+    "name": "卫兵满营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 1,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 0,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3151,
+    "name": "一马当先",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 1,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3171,
+    "name": "防护火坑",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 30,
+    "rate": 0,
+    "power": 30,
+    "ink": 4
+   },
+   {
+    "id": 3181,
+    "name": "野怪",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 65,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3182,
+    "name": "野怪营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 65,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3183,
+    "name": "野怪围城",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 65,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   },
+   {
+    "id": 3191,
+    "name": "先锋",
+    "cat": "spell",
+    "level": 2,
+    "price": 20,
+    "vip": 0,
+    "wt": 13,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 3
+   },
+   {
+    "id": 3192,
+    "name": "先锋营",
+    "cat": "spell",
+    "level": 3,
+    "price": 50,
+    "vip": 0,
+    "wt": 9,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 4
+   },
+   {
+    "id": 3193,
+    "name": "气贯长虹",
+    "cat": "spell",
+    "level": 4,
+    "price": 100,
+    "vip": 1,
+    "wt": 5,
+    "maxNum": 0,
+    "castTime": 55,
+    "rate": 0,
+    "power": 0,
+    "ink": 5
+   }
+  ],
+  "god": [
+   {
+    "id": 11,
+    "name": "兵如泉涌",
+    "wt": 2,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 20
+   },
+   {
+    "id": 12,
+    "name": "三军齐发",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 30
+   },
+   {
+    "id": 21,
+    "name": "野怪灭国",
+    "wt": 2,
+    "numWts": null,
+    "time": 0,
+    "power": 20
+   },
+   {
+    "id": 22,
+    "name": "野怪灭世",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 20
+   },
+   {
+    "id": 31,
+    "name": "满城鬼爪",
+    "wt": 2,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 32,
+    "name": "一城一爪",
+    "wt": 1,
+    "numWts": null,
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 41,
+    "name": "雷霆万钧",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 42,
+    "name": "九天雷电",
+    "wt": 2,
+    "numWts": null,
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 51,
+    "name": "一炮清零",
+    "wt": 2,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 52,
+    "name": "万炮互轰",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 61,
+    "name": "猛鬼宿舍",
+    "wt": 2,
+    "numWts": null,
+    "time": 10,
+    "power": 0
+   },
+   {
+    "id": 71,
+    "name": "躺平发育",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 0
+   },
+   {
+    "id": 81,
+    "name": "盖世神兵",
+    "wt": 2,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 0
+   },
+   {
+    "id": 91,
+    "name": "九天神箭",
+    "wt": 1,
+    "numWts": [
+     5,
+     3,
+     2
+    ],
+    "time": 0,
+    "power": 0
+   }
+  ],
+  "aiWeight": [
+   {
+    "id": 1,
+    "name": "空闲",
+    "wt": 2
+   },
+   {
+    "id": 2,
+    "name": "攻打",
+    "wt": 5
+   },
+   {
+    "id": 3,
+    "name": "升级",
+    "wt": 2
+   },
+   {
+    "id": 21,
+    "name": "攻打1",
+    "wt": 10
+   },
+   {
+    "id": 22,
+    "name": "攻打2",
+    "wt": 3
+   },
+   {
+    "id": 23,
+    "name": "攻打3",
+    "wt": 2
+   },
+   {
+    "id": 24,
+    "name": "攻打4",
+    "wt": 1
+   },
+   {
+    "id": 71,
+    "name": "支援1",
+    "wt": 0.8
+   },
+   {
+    "id": 72,
+    "name": "支援2",
+    "wt": 0.5
+   },
+   {
+    "id": 73,
+    "name": "支援3",
+    "wt": 0.2
+   },
+   {
+    "id": 74,
+    "name": "支援4",
+    "wt": 0.1
+   },
+   {
+    "id": 81,
+    "name": "助攻1",
+    "wt": 0.5
+   },
+   {
+    "id": 82,
+    "name": "助攻2",
+    "wt": 0.3
+   },
+   {
+    "id": 83,
+    "name": "助攻3",
+    "wt": 0.2
+   },
+   {
+    "id": 84,
+    "name": "助攻4",
+    "wt": 0.1
+   }
+  ],
+  "cityLevel": [
+   {
+    "id": 1,
+    "createTime": 2.0,
+    "mp": 8,
+    "layerNums": [
+     12
+    ],
+    "ratioToPrev": 1.0,
+    "localProduction": 9.0,
+    "localLevel": 1
+   },
+   {
+    "id": 2,
+    "createTime": 1.6,
+    "mp": 20,
+    "layerNums": [
+     14,
+     22
+    ],
+    "ratioToPrev": 0.8,
+    "localProduction": 7.2,
+    "localLevel": 1
+   },
+   {
+    "id": 3,
+    "createTime": 1.28,
+    "mp": 40,
+    "layerNums": [
+     17,
+     24,
+     32
+    ],
+    "ratioToPrev": 0.8,
+    "localProduction": 5.76,
+    "localLevel": 2
+   },
+   {
+    "id": 4,
+    "createTime": 1.024,
+    "mp": 60,
+    "layerNums": [
+     20,
+     28,
+     36,
+     42
+    ],
+    "ratioToPrev": 0.8,
+    "localProduction": 4.608,
+    "localLevel": 3
+   },
+   {
+    "id": 5,
+    "createTime": 0.8192,
+    "mp": 80,
+    "layerNums": [
+     23,
+     32,
+     40,
+     46,
+     52
+    ],
+    "ratioToPrev": 0.8,
+    "localProduction": 3.686,
+    "localLevel": 4
+   }
+  ],
+  "tower": [
+   {
+    "id": 1,
+    "name": "箭塔",
+    "atk": 5,
+    "range": 4,
+    "shootTime": 0.6,
+    "dps": 8.33
+   },
+   {
+    "id": 2,
+    "name": "弩塔",
+    "atk": 4,
+    "range": 4,
+    "shootTime": 1.0,
+    "dps": 4.0
+   },
+   {
+    "id": 3,
+    "name": "镖塔",
+    "atk": 4,
+    "range": 4,
+    "shootTime": 1.0,
+    "dps": 12.0
+   },
+   {
+    "id": 4,
+    "name": "炮塔",
+    "atk": 5,
+    "range": 5,
+    "shootTime": 1.5,
+    "dps": 3.33
+   },
+   {
+    "id": 5,
+    "name": "鬼爪塔",
+    "atk": 0,
+    "range": 4,
+    "shootTime": 1.2,
+    "dps": 0.0
+   },
+   {
+    "id": 6,
+    "name": "升星塔",
+    "atk": 0,
+    "range": 4,
+    "shootTime": 2.0,
+    "dps": 0.0
+   },
+   {
+    "id": 7,
+    "name": "喷火塔",
+    "atk": 5,
+    "range": 4,
+    "shootTime": 1.5,
+    "dps": 3.33
+   },
+   {
+    "id": 8,
+    "name": "闪电塔",
+    "atk": 3,
+    "range": 4,
+    "shootTime": 0.6,
+    "dps": 5.0
+   },
+   {
+    "id": 9,
+    "name": "火铳塔",
+    "atk": 10,
+    "range": 4,
+    "shootTime": 0.6,
+    "dps": 16.67
+   },
+   {
+    "id": 10,
+    "name": "连珠铳塔",
+    "atk": 5,
+    "range": 4,
+    "shootTime": 0.2,
+    "dps": 25.0
+   }
+  ],
+  "soldier": [
+   {
+    "id": 1,
+    "name": "刀兵",
+    "hp": 10,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 2,
+    "name": "枪兵",
+    "hp": 10,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 3,
+    "name": "盾兵",
+    "hp": 10,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 4,
+    "name": "剑兵",
+    "hp": 10,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 10,
+    "name": "豆兵",
+    "hp": 10,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 11,
+    "name": "银枪兵",
+    "hp": 16,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 31,
+    "name": "弓兵",
+    "hp": 10,
+    "atkTime": 1,
+    "atk": 2,
+    "range": 5
+   },
+   {
+    "id": 51,
+    "name": "怪兵",
+    "hp": 20,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 61,
+    "name": "鬼兵",
+    "hp": 20,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 62,
+    "name": "巨鬼",
+    "hp": 300,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   },
+   {
+    "id": 71,
+    "name": "凤凰",
+    "hp": 300,
+    "atkTime": 1,
+    "atk": 5,
+    "range": 3
+   },
+   {
+    "id": 72,
+    "name": "野猪",
+    "hp": 150,
+    "atkTime": 0,
+    "atk": 10,
+    "range": 0
+   }
+  ],
+  "rank": [
+   {
+    "id": 1,
+    "name": "一级军士",
+    "score": 20,
+    "gold": 1
+   },
+   {
+    "id": 2,
+    "name": "二级军士",
+    "score": 30,
+    "gold": 2
+   },
+   {
+    "id": 3,
+    "name": "三级军士",
+    "score": 40,
+    "gold": 3
+   },
+   {
+    "id": 4,
+    "name": "四级军士",
+    "score": 50,
+    "gold": 4
+   },
+   {
+    "id": 5,
+    "name": "五级军士",
+    "score": 60,
+    "gold": 5
+   },
+   {
+    "id": 6,
+    "name": "一级校尉",
+    "score": 80,
+    "gold": 6
+   },
+   {
+    "id": 7,
+    "name": "二级校尉",
+    "score": 100,
+    "gold": 7
+   },
+   {
+    "id": 8,
+    "name": "三级校尉",
+    "score": 120,
+    "gold": 8
+   },
+   {
+    "id": 9,
+    "name": "四级校尉",
+    "score": 140,
+    "gold": 9
+   },
+   {
+    "id": 10,
+    "name": "五级校尉",
+    "score": 160,
+    "gold": 10
+   },
+   {
+    "id": 11,
+    "name": "准将军",
+    "score": 200,
+    "gold": 11
+   },
+   {
+    "id": 12,
+    "name": "副将军",
+    "score": 240,
+    "gold": 12
+   },
+   {
+    "id": 13,
+    "name": "中将军",
+    "score": 280,
+    "gold": 13
+   },
+   {
+    "id": 14,
+    "name": "上将军",
+    "score": 320,
+    "gold": 14
+   },
+   {
+    "id": 15,
+    "name": "大将军",
+    "score": 360,
+    "gold": 15
+   },
+   {
+    "id": 16,
+    "name": "元帅",
+    "score": 460,
+    "gold": 16
+   },
+   {
+    "id": 17,
+    "name": "诸侯",
+    "score": 580,
+    "gold": 17
+   },
+   {
+    "id": 18,
+    "name": "霸主",
+    "score": 720,
+    "gold": 18
+   },
+   {
+    "id": 19,
+    "name": "君主",
+    "score": 880,
+    "gold": 19
+   },
+   {
+    "id": 20,
+    "name": "皇帝",
+    "score": 1060,
+    "gold": 20
+   }
+  ]
+ },
+ "derived": {
+  "priceInk": {
+   "10": 2,
+   "20": 3,
+   "50": 4,
+   "100": 5,
+   "200": 6
+  },
+  "cardCost": {
+   "levy": {
+    "refId": 201,
+    "price": 100,
+    "ink": 5,
+    "src": "t3.price=100 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "archer": {
+    "refId": 202,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "guard": {
+    "refId": 203,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "wall": {
+    "refId": 204,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "coolie": {
+    "refId": 205,
+    "price": 100,
+    "ink": 5,
+    "src": "t3.price=100 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "quick": {
+    "refId": 206,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "drill": {
+    "refId": 207,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "elite": {
+    "refId": 208,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "rider": {
+    "refId": 209,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "arrow": {
+    "refId": 101,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "crossbow": {
+    "refId": 102,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "dart": {
+    "refId": 103,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "cannon": {
+    "refId": 104,
+    "price": 100,
+    "ink": 5,
+    "src": "t3.price=100 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "claw": {
+    "refId": 105,
+    "price": 200,
+    "ink": 6,
+    "src": "t3.price=200 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "bowup": {
+    "refId": 106,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "flame": {
+    "refId": 107,
+    "price": 100,
+    "ink": 5,
+    "src": "t3.price=100 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "bolt": {
+    "refId": 108,
+    "price": 100,
+    "ink": 5,
+    "src": "t3.price=100 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "musket": {
+    "refId": 109,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "repeater": {
+    "refId": 110,
+    "price": 200,
+    "ink": 6,
+    "src": "t3.price=200 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "convert": {
+    "refId": 3011,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "reorg": {
+    "refId": 3021,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "rocket": {
+    "refId": 3031,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "boar": {
+    "refId": 3042,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "mine": {
+    "refId": 3061,
+    "price": 10,
+    "ink": 2,
+    "src": "t3.price=10 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "ghost": {
+    "refId": 3071,
+    "price": 200,
+    "ink": 6,
+    "src": "t3.price=200 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "volley": {
+    "refId": 3081,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "chain": {
+    "refId": 3091,
+    "price": 10,
+    "ink": 2,
+    "src": "t3.price=10 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "reinforce": {
+    "refId": 3111,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "march": {
+    "refId": 3121,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "ward": {
+    "refId": 3141,
+    "price": 10,
+    "ink": 2,
+    "src": "t3.price=10 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "charge": {
+    "refId": 3151,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "firepit": {
+    "refId": 3171,
+    "price": 50,
+    "ink": 4,
+    "src": "t3.price=50 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "monster": {
+    "refId": 3181,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   },
+   "vanguard": {
+    "refId": 3191,
+    "price": 20,
+    "ink": 3,
+    "src": "t3.price=20 -> 价格档 {10: 2, 20: 3, 50: 4, 100: 5, 200: 6}"
+   }
+  },
+  "cityLocal": {
+   "production": [
+    9.0,
+    7.2,
+    5.76,
+    4.608
+   ],
+   "ratio": 0.8,
+   "note": "与我们 RULE.production=[9,7.2,5.6,4.3] 的级差比例一致（0.8）"
+  },
+  "rankCurve": [
+   {
+    "id": 1,
+    "score": 20,
+    "gold": 1
+   },
+   {
+    "id": 2,
+    "score": 30,
+    "gold": 2
+   },
+   {
+    "id": 3,
+    "score": 40,
+    "gold": 3
+   },
+   {
+    "id": 4,
+    "score": 50,
+    "gold": 4
+   },
+   {
+    "id": 5,
+    "score": 60,
+    "gold": 5
+   },
+   {
+    "id": 6,
+    "score": 80,
+    "gold": 6
+   },
+   {
+    "id": 7,
+    "score": 100,
+    "gold": 7
+   },
+   {
+    "id": 8,
+    "score": 120,
+    "gold": 8
+   },
+   {
+    "id": 9,
+    "score": 140,
+    "gold": 9
+   },
+   {
+    "id": 10,
+    "score": 160,
+    "gold": 10
+   },
+   {
+    "id": 11,
+    "score": 200,
+    "gold": 11
+   },
+   {
+    "id": 12,
+    "score": 240,
+    "gold": 12
+   },
+   {
+    "id": 13,
+    "score": 280,
+    "gold": 13
+   },
+   {
+    "id": 14,
+    "score": 320,
+    "gold": 14
+   },
+   {
+    "id": 15,
+    "score": 360,
+    "gold": 15
+   },
+   {
+    "id": 16,
+    "score": 460,
+    "gold": 16
+   },
+   {
+    "id": 17,
+    "score": 580,
+    "gold": 17
+   },
+   {
+    "id": 18,
+    "score": 720,
+    "gold": 18
+   },
+   {
+    "id": 19,
+    "score": 880,
+    "gold": 19
+   },
+   {
+    "id": 20,
+    "score": 1060,
+    "gold": 20
+   }
+  ]
+ }
+}
