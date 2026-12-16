@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520">
+<rect width="960" height="520" fill="#f7f1e3"/>
+<text x="62" y="30" font-family="serif" font-size="20" fill="#2b2722">墨守三路 · 关卡数 vs 胜率（机器人满操作口径）</text>
+<text x="62" y="48" font-family="serif" font-size="11" fill="#6b6257">菱形 = 每 5 关瓶颈关（章节 Boss）· 底色 = 章节目标带 · 折线 = 实测胜率</text>
+<rect x="62.0" y="56.0" width="120.3" height="20.0" fill="#7f9c74" opacity="0.16"/>
+<text x="122.2" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#7f9c74">第1章 竹影</text>
+<rect x="182.3" y="76.0" width="120.3" height="40.0" fill="#5f7f8f" opacity="0.16"/>
+<text x="242.5" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#5f7f8f">第2章 寒潭</text>
+<rect x="302.7" y="104.0" width="120.3" height="52.0" fill="#a8553c" opacity="0.16"/>
+<text x="362.8" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#a8553c">第3章 赤壁</text>
+<rect x="423.0" y="144.0" width="120.3" height="72.0" fill="#6b5f8a" opacity="0.16"/>
+<text x="483.2" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#6b5f8a">第4章 黄泉</text>
+<rect x="543.3" y="196.0" width="120.3" height="80.0" fill="#7a8fa8" opacity="0.16"/>
+<text x="603.5" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#7a8fa8">第5章 天阙</text>
+<rect x="663.7" y="256.0" width="120.3" height="80.0" fill="#4a4a52" opacity="0.16"/>
+<text x="723.8" y="486" text-anchor="middle" font-family="serif" font-size="11" fill="#4a4a52">第6章 碑林</text>
+<line x1="62" y1="456" x2="784" y2="456" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="460" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">0%</text>
+<line x1="62" y1="356" x2="784" y2="356" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="360" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">25%</text>
+<line x1="62" y1="256" x2="784" y2="256" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="260" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">50%</text>
+<line x1="62" y1="156" x2="784" y2="156" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="160" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">75%</text>
+<line x1="62" y1="56" x2="784" y2="56" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="60" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">100%</text>
+<line x1="74.0" y1="56" x2="74.0" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="98.1" y1="56" x2="98.1" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="122.2" y1="56" x2="122.2" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="146.2" y1="56" x2="146.2" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="170.3" y1="56" x2="170.3" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="194.4" y1="56" x2="194.4" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="218.4" y1="56" x2="218.4" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="242.5" y1="56" x2="242.5" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="266.6" y1="56" x2="266.6" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="290.6" y1="56" x2="290.6" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="314.7" y1="56" x2="314.7" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="338.8" y1="56" x2="338.8" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="362.8" y1="56" x2="362.8" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="386.9" y1="56" x2="386.9" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="411.0" y1="56" x2="411.0" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="435.0" y1="56" x2="435.0" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="459.1" y1="56" x2="459.1" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="483.2" y1="56" x2="483.2" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="507.2" y1="56" x2="507.2" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="531.3" y1="56" x2="531.3" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="555.4" y1="56" x2="555.4" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="579.4" y1="56" x2="579.4" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="603.5" y1="56" x2="603.5" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="627.6" y1="56" x2="627.6" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="651.6" y1="56" x2="651.6" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="675.7" y1="56" x2="675.7" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="699.8" y1="56" x2="699.8" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="723.8" y1="56" x2="723.8" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="747.9" y1="56" x2="747.9" y2="456" stroke="#2b2722" opacity="0.06"/>
+<line x1="772.0" y1="56" x2="772.0" y2="456" stroke="#2b2722" opacity="0.06"/>
+<polyline points="74.0,70.8 98.1,66.0 122.2,66.0 146.2,58.4 170.3,60.8 194.4,91.2 218.4,93.6 242.5,88.4 266.6,110.8 290.6,83.6 314.7,118.4 338.8,116.0 362.8,143.6 386.9,118.4 411.0,108.4 435.0,186.0 459.1,160.8 483.2,160.8 507.2,158.4 531.3,141.2 555.4,233.6 579.4,220.8 603.5,198.4 627.6,206.0 651.6,183.6 675.7,288.4 699.8,266.0 723.8,296.0 747.9,263.6 772.0,246.0" fill="none" stroke="#2b2722" stroke-width="2.2"/>
+<circle cx="74.03333333333333" cy="70.80000000000001" r="3.2" fill="#2b2722"/>
+<text x="74.03333333333333" y="57.80000000000001" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">96%</text>
+<circle cx="98.1" cy="66.00000000000001" r="3.2" fill="#2b2722"/>
+<circle cx="122.16666666666666" cy="66.00000000000001" r="3.2" fill="#2b2722"/>
+<circle cx="146.23333333333335" cy="58.400000000000006" r="3.2" fill="#2b2722"/>
+<path d="M170.3 52.800000000000004 L178.3 60.800000000000004 L170.3 68.80000000000001 L162.3 60.800000000000004 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="170.3" y="47.800000000000004" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">99%</text>
+<circle cx="194.36666666666665" cy="91.19999999999999" r="3.2" fill="#2b2722"/>
+<circle cx="218.43333333333334" cy="93.6" r="3.2" fill="#2b2722"/>
+<circle cx="242.5" cy="88.39999999999998" r="3.2" fill="#2b2722"/>
+<circle cx="266.56666666666666" cy="110.80000000000001" r="3.2" fill="#2b2722"/>
+<path d="M290.6333333333333 75.59999999999998 L298.6333333333333 83.59999999999998 L290.6333333333333 91.59999999999998 L282.6333333333333 83.59999999999998 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="290.6333333333333" y="70.59999999999998" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">93%</text>
+<circle cx="314.7" cy="118.4" r="3.2" fill="#2b2722"/>
+<circle cx="338.7666666666667" cy="116" r="3.2" fill="#2b2722"/>
+<circle cx="362.83333333333337" cy="143.6" r="3.2" fill="#2b2722"/>
+<circle cx="386.90000000000003" cy="118.4" r="3.2" fill="#2b2722"/>
+<path d="M410.9666666666667 100.4 L418.9666666666667 108.4 L410.9666666666667 116.4 L402.9666666666667 108.4 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="410.9666666666667" y="95.4" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">87%</text>
+<circle cx="435.03333333333336" cy="185.99999999999997" r="3.2" fill="#2b2722"/>
+<circle cx="459.1" cy="160.8" r="3.2" fill="#2b2722"/>
+<circle cx="483.1666666666667" cy="160.8" r="3.2" fill="#2b2722"/>
+<circle cx="507.23333333333335" cy="158.4" r="3.2" fill="#2b2722"/>
+<path d="M531.3 133.2 L539.3 141.2 L531.3 149.2 L523.3 141.2 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="531.3" y="128.2" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">79%</text>
+<circle cx="555.3666666666667" cy="233.59999999999997" r="3.2" fill="#2b2722"/>
+<circle cx="579.4333333333334" cy="220.8" r="3.2" fill="#2b2722"/>
+<circle cx="603.5" cy="198.4" r="3.2" fill="#2b2722"/>
+<circle cx="627.5666666666666" cy="206" r="3.2" fill="#2b2722"/>
+<path d="M651.6333333333333 175.59999999999997 L659.6333333333333 183.59999999999997 L651.6333333333333 191.59999999999997 L643.6333333333333 183.59999999999997 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="651.6333333333333" y="170.59999999999997" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">68%</text>
+<circle cx="675.6999999999999" cy="288.4" r="3.2" fill="#2b2722"/>
+<circle cx="699.7666666666667" cy="266" r="3.2" fill="#2b2722"/>
+<circle cx="723.8333333333333" cy="296" r="3.2" fill="#2b2722"/>
+<circle cx="747.9" cy="263.6" r="3.2" fill="#2b2722"/>
+<path d="M771.9666666666666 238 L779.9666666666666 246 L771.9666666666666 254 L763.9666666666666 246 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="771.9666666666666" y="233" text-anchor="middle" font-family="serif" font-size="10" fill="#2b2722">53%</text>
+<text x="802" y="70" font-family="serif" font-size="12" fill="#2b2722">瓶颈关节奏</text>
+<text x="802" y="90" font-family="serif" font-size="10" fill="#6b6257">L5 山魈祭坛 · 99%</text>
+<text x="802" y="106" font-family="serif" font-size="10" fill="#6b6257">L10 尸将殿 · 93%</text>
+<text x="802" y="122" font-family="serif" font-size="10" fill="#6b6257">L15 火魈王座 · 87%</text>
+<text x="802" y="138" font-family="serif" font-size="10" fill="#6b6257">L20 鬼母池 · 79%</text>
+<text x="802" y="154" font-family="serif" font-size="10" fill="#6b6257">L25 天将台 · 68%</text>
+<text x="802" y="170" font-family="serif" font-size="10" fill="#6b6257">L30 天魔碑 · 53%</text>
+<text x="802" y="200" font-family="serif" font-size="10" fill="#6b6257">最高 L4 99.4%</text>
+<text x="802" y="216" font-family="serif" font-size="10" fill="#6b6257">最低 L28 40.0%</text>
+<text x="62" y="508" font-family="serif" font-size="10" fill="#6b6257">数据：每关 160 局，60Hz 固定步长，种子哈希散布 · 生成脚本 tools/difficulty-chart.js</text>
+</svg>

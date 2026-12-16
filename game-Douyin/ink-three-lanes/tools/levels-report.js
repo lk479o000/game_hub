@@ -71,7 +71,7 @@ function run(level, seed) {
     metaBonus: metaFor(level.chapter)
   });
   var t = 0;
-  while (!b.isTerminal() && t < 260) {
+  while (!b.isTerminal() && t < 400) {
     choose(b);
     if (!b.pendingPerk) greedy(b);
     b.update(DT);
@@ -86,6 +86,7 @@ function run(level, seed) {
 }
 
 var N = Number(process.argv[2] || 160);
+var outFile = process.argv[3] || '';
 var rows = [];
 for (var i = 0; i < Levels.count(); i++) {
   var level = Levels.get(i + 1);
@@ -102,6 +103,7 @@ for (var i = 0; i < Levels.count(); i++) {
     id: level.id,
     chapter: level.chapter,
     name: level.name,
+    line: level.line,
     waves: level.waves,
     types: level.types.join('/'),
     boss: level.bossName || (level.waves >= 5 ? '魔将(w5)' : ''),
@@ -113,4 +115,14 @@ for (var i = 0; i < Levels.count(); i++) {
   });
 }
 
-console.log(JSON.stringify({ seeds: N, rows: rows }, null, 2));
+var payload = { seeds: N, generatedAt: new Date().toISOString(), rows: rows };
+if (outFile) {
+  require('fs').writeFileSync(outFile, JSON.stringify(payload, null, 2));
+  var summary = rows.map(function (r) {
+    return 'L' + r.id + ' ' + Math.round(r.winRate * 100) + '%';
+  }).join(' · ');
+  console.log('每关胜率（' + N + ' 局/关）：' + summary);
+  console.log('已写入 ' + outFile);
+} else {
+  console.log(JSON.stringify(payload, null, 2));
+}

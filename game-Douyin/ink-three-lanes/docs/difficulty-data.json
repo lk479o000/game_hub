@@ -1,0 +1,606 @@
+{
+  "seeds": 160,
+  "generatedAt": "2026-12-16T13:46:39.662Z",
+  "rows": [
+    {
+      "id": 1,
+      "chapter": 1,
+      "name": "竹影小径",
+      "line": "竹径初开，墨兵尚弱，先练手不练胆。",
+      "waves": 4,
+      "types": "bing/yao",
+      "boss": "",
+      "target": [
+        0.95,
+        0.96
+      ],
+      "band": [
+        0.95,
+        1
+      ],
+      "winRate": 0.963,
+      "avgReach": 4,
+      "avgTime": 66.9
+    },
+    {
+      "id": 2,
+      "chapter": 1,
+      "name": "溪桥",
+      "line": "溪桥水响，两路并进，别让刀口空转。",
+      "waves": 5,
+      "types": "bing/yao",
+      "boss": "魔将(w5)",
+      "target": [
+        0.96,
+        0.97
+      ],
+      "band": [
+        0.95,
+        1
+      ],
+      "winRate": 0.975,
+      "avgReach": 5,
+      "avgTime": 82.6
+    },
+    {
+      "id": 3,
+      "chapter": 1,
+      "name": "石灯巷",
+      "line": "石灯照巷，妖影渐快，抢在贴脸前落笔。",
+      "waves": 6,
+      "types": "bing/yao",
+      "boss": "魔将(w5)",
+      "target": [
+        0.97,
+        0.98
+      ],
+      "band": [
+        0.95,
+        1
+      ],
+      "winRate": 0.975,
+      "avgReach": 6,
+      "avgTime": 98.5
+    },
+    {
+      "id": 4,
+      "chapter": 1,
+      "name": "山门",
+      "line": "山门风紧，波次拉长，稳住中路再贪侧。",
+      "waves": 7,
+      "types": "bing/yao",
+      "boss": "魔将(w5)",
+      "target": [
+        0.98,
+        0.99
+      ],
+      "band": [
+        0.95,
+        1
+      ],
+      "winRate": 0.994,
+      "avgReach": 7,
+      "avgTime": 114.9
+    },
+    {
+      "id": 5,
+      "chapter": 1,
+      "name": "山魈祭坛",
+      "line": "山魈踏坛，章节首劫，破它便见竹影全景。",
+      "waves": 8,
+      "types": "bing/yao",
+      "boss": "山魈",
+      "target": [
+        0.99,
+        1
+      ],
+      "band": [
+        0.95,
+        1
+      ],
+      "winRate": 0.988,
+      "avgReach": 8,
+      "avgTime": 131.2
+    },
+    {
+      "id": 6,
+      "chapter": 2,
+      "name": "寒潭渡",
+      "line": "寒潭渡口，钟声压浪，铜甲开始不惧墨。",
+      "waves": 5,
+      "types": "bing/yao/gui/elite",
+      "boss": "魔将(w5)",
+      "target": [
+        0.91,
+        0.93
+      ],
+      "band": [
+        0.85,
+        0.95
+      ],
+      "winRate": 0.912,
+      "avgReach": 5,
+      "avgTime": 82.5
+    },
+    {
+      "id": 7,
+      "chapter": 2,
+      "name": "钟楼",
+      "line": "钟楼回响，鬼影夹击，左右窗口开始变窄。",
+      "waves": 6,
+      "types": "bing/yao/gui/elite",
+      "boss": "魔将(w5)",
+      "target": [
+        0.92,
+        0.93
+      ],
+      "band": [
+        0.85,
+        0.95
+      ],
+      "winRate": 0.906,
+      "avgReach": 5.9,
+      "avgTime": 96.6
+    },
+    {
+      "id": 8,
+      "chapter": 2,
+      "name": "藏经阁",
+      "line": "藏经阁深，经卷生煞，别把子弹全喂小怪。",
+      "waves": 7,
+      "types": "bing/yao/gui/elite",
+      "boss": "魔将(w5)",
+      "target": [
+        0.92,
+        0.94
+      ],
+      "band": [
+        0.85,
+        0.95
+      ],
+      "winRate": 0.919,
+      "avgReach": 6.9,
+      "avgTime": 112
+    },
+    {
+      "id": 9,
+      "chapter": 2,
+      "name": "铜人阵",
+      "line": "铜人阵前，队形收拢，穿透比弹道更值钱。",
+      "waves": 8,
+      "types": "bing/yao/gui/elite",
+      "boss": "魔将(w5)",
+      "target": [
+        0.93,
+        0.94
+      ],
+      "band": [
+        0.85,
+        0.95
+      ],
+      "winRate": 0.863,
+      "avgReach": 7.7,
+      "avgTime": 124.6
+    },
+    {
+      "id": 10,
+      "chapter": 2,
+      "name": "尸将殿",
+      "line": "尸将殿中，铜甲尸将，击破即得章节奇遇。",
+      "waves": 9,
+      "types": "bing/yao/gui/elite",
+      "boss": "铜甲尸将",
+      "target": [
+        0.94,
+        0.95
+      ],
+      "band": [
+        0.85,
+        0.95
+      ],
+      "winRate": 0.931,
+      "avgReach": 8.8,
+      "avgTime": 143.4
+    },
+    {
+      "id": 11,
+      "chapter": 3,
+      "name": "赤壁滩",
+      "line": "赤壁滩头，焦土烫脚，火魈成群而来。",
+      "waves": 5,
+      "types": "yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.84,
+        0.86
+      ],
+      "band": [
+        0.75,
+        0.88
+      ],
+      "winRate": 0.844,
+      "avgReach": 4.9,
+      "avgTime": 79.5
+    },
+    {
+      "id": 12,
+      "chapter": 3,
+      "name": "火船",
+      "line": "火船夜渡，焰影贴水，减速场是第一道防线。",
+      "waves": 7,
+      "types": "yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.85,
+        0.87
+      ],
+      "band": [
+        0.75,
+        0.88
+      ],
+      "winRate": 0.85,
+      "avgReach": 6.6,
+      "avgTime": 108.2
+    },
+    {
+      "id": 13,
+      "chapter": 3,
+      "name": "焦土",
+      "line": "焦土无草，妖鬼混编，外援该上场了。",
+      "waves": 8,
+      "types": "yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.86,
+        0.87
+      ],
+      "band": [
+        0.75,
+        0.88
+      ],
+      "winRate": 0.781,
+      "avgReach": 7.2,
+      "avgTime": 116.9
+    },
+    {
+      "id": 14,
+      "chapter": 3,
+      "name": "烽火台",
+      "line": "烽火台上，风助火势，重击才咬得动厚甲。",
+      "waves": 9,
+      "types": "yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.86,
+        0.87
+      ],
+      "band": [
+        0.75,
+        0.88
+      ],
+      "winRate": 0.844,
+      "avgReach": 8.4,
+      "avgTime": 136.4
+    },
+    {
+      "id": 15,
+      "chapter": 3,
+      "name": "火魈王座",
+      "line": "火魈王座，焰心灼目，破它换一张黄泉路引。",
+      "waves": 10,
+      "types": "yao/gui/elite/brute",
+      "boss": "火魈王",
+      "target": [
+        0.87,
+        0.88
+      ],
+      "band": [
+        0.75,
+        0.88
+      ],
+      "winRate": 0.869,
+      "avgReach": 9.4,
+      "avgTime": 154.1
+    },
+    {
+      "id": 16,
+      "chapter": 4,
+      "name": "奈何桥",
+      "line": "奈何桥冷，彼岸花开，鬼物从雾里换位。",
+      "waves": 6,
+      "types": "bing/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.74,
+        0.76
+      ],
+      "band": [
+        0.6,
+        0.78
+      ],
+      "winRate": 0.675,
+      "avgReach": 5.4,
+      "avgTime": 86.3
+    },
+    {
+      "id": 17,
+      "chapter": 4,
+      "name": "彼岸花海",
+      "line": "花海无灯，鬼手牵衣，清屏要留到最密那刻。",
+      "waves": 7,
+      "types": "bing/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.75,
+        0.77
+      ],
+      "band": [
+        0.6,
+        0.78
+      ],
+      "winRate": 0.738,
+      "avgReach": 6.3,
+      "avgTime": 100.6
+    },
+    {
+      "id": 18,
+      "chapter": 4,
+      "name": "鬼市",
+      "line": "鬼市开张，叫卖声碎，弹速决定谁先开口。",
+      "waves": 9,
+      "types": "bing/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.76,
+        0.77
+      ],
+      "band": [
+        0.6,
+        0.78
+      ],
+      "winRate": 0.738,
+      "avgReach": 8,
+      "avgTime": 129.2
+    },
+    {
+      "id": 19,
+      "chapter": 4,
+      "name": "阎罗殿",
+      "line": "阎罗殿前，判官落笔，精英比例再上一档。",
+      "waves": 10,
+      "types": "bing/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.76,
+        0.77
+      ],
+      "band": [
+        0.6,
+        0.78
+      ],
+      "winRate": 0.744,
+      "avgReach": 9,
+      "avgTime": 147.3
+    },
+    {
+      "id": 20,
+      "chapter": 4,
+      "name": "鬼母池",
+      "line": "鬼母池畔，万鬼同哭，破它便知黄泉尽头。",
+      "waves": 11,
+      "types": "bing/gui/elite/brute",
+      "boss": "鬼母",
+      "target": [
+        0.77,
+        0.78
+      ],
+      "band": [
+        0.6,
+        0.78
+      ],
+      "winRate": 0.787,
+      "avgReach": 10,
+      "avgTime": 164.9
+    },
+    {
+      "id": 21,
+      "chapter": 5,
+      "name": "云门",
+      "line": "云门初启，天梯在望，全军种混编开场。",
+      "waves": 6,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.59,
+        0.61
+      ],
+      "band": [
+        0.45,
+        0.65
+      ],
+      "winRate": 0.556,
+      "avgReach": 4.7,
+      "avgTime": 74.3
+    },
+    {
+      "id": 22,
+      "chapter": 5,
+      "name": "星河廊",
+      "line": "星河长廊，星屑如刃，站位比火力更紧要。",
+      "waves": 8,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.6,
+        0.62
+      ],
+      "band": [
+        0.45,
+        0.65
+      ],
+      "winRate": 0.588,
+      "avgReach": 6.1,
+      "avgTime": 96
+    },
+    {
+      "id": 23,
+      "chapter": 5,
+      "name": "雷池",
+      "line": "雷池翻涌，雷罚可借，把停滞的出怪重新点燃。",
+      "waves": 10,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.61,
+        0.63
+      ],
+      "band": [
+        0.45,
+        0.65
+      ],
+      "winRate": 0.644,
+      "avgReach": 7.9,
+      "avgTime": 127.3
+    },
+    {
+      "id": 24,
+      "chapter": 5,
+      "name": "天梯",
+      "line": "天梯尽头，云阶陡窄，任何一次贪刀都要还。",
+      "waves": 11,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.62,
+        0.64
+      ],
+      "band": [
+        0.45,
+        0.65
+      ],
+      "winRate": 0.625,
+      "avgReach": 9,
+      "avgTime": 145.6
+    },
+    {
+      "id": 25,
+      "chapter": 5,
+      "name": "天将台",
+      "line": "天将台上，天将压阵，破它换天阙的最后一页。",
+      "waves": 12,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "天将",
+      "target": [
+        0.64,
+        0.65
+      ],
+      "band": [
+        0.45,
+        0.65
+      ],
+      "winRate": 0.681,
+      "avgReach": 10.3,
+      "avgTime": 170.2
+    },
+    {
+      "id": 26,
+      "chapter": 6,
+      "name": "残碑",
+      "line": "残碑无字，碑影如山，第 6 章从第一波就开始收债。",
+      "waves": 7,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.43,
+        0.45
+      ],
+      "band": [
+        0.3,
+        0.5
+      ],
+      "winRate": 0.419,
+      "avgReach": 4.7,
+      "avgTime": 71.5
+    },
+    {
+      "id": 27,
+      "chapter": 6,
+      "name": "无字碑",
+      "line": "无字碑前，墨迹自燃，血量与速度同时上抬。",
+      "waves": 9,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.44,
+        0.46
+      ],
+      "band": [
+        0.3,
+        0.5
+      ],
+      "winRate": 0.475,
+      "avgReach": 6.2,
+      "avgTime": 96.5
+    },
+    {
+      "id": 28,
+      "chapter": 6,
+      "name": "墨渊",
+      "line": "墨渊之下，黑潮无声，外援与破防缺一不可。",
+      "waves": 11,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.46,
+        0.47
+      ],
+      "band": [
+        0.3,
+        0.5
+      ],
+      "winRate": 0.4,
+      "avgReach": 7.7,
+      "avgTime": 123.3
+    },
+    {
+      "id": 29,
+      "chapter": 6,
+      "name": "碑林心",
+      "line": "碑林之心，字字悬刀，一步错就是整局重来。",
+      "waves": 12,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "魔将(w5)",
+      "target": [
+        0.47,
+        0.49
+      ],
+      "band": [
+        0.3,
+        0.5
+      ],
+      "winRate": 0.481,
+      "avgReach": 9.6,
+      "avgTime": 157.7
+    },
+    {
+      "id": 30,
+      "chapter": 6,
+      "name": "天魔碑",
+      "line": "天魔碑现，无字天魔，守满十四波者方可留名。",
+      "waves": 14,
+      "types": "bing/yao/gui/elite/brute",
+      "boss": "无字天魔",
+      "target": [
+        0.49,
+        0.5
+      ],
+      "band": [
+        0.3,
+        0.5
+      ],
+      "winRate": 0.525,
+      "avgReach": 12.6,
+      "avgTime": 212.1
+    }
+  ]
+}

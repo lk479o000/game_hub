@@ -11,7 +11,9 @@
     "test:e2e": "node test/browser.e2e.js",
     "sim": "node tools/simulate.js 24",
     "rhythm": "node tools/rhythm.js 24",
-    "levels": "node tools/levels-report.js 160",
+    "levels": "node tools/levels-report.js 160 docs/difficulty-data.json",
+    "tune": "node tools/tune-levels.js 64 4",
+    "chart": "node tools/difficulty-chart.js docs/difficulty-data.json screenshots/30-level-curve.svg",
     "measure": "node tools/measure-skins.js",
     "composition": "node tools/composition.js"
   },
