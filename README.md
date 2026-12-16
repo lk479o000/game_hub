@@ -19,7 +19,8 @@ game_hub/
 │   ├── beacon-merge-defense/  # 烽火·赤壁（汉字合成塔防）
 │   ├── changban-huyou/        # 长坂护幼（动作护送）
 │   ├── ember-watch/           # 篝火守夜人（巡逻符印守城）
-│   └── slap-storm/            # 巴掌风暴（放置拍打）
+│   ├── slap-storm/            # 巴掌风暴（放置拍打）
+│   └── ink-three-lanes/       # 墨守三路（三路塔防射击）
 └── .gitignore
 ```
 
@@ -53,6 +54,7 @@ game_hub/
 - 篝火守夜人 (Ember Watch)：竖屏 3×3 合成守夜塔防，六波夜袭，程序化绘制美术，位于 `game-Douyin/ember-watch`
 - 巴掌风暴 (Palm Storm)：竖屏放置拍打，小人刷新、巴巴掌落下拍成金币，五条升级线、连击/暴击/离线收益，透视地台 + Canvas 程序化美术，位于 `game-Douyin/slap-storm`
 - 墨临城下 (Ink Siege)：水墨多人夺城，地图中间具名城池、2~5 势力同场，城池产兵、人口占城与 a~d 升级、圈选下令，12 张 I/II/III 分级卡牌与看广告得卡，10 关 AI 同权限，位于 `game-Douyin/ink-siege`
+- 墨守三路 (Ink Three Lanes)：竖屏三路塔防射击，英雄底部横滑自动开火，中路守怪、两侧抢增益；三套原创国风皮肤（水墨活字 / Q版道士 / 非遗皮影）、严格同尺寸规范、Mock/真实激励视频，位于 `game-Douyin/ink-three-lanes`
 
 ## 开发
 

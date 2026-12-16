@@ -1,0 +1,15 @@
+{
+  "appid": "testAppId",
+  "projectname": "ink-three-lanes",
+  "description": "墨守三路 · 竖屏三路塔防射击（水墨 / 道士 / 皮影三皮肤）",
+  "compileType": "game",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "postcss": false,
+    "minified": false,
+    "autoAudits": false
+  },
+  "condition": {}
+}

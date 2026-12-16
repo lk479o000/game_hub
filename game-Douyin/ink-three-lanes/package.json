@@ -1,0 +1,17 @@
+{
+  "name": "ink-three-lanes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "墨守三路 —— 竖屏三路塔防射击（原生 JS + Canvas，三套国风皮肤，无构建步骤）",
+  "scripts": {
+    "start": "python3 -m http.server 8166",
+    "test": "node test/core.test.js && node test/tt-smoke.js && node tools/measure-skins.js",
+    "test:core": "node test/core.test.js",
+    "test:tt": "node test/tt-smoke.js",
+    "test:e2e": "node test/browser.e2e.js",
+    "sim": "node tools/simulate.js 24",
+    "capture": "node tools/capture.js",
+    "measure": "node tools/measure-skins.js"
+  },
+  "license": "MIT"
+}
