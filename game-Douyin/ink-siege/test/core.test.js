@@ -1553,6 +1553,67 @@ check('投降时己方塔转无主（颜色随归属变灰）', (function () {
 })());
 
 
+
+/* ---------------- 卡牌全量审计 ---------------- */
+
+group('卡牌全量审计（34 家族 / 全部卡面）');
+
+var auditRes = require('../tools/audit-cards.js').audit();
+
+check('每个卡面都有 handler / 动画 / 音效，没有落到默认分支', function () {
+  return auditRes.problems.length === 0;
+}, auditRes.problems.slice(0, 3));
+
+check('家族数与卡面数符合数据（34 家族，>60 张卡面）',
+  auditRes.families === 34 && auditRes.faces >= 60, { families: auditRes.families, faces: auditRes.faces });
+
+check('CARD_SFX 指向的每个音效都在 RECIPES 里（tt 端有对应 wav）', (function () {
+  var Audio = require('../src/audio.js');
+  var bad = Object.keys(Config.CARD_SFX).filter(function (id) {
+    return !Audio.RECIPES[Config.CARD_SFX[id]];
+  });
+  return bad.length === 0;
+})());
+
+check('每张卡打出去后状态确实变化（逐家族抽样）', (function () {
+  var WORLD = Config.WORLD;
+  var fails = [];
+  Object.keys(Config.CARDS).forEach(function (id) {
+    var card = Config.CARDS[id];
+    var sim = Battle.create({ map: 'm309', seed: 'audit' + id, ai: false, duration: 300 });
+    var own = sim.cities.filter(function (c) { return c.owner === 0; })[0];
+    if (!own) { fails.push(id + ':无己方城'); return; }
+    var p = { x: own.x + 50, y: own.y + 10 };
+    for (var i = 0; i < 3; i++) {
+      var mine = sim.spawnUnit(0, 'spear', null, { at: { x: p.x - 12, y: p.y } });
+      mine.x = p.x - 10; mine.y = p.y;
+    }
+    var enemyFid = 0;
+    for (var f2 = 1; f2 < sim.factions.length; f2++) { enemyFid = f2; break; }
+    for (var j = 0; j < 3; j++) {
+      var foe = sim.spawnUnit(enemyFid, 'spear', null, { at: { x: p.x + 12, y: p.y } });
+      foe.x = p.x + 10; foe.y = p.y;
+    }
+    var f = sim.player();
+    f.ink = 99; f.hand = [id]; f.deployCd = 0; f.queue.length = 0;
+    var aim = card.target === 'city' ? { x: own.x, y: own.y } : p;
+    var before = {
+      ink: f.ink, units: sim.units.length, towers: sim.towers.length,
+      mines: sim.mines.length, zones: sim.zones.length, hp: own.hp
+    };
+    var ret;
+    try { ret = sim.deployCard(0, id, aim.x / WORLD.w, aim.y / WORLD.h); }
+    catch (e) { fails.push(id + ':抛错 ' + e.message); return; }
+    var changed = f.ink < before.ink || sim.units.length !== before.units ||
+      sim.towers.length !== before.towers || sim.mines.length !== before.mines ||
+      sim.zones.length !== before.zones || own.hp !== before.hp;
+    if (!ret || !ret.ok) fails.push(id + ':' + (ret && ret.reason));
+    else if (!changed) fails.push(id + ':状态没变');
+  });
+  if (fails.length) console.log('    ' + fails.join(' | '));
+  return fails.length === 0;
+})());
+
 /* ---------------- 地形障碍：荆棘丛 ---------------- */
 
 group('地形障碍：荆棘丛（参照 firepit 语义 + 派生坐标）');

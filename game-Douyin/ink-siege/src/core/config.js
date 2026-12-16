@@ -389,6 +389,66 @@
     ward: 'ward', charge: 'charge', firepit: 'firepit', monster: 'beast', vanguard: 'vanguard'
   };
 
+
+  /**
+   * 每张卡面的「施法表现」描述：field.js 用它画特效，不再让卡落到默认圈里。
+   * style: burst（环形爆点）/ beam（弹道）/ zone（范围圈）/ summon（召兵墨迹）/ build（落墨起塔）
+   * 任何一个家族必须有条目——tools/audit-cards.js 与单测会遍历校验。
+   */
+  var CARD_FX = {
+    /* 兵卡：出兵墨迹（颜色偏该兵种主色） */
+    levy: { style: 'summon', r0: 8, r1: 46, color: '#1b1815', text: '征兵' },
+    archer: { style: 'summon', r0: 8, r1: 40, color: '#2f6f8f', text: '弓兵' },
+    guard: { style: 'summon', r0: 8, r1: 44, color: '#2c5459', text: '护盾' },
+    wall: { style: 'zone', r0: 10, r1: 54, color: '#2c5459', text: '城防' },
+    coolie: { style: 'summon', r0: 8, r1: 48, color: '#5a4a35', text: '壮丁' },
+    quick: { style: 'summon', r0: 6, r1: 36, color: '#2f6f8f', text: '速召' },
+    drill: { style: 'zone', r0: 8, r1: 42, color: '#8a6a24', text: '练兵' },
+    elite: { style: 'summon', r0: 8, r1: 44, color: '#a5352c', text: '雄兵' },
+    rider: { style: 'summon', r0: 9, r1: 50, color: '#4a6b3a', text: '骑兵' },
+    /* 塔卡：落墨起塔 */
+    arrow: { style: 'build', r0: 4, r1: 40, color: '#6b4a86', text: '箭塔' },
+    crossbow: { style: 'build', r0: 4, r1: 42, color: '#6b4a86', text: '弩塔' },
+    dart: { style: 'build', r0: 4, r1: 36, color: '#6b4a86', text: '镖塔' },
+    cannon: { style: 'build', r0: 6, r1: 48, color: '#5c3a2a', text: '炮塔', shake: 4 },
+    claw: { style: 'build', r0: 5, r1: 44, color: '#3c2a3f', text: '鬼爪塔' },
+    bowup: { style: 'build', r0: 4, r1: 40, color: '#6b4a86', text: '升弓塔' },
+    flame: { style: 'build', r0: 5, r1: 42, color: '#a5352c', text: '喷火塔' },
+    bolt: { style: 'build', r0: 5, r1: 44, color: '#3a4a6e', text: '闪电塔' },
+    musket: { style: 'build', r0: 4, r1: 40, color: '#4a443d', text: '火枪塔' },
+    repeater: { style: 'build', r0: 4, r1: 40, color: '#4a443d', text: '连铳塔' },
+    /* 技卡：范围圈 / 弹道 / 爆点 */
+    convert: { style: 'zone', r0: 10, r1: 90, color: '#7a5a3a', text: '劝降' },
+    reorg: { style: 'zone', r0: 10, r1: 70, color: '#3f7d4a', text: '重组' },
+    rocket: { style: 'burst', r0: 8, r1: 84, color: '#a5352c', text: '火箭', shake: 6, drops: 10 },
+    boar: { style: 'summon', r0: 8, r1: 48, color: '#5a4a35', text: '野猪' },
+    mine: { style: 'zone', r0: 6, r1: 60, color: '#3a3129', text: '布雷' },
+    ghost: { style: 'summon', r0: 10, r1: 60, color: '#3c3a3f', text: '百鬼夜行' },
+    volley: { style: 'beam', r0: 6, r1: 70, color: '#8a6a24', text: '齐射' },
+    chain: { style: 'beam', r0: 6, r1: 80, color: '#3a4a6e', text: '连锁' },
+    reinforce: { style: 'summon', r0: 8, r1: 46, color: '#2f6f8f', text: '增援' },
+    march: { style: 'zone', r0: 10, r1: 92, color: '#c8a45c', text: '行军' },
+    ward: { style: 'zone', r0: 10, r1: 60, color: '#2c5459', text: '护盾' },
+    charge: { style: 'zone', r0: 10, r1: 70, color: '#a5352c', text: '冲锋' },
+    firepit: { style: 'zone', r0: 10, r1: 78, color: '#8a5a2a', text: '火坑' },
+    monster: { style: 'summon', r0: 10, r1: 56, color: '#4a443d', text: '野怪' },
+    vanguard: { style: 'summon', r0: 8, r1: 48, color: '#a5352c', text: '一马当先' }
+  };
+
+  /** 每张卡面的音效名（必须在 audio.js 的 RECIPES 里存在，单测会校验）。 */
+  var CARD_SFX = {
+    levy: 'deploy', archer: 'bow', guard: 'shield', wall: 'build', coolie: 'deploy',
+    quick: 'summon', drill: 'combo', elite: 'sword', rider: 'cav',
+    arrow: 'tower', crossbow: 'tower', dart: 'tower', cannon: 'cannon', claw: 'hit',
+    bowup: 'tower', flame: 'flame', bolt: 'bolt', musket: 'musket', repeater: 'musket',
+    convert: 'convert', reorg: 'upgrade', rocket: 'rocket', boar: 'cav', mine: 'mine',
+    ghost: 'ghost', volley: 'volley', chain: 'chain', reinforce: 'summon', march: 'march',
+    ward: 'shield', charge: 'charge', firepit: 'firepit', monster: 'ghost', vanguard: 'sword'
+  };
+
+  function cardFx(cardId) { return CARD_FX[cardId] || null; }
+  function cardSfx(cardId) { return CARD_SFX[cardId] || null; }
+
   function cardTier(cardId, level) {
     var card = CARDS[cardId];
     if (!card) return null;
@@ -508,6 +568,10 @@
     artStyle: artStyle,
     CARD_LEVELS: CARD_LEVELS,
     CARD_ART: CARD_ART,
+    CARD_FX: CARD_FX,
+    CARD_SFX: CARD_SFX,
+    cardFx: cardFx,
+    cardSfx: cardSfx,
     DEFAULT_DECK: DEFAULT_DECK,
     cardTier: cardTier,
     CARD_CAT: CARD_CAT,

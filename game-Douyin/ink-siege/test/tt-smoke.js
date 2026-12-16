@@ -224,6 +224,15 @@ check('中军帐里有「投降」按钮（自定规则）', !!app.layouts.pause
 tap(app.layouts.pause.resume.x + 20, app.layouts.pause.resume.y + 20);
 check('点继续关闭暂停', app.modal === null, app.modal);
 
+console.log('\n[卡牌音效与动画条目]');
+check('CARD_FX / CARD_SFX 覆盖全部 34 家族', Object.keys(Config.CARDS).every(function (id) {
+  return !!Config.cardFx(id) && !!Config.cardSfx(id);
+}));
+check('cardSound 按卡面取音效（cannon → cannon）', (function () {
+  try { return app.cardSound('cannon') === true; } catch (e) { return false; }
+})());
+check('未知卡不会瞎响（无条目返回 false）', app.cardSound('not-a-card') === false);
+
 console.log('\n[地形障碍（荆棘丛）]');
 check('战斗里有荆棘数据（数组）', Array.isArray(app.battle.hazards) && app.battle.hazards.length >= 0,
   app.battle.hazards && app.battle.hazards.length);

@@ -431,7 +431,75 @@
     } else if (fx.t === 'build') {
       this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#4b3a2a', r0: 4, r1: 38 });
     } else if (fx.t === 'cast') {
-      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.6, color: color, r0: 8, r1: 84 });
+      // 施法表现按卡面走 CARD_FX（每张卡都有条目，不再统一一个圈）
+      var cf = (Config.cardFx && Config.cardFx(fx.kind)) || null;
+      var c0 = (cf && cf.color) || color;
+      var r0 = (cf && cf.r0) || 8;
+      var r1 = (cf && cf.r1) || 84;
+      var style = (cf && cf.style) || 'burst';
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.62, color: c0, r0: r0, r1: r1 });
+      if (style === 'burst') {
+        this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.9, color: c0, r0: r0 * 0.6, r1: r1 * 1.15 });
+        for (var cb = 0; cb < ((cf && cf.drops) || 8); cb++) {
+          this.particles.push({
+            kind: 'drop', x: fx.x, y: fx.y, age: 0, life: 0.45 + Math.random() * 0.45,
+            vx: (Math.random() - 0.5) * 200, vy: -30 - Math.random() * 110,
+            r: 1.4 + Math.random() * 2.6, color: cb % 2 ? c0 : '#3a3129'
+          });
+        }
+      } else if (style === 'beam') {
+        for (var bn = 0; bn < 5; bn++) {
+          this.particles.push({
+            kind: 'drop', x: fx.x, y: fx.y, age: 0, life: 0.4,
+            vx: (Math.random() - 0.5) * 60, vy: -160 - Math.random() * 90,
+            r: 1.4 + Math.random() * 1.8, color: c0
+          });
+        }
+      } else if (style === 'summon') {
+        this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.6, r0: r0 * 0.6, r1: r1 * 0.7, color: c0 });
+      } else if (style === 'build') {
+        this.particles.push({ kind: 'ring', x: fx.x, y: fx.y + 10, age: 0, life: 0.7, color: c0, r0: 3, r1: r1 * 0.8 });
+      } else {
+        // zone：范围圈 + 内圈
+        this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.85, color: c0, r0: r1 * 0.9, r1: r1 * 1.25 });
+      }
+      if (cf && cf.text) this.texts.push({ x: fx.x, y: fx.y - 22, age: 0, life: 1.0, text: cf.text, color: c0 });
+      if (cf && cf.shake) this.shake = Math.max(this.shake, cf.shake);
+    } else if (fx.t === 'summon') {
+      var sf = (Config.cardFx && Config.cardFx(fx.cardId)) || null;
+      var sc = (sf && sf.color) || color;
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: sc, r0: 6, r1: (sf && sf.r1) || 46 });
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.55, r0: 6, r1: 22, color: sc });
+    } else if (fx.t === 'convert') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.6, color: '#7a5a3a', r0: 4, r1: 34 });
+      this.texts.push({ x: fx.x, y: fx.y - 16, age: 0, life: 0.9, text: '倒戈', color: '#7a5a3a' });
+    } else if (fx.t === 'monster') {
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.7, r0: 8, r1: 30, color: '#4a443d' });
+    } else if (fx.t === 'mine') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#3a3129', r0: 3, r1: 40 });
+      this.texts.push({ x: fx.x, y: fx.y - 14, age: 0, life: 0.8, text: '布雷', color: '#3a3129' });
+    } else if (fx.t === 'firepit') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.7, color: '#8a5a2a', r0: 6, r1: fx.radius || 70 });
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.8, r0: 10, r1: 34, color: '#8a5a2a' });
+    } else if (fx.t === 'volley') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#8a6a24', r0: 6, r1: 60 });
+    } else if (fx.t === 'charge') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#a5352c', r0: 8, r1: (fx.radius || 70) * 0.9 });
+      this.texts.push({ x: fx.x, y: fx.y - 16, age: 0, life: 0.9, text: '冲锋', color: '#a5352c' });
+    } else if (fx.t === 'refresh') {
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y, age: 0, life: 0.4, r0: 4, r1: 16, color: color });
+    } else if (fx.t === 'thorn') {
+      this.particles.push({ kind: 'drop', x: fx.x, y: fx.y, age: 0, life: 0.5, vx: 0, vy: -60, r: 2.2, color: '#a5352c' });
+    } else if (fx.t === 'thornGone') {
+      for (var tg = 0; tg < 6; tg++) {
+        this.particles.push({
+          kind: 'drop', x: fx.x, y: fx.y, age: 0, life: 0.5,
+          vx: (Math.random() - 0.5) * 80, vy: -20 - Math.random() * 50,
+          r: 1.4 + Math.random() * 1.8, color: '#3a3129'
+        });
+      }
+    } else if (fx.t === 'towerShot') {
+      this.particles.push({ kind: 'blot', x: fx.x, y: fx.y - 18, age: 0, life: 0.18, r0: 2, r1: 7, color: '#8a6a24' });
     } else if (fx.t === 'boom') {
       this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.5, color: '#8a5a2a', r0: 6, r1: fx.radius || 60 });
       for (k = 0; k < 8; k++) {

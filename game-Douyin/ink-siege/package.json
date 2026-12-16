@@ -15,7 +15,8 @@
     "capture": "node test/browser.e2e.js --capture-only",
     "measure": "node tools/measure-scale.js",
     "build:obstacles": "node tools/build-obstacles.js",
-    "sim:obstacles": "node tools/sim-obstacles.js"
+    "sim:obstacles": "node tools/sim-obstacles.js",
+    "audit:cards": "node tools/audit-cards.js"
   },
   "license": "MIT"
 }

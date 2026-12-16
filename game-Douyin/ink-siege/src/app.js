@@ -382,8 +382,21 @@
     this.selectedIds = out;
   };
 
+  /** 卡面音效：严格查 CARD_SFX，查不到就不发声（单测保证每张卡都有条目）。 */
+  App.prototype.cardSound = function (cardId) {
+    if (!cardId) return false;
+    var name = Config.cardSfx(cardId);
+    if (!name) return false;
+    this.audio.play(name);
+    return true;
+  };
+
   App.prototype.handleFxSound = function (f) {
-    if (f.t === 'deploy' || f.t === 'summon' || f.t === 'spawn') this.audio.play('deploy');
+    if (f.t === 'deploy') {
+      if (!this.cardSound(f.cardId)) this.audio.play('deploy');
+    } else if (f.t === 'summon') {
+      if (!this.cardSound(f.cardId)) this.audio.play('deploy');
+    } else if (f.t === 'spawn') this.audio.play('deploy');
     else if (f.t === 'annihilate') this.audio.play('ink');
     else if (f.t === 'capture') {
       this.audio.play('capture');
@@ -413,8 +426,19 @@
       this.platform.vibrate(24);
     } else if (f.t === 'absorb') this.audio.play('tap');
     else if (f.t === 'arrow') this.audio.play('arrow');
-    else if (f.t === 'build') this.audio.play('build');
-    else if (f.t === 'cast') this.audio.play('skill');
+    else if (f.t === 'build') {
+      if (!this.cardSound(f.cardId)) this.audio.play('build');
+      this.setToast('落墨成塔');
+    } else if (f.t === 'cast') {
+      if (!this.cardSound(f.kind)) this.audio.play('skill');
+    } else if (f.t === 'towerShot') {
+      // 塔的攻击音：按塔卡取音，0.09 秒节流，避免多塔叠成噪音
+      var now = Date.now();
+      if (!this._towerSnd || now - this._towerSnd > 90) {
+        this._towerSnd = now;
+        if (!this.cardSound(f.cardId)) this.audio.play('arrow');
+      }
+    }
     else if (f.t === 'boom') this.audio.play('fire');
     else if (f.t === 'order') this.audio.play('tap');
     else if (f.t === 'final') {

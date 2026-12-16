@@ -719,6 +719,30 @@ function pixelStats() {
   check('截图数量 >= 11', names.length >= 11, names.length);
   check('各界面截图互不相同', Object.keys(unique).length === names.length, Object.keys(unique).length + '/' + names.length);
 
+  /* ---------------- 卡牌表现：施法瞬间 / 落塔瞬间 ---------------- */
+  console.log('\n[卡牌表现：施法 / 落塔]');
+  var spellShot = await evaluate('(function(){var a=window.__IS_APP__;a.levelId=6;a.mapId="m309";a.beginBattle();' +
+    'var sim=a.battle,f=a.hudLay().field;var own=sim.cities.filter(function(c){return c.owner===0;})[0];' +
+    'var p={x:own.x+70,y:own.y+20};' +
+    'for(var i=0;i<4;i++){var e=sim.spawnUnit(1,"spear",null,{at:{x:p.x,y:p.y}});e.x=p.x+6*i;e.y=p.y;}' +
+    'var me=sim.player();me.ink=99;me.hand=["rocket"];me.deployCd=0;' +
+    'var W=window.InkSiege.Config.WORLD;' +
+    'var r=sim.deployCard(0,"rocket",p.x/W.w,p.y/W.h);' +
+    'return r;})()');
+  check('[卡牌] 火箭卡能打出', spellShot && spellShot.ok === true, spellShot);
+  await sleep(120);
+  await screenshot('27-spell-cast');
+  var towerShot = await evaluate('(function(){var a=window.__IS_APP__;var sim=a.battle;' +
+    'var f=a.hudLay().field;var own=sim.cities.filter(function(c){return c.owner===0;})[0];' +
+    'var me=sim.player();me.ink=99;me.hand=["cannon"];me.deployCd=0;' +
+    'var before=sim.towers.length;' +
+    'var W=window.InkSiege.Config.WORLD;' +
+    'var r=sim.deployCard(0,"cannon",own.x/W.w,own.y/W.h);' +
+    'return {ok:r&&r.ok,added:sim.towers.length-before,cardId:r&&r.cardId};})()');
+  check('[卡牌] 炮塔卡落成（塔数 +1）', towerShot.ok && towerShot.added === 1 && towerShot.cardId === 'cannon', towerShot);
+  await sleep(110);
+  await screenshot('28-tower-build');
+
   /* ---------------- 地形障碍：荆棘丛 ---------------- */
   console.log('\n[地形障碍：荆棘丛]');
   var hzInfo = await evaluate('(function(){var a=window.__IS_APP__;a.levelId=6;a.mapId="m309";a.beginBattle();' +

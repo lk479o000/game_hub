@@ -46,6 +46,28 @@
     match: { tones: [{ f: 110, to: 82, d: 0.6, g: 0.3, type: 'sine' }, { f: 220, to: 196, d: 0.5, g: 0.14, type: 'triangle', at: 0.08 }], noise: { d: 0.5, g: 0.12, cut: 520 } },
     fire: { tones: [{ f: 540, to: 120, d: 0.3, g: 0.16, type: 'saw' }, { f: 90, to: 60, d: 0.5, g: 0.26, type: 'sine' }], noise: { d: 0.55, g: 0.26, cut: 2600 } },
     combo: { tones: [{ f: 330, to: 660, d: 0.18, g: 0.2, type: 'triangle' }, { f: 495, to: 990, d: 0.34, g: 0.18, type: 'sine', at: 0.06 }, { f: 660, to: 1320, d: 0.4, g: 0.12, type: 'triangle', at: 0.12 }], noise: { d: 0.18, g: 0.05, cut: 3800 } },
+    /** 兵种专属：弓弦 / 盾击 / 剑啸 / 马蹄（本轮卡牌审计补齐） */
+    bow: { tones: [{ f: 900, to: 1700, d: 0.09, g: 0.07, type: 'saw' }], noise: { d: 0.09, g: 0.05, cut: 6000 } },
+    shield: { tones: [{ f: 92, to: 58, d: 0.16, g: 0.26, type: 'square' }], noise: { d: 0.14, g: 0.12, cut: 900 } },
+    sword: { tones: [{ f: 1400, to: 520, d: 0.18, g: 0.07, type: 'saw' }, { f: 340, to: 180, d: 0.2, g: 0.1, type: 'triangle' }], noise: { d: 0.14, g: 0.08, cut: 5200 } },
+    cav: { tones: [{ f: 150, to: 110, d: 0.12, g: 0.2, type: 'triangle' }, { f: 135, to: 100, d: 0.12, g: 0.18, type: 'triangle', at: 0.14 }, { f: 120, to: 96, d: 0.14, g: 0.16, type: 'triangle', at: 0.28 }], noise: { d: 0.4, g: 0.1, cut: 1100 } },
+    /** 塔：通用射击 / 炮 / 喷火 / 落雷 / 火铳 */
+    tower: { tones: [{ f: 620, to: 1200, d: 0.08, g: 0.07, type: 'saw' }], noise: { d: 0.08, g: 0.06, cut: 4800 } },
+    cannon: { tones: [{ f: 90, to: 40, d: 0.4, g: 0.34, type: 'sine' }, { f: 180, to: 70, d: 0.24, g: 0.16, type: 'square' }], noise: { d: 0.4, g: 0.24, cut: 900 } },
+    flame: { tones: [{ f: 260, to: 90, d: 0.42, g: 0.16, type: 'saw' }], noise: { d: 0.5, g: 0.24, cut: 2200 } },
+    bolt: { tones: [{ f: 1800, to: 300, d: 0.16, g: 0.12, type: 'square' }, { f: 70, to: 45, d: 0.3, g: 0.2, type: 'sine' }], noise: { d: 0.24, g: 0.18, cut: 6800 } },
+    musket: { tones: [{ f: 420, to: 120, d: 0.12, g: 0.2, type: 'square' }], noise: { d: 0.18, g: 0.2, cut: 3200 } },
+    /** 技卡：劝降 / 火箭 / 布雷 / 齐射 / 连锁 / 行军鼓 / 冲锋号 / 火坑 / 阴风 / 召兵 */
+    convert: { tones: [{ f: 523, to: 523, d: 0.16, g: 0.14, type: 'sine' }, { f: 392, to: 392, d: 0.24, g: 0.12, type: 'sine', at: 0.12 }], noise: { d: 0.2, g: 0.03, cut: 5000 } },
+    rocket: { tones: [{ f: 1200, to: 240, d: 0.42, g: 0.1, type: 'saw' }, { f: 80, to: 46, d: 0.4, g: 0.3, type: 'sine', at: 0.24 }], noise: { d: 0.5, g: 0.22, cut: 2400 } },
+    mine: { tones: [{ f: 300, to: 140, d: 0.1, g: 0.14, type: 'square' }], noise: { d: 0.12, g: 0.1, cut: 1800 } },
+    volley: { tones: [{ f: 940, to: 1500, d: 0.08, g: 0.06, type: 'saw' }, { f: 900, to: 1450, d: 0.08, g: 0.05, type: 'saw', at: 0.08 }], noise: { d: 0.2, g: 0.1, cut: 6400 } },
+    chain: { tones: [{ f: 1200, to: 420, d: 0.12, g: 0.1, type: 'square' }, { f: 900, to: 320, d: 0.16, g: 0.09, type: 'square', at: 0.1 }, { f: 700, to: 260, d: 0.2, g: 0.08, type: 'square', at: 0.2 }], noise: { d: 0.24, g: 0.08, cut: 5200 } },
+    march: { tones: [{ f: 110, to: 96, d: 0.12, g: 0.26, type: 'sine' }, { f: 110, to: 96, d: 0.12, g: 0.22, type: 'sine', at: 0.18 }], noise: { d: 0.3, g: 0.08, cut: 700 } },
+    charge: { tones: [{ f: 392, to: 587, d: 0.3, g: 0.16, type: 'triangle' }, { f: 392, to: 587, d: 0.34, g: 0.14, type: 'triangle', at: 0.22 }], noise: { d: 0.34, g: 0.08, cut: 3000 } },
+    firepit: { tones: [{ f: 180, to: 70, d: 0.5, g: 0.18, type: 'saw' }], noise: { d: 0.6, g: 0.22, cut: 1600 } },
+    ghost: { tones: [{ f: 320, to: 180, d: 0.6, g: 0.12, type: 'sine' }, { f: 240, to: 140, d: 0.5, g: 0.1, type: 'triangle', at: 0.12 }], noise: { d: 0.5, g: 0.12, cut: 1200 } },
+    summon: { tones: [{ f: 220, to: 330, d: 0.2, g: 0.18, type: 'triangle' }, { f: 440, to: 520, d: 0.24, g: 0.1, type: 'sine', at: 0.1 }], noise: { d: 0.24, g: 0.08, cut: 2200 } },
     /** 城池升级：上行的三音阶 + 一点金属泛音（参照 upgrade.mp3 的音型，全部自产合成）。 */
     upgrade: { tones: [{ f: 262, to: 392, d: 0.16, g: 0.22, type: 'triangle' }, { f: 392, to: 523, d: 0.18, g: 0.2, type: 'triangle', at: 0.1 }, { f: 523, to: 784, d: 0.34, g: 0.18, type: 'sine', at: 0.2 }], noise: { d: 0.1, g: 0.03, cut: 4600 } }
   };

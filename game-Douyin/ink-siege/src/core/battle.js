@@ -517,7 +517,7 @@
       }
       f.deployed += list.length;
       this.stats.deploys++;
-      this.pushFx({ t: 'deploy', faction: fid, city: city.id, x: city.x, y: city.y, cls: card.cls, n: list.length });
+      this.pushFx({ t: 'deploy', faction: fid, city: city.id, x: city.x, y: city.y, cls: card.cls, n: list.length, cardId: cardId });
       return { ok: true, cardId: cardId, city: city.id, n: list.length };
     }
 
@@ -705,7 +705,7 @@
         for (i = 0; i < n; i++) this.spawnUnit(fid, 'sword', cc, { state: 'patrol', fromCard: true });
       }
       this.stats.summon = (this.stats.summon || 0) + (n || 0);
-      this.pushFx({ t: 'summon', faction: fid, x: cc.x, y: cc.y, n: n });
+      this.pushFx({ t: 'summon', faction: fid, x: cc.x, y: cc.y, n: n, cardId: card.id });
       return { ok: true, cardId: card.id, city: cc.id, n: n };
     }
 
@@ -731,7 +731,7 @@
       var clsSummon = kind === 'boar' ? 'boar' : 'ghost';
       var list = this.spawnAt(fid, clsSummon, p, n);
       this.stats.summon = (this.stats.summon || 0) + list.length;
-      this.pushFx({ t: 'summon', faction: fid, x: p.x, y: p.y, n: list.length, kind: kind });
+      this.pushFx({ t: 'summon', faction: fid, x: p.x, y: p.y, n: list.length, kind: kind, cardId: card.id });
       return { ok: true, cardId: card.id, n: list.length };
     }
 
