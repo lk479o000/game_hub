@@ -77,6 +77,16 @@
       id: 'brute', glyph: '魃', name: '墨魃', elite: true, big: true,
       hpMul: 8.5, speedMul: 0.62,
       weight: function (wave) { return wave < 8 ? 0 : (wave < 11 ? 4 : 9); }
+    },
+    {
+      id: 'split', glyph: '裂', name: '纸裂妖', split: true,
+      hpMul: 1.05, speedMul: 1.08,
+      weight: function (wave) { return wave < 4 ? 0 : (wave < 7 ? 12 : 20); }
+    },
+    {
+      id: 'shield', glyph: '盾', name: '铁盾鬼', shield: 1.2,
+      hpMul: 1.7, speedMul: 0.80,
+      weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 12 : 18); }
     }
   ];
 

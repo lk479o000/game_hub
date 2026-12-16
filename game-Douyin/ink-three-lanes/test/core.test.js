@@ -837,13 +837,14 @@ test('连弩 / 墨爆 / 回春 / 破阵 的实际数值', function () {
   assert(m2.dead, '范围内怪物被墨爆击杀');
 });
 
-test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
-  equal(Levels.count(), 30);
-  equal(Levels.chapters().length, 6);
+test('关卡表：每 5 关一个 Boss，章节与胜率带逐章下移', function () {
+  var chapters = Levels.chapters();
+  equal(Levels.count(), chapters.length * 5);
+  assert(chapters.length >= 6, '至少 6 章');
   var prevEnd = null;
   var prevBand = null;
-  for (var c = 0; c < 6; c++) {
-    var chapter = Levels.chapters()[c];
+  for (var c = 0; c < chapters.length; c++) {
+    var chapter = chapters[c];
     equal(chapter.levels.length, 5, '每章 5 关');
     var mids = [];
     for (var i = 0; i < 5; i++) {
@@ -851,7 +852,7 @@ test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
       assert(lv.target[0] < lv.target[1], '目标区间');
       assert(!!lv.band, '章节胜率带');
       assert(lv.target[0] >= lv.band[0] && lv.target[1] <= lv.band[1], '目标落在章节胜率带内');
-      assert(lv.waves >= 4 && lv.waves <= 14, '波数范围');
+      assert(lv.waves >= 4 && lv.waves <= 16, '波数范围');
       assert(lv.types.length >= 2, '出怪池');
       if (i === 4) assert(!!lv.bossName, '每章末 Boss');
       else equal(lv.bossName, '', '非章末无章节 Boss');
@@ -863,8 +864,9 @@ test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
     prevBand = chapter.band;
     prevEnd = mids[4];
   }
-  var last = Levels.get(30);
-  assert(last.band[1] <= 0.50, '第 6 章最难');
+  var last = Levels.get(Levels.count());
+  assert(last.band[0] >= 0.25, '后期目标下限不低于 25%');
+  assert(last.band[1] <= Levels.get(5).band[1], '末章不比第 1 章容易');
   var waves = Levels.list().map(function (l) { return l.waves; });
   var up = 0, down = 0;
   for (var k = 1; k < waves.length; k++) {
@@ -1134,7 +1136,7 @@ test('图鉴：覆盖现有全部怪物种类与章节 Boss，字段完整', fun
       assert(typeof m[f] === 'string' && m[f].length > 0, m.id + ' 缺字段 ' + f);
     });
   });
-  assert(Bestiary.list().filter(function (m) { return m.tier === '章节 Boss'; }).length === 6, '6 个章节 Boss');
+  assert(Bestiary.list().filter(function (m) { return m.tier === '章节 Boss'; }).length === Levels.chapters().length, '每个章节都有 Boss 词条');
 });
 
 test('成长：v2 存档迁移到 v3、会员加成、每日一次、钻石/碎片真实可用', function () {
@@ -1193,9 +1195,9 @@ test('瓶颈关首通：Boss 关给明确奖赏，只发一次', function () {
   equal(second.bossFirst, false, '重复通关不再发首通奖');
 });
 
-test('每关都有名称与一句文案；30 关/6 章/每 5 关 Boss', function () {
-  equal(Levels.count(), 30);
-  equal(Levels.CHAPTERS.length, 6);
+test('每关都有名称与一句文案；每 5 关 Boss', function () {
+  assert(Levels.count() >= 30, '关卡数');
+  equal(Levels.count(), Levels.CHAPTERS.length * 5);
   Levels.list().forEach(function (lv) {
     assert(lv.name && lv.name.length > 0, 'L' + lv.id + ' 缺名称');
     assert(lv.line && lv.line.length >= 6, 'L' + lv.id + ' 缺文案');

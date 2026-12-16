@@ -320,6 +320,11 @@
     monster.phase = this.rng.range(0, Math.PI * 2);
     monster.boss = false;
     monster.dead = false;
+    // 新机制字段：护盾（先吃伤害不扣血）、分裂（死亡裂成两只）
+    monster.shieldMax = type.shield ? hp * type.shield : 0;
+    monster.shield = monster.shieldMax;
+    monster.split = !!type.split;
+    monster.immuneSlow = !!type.immuneSlow;
     this.monsters.push(monster);
     if (this.spawnCounts[type.id] === undefined) this.spawnCounts[type.id] = 0;
     this.spawnCounts[type.id]++;
@@ -859,7 +864,19 @@
     else if (m.elite) dmg *= (b.bossMul || 1);
     m.flash = 1;
     var st = this.stats();
-    if (st.slowPct > 0) {
+    // 护盾怪：先扣盾，盾破前不掉血
+    if (m.shield > 0) {
+      var absorbed = Math.min(m.shield, dmg);
+      m.shield -= absorbed;
+      dmg -= absorbed;
+      this.pushEvent({ type: 'hit', x: m.x, y: m.y - 4, crit: false, dmg: absorbed, kind: 'shield' });
+      if (dmg <= 0.0001) {
+        if (b.pierce > 0) b.pierce--;
+        else b.dead = true;
+        return;
+      }
+    }
+    if (st.slowPct > 0 && !m.immuneSlow) {
       m.slowPct = Math.max(m.slowPct, st.slowPct);
       m.slowT = Math.max(m.slowT, st.slowDur);
     }
@@ -884,6 +901,13 @@
     opts = opts || {};
     var allowExplode = opts.allowExplode !== false;
     m.flash = Math.max(m.flash, 0.35);
+    if (m.shield > 0) {
+      var absorbed = Math.min(m.shield, dmg);
+      m.shield -= absorbed;
+      dmg -= absorbed;
+      if (!opts.burn) this.pushEvent({ type: 'hit', x: m.x, y: m.y - 4, crit: false, dmg: absorbed, kind: 'shield' });
+      if (dmg <= 0.0001) return;
+    }
     if (m.hp <= dmg) {
       this.killMonster(m, !!crit, opts.burn ? 'burn' : 'explode', allowExplode);
     } else {
@@ -910,7 +934,14 @@
     var y = m.y;
     var boss = m.boss;
     var chapter = m.chapterBoss;
+    var canSplit = m.split && !m.boss;
     this.removeMonster(m);
+    // 分裂怪：死亡裂成两只轻量墨妖（只裂一层，避免无限增殖）
+    if (canSplit && this.monsters.length < 60) {
+      this.pushEvent({ type: 'split', x: x, y: y });
+      this.spawnMonster('yao', { x: x - 11, y: y, hp: maxHp * 0.35 });
+      this.spawnMonster('yao', { x: x + 11, y: y, hp: maxHp * 0.35 });
+    }
     if (boss) {
       this.flash = 0.9;
       this.shake = 12;

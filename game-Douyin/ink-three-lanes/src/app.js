@@ -179,10 +179,10 @@
     this.audio.unlock();
   };
 
-  /** 无尽模式：第 30 关通关后解锁，永久记录最高到达波数 */
+  /** 无尽模式：第 100 关通关后解锁，永久记录最高到达波数 */
   App.prototype.startEndless = function (seed) {
     if (!Meta.endlessUnlocked(this.meta)) {
-      this.showToast('通关第 30 关后解锁无尽', 2);
+      this.showToast('通关第 100 关后解锁无尽', 2);
       return;
     }
     this.endless = true;

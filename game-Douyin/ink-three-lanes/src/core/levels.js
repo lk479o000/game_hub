@@ -123,8 +123,46 @@
     '无字碑前，墨迹自燃，血量与速度同时上抬。',
     '墨渊之下，黑潮无声，外援与破防缺一不可。',
     '碑林之心，字字悬刀，一步错就是整局重来。',
-    '天魔碑现，无字天魔，守满十四波者方可留名。'
+    '天魔碑现，无字天魔，守满十四波者方可留名。',
+    '青丘狐火，尾焰照路，纸裂妖一裂为二。',
+    '石阵回环，狐影绕后，别让分裂的小妖合围。',
+    '尾火林深，火花乱窜，减速与弹道都要留手。',
+    '幻尾洞里，真假难辨，打碎本体才算数。',
+    '狐火娘娘祠，尾焰最盛，破它便算走出青丘。',
+    '断脊口窄，盾鬼列阵，先破盾再谈掉血。',
+    '盾墙道上，铁片相击，穿透与重击开始值钱。',
+    '铁脊关前，盾后藏刀，别把子弹全喂给盾。',
+    '千盾阵中，层层叠叠，破甲层数是硬门槛。',
+    '铁脊山君台，山君压阵，破它便得断脊山印。'
   ];
+  // 第 7 章起：新章节按「机制 + 新怪」推进，每 2~3 章引入一种新机制
+  var EXTRA_CHAPTERS = [
+    {
+      id: 7, name: '青丘狐火', short: '青丘', theme: '#b06a86', band: [0.36, 0.46],
+      desc: '狐火照夜，纸裂成双',
+      types: ['yao', 'split', 'gui', 'elite'],
+      levels: [
+        { name: '狐火径', waves: 6, hpMul: 5.100, spawnMul: 3.000, speedMul: 1.350, propMul: 1.00, target: [0.38, 0.39] },
+        { name: '青丘石阵', waves: 7, hpMul: 4.150, spawnMul: 2.950, speedMul: 1.280, propMul: 1.02, target: [0.39, 0.40] },
+        { name: '尾火林', waves: 8, hpMul: 5.200, spawnMul: 2.550, speedMul: 1.290, propMul: 1.04, target: [0.41, 0.42] },
+        { name: '幻尾洞', waves: 9, hpMul: 5.800, spawnMul: 1.950, speedMul: 1.260, propMul: 1.06, target: [0.42, 0.43] },
+        { name: '狐火娘娘祠', waves: 12, hpMul: 6.700, spawnMul: 0.850, speedMul: 1.180, propMul: 1.08, target: [0.44, 0.45], bossName: '狐火娘娘', bossMul: 3.20 }
+      ]
+    },
+    {
+      id: 8, name: '断脊山道', short: '断脊', theme: '#8a6f4e', band: [0.34, 0.44],
+      desc: '铁盾横道，脊断不退',
+      types: ['bing', 'yao', 'shield', 'elite', 'brute'],
+      levels: [
+        { name: '断脊口', waves: 6, hpMul: 5.700, spawnMul: 3.300, speedMul: 1.320, propMul: 1.00, target: [0.36, 0.37] },
+        { name: '盾墙道', waves: 8, hpMul: 5.300, spawnMul: 2.900, speedMul: 1.265, propMul: 1.02, target: [0.37, 0.38] },
+        { name: '铁脊关', waves: 9, hpMul: 5.000, spawnMul: 2.500, speedMul: 1.240, propMul: 1.04, target: [0.38, 0.39] },
+        { name: '千盾阵', waves: 10, hpMul: 5.500, spawnMul: 1.900, speedMul: 1.210, propMul: 1.06, target: [0.40, 0.41] },
+        { name: '铁脊山君台', waves: 13, hpMul: 3.900, spawnMul: 1.060, speedMul: 1.175, propMul: 1.08, target: [0.42, 0.43], bossName: '铁脊山君', bossMul: 1.95 }
+      ]
+    }
+  ];
+  EXTRA_CHAPTERS.forEach(function (ch) { CHAPTERS.push(ch); });
   CHAPTERS.forEach(function (chapter) {
     chapter.levels.forEach(function (cfg, index) {
       var id = LEVELS.length + 1;

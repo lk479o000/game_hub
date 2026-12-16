@@ -19,7 +19,7 @@
   var LEGACY_SKIN_KEY = 'ink-lanes.skin';
   var VERSION = 3;
   var E = Config.ECONOMY;
-  var LEVEL_CAP = 30;
+  var LEVEL_CAP = 100;
 
   var UPGRADES = [
     {

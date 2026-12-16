@@ -1,43 +1,13 @@
 {
-  "frames": 1885,
-  "avgMs": 17.22,
-  "p95Ms": 16.8,
+  "frames": 1959,
+  "avgMs": 17.31,
+  "p95Ms": 16.7,
   "maxMs": 83.3,
   "longFrames": 35,
   "samples": [
     {
       "t": 1.1,
-      "avg": 21.3,
-      "p95": 33.3,
-      "max": 200,
-      "count": 0,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2
-    },
-    {
-      "t": 2.1,
-      "avg": 21.89,
-      "p95": 50,
-      "max": 216.6,
-      "count": 0,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 1.7
-    },
-    {
-      "t": 3.2,
-      "avg": 20.54,
-      "p95": 16.8,
-      "max": 216.6,
-      "count": 0,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 1.8
-    },
-    {
-      "t": 4.2,
-      "avg": 20.09,
+      "avg": 21.79,
       "p95": 16.8,
       "max": 216.6,
       "count": 0,
@@ -46,34 +16,64 @@
       "heapMB": 1.9
     },
     {
-      "t": 5.2,
-      "avg": 17.87,
+      "t": 2.1,
+      "avg": 22.16,
+      "p95": 33.3,
+      "max": 233.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.8
+    },
+    {
+      "t": 3.1,
+      "avg": 20.7,
       "p95": 16.8,
-      "max": 100.1,
-      "count": 2,
+      "max": 233.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2
+    },
+    {
+      "t": 4.2,
+      "avg": 20.18,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 0,
       "particles": 0,
       "texts": 0,
       "heapMB": 2.1
     },
     {
-      "t": 6.2,
-      "avg": 17.41,
+      "t": 5.2,
+      "avg": 18.15,
       "p95": 16.8,
-      "max": 100,
+      "max": 116.7,
+      "count": 2,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 2.4
+    },
+    {
+      "t": 6.2,
+      "avg": 17.68,
+      "p95": 16.8,
+      "max": 116.7,
       "count": 3,
       "particles": 10,
       "texts": 0,
-      "heapMB": 2.1
+      "heapMB": 2.5
     },
     {
       "t": 7.2,
-      "avg": 16.94,
+      "avg": 17.22,
       "p95": 16.8,
-      "max": 66.7,
+      "max": 116.7,
       "count": 5,
-      "particles": 7,
+      "particles": 6,
       "texts": 0,
-      "heapMB": 2.4
+      "heapMB": 2.7
     },
     {
       "t": 8.2,
@@ -83,256 +83,276 @@
       "count": 5,
       "particles": 12,
       "texts": 0,
-      "heapMB": 2.2
+      "heapMB": 2.5
     },
     {
       "t": 9.2,
       "avg": 16.67,
-      "p95": 16.8,
+      "p95": 16.7,
       "max": 16.8,
       "count": 6,
-      "particles": 37,
+      "particles": 31,
       "texts": 2,
-      "heapMB": 2.1
+      "heapMB": 2.2
     },
     {
       "t": 10.2,
       "avg": 16.67,
       "p95": 16.8,
       "max": 16.8,
-      "count": 11,
-      "particles": 22,
-      "texts": 2,
+      "count": 6,
+      "particles": 11,
+      "texts": 0,
       "heapMB": 2.3
     },
     {
       "t": 11.2,
-      "avg": 16.76,
+      "avg": 16.67,
       "p95": 16.8,
-      "max": 33.3,
-      "count": 12,
-      "particles": 67,
+      "max": 16.8,
+      "count": 10,
+      "particles": 51,
       "texts": 2,
-      "heapMB": 2.2
+      "heapMB": 2.6
     },
     {
-      "t": 12.3,
-      "avg": 16.85,
+      "t": 12.2,
+      "avg": 16.67,
       "p95": 16.8,
-      "max": 33.4,
+      "max": 16.8,
       "count": 13,
-      "particles": 41,
-      "texts": 0,
-      "heapMB": 2.2
-    },
-    {
-      "t": 13.3,
-      "avg": 17.59,
-      "p95": 33.3,
-      "max": 33.4,
-      "count": 14,
-      "particles": 86,
-      "texts": 1,
+      "particles": 76,
+      "texts": 2,
       "heapMB": 2.9
     },
     {
-      "t": 14.3,
-      "avg": 17.59,
-      "p95": 33.3,
-      "max": 33.4,
-      "count": 9,
-      "particles": 17,
+      "t": 13.2,
+      "avg": 16.67,
+      "p95": 16.7,
+      "max": 16.8,
+      "count": 14,
+      "particles": 46,
       "texts": 1,
-      "heapMB": 2.7
+      "heapMB": 2.4
+    },
+    {
+      "t": 14.3,
+      "avg": 18.24,
+      "p95": 16.8,
+      "max": 250,
+      "count": 12,
+      "particles": 124,
+      "texts": 10,
+      "heapMB": 3.4
     },
     {
       "t": 15.3,
-      "avg": 17.68,
+      "avg": 18.8,
+      "p95": 33.2,
+      "max": 250,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 3.1
+    },
+    {
+      "t": 16.3,
+      "avg": 18.8,
+      "p95": 33.2,
+      "max": 250,
+      "count": 9,
+      "particles": 9,
+      "texts": 1,
+      "heapMB": 2.4
+    },
+    {
+      "t": 17.3,
+      "avg": 20.28,
       "p95": 33.3,
-      "max": 50,
+      "max": 250,
       "count": 11,
-      "particles": 6,
+      "particles": 2,
       "texts": 1,
       "heapMB": 2.3
     },
     {
-      "t": 16.3,
-      "avg": 16.85,
-      "p95": 16.8,
-      "max": 50,
-      "count": 0,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.7
-    },
-    {
-      "t": 17.3,
-      "avg": 17.22,
-      "p95": 16.8,
-      "max": 83.4,
-      "count": 2,
-      "particles": 31,
-      "texts": 1,
-      "heapMB": 2.8
-    },
-    {
       "t": 18.3,
-      "avg": 17.32,
+      "avg": 18.15,
       "p95": 16.8,
-      "max": 83.4,
-      "count": 2,
-      "particles": 1,
-      "texts": 1,
-      "heapMB": 3.3
-    },
-    {
-      "t": 19.4,
-      "avg": 17.31,
-      "p95": 16.8,
-      "max": 83.4,
-      "count": 9,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 3.4
-    },
-    {
-      "t": 20.4,
-      "avg": 17.04,
-      "p95": 16.8,
-      "max": 66.6,
-      "count": 9,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.8
-    },
-    {
-      "t": 21.4,
-      "avg": 17.04,
-      "p95": 16.8,
-      "max": 50.1,
-      "count": 9,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.8
-    },
-    {
-      "t": 22.4,
-      "avg": 17.41,
-      "p95": 16.8,
-      "max": 83.3,
-      "count": 1,
-      "particles": 2,
-      "texts": 0,
-      "heapMB": 2.7
-    },
-    {
-      "t": 23.4,
-      "avg": 17.41,
-      "p95": 16.8,
-      "max": 83.3,
-      "count": 1,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 3
-    },
-    {
-      "t": 24.4,
-      "avg": 17.13,
-      "p95": 16.8,
-      "max": 83.3,
-      "count": 1,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 3.2
-    },
-    {
-      "t": 25.5,
-      "avg": 17.31,
-      "p95": 16.8,
-      "max": 83.4,
-      "count": 1,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.9
-    },
-    {
-      "t": 26.5,
-      "avg": 17.22,
-      "p95": 16.8,
-      "max": 83.4,
-      "count": 9,
-      "particles": 1,
-      "texts": 1,
-      "heapMB": 3
-    },
-    {
-      "t": 27.5,
-      "avg": 17.22,
-      "p95": 16.8,
-      "max": 83.4,
-      "count": 1,
-      "particles": 1,
-      "texts": 0,
-      "heapMB": 3
-    },
-    {
-      "t": 28.5,
-      "avg": 17.04,
-      "p95": 16.7,
-      "max": 83.3,
-      "count": 1,
-      "particles": 1,
-      "texts": 0,
-      "heapMB": 2.8
-    },
-    {
-      "t": 29.5,
-      "avg": 18.05,
-      "p95": 16.8,
-      "max": 200,
-      "count": 1,
+      "max": 250,
+      "count": 0,
       "particles": 0,
       "texts": 0,
       "heapMB": 2.6
     },
     {
-      "t": 30.5,
-      "avg": 18.43,
+      "t": 19.3,
+      "avg": 18.52,
       "p95": 16.8,
-      "max": 200,
-      "count": 5,
-      "particles": 24,
+      "max": 250,
+      "count": 2,
+      "particles": 31,
+      "texts": 1,
+      "heapMB": 3.4
+    },
+    {
+      "t": 20.3,
+      "avg": 17.5,
+      "p95": 16.8,
+      "max": 99.9,
+      "count": 2,
+      "particles": 1,
+      "texts": 1,
+      "heapMB": 3.1
+    },
+    {
+      "t": 21.3,
+      "avg": 17.5,
+      "p95": 16.8,
+      "max": 99.9,
+      "count": 9,
+      "particles": 0,
       "texts": 0,
-      "heapMB": 3.8
+      "heapMB": 3.3
     },
     {
-      "t": 31.6,
-      "avg": 18.05,
+      "t": 22.3,
+      "avg": 17.22,
       "p95": 16.8,
-      "max": 200,
-      "count": 24,
-      "particles": 176,
-      "texts": 28,
-      "heapMB": 4.5
+      "max": 99.9,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.8
     },
     {
-      "t": 32.6,
+      "t": 23.4,
+      "avg": 17.04,
+      "p95": 16.7,
+      "max": 50,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.9
+    },
+    {
+      "t": 24.4,
+      "avg": 17.41,
+      "p95": 16.8,
+      "max": 83.3,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.7
+    },
+    {
+      "t": 25.4,
+      "avg": 17.5,
+      "p95": 16.8,
+      "max": 83.3,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.9
+    },
+    {
+      "t": 26.4,
       "avg": 17.22,
       "p95": 16.8,
       "max": 83.3,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 3.9
+    },
+    {
+      "t": 27.4,
+      "avg": 17.41,
+      "p95": 16.8,
+      "max": 83.3,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.8
+    },
+    {
+      "t": 28.4,
+      "avg": 17.22,
+      "p95": 16.8,
+      "max": 83.3,
+      "count": 9,
+      "particles": 0,
+      "texts": 1,
+      "heapMB": 3.7
+    },
+    {
+      "t": 29.4,
+      "avg": 17.22,
+      "p95": 16.8,
+      "max": 83.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 3
+    },
+    {
+      "t": 30.5,
+      "avg": 17.13,
+      "p95": 16.7,
+      "max": 100,
+      "count": 1,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 3.5
+    },
+    {
+      "t": 31.5,
+      "avg": 18.15,
+      "p95": 16.7,
+      "max": 199.9,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.7
+    },
+    {
+      "t": 32.5,
+      "avg": 18.52,
+      "p95": 16.7,
+      "max": 199.9,
+      "count": 4,
+      "particles": 24,
+      "texts": 0,
+      "heapMB": 3.6
+    },
+    {
+      "t": 33.5,
+      "avg": 18.8,
+      "p95": 16.8,
+      "max": 199.9,
+      "count": 24,
+      "particles": 161,
+      "texts": 30,
+      "heapMB": 3.2
+    },
+    {
+      "t": 34.5,
+      "avg": 17.31,
+      "p95": 16.7,
+      "max": 83.3,
       "count": 27,
-      "particles": 223,
-      "texts": 24,
+      "particles": 225,
+      "texts": 23,
       "heapMB": 3.5
     }
   ],
-  "maxHeapDeltaMB": 1.21,
+  "maxHeapDeltaMB": -1.08,
   "objects": {
     "monsters": 13,
     "bullets": 12,
     "props": 2,
-    "particles": 196,
-    "texts": 19,
+    "particles": 194,
+    "texts": 20,
     "rings": 12
   },
   "pools": {
@@ -351,17 +371,17 @@
       "peak": 13
     },
     "particles": {
-      "active": 196,
-      "free": 64,
+      "active": 194,
+      "free": 66,
       "created": 260,
-      "reused": 1921,
+      "reused": 1920,
       "peak": 260
     },
     "texts": {
-      "active": 19,
-      "free": 11,
+      "active": 20,
+      "free": 10,
       "created": 30,
-      "reused": 100,
+      "reused": 99,
       "peak": 30
     }
   }

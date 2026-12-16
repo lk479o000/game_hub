@@ -560,8 +560,8 @@ function connect(url) {
   await tapLogical(rlv.next.cx, rlv.next.cy);
   check('下一关按钮进入第 2 关', await evaluate('(function(){return __INK_LANES__.app.screen==="battle"&&__INK_LANES__.app.levelId===2;})()'));
 
-  console.log('\n[无尽模式：第 30 关后解锁]');
-  await evaluate('(function(){var a=__INK_LANES__.app;a.meta.wins[30]=1;a.meta.endless.bestWave=0;a.saveMeta();a.screen="title";a.toast="";a.toastT=0;return true;})()');
+  console.log('\n[无尽模式：第 100 关后解锁]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.meta.wins[100]=1;a.meta.endless.bestWave=0;a.saveMeta();a.screen="title";a.toast="";a.toastT=0;return true;})()');
   await sleep(200);
   check('无尽入口已解锁', await evaluate('InkLanes.Meta.endlessUnlocked(__INK_LANES__.app.meta)') === true);
   await shot('27-title-endless');

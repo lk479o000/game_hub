@@ -141,6 +141,17 @@
       ctx.stroke();
       ctx.restore();
     }
+    // 护盾怪：身前半圈铁盾光，盾破即消失
+    if (m.shield > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.42 + 0.22 * Math.sin(t * 6 + (m.phase || 0));
+      ctx.strokeStyle = '#cfe6ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r + 4, -Math.PI * 0.92, Math.PI * 0.92);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** 三列分割：两侧道淡墨底纹 + 竖线刻度，让左右道具道与中路一眼可分 */
