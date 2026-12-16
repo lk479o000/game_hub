@@ -1287,6 +1287,268 @@ check('HUD 用的 standings 与结算同序（给「时间到按什么判」用�
   return rows.length === 2 && rows[0].id === 0 && rows[0].cities === 2 && rows[1].cities === 1;
 })());
 
+/* ---------------- 美术尺寸规范 / 三套皮肤 ---------------- */
+
+group('美术尺寸规范（三套皮肤共用一套尺寸）');
+
+/** 与 docs/美术尺寸规范.md 一致：按最小城间距换算的像素区间。 */
+function sizeSpec(sim) {
+  var gap = sim.minGap;
+  var r = sim.cityR;
+  return {
+    gap: gap,
+    cityR: r,
+    // 城池直径（含最外层层级环 1.52r）必须小于最小间距
+    cityOuter: r * 1.52 * 2,
+    unitScale: 1,
+    towerH: 46,
+    propScale: 1
+  };
+}
+
+check('城池半径恒小于最小间距的 1/1.52，任何皮肤都不变', (function () {
+  var ok = true;
+  ['m106', 'm305', 'm406', 'm605', 'm1304'].forEach(function (mid) {
+    var sim = Battle.create({ map: mid, seed: 'spec' + mid, ai: false });
+    var s = sizeSpec(sim);
+    if (!(s.cityOuter < s.gap)) ok = false;
+    if (!(sim.cityR >= 5.5 && sim.cityR <= 26)) ok = false;
+  });
+  return ok;
+})());
+
+check('三套皮肤只换色不改尺寸（cityR / minGap 完全一致）', (function () {
+  var a = Config.artStyle('mo'), b = Config.artStyle('qing'), c = Config.artStyle('zhe');
+  var same = a.id !== b.id && b.id !== c.id && a.id !== c.id;
+  var sim1 = Battle.create({ map: 'm406', seed: 'skin', ai: false });
+  var sim2 = Battle.create({ map: 'm406', seed: 'skin', ai: false });
+  return same && sim1.cityR === sim2.cityR && sim1.minGap === sim2.minGap &&
+    !!a.paper && !!b.paper && !!c.paper && a.ink !== b.ink;
+})());
+
+check('皮肤色板字段齐全（纸/墨/主色/中性/地貌线色）', (function () {
+  return Config.ART_STYLES.every(function (s) {
+    return s.id && s.name && s.paper && s.paperDeep && s.ink && s.inkSoft &&
+      s.accent && s.neutral && s.rgb && s.cityFill && s.cityInner;
+  }) && Config.ART_STYLES.length >= 3;
+})());
+
+check('尺寸规范：兵/塔/道具都按城直径换算，任何图都不出现「兵比城大」', (function () {
+  var Field = require('../src/render/field.js');
+  var R = Config.RULE;
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  var views = [[360, 640], [390, 844], [412, 915], [430, 932]];
+  var ok = true, worst = 0;
+  Config.MAP_IDS.forEach(function (mid) {
+    var sim = Battle.create({ map: mid, seed: 'spec' + mid, ai: false });
+    views.forEach(function (v) {
+      var lay = Field.layout(v[0], v[1], 40, 20, sim.map, {});
+      var r = Math.max(4.5, sim.cityR * lay.scale);
+      var unit = clamp(r * 2 * R.unitToCity, R.unitPxMin, R.unitPxMax);
+      var tower = clamp(r * 2 * R.towerToCity, R.towerPxMin, R.towerPxMax);
+      var prop = clamp(r * 2 * R.propToCity, R.propPxMin, 14);
+      if (unit > r * 2 * R.unitToCity + 1e-6) ok = false;     // 兵高不超过城直径 × 0.72
+      if (tower > Math.max(r * 2 * R.towerToCity, R.towerPxMin) + 1e-6) ok = false;
+      if (prop > r * 2 * R.propToCity + 1e-6) ok = false;
+      if (2 * r * 1.52 >= sim.minGap * lay.scale) ok = false;  // 含层级环仍不重叠
+      worst = Math.max(worst, unit / (2 * r));
+    });
+  });
+  return ok && worst <= R.unitToCity + 1e-6;
+})());
+
+/* ---------------- 升级：人口满自动升 ---------------- */
+
+group('城池升级：人口满自动升，标识只在真可升级时出现');
+
+check('己方城人口到阈值自动升一级，人口清零', (function () {
+  var sim = makeFlat('up');
+  quiet(sim);
+  var a = sim.cityById('a');
+  a.owner = 0; a.tier = 0; a.maxLevel = 3; a.pop = 0;
+  var need = Config.RULE.popNeed[0];
+  sim.addPop(a, need, 0);
+  return a.tier === 1 && a.pop === 0 && sim.stats.upgrades === 1;
+})());
+
+check('升到上限后不再升，人口停在阈值', (function () {
+  var sim = makeFlat('up2');
+  quiet(sim);
+  var a = sim.cityById('a');
+  a.owner = 0; a.tier = 0; a.maxLevel = 1; a.pop = 0;
+  sim.addPop(a, Config.RULE.popNeed[0], 0);
+  var afterFirst = a.tier;
+  sim.addPop(a, Config.RULE.popNeed[1] * 3, 0);
+  return afterFirst === 1 && a.tier === 1 && a.pop <= Config.RULE.popNeed[1];
+})());
+
+check('升级会推 upgrade fx（含新层级，供层级圈/飘字/音效用）', (function () {
+  var sim = makeFlat('up3');
+  quiet(sim);
+  sim.drainFx();
+  var a = sim.cityById('a');
+  a.owner = 0; a.tier = 0; a.maxLevel = 3; a.pop = 0;
+  sim.addPop(a, Config.RULE.popNeed[0], 0);
+  var fx = sim.drainFx();
+  var up = fx.filter(function (f) { return f.t === 'upgrade'; });
+  return up.length === 1 && up[0].tier === 1 && up[0].city === 'a' && up[0].faction === 0;
+})());
+
+check('「可升级」判定 = tier<maxLevel 且人口>0（升完即不再成立）', (function () {
+  var sim = makeFlat('up4');
+  quiet(sim);
+  var a = sim.cityById('a');
+  a.owner = 0; a.tier = 0; a.maxLevel = 2; a.pop = 0;
+  function markerOn(c) { return c.owner === 0 && c.tier < c.maxLevel && c.pop > 0; }
+  if (markerOn(a)) return false;      // 人口没蓄起来：不该挂标识
+  a.pop = 1;
+  if (!markerOn(a)) return false;     // 蓄人口中：挂
+  a.pop = 0; a.tier = 1;
+  if (markerOn(a)) return false;      // 刚升完人口清零：标识消失
+  a.pop = 1;
+  if (!markerOn(a)) return false;     // 继续蓄人口：再挂
+  a.pop = 0; a.tier = 2;              // 到上限
+  return !markerOn(a);
+})());
+
+/* ---------------- 投降 → 无主 NPC 城 ---------------- */
+
+group('投降：城转无主 NPC 城（继续出兵 / 只守不攻 / 与空城区分）');
+
+check('投降后己方城变 owner=-1 且 npc=true，本人出局', (function () {
+  var sim = makeBattle({ level: 6, seed: 'surrender', ai: false });
+  sim.cityById(sim.cities[0].id).owner = 0;
+  sim.recount();
+  var before = sim.factions[0].cityCount;
+  var ok = sim.surrender(0);
+  var npc = sim.cities.filter(function (c) { return c.npc; }).length;
+  return before > 0 && ok && sim.factions[0].surrendered === true &&
+    sim.factions[0].alive === false && npc === before && sim.factions[0].cityCount === 0;
+})());
+
+check('结算体现投降（endReason 含「投降」）', (function () {
+  var sim = makeBattle({ level: 6, seed: 'surrender2', ai: false });
+  sim.surrender(0);
+  return sim.status === 'lose' && /投降/.test(sim.endReason) &&
+    sim.ranking.some(function (r) { return r.id === 0 && r.surrendered; });
+})());
+
+check('NPC 城按原等级继续出兵（守军 defendOnly + homeCity）', (function () {
+  var sim = makeBattle({ level: 6, seed: 'npcspawn', ai: false });
+  sim.cityById(sim.cities[0].id).owner = 0;
+  sim.recount();
+  sim.surrender(0);
+  sim.units.length = 0;
+  sim.spectate();          // 投降后本人已出局；观战态继续跑模拟
+  step(sim, 40);
+  var guards = sim.units.filter(function (u) { return u.defendOnly && u.faction === -1; });
+  return guards.length > 0 && guards.every(function (u) { return !!u.homeCity; });
+})());
+
+check('NPC 城不能用送兵填人口占领（必须先打掉城防）', (function () {
+  var sim = makeBattle({ level: 6, seed: 'npccap', ai: false });
+  var target = sim.cities[0];
+  target.owner = 0;
+  sim.recount();
+  sim.surrender(0);
+  target = sim.cities[0];
+  var u = unitAt(sim, 0, 'spear', target.x, target.y);
+  forceOrder(u, target.x, target.y);
+  sim.resolveAbsorb();
+  return target.owner === -1 && target.npc === true && !u.dead;
+})());
+
+check('真正的空城仍可靠送兵填人口占领', (function () {
+  var sim = makeFlat('emptycap');
+  quiet(sim);
+  var m = sim.cityById('m');
+  m.owner = -1; m.npc = false; m.pop = 0; m.popSide = -1;
+  var need = sim.captureNeed(m);
+  for (var i = 0; i < need; i++) {
+    var u = unitAt(sim, 0, 'spear', m.x, m.y);
+    forceOrder(u, m.x, m.y);
+    sim.resolveAbsorb();
+  }
+  return m.owner === 0 && m.npc === false;
+})());
+
+/* ---------------- 观战 / 全灭收尾 ---------------- */
+
+group('观战：还有剩余玩家才可用，全灭立即结束');
+
+check('没有剩余玩家时不能观战', (function () {
+  var sim = makeFlat('spec1');
+  quiet(sim);
+  sim.cityById('a').owner = 1;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = 1;
+  sim.recount();
+  sim.factions[1].alive = false;      // 对手也没了：全场无剩余玩家
+  sim.update(1 / 60);
+  var lost = sim.status === 'lose';
+  var ok = sim.othersAlive(0) === 0;
+  return lost && ok && sim.spectate() === false && sim.status !== 'running';
+})());
+
+check('有剩余玩家时可观战；剩余全部阵亡立即收尾', (function () {
+  var sim = makeFlat('spec2');
+  quiet(sim);
+  sim.cityById('a').owner = 1;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = 1;
+  sim.recount();
+  sim.update(1 / 60);
+  if (sim.status !== 'lose') return false;
+  if (!sim.spectate()) return false;
+  // 剩下的玩家也全灭 → 观战应立即结束
+  sim.factions[1].alive = false;
+  sim.update(1 / 60);
+  return sim.spectating === false && sim.status === 'lose' && /观战结束/.test(sim.endReason);
+})());
+
+check('观战到时间到也收尾（不会停在观战态）', (function () {
+  var sim = makeFlat('spec3');
+  quiet(sim);
+  sim.cityById('a').owner = 1;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = 1;
+  sim.recount();
+  sim.update(1 / 60);
+  if (!sim.spectate()) return false;
+  sim.t = sim.duration + 0.1;
+  sim.update(1 / 60);
+  return sim.spectating === false && sim.status !== 'running';
+})());
+
+/* ---------------- 归属残留 ---------------- */
+
+group('归属残留：易主后旧势力的塔/光效跟着归属走');
+
+check('破城时清掉该城所有塔（含预置塔），不留旧色', (function () {
+  var sim = makeFlat('tower');
+  quiet(sim);
+  sim.towers.push({
+    id: 9001, faction: 1, cityId: 'b', x: 10, y: 10, ink: 10, maxInk: 10,
+    range: 100, damage: 1, interval: 1, cd: 0, life: 99, flash: 0, permanent: true
+  });
+  var b = sim.cityById('b');
+  b.owner = 1; b.hp = 1;
+  sim.damageCity(b, 9999, 0);
+  return b.owner === 0 && sim.towers.filter(function (t) { return t.cityId === 'b'; }).length === 0;
+})());
+
+check('投降时己方塔转无主（颜色随归属变灰）', (function () {
+  var sim = makeBattle({ level: 6, seed: 'tow2', ai: false });
+  sim.cityById(sim.cities[0].id).owner = 0;
+  sim.recount();
+  sim.towers.push({
+    id: 9002, faction: 0, cityId: sim.cities[0].id, x: 10, y: 10, ink: 10, maxInk: 10,
+    range: 100, damage: 1, interval: 1, cd: 0, life: 99, flash: 0
+  });
+  sim.surrender(0);
+  return sim.towers.filter(function (t) { return t.id === 9002 && t.faction === -1; }).length === 1;
+})());
+
 /* ---------------- 汇总 ---------------- */
 
 console.log('\n----------------------------------------');

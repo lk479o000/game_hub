@@ -53,7 +53,30 @@
     queueMax: 3,
     deckSize: 8,
     startCities: 2,
-    startUnits: 3
+    startUnits: 3,
+    /**
+     * 投降后的「无主 NPC 城」：按原等级继续出兵，但只在领地半径内反击、不主动开拔。
+     * 与真正空城（不产兵、送兵即占）区分，见 docs/参照解包-升级投降观战.md 第 4 节。
+     */
+    npcSpawnMul: 1.25,
+    npcTerritory: 130,
+    npcGarrisonCap: 4,
+    npcNeedMul: 1.6,
+    npcHpMul: 0.8,
+    /**
+     * 尺寸规范（见 docs/美术尺寸规范.md）：所有皮肤共用，只按城池直径换算。
+     * unitToCity = 兵高 / 城直径；towerToCity = 塔高 / 城直径；propToCity = 道具直径 / 城直径。
+     * 参照包实测：城池贴图 100×100、地雷 30×30（0.3×城），据此定 0.30。
+     */
+    unitToCity: 0.72,
+    towerToCity: 1.15,
+    propToCity: 0.30,
+    unitPxMin: 14,
+    unitPxMax: 34,
+    towerPxMin: 18,
+    towerPxMax: 52,
+    propPxMin: 3,
+    badgePxMin: 8
   };
 
   /** 五兵种：墨量=血量；克制环 + 剑侠的特性抗性。speed 已按 ×1.15 校准行军节奏。 */
@@ -103,6 +126,36 @@
     tower: { label: '塔卡', tint: '#6b4a86', deep: '#3a2450' },
     spell: { label: '技卡', tint: '#a5352c', deep: '#5c1a15' }
   };
+
+  /**
+   * 三套水墨skin：只换纸色 / 墨色 / 主色 / 地貌线色，**尺寸规范完全共用一套**。
+   * 尺寸表见 docs/美术尺寸规范.md，渲染层只认 Config 里的比例，不随皮肤变化。
+   */
+  var ART_STYLES = [
+    {
+      id: 'mo', name: '素墨', desc: '生宣淡墨 · 朱砂点睛',
+      paper: '#f2e9d6', paperDeep: '#e3d8c0', ink: '#1b1815', inkSoft: '#4a443d',
+      accent: '#a5352c', mist: '#d9cfb6', neutral: '#7d7466', rgb: '58,52,44',
+      cityFill: '#f6efdf', cityInner: '#e6dcc6', label: '#3b352d', grade: '#f4ecdb'
+    },
+    {
+      id: 'qing', name: '青绿', desc: '青绿山水 · 石绿设色',
+      paper: '#e3ecdd', paperDeep: '#cddcc7', ink: '#13302b', inkSoft: '#3d5a50',
+      accent: '#2f6f4f', mist: '#bcd2ba', neutral: '#6f8a7e', rgb: '32,58,50',
+      cityFill: '#f1f6ea', cityInner: '#d7e3d2', label: '#243430', grade: '#eef4e6'
+    },
+    {
+      id: 'zhe', name: '赭石', desc: '赭石浅绛 · 秋山晚照',
+      paper: '#f6e6cc', paperDeep: '#e4cba4', ink: '#2a1a13', inkSoft: '#5f4234',
+      accent: '#b4552a', mist: '#e2cba2', neutral: '#8a7157', rgb: '70,44,32',
+      cityFill: '#fbf1dd', cityInner: '#e8d6b4', label: '#3f2c20', grade: '#f8efdb'
+    }
+  ];
+
+  function artStyle(id) {
+    for (var i = 0; i < ART_STYLES.length; i++) if (ART_STYLES[i].id === id) return ART_STYLES[i];
+    return ART_STYLES[0];
+  }
 
   /** 额外兵种：野怪/鬼兵/野猪（只在卡牌里出现，不参与常规克制环）。 */
   CLASSES.boar = { id: 'boar', name: '猪', full: '野猪', ink: 4.6, speed: 99, range: 26, art: 'boar' };
@@ -438,6 +491,8 @@
     CITY_TYPES: CITY_TYPES,
     CARDS: CARDS,
     CARD_IDS: CARD_IDS,
+    ART_STYLES: ART_STYLES,
+    artStyle: artStyle,
     CARD_LEVELS: CARD_LEVELS,
     CARD_ART: CARD_ART,
     DEFAULT_DECK: DEFAULT_DECK,

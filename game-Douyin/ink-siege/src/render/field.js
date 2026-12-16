@@ -15,7 +15,11 @@
   var bgCache = {};
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
-  function factionColor(fid) { return Config.FACTION_COLORS[fid] || '#1e1a17'; }
+  function factionColor(fid) {
+    if (fid === 0) return (Pen.palette && Pen.palette().ink) || '#1e1a17';
+    if (fid === undefined || fid === null || fid < 0) return (Pen.palette && Pen.palette().neutral) || '#7d7466';
+    return Config.FACTION_COLORS[fid] || '#1e1a17';
+  }
 
   /**
    * 战场布局 + 视野（相机）。
@@ -106,7 +110,8 @@
 
   /** 战场静态底：宣纸 + 远山 + 沙盘墨晕（无城墙、无城门）。 */
   function buildBackground(platform, lay, dark) {
-    var key = Math.round(lay.w) + 'x' + Math.round(lay.h) + (dark ? ':d' : ':l');
+    var styleId = (Pen.palette && Pen.palette().name) || 'mo';
+    var key = Math.round(lay.w) + 'x' + Math.round(lay.h) + (dark ? ':d' : ':l') + ':' + styleId;
     if (bgCache[key]) return bgCache[key];
     var canvas = platform.createCanvas(lay.w, lay.h);
     var c = canvas.getContext('2d');
@@ -145,12 +150,13 @@
    */
   function drawTheme(ctx, lay, theme) {
     var f = lay.field;
+    var rgb = (Pen.palette && Pen.palette().rgb) || '58,52,44';
     ctx.save();
     ctx.beginPath();
     ctx.rect(f.x, f.y, f.w, f.h);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(58,52,44,0.16)';
-    ctx.fillStyle = 'rgba(58,52,44,0.10)';
+    ctx.strokeStyle = 'rgba(' + rgb + ',0.16)';
+    ctx.fillStyle = 'rgba(' + rgb + ',0.10)';
     ctx.lineWidth = 1;
     var i, x, y;
     if (theme === 0) {
@@ -245,12 +251,15 @@
     this.texts = [];
     this.shake = 0;
     this.time = 0;
+    /** 城池升级动画计时（cityId -> 剩余秒数），驱动人口条清零与层级圈增长。 */
+    this.cityAnim = {};
   }
 
   Field.prototype.reset = function () {
     this.particles = [];
     this.texts = [];
     this.shake = 0;
+    this.cityAnim = {};
   };
 
   Field.prototype.cityName = function (sim, id) {
@@ -280,8 +289,20 @@
       this.texts.push({ x: fx.x, y: fx.y - 18, age: 0, life: 1.3, text: '据 ' + (fx.name || ''), color: color });
       this.shake = Math.max(this.shake, 3);
     } else if (fx.t === 'upgrade') {
+      var lvName = ['a', 'b', 'c', 'd', 'e'];
       this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.7, color: color, r0: 10, r1: 62 });
-      this.texts.push({ x: fx.x, y: fx.y - 20, age: 0, life: 1.2, text: '城升 ' + ['a', 'b', 'c', 'd'][fx.tier], color: color });
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.95, color: color, r0: 8, r1: 92 });
+      this.texts.push({
+        x: fx.x, y: fx.y - 20, age: 0, life: 1.3,
+        text: '城池升级 ' + lvName[Math.max(0, (fx.tier || 0) - 1)] + '→' + lvName[Math.min(4, fx.tier || 0)],
+        color: color
+      });
+      this.cityAnim[fx.city] = 0.6;
+    } else if (fx.t === 'surrender') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 1.0, color: '#7d7466', r0: 16, r1: 110 });
+      this.texts.push({ x: fx.x, y: fx.y - 26, age: 0, life: 1.8, text: '投降 · 城归残部', color: '#5a534a' });
+    } else if (fx.t === 'npc') {
+      this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.8, color: '#7d7466', r0: 10, r1: 54 });
     } else if (fx.t === 'absorb') {
       this.particles.push({ kind: 'ring', x: fx.x, y: fx.y, age: 0, life: 0.4, color: color, r0: 4, r1: 26 });
     } else if (fx.t === 'broken') {
@@ -334,6 +355,11 @@
   Field.prototype.update = function (dt) {
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt * 26);
+    for (var cid in this.cityAnim) {
+      if (!Object.prototype.hasOwnProperty.call(this.cityAnim, cid)) continue;
+      this.cityAnim[cid] -= dt;
+      if (this.cityAnim[cid] <= 0) delete this.cityAnim[cid];
+    }
     var list = this.particles;
     for (var i = list.length - 1; i >= 0; i--) {
       var p = list[i];
@@ -371,7 +397,17 @@
     ctx.clip();
 
     // 城池
-    var cityRx = (sim.cityR || 20) * lay.scale;
+    var cityRx = Math.max(4.5, (sim.cityR || 20) * lay.scale);
+    /**
+     * 尺寸规范（所有皮肤共用）：兵/塔/道具全部按城池直径换算，
+     * 保证「兵不会比城大」。比例与上下限来自 Config.RULE，见 docs/美术尺寸规范.md。
+     */
+    var spec = Config.RULE;
+    var unitPx = clamp(cityRx * 2 * spec.unitToCity, spec.unitPxMin, spec.unitPxMax);
+    var unitSize = unitPx / 34;
+    var towerPx = clamp(cityRx * 2 * spec.towerToCity, spec.towerPxMin, spec.towerPxMax);
+    var towerSize = towerPx / 46;
+    var propPx = clamp(cityRx * 2 * spec.propToCity, spec.propPxMin, 14);
     for (var i = 0; i < sim.cities.length; i++) {
       var c = sim.cities[i];
       var p = toScreen(lay, c.x, c.y);
@@ -383,9 +419,10 @@
           id: c.id, name: c.name, x: p.x, y: p.y,
           owner: c.owner, tier: c.tier, maxLevel: c.maxLevel,
           pop: c.pop, need: need, type: c.type, hp: c.hp, maxHp: c.maxHp,
-          garrison: c.owner >= 0 ? sim.garrisonOf(c) : 0, cap: cap, pulse: c.pulse
+          garrison: c.owner >= 0 ? sim.garrisonOf(c) : 0, cap: cap, pulse: c.pulse,
+          npc: !!c.npc, upT: this.cityAnim[c.id] || 0
         },
-        r: Math.max(4.5, cityRx),
+        r: cityRx,
         scale: lay.scale * 1.2,
         dense: cityRx < 13,
         t: this.time
@@ -397,13 +434,13 @@
       var tw = sim.towers[ti];
       var tp = toScreen(lay, tw.x, tw.y);
       Units.tower(ctx, {
-        x: tp.x, y: tp.y, size: clamp(lay.scale * 1.25, 0.55, 1.4),
+        x: tp.x, y: tp.y, size: towerSize,
         color: factionColor(tw.faction),
         t: this.time, ratio: tw.ink / tw.maxInk, flash: tw.flash, side: tw.faction
       });
     }
 
-    // 地雷与火坑（参考包里的地雷/防护火坑，全部自绘）
+    // 地雷与火坑（参考包里的地雷/防护火坑，全部自绘；尺寸 = 城直径 × propToCity）
     var mi, mp;
     for (mi = 0; mi < (sim.mines || []).length; mi++) {
       mp = toScreen(lay, sim.mines[mi].x, sim.mines[mi].y);
@@ -411,12 +448,12 @@
       ctx.globalAlpha = 0.75;
       ctx.fillStyle = '#2a2521';
       ctx.beginPath();
-      ctx.arc(mp.x, mp.y, clamp(5 * lay.scale, 3, 7), 0, Math.PI * 2);
+      ctx.arc(mp.x, mp.y, propPx * 0.62, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#c8a45c';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(mp.x, mp.y, clamp(8 * lay.scale, 5, 11), 0, Math.PI * 2);
+      ctx.arc(mp.x, mp.y, propPx, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -448,12 +485,12 @@
       var isSel = selected.indexOf(un.id) >= 0;
       Units.soldier(ctx, {
         cls: un.cls, x: up.x, y: up.y,
-        size: clamp(lay.scale * 1.3, 0.6, 1.55),
+        size: unitSize,
         color: color, t: this.time, bob: un.bob,
         moving: !un.engaged, engaged: un.engaged, ratio: ratio
       });
-      // 血条
-      var bw = clamp(16 * lay.scale * 1.5, 12, 22);
+      // 血条（宽度跟兵高走，别比兵还宽）
+      var bw = Math.max(10, unitPx * 0.6);
       ctx.save();
       ctx.fillStyle = 'rgba(28,24,20,0.4)';
       ctx.fillRect(up.x - bw / 2, up.y + 4, bw, 2.6);

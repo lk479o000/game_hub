@@ -220,8 +220,19 @@ console.log('\n[战斗：暂停 / 继续]');
 tap(lay.pause.x, lay.pause.y);
 check('点暂停打开中军帐', app.modal === 'pause', app.modal);
 frames(10);
+check('中军帐里有「投降」按钮（自定规则）', !!app.layouts.pause.surrender, app.layouts.pause);
 tap(app.layouts.pause.resume.x + 20, app.layouts.pause.resume.y + 20);
 check('点继续关闭暂停', app.modal === null, app.modal);
+
+console.log('\n[画风切换（三套 skin）]');
+var style0 = app.artStyleId;
+app.cycleArtStyle();
+var style1 = app.artStyleId;
+check('可切到另一套皮肤', !!style0 && !!style1 && style0 !== style1, { style0: style0, style1: style1 });
+frames(3);
+check('切皮肤后仍在正常绘制', (drawCalls.fill || 0) > 0);
+app.applyArtStyle(style0, true);
+check('画风写进存档', app.save.data.artStyle === style0, app.save.data.artStyle);
 
 console.log('\n[战斗：城池与墨效]');
 var city = sim.cities[0];

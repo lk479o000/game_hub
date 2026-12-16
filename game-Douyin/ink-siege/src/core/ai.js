@@ -138,7 +138,8 @@
     for (var k = 0; k < pool.length; k++) {
       var c2 = pool[k];
       var score = 0;
-      if (c2.owner < 0) score += 140 - c2.maxLevel * 8;
+      if (c2.owner < 0 && c2.npc) score += 70 + (1 - c2.hp / c2.maxHp) * 60;   // 降城：有守军，要先打
+      else if (c2.owner < 0) score += 140 - c2.maxLevel * 8;                    // 空城：送兵即可占
       else score += 60 + (1 - c2.hp / c2.maxHp) * 90;
       if (mine) score -= Math.sqrt(dist2(mine.x, mine.y, c2.x, c2.y)) * 0.22;
       if (this.skill >= 4 && c2.owner >= 0) {

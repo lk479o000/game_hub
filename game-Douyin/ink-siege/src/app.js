@@ -64,13 +64,34 @@
     this.guideDoneInfo = null;
     this.today = todayKey();
     this.dailyCardId = this.pickDailyCard();
+    this.artStyleId = this.save.data.artStyle || 'mo';
+    this.applyArtStyle(this.artStyleId, true);
     this.buildLayouts();
     this.bindInput();
     this.rebuildMeta();
   }
 
-  App.prototype.pickDailyCard = function () {
-    var ids = Config.CARD_IDS;
+  /** 切画风：只换纸/墨/主色，尺寸规范与所有城池/兵/塔比例不变。 */
+  App.prototype.applyArtStyle = function (id, silent) {
+    var st = Config.artStyle(id);
+    this.artStyleId = st.id;
+    Pen.setPalette(st);
+    this.save.data.artStyle = st.id;
+    if (!silent) this.save.flush();
+    return st;
+  };
+
+  App.prototype.cycleArtStyle = function () {
+    var list = Config.ART_STYLES;
+    var idx = 0;
+    for (var i = 0; i < list.length; i++) if (list[i].id === this.artStyleId) idx = i;
+    var st = this.applyArtStyle(list[(idx + 1) % list.length].id);
+    this.setToast('画风：' + st.name + ' · ' + st.desc);
+    this.audio.play('tap');
+    return st;
+  };
+
+  App.prototype.pickDailyCard = function () {    var ids = Config.CARD_IDS;
     var seed = RngMod.hash(this.today + this.save.data.wins);
     return ids[seed % ids.length];
   };
@@ -223,6 +244,7 @@
     this.field.reset();
     this.finishT = 0;
     this.resultInfo = null;
+    this.resultGranted = false;
     this.paused = false;
     this.announce = null;
     this.selectedIds = [];
@@ -275,6 +297,23 @@
     this.beginBattle();
   };
 
+  /**
+   * 投降：己方城池转「无主 NPC 城」（保留等级、继续出兵、只守不攻），本人退局。
+   * 参照包没有主动投降，这是本项目自定规则，结算单独记一行。
+   */
+  App.prototype.doSurrender = function () {
+    if (!this.battle || this.battle.status !== 'running') return false;
+    var ok = this.battle.surrender(0);
+    if (!ok) return false;
+    this.modal = null;
+    this.paused = true;
+    this.selectedIds = [];
+    this.setToast('已投降 · 城池化为守军残部');
+    this.audio.play('gate');
+    this.platform.vibrate(30);
+    return true;
+  };
+
   /* ---------------- 更新 ---------------- */
 
   App.prototype.update = function (dt) {
@@ -321,7 +360,11 @@
     }
     if (sim.status !== 'running') {
       this.finishT += dt;
-      if (this.finishT > 0.9 && this.modal !== 'result' && this.modal !== 'guideDone') this.showResult();
+      if (this.finishT > 0.9 && this.modal !== 'result' && this.modal !== 'guideDone') {
+        // 观战收尾：原来那份「已败」结算要作废重出，避免停在观战态或显示旧原因
+        if (this.resultInfo && this.resultInfo.spectating) this.resultInfo = null;
+        this.showResult();
+      }
     }
   };
 
@@ -348,12 +391,25 @@
       else if (f.from === 0) this.setAnnounce('城池易主', f.name || '', 1.6);
       this.platform.vibrate(18);
     } else if (f.t === 'upgrade') {
-      this.audio.play('build');
-      if (f.faction === 0) this.setAnnounce('城池升级', (f.name || '') + ' · 层级 ' + ['a', 'b', 'c', 'd'][f.tier], 1.8);
+      this.audio.play('upgrade');
+      var names = ['a', 'b', 'c', 'd', 'e'];
+      var from = names[Math.max(0, (f.tier || 0) - 1)];
+      var to = names[Math.min(4, f.tier || 0)];
+      if (f.faction === 0) {
+        this.setAnnounce('城池升级 ' + from + '→' + to, (f.name || '') + ' · 出兵更快', 1.8);
+        this.setToast('人口已满 · 自动升为 ' + to + ' 级');
+      }
       this.platform.vibrate(14);
+    } else if (f.t === 'surrender') {
+      this.platform.vibrate(10);
+    } else if (f.t === 'surrenderFaction') {
+      this.audio.play('gate');
+      this.setAnnounce('投降', (f.name || '') + ' 退出争夺 · 城归残部', 2.6);
+      this.platform.vibrate(30);
     } else if (f.t === 'broken') {
       this.audio.play('gate');
-      this.setAnnounce('破城', (f.name || '') + (f.faction === 0 ? ' 已归我' : ' 失守'), 2);
+      if (f.npc) this.setAnnounce('残部覆灭', (f.name || '') + ' 归我', 2);
+      else this.setAnnounce('破城', (f.name || '') + (f.faction === 0 ? ' 已归我' : ' 失守'), 2);
       this.platform.vibrate(24);
     } else if (f.t === 'absorb') this.audio.play('tap');
     else if (f.t === 'arrow') this.audio.play('arrow');
@@ -397,13 +453,19 @@
     }
     this.modal = 'result';
     this.paused = true;
+    this.announce = null;
     if (this.resultInfo) return;
     var me = sim.factions[0];
-    var cardId = this.randomCard('reward' + this.levelId);
-    var gained = this.save.grantCard(cardId);
+    var gained = this.resultGranted ? null : this.save.grantCard(this.randomCard('reward' + this.levelId));
+    this.resultGranted = true;
+    var npcCities = 0;
+    for (var ci = 0; ci < sim.cities.length; ci++) if (sim.cities[ci].npc) npcCities++;
     this.resultInfo = {
       result: draw ? 'draw' : (win ? 'win' : 'lose'),
       reason: sim.endReason,
+      note: me.surrendered
+        ? ('你已投降：' + npcCities + ' 座城化为无主残部（继续出兵、只守不攻）')
+        : (sim.spectating ? '' : (npcCities ? ('场上 ' + npcCities + ' 座投降残部城') : '')),
       timeText: Math.floor(sim.t / 60) + ':' + pad2(Math.floor(sim.t % 60)),
       captures: me.captures,
       broken: sim.stats.broken,
@@ -414,6 +476,8 @@
       adClaimed: false,
       tripleClaimed: false,
       spectating: false,
+      surrendered: !!me.surrendered,
+      npcCities: npcCities,
       hasNext: win && this.levelId < Config.LEVELS.length
     };
     this.save.record(this.levelId, win ? 'win' : (draw ? 'draw' : 'lose'), sim.t);
@@ -576,7 +640,31 @@
     }
     var near = this.battle.selectUnits(world.x - 42, world.y - 42, world.x + 42, world.y + 42, 0);
     this.selectedIds = near;
-    if (near.length) this.audio.play('tap');
+    if (near.length) { this.audio.play('tap'); return; }
+    // 点空地时顺手看一下点没点到城：点到己方城就讲清楚「怎么升」
+    var c = this.cityAt(world.x, world.y, 30 / lay.field.scale);
+    if (c && c.owner === 0) {
+      if (c.tier >= c.maxLevel) {
+        this.setAnnounce(c.name, '已至本级上限 · 换更高级的城打', 1.8);
+      } else {
+        var need = Config.RULE.popNeed[Math.min(Config.RULE.popNeed.length - 1, c.tier)];
+        this.setAnnounce(c.name + '  ' + c.pop + '/' + need, '送兵回城填人口 · 人满自动升级', 2.4);
+      }
+      this.audio.play('tap');
+    }
+  };
+
+  /** 点选命中最近一座城（热区半径按屏幕像素换算到世界坐标）。 */
+  App.prototype.cityAt = function (wx, wy, r) {
+    if (!this.battle) return null;
+    var best = null, bd = r * r;
+    for (var i = 0; i < this.battle.cities.length; i++) {
+      var c = this.battle.cities[i];
+      var dx = c.x - wx, dy = c.y - wy;
+      var d = dx * dx + dy * dy;
+      if (d <= bd) { bd = d; best = c; }
+    }
+    return best;
   };
 
   App.prototype.deployAt = function (index, x, y) {
@@ -641,6 +729,10 @@
     }
     if (x >= lay.video.x && x <= lay.video.x + lay.video.w && y >= lay.video.y && y <= lay.video.y + lay.video.h) {
       this.openAd('home');
+      return;
+    }
+    if (lay.art && x >= lay.art.x && x <= lay.art.x + lay.art.w && y >= lay.art.y && y <= lay.art.y + lay.art.h) {
+      this.cycleArtStyle();
       return;
     }
     var dx = x - lay.stage.x, dy = y - lay.stage.y;
@@ -861,6 +953,7 @@
       var p = lay.pause;
       if (this.hitRect(p.resume, x, y)) { this.modal = null; this.audio.play('tap'); return; }
       if (this.hitRect(p.restart, x, y)) { this.restart(); return; }
+      if (p.surrender && this.hitRect(p.surrender, x, y)) { this.doSurrender(); return; }
       if (this.hitRect(p.quit, x, y)) { this.quitToHome(); return; }
       return;
     }
@@ -888,11 +981,17 @@
       }
       if (this.hitRect(r.spectate, x, y)) {
         if (this.resultInfo && !this.resultInfo.spectating && this.battle && this.battle.spectate) {
+          // 只有还有别的玩家活着才允许观战；全灭直接提示结束
+          if (this.battle.othersAlive(0) < 1) {
+            this.setToast('无人可看 · 本局已终');
+            this.audio.play('tap');
+            return;
+          }
           if (this.battle.spectate()) {
             this.resultInfo.spectating = true;
             this.modal = null;
             this.paused = false;
-            this.setToast('继续观战 · 本局已结束，只看不收');
+            this.setToast('继续观战 · 剩余玩家打完即收尾');
             this.audio.play('tap');
           }
         }
@@ -996,6 +1095,7 @@
     var state = {
       platform: this.platform, save: this.save, today: this.today,
       logLines: this.logLines, rankRows: this.rankRows, dailyCardId: this.dailyCardId,
+      artStyleId: this.artStyleId,
       deckDraft: this.deckDraft,
       map: this.selectedMap()
     };

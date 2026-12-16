@@ -13,6 +13,18 @@
   var INK = '#1b1815';
   var RED = '#a5352c';
   var BONE = '#f2e9d6';
+  var NEUTRAL = '#7d7466';
+
+  /** 每帧同步一次当前皮肤配色（三套 skin 只换颜色，不动尺寸）。 */
+  function pal() {
+    var p = Pen.palette ? Pen.palette() : null;
+    if (!p) return;
+    INK = p.ink || INK;
+    RED = p.accent || RED;
+    BONE = p.paper || BONE;
+    NEUTRAL = p.neutral || NEUTRAL;
+  }
+  pal();
 
   function sideColor(side) { return side === 'red' ? RED : INK; }
   function sideTint(side) { return side === 'red' ? '#c7645a' : '#4a443d'; }
@@ -21,6 +33,7 @@
    * 单个士兵剪影。x,y 为脚底中心，s 为比例（1 ≈ 34px 高）。
    */
   function soldier(ctx, opts) {
+    pal();
     var cls = opts.cls || 'spear';
     var s = opts.size || 1;
     var color = opts.color || INK;
@@ -285,6 +298,7 @@
 
   /** 塔（卡牌放置的建筑） */
   function tower(ctx, opts) {
+    pal();
     var s = opts.size || 1;
     var color = opts.color || INK;
     var t = opts.t || 0;
@@ -352,43 +366,69 @@
 
   /**
    * 城池：墨团 + 层级虚线圈（升级一次一层）+ 名称 + 类型角标 + 人口/驻兵 + 血条。
-   * city: { id,name,owner,tier,maxLevel,pop,need,type,hp,maxHp,garrison,cap,pulse }
+   * city: { id,name,owner,tier,maxLevel,pop,need,type,hp,maxHp,garrison,cap,pulse,npc,upT }
+   * npc = 投降后变成的「无主 NPC 城」；owner<0 且 !npc 才是真正的空城。
    */
   function city(ctx, opts) {
+    pal();
     var c = opts.city;
     var r = opts.r || 26;
     var t = opts.t || 0;
     var owner = c.owner;
     var owned = owner !== undefined && owner !== null && owner >= 0;
-    var color = owned ? (Config.FACTION_COLORS[owner] || INK) : '#7d7466';
+    var isNpc = !!c.npc && !owned;
+    var color = owned ? (owner === 0 ? INK : (Config.FACTION_COLORS[owner] || INK)) : NEUTRAL;
     var type = Config.CITY_TYPES[c.type] || Config.CITY_TYPES.attack;
+    var paper = (Pen.palette && Pen.palette().cityFill) || '#f6efdf';
+    var paperDeep = (Pen.palette && Pen.palette().cityInner) || '#e6dcc6';
 
     // 中央大城的塔影
     if (c.type === 'central') {
       ctx.save();
       ctx.globalAlpha = 0.2;
-      tower(ctx, { x: c.x, y: c.y - r * 0.2, size: opts.scale * 1.2, color: owned ? color : '#5a534a', t: t, ratio: 1, side: owner });
+      tower(ctx, { x: c.x, y: c.y - r * 0.2, size: opts.scale * 1.2, color: owned ? color : NEUTRAL, t: t, ratio: 1, side: owner });
       ctx.restore();
     }
 
     var pulse = 1 + Math.sin(t * 2.2 + c.x * 0.01) * 0.02 + (c.pulse > 0 ? (1 - c.pulse) * 0.3 : 0);
+    var tier = c.tier || 0;
+    var maxLevel = c.maxLevel || 0;
+    var upgrading = owned && tier < maxLevel && c.pop > 0;
 
-    // 层级虚线圈：已升级 tier 层实虚线，未达上限画淡线
+    // 层级圈：已达层级实线；只有「正在蓄人口升级」时才画下一层的进行圈（参照 tcu 的条件）
     for (var lv = 0; lv < 4; lv++) {
       var rr = r * 1.2 + lv * 6.5;
-      if (lv < (c.tier || 0)) {
+      if (lv < tier) {
         Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [5, 4], 1.6, 0.75);
-      } else if (lv < (c.maxLevel || 0)) {
-        Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [2, 7], 1, 0.2);
+      } else if (lv === tier && upgrading) {
+        var need = c.need || 1;
+        var prog = Math.max(0, Math.min(1, (c.pop || 0) / need));
+        Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [2, 7], 1, 0.18);
+        // 人口进度：升级圈按比例加粗描一段，满即升（参照的人口条语义）
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.8, r * 0.1);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, rr * pulse, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+        ctx.stroke();
+        ctx.restore();
       }
     }
-    Pen.dashRing(ctx, c.x, c.y, r * 1.52 * pulse, color, [2, 7], 1, 0.16);
+    // 外环：有主城=归属色；NPC 城=灰虚线双环；空城=极淡虚环
+    if (isNpc) {
+      Pen.dashRing(ctx, c.x, c.y, r * 1.52 * pulse, NEUTRAL, [3, 5], 1.3, 0.5);
+      Pen.dashRing(ctx, c.x, c.y, r * 1.68 * pulse, NEUTRAL, [1, 6], 1, 0.32);
+    } else {
+      Pen.dashRing(ctx, c.x, c.y, r * 1.52 * pulse, color, [2, 7], 1, owned ? 0.16 : 0.1);
+    }
 
     // 墨团本体
     ctx.save();
     if (!owned) {
-      Pen.inkBlob(ctx, c.x, c.y, r, '#f6efdf', 'city' + c.id, 0.96, 0.12);
-      Pen.inkBlob(ctx, c.x, c.y, r * 0.86, '#e6dcc6', 'city2' + c.id, 0.5, 0.16);
+      Pen.inkBlob(ctx, c.x, c.y, r, paper, 'city' + c.id, 0.96, 0.12);
+      Pen.inkBlob(ctx, c.x, c.y, r * 0.86, paperDeep, 'city2' + c.id, 0.5, 0.16);
     } else {
       Pen.inkBlob(ctx, c.x, c.y, r, color, 'city' + c.id, 0.95, 0.12);
       Pen.inkBlob(ctx, c.x, c.y, r * 0.72, '#0f0d0b', 'city2' + c.id, 0.32, 0.2);
@@ -397,7 +437,7 @@
 
     // 名称：密集图（>12 城）只给有主城/可升级城留名字，避免糊成一团
     var dense = !!opts.dense;
-    var labelColor = owned ? '#f4ecdb' : '#3b352d';
+    var labelColor = owned ? ((Pen.palette && Pen.palette().grade) || '#f4ecdb') : ((Pen.palette && Pen.palette().label) || '#3b352d');
     // 密集图缩字号但不省略名字：省掉的是类型角标与层级字母，避免糊成一片
     Pen.text(ctx, c.name, c.x, c.y + 0.5, Math.max(9, r * (dense ? 0.46 : 0.58)), labelColor, 'center', 'middle', 'bold');
 
@@ -406,42 +446,78 @@
       var tx = c.x + r * 0.78;
       var ty = c.y - r * 0.82;
       ctx.save();
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = isNpc ? 0.45 : 0.95;
       Pen.inkBlob(ctx, tx, ty, r * 0.34, type.tint, 'tag' + c.id, 0.95, 0.1);
       Pen.text(ctx, type.label, tx, ty + 0.5, Math.max(8, r * 0.4), '#f6eddb', 'center', 'middle', 'bold');
       ctx.restore();
     }
 
-    // 层级字母（a~e）：密集图只标有主城
-    if ((c.maxLevel || 0) > 0 && (!dense || owned)) {
-      var grade = ['a', 'b', 'c', 'd', 'e'][Math.min(4, c.maxLevel)];
-      Pen.text(ctx, grade, c.x - r * 0.82, c.y - r * 0.72, Math.max(8, r * 0.38), color, 'center', 'middle', 'bold', true);
+    // 层级字母：只标**当前**层级（参照画的是已达成等级，不是上限），满级加实心点
+    if (tier > 0 && (!dense || owned)) {
+      var grade = ['a', 'b', 'c', 'd', 'e'][Math.min(4, tier)];
+      Pen.text(ctx, grade, c.x - r * 0.82, c.y - r * 0.72, Math.max(8, r * 0.38),
+        owned ? ((Pen.palette && Pen.palette().grade) || '#f4ecdb') : NEUTRAL, 'center', 'middle', 'bold', true);
     }
 
-    // 人口进度弧（无主城=占领人口，己方城=升级人口）
-    var need = c.need || 0;
-    if (need > 0 && c.pop > 0) {
-      var prog = Math.min(1, c.pop / need);
+    // NPC 城：城头挂一面降旗，和空城的空白剪影区分开
+    if (isNpc) {
       ctx.save();
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = NEUTRAL;
+      ctx.lineWidth = Math.max(1, r * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(c.x + r * 0.34, c.y - r * 0.32);
+      ctx.lineTo(c.x + r * 0.34, c.y - r * 1.0);
+      ctx.stroke();
+      ctx.fillStyle = NEUTRAL;
+      ctx.beginPath();
+      ctx.moveTo(c.x + r * 0.34, c.y - r * 1.0);
+      ctx.lineTo(c.x + r * 0.78, c.y - r * 0.86);
+      ctx.lineTo(c.x + r * 0.34, c.y - r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      Pen.text(ctx, '降', c.x, c.y + r * 0.05, Math.max(8, r * 0.5), paper, 'center', 'middle', 'bold');
+    }
+
+    // 人口进度弧（空城=占领人口，己方城=升级人口）；升级瞬间画清零动画
+    var upT = c.upT || 0;
+    if (upT > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.85, upT * 2);
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = Math.max(2, r * 0.12);
+      ctx.lineWidth = Math.max(2, r * 0.14);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(c.x, c.y, r * 1.08, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.arc(c.x, c.y, r * 1.08, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, upT));
       ctx.stroke();
       ctx.restore();
-      Pen.text(ctx, c.pop + '/' + need, c.x, c.y + r * 1.42, Math.max(8, r * 0.34), color, 'center', 'middle', 'bold', true);
+      Pen.text(ctx, '层级 +1', c.x, c.y + r * 1.42, Math.max(9, r * 0.36), color, 'center', 'middle', 'bold', true);
+    } else {
+      var need2 = c.need || 0;
+      if (need2 > 0 && c.pop > 0) {
+        var prog2 = Math.min(1, c.pop / need2);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = Math.max(2, r * 0.12);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * 1.08, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog2);
+        ctx.stroke();
+        ctx.restore();
+        Pen.text(ctx, c.pop + '/' + need2, c.x, c.y + r * 1.42, Math.max(8, r * 0.34), color, 'center', 'middle', 'bold', true);
+      }
     }
 
     // 血条 + 驻兵
-    if (owned) {
+    if (owned || isNpc) {
       var bw = r * 1.9;
       var ratio = Math.max(0, Math.min(1, (c.hp || 0) / (c.maxHp || 1)));
       ctx.save();
       ctx.fillStyle = 'rgba(30,26,22,0.35)';
       ctx.fillRect(c.x - bw / 2, c.y + r * 1.16, bw, 3);
-      ctx.fillStyle = color;
+      ctx.fillStyle = isNpc ? NEUTRAL : color;
       ctx.fillRect(c.x - bw / 2, c.y + r * 1.16, bw * ratio, 3);
       ctx.restore();
       if (c.cap) {
@@ -456,6 +532,7 @@
 
   /** 卡面图标（兵种/塔/技）。 */
   function cardIcon(ctx, art, x, y, s, color) {
+    pal();
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);

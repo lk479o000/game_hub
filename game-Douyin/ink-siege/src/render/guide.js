@@ -31,7 +31,7 @@
     2: [
       { id: 'order', target: 'neutral', gesture: 'drag', label: '空城', tip: '把兵派去旁边的空城' },
       { id: 'fill', target: 'neutral', gesture: 'wait', label: '人口', tip: '人口一格一格涨，满了就归你' },
-      { id: 'grow', target: 'own', gesture: 'wait', label: '可升级', tip: '往自己的城再送兵，人口满了升一层' }
+      { id: 'grow', target: 'own', gesture: 'wait', label: '可升级', tip: '往自己的城再送兵，人口满了自动升一层（不用点升级）' }
     ],
     3: [
       { id: 'pick', target: 'own', gesture: 'tap', label: '主力', tip: '把自己的兵全都圈起来' },

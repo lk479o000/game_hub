@@ -11,12 +11,36 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var INK = '#1c1916';
-  var INK_SOFT = '#3a3530';
-  var RED = '#a5352c';
-  var PAPER = '#e9e1d1';
-  var PAPER_DARK = '#d8cfbc';
+  var PAL = {
+    ink: '#1c1916', inkSoft: '#3a3530', accent: '#a5352c',
+    paper: '#e9e1d1', paperDark: '#d8cfbc', mist: '#d9cfb6',
+    neutral: '#7d7466', rgb: '58,52,44', name: '素墨'
+  };
+  var INK = PAL.ink;
+  var INK_SOFT = PAL.inkSoft;
+  var RED = PAL.accent;
+  var PAPER = PAL.paper;
+  var PAPER_DARK = PAL.paperDark;
   var GOLD = '#c8a45c';
+
+  /** 切皮肤：只换纸/墨/主色，尺寸与笔触比例不变（见 docs/美术尺寸规范.md）。 */
+  function setPalette(p) {
+    if (!p) return PAL;
+    PAL = {
+      ink: p.ink || PAL.ink, inkSoft: p.inkSoft || PAL.inkSoft, accent: p.accent || PAL.accent,
+      paper: p.paper || PAL.paper, paperDark: p.paperDeep || PAL.paperDark, mist: p.mist || PAL.mist,
+      neutral: p.neutral || PAL.neutral, rgb: p.rgb || PAL.rgb, name: p.name || PAL.name,
+      cityFill: p.cityFill, cityInner: p.cityInner, label: p.label, grade: p.grade
+    };
+    INK = PAL.ink;
+    INK_SOFT = PAL.inkSoft;
+    RED = PAL.accent;
+    PAPER = PAL.paper;
+    PAPER_DARK = PAL.paperDark;
+    return PAL;
+  }
+
+  function palette() { return PAL; }
 
   var CJK = '"Noto Serif CJK SC", "STKaiti", "KaiTi", "Songti SC", "PingFang SC", serif';
   var CJK_SANS = '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -134,7 +158,7 @@
   var paperCache = {};
 
   function paperTile(platform, w, h, tone) {
-    var key = Math.round(w) + 'x' + Math.round(h) + ':' + (tone || 'light');
+    var key = Math.round(w) + 'x' + Math.round(h) + ':' + (tone || 'light') + ':' + PAL.name;
     if (paperCache[key]) return paperCache[key];
     var canvas = platform.createCanvas(w, h);
     var c = canvas.getContext('2d');
@@ -147,7 +171,7 @@
       grad.addColorStop(0, '#4a4741');
       grad.addColorStop(1, '#2a2724');
     } else {
-      grad.addColorStop(0, '#efe8d9');
+      grad.addColorStop(0, PAPER);
       grad.addColorStop(0.55, PAPER);
       grad.addColorStop(1, PAPER_DARK);
     }
@@ -433,6 +457,7 @@
 
   return {
     INK: INK, INK_SOFT: INK_SOFT, RED: RED, PAPER: PAPER, PAPER_DARK: PAPER_DARK, GOLD: GOLD,
+    setPalette: setPalette, palette: palette,
     CJK: CJK, CJK_SANS: CJK_SANS,
     font: font, text: text, rnd: rnd, hash: hash,
     blobPath: blobPath, inkBlob: inkBlob, dashRing: dashRing, tapered: tapered,

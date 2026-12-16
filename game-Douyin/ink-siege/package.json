@@ -11,6 +11,7 @@
     "test:e2e": "node test/browser.e2e.js",
     "sim": "node tools/sim-levels.js",
     "audio": "node tools/gen-audio.js",
+    "gif": "node tools/capture-gifs.js",
     "capture": "node test/browser.e2e.js --capture-only"
   },
   "license": "MIT"

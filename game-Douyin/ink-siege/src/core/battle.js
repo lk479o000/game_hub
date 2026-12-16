@@ -73,6 +73,8 @@
         type: c.type, maxLevel: maxLevel, tier: tier,
         refTowers: (c.towers || []).slice(),
         owner: -1, pop: 0, popSide: -1,
+        /** npc=true：投降后遗留的「无主 NPC 城」，与真正的空城（owner<0 && !npc）区分。 */
+        npc: false, npcSpawnT: this.rng.range(2.5, 5),
         hp: maxHp, maxHp: maxHp,
         spawnT: this.rng.range(1.5, 3.5),
         atkCd: 0.8, trainT: 0, trainMul: 0, pulse: 0, hits: 0,
@@ -132,7 +134,10 @@
       deployed: 0,
       spent: 0,
       alive: true,
-      place: 0
+      place: 0,
+      /** 主动投降：城池转无主 NPC 城，本人退出争夺（参照包无此功能，本项目自定）。 */
+      surrendered: false,
+      surrenderT: 0
     };
   };
 
@@ -835,25 +840,61 @@
   };
 
   Battle.prototype.damageCity = function (city, amount, byFaction) {
-    if (city.owner < 0 || this.status !== 'running') return;
+    if ((city.owner < 0 && !city.npc) || this.status !== 'running') return;
     city.hp -= amount;
     city.hits += amount;
     if (city.hp > 0) return;
     var old = city.owner;
+    var wasNpc = !!city.npc;
     city.owner = byFaction;
+    city.npc = false;
     city.hp = city.maxHp * 0.55;
     city.tier = 0;
     city.pop = 0;
     city.popSide = -1;
     city.pulse = 1;
     this.stats.broken++;
+    // 归属一换，城上的塔必须跟着换色/清掉，否则会留一片旧势力的塔与光效
+    this.clearCityTowers(city);
     if (this.factions[byFaction]) {
       this.factions[byFaction].captures++;
       if (old >= 0 && old !== byFaction) this.factions[byFaction].broken++;
     }
-    this.pushFx({ t: 'broken', city: city.id, name: city.name, x: city.x, y: city.y, faction: byFaction, from: old });
+    this.pushFx({ t: 'broken', city: city.id, name: city.name, x: city.x, y: city.y, faction: byFaction, from: old, npc: wasNpc });
     this.recount();
     this.recomputeBuffs();
+  };
+
+  /** 清掉某城上的所有塔（含预置塔），易主时调用，避免旧色残留。 */
+  Battle.prototype.clearCityTowers = function (city) {
+    for (var i = this.towers.length - 1; i >= 0; i--) {
+      if (this.towers[i].cityId !== city.id) continue;
+      this.pushFx({ t: 'towerGone', x: this.towers[i].x, y: this.towers[i].y, faction: this.towers[i].faction });
+      this.towers.splice(i, 1);
+    }
+  };
+
+  /**
+   * 投降后留下的 NPC 城：按原等级继续产兵，守军只在本城领地内活动。
+   * 与真正的空城（不产兵、送兵即占）区分；占领它必须先打掉城防。
+   */
+  Battle.prototype.stepNpcCity = function (c, dt) {
+    var cap = RULE.npcGarrisonCap + Math.floor(c.tier / 2);
+    var guard = 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead || !u.defendOnly || u.homeCity !== c.id) continue;
+      guard++;
+    }
+    if (guard >= cap) return;
+    c.npcSpawnT -= dt;
+    if (c.npcSpawnT > 0) return;
+    c.npcSpawnT = RULE.production[Math.min(RULE.production.length - 1, c.tier)] * RULE.npcSpawnMul;
+    var unit = this.spawnUnit(-1, this.produceClass(c), c, { state: 'patrol' });
+    unit.defendOnly = true;
+    unit.homeCity = c.id;
+    unit.orbitR = RULE.cityRuleRadius * 0.75;
+    this.pushFx({ t: 'spawn', faction: -1, city: c.id, x: c.x, y: c.y });
   };
 
   /** 成对结算：异色兵相遇双向同时掉墨，保证「同墨同归于尽」。 */
@@ -900,9 +941,9 @@
       if (d < bd) { bd = d; bestUnit = o; }
     }
     var bestCity = null, cd = (RULE.sight + RULE.cityRadius) * (RULE.sight + RULE.cityRadius);
-    for (var k = 0; !u.neutral && k < this.cities.length; k++) {
+    for (var k = 0; !u.neutral && !u.defendOnly && k < this.cities.length; k++) {
       var c = this.cities[k];
-      if (c.owner === u.faction || c.owner < 0) continue;
+      if (c.owner === u.faction || (c.owner < 0 && !c.npc)) continue;
       var d2 = dist2(u.x, u.y, c.x, c.y);
       if (d2 < cd) { cd = d2; bestCity = c; }
     }
@@ -970,7 +1011,18 @@
       if (u.retarget <= 0) {
         u.retarget = 0.35;
         if (this.findTarget(u)) {
-          u.state = 'chase';
+          // NPC 守军只在本城领地半径内反击（参照的无主城根本不出兵，这里是有意加强）
+          if (u.defendOnly && home) {
+            var tp = this.targetPos(u);
+            if (!tp || dist(tp.x, tp.y, home.x, home.y) > RULE.npcTerritory) {
+              u.targetKind = null;
+              u.targetId = null;
+            } else {
+              u.state = 'chase';
+            }
+          } else {
+            u.state = 'chase';
+          }
         }
       }
       if (u.state === 'patrol') {
@@ -1073,11 +1125,14 @@
       }
     }
 
-    // 2) 城池产兵
+    // 2) 城池产兵（NPC 城按原等级继续出兵，但只在领地内防守；真正的空城不产兵）
     for (var ci = 0; ci < this.cities.length; ci++) {
       var c = this.cities[ci];
       c.pulse = Math.max(0, c.pulse - dt * 1.4);
-      if (c.owner < 0) continue;
+      if (c.owner < 0) {
+        if (c.npc) this.stepNpcCity(c, dt);
+        continue;
+      }
       c.trainT = Math.max(0, c.trainT - dt);
       var cap = RULE.garrisonCap[c.tier];
       if (this.garrisonOf(c) >= cap) { c.spawnT = Math.min(c.spawnT, 1.2); continue; }
@@ -1103,7 +1158,7 @@
       if (u.dead) continue;
       for (var k = 0; k < this.cities.length; k++) {
         var city = this.cities[k];
-        if (city.owner < 0 || city.owner === u.faction) continue;
+        if ((city.owner < 0 && !city.npc) || city.owner === u.faction) continue;
         var d = dist(u.x, u.y, city.x, city.y);
         if (d > RULE.cityRadius + u.range + 2) continue;
         var atk = this.buffsOf(u.faction).atk;
@@ -1112,10 +1167,10 @@
       }
     }
 
-    // 6) 城池放箭
+    // 6) 城池放箭（NPC 城也守城放箭，只是不主动出兵进攻）
     for (var si = 0; si < this.cities.length; si++) {
       var sc = this.cities[si];
-      if (sc.owner < 0) continue;
+      if (sc.owner < 0 && !sc.npc) continue;
       var rate = sc.type === 'archery' ? 0.9 : (sc.type === 'central' ? 0.8 : (sc.type === 'attack' ? 1.1 : 1.45));
       sc.fireT = Math.max(0, sc.fireT - dt);
       if (sc.fireT <= 0) sc.fireMul = 1;
@@ -1261,7 +1316,8 @@
           this.absorbInto(u, c);
           break;
         }
-        if (c.owner < 0) {
+        if (c.owner < 0 && !c.npc) {
+          // 只有真正的空城能靠送兵填人口；投降后的 NPC 城必须先打掉城防
           this.absorbInto(u, c);
           break;
         }
@@ -1348,16 +1404,73 @@
     var rows = [];
     for (var f = 0; f < this.factions.length; f++) {
       var key = this.verdictOf(f);
-      rows.push({ id: f, cities: key[0], pop: key[1], broken: key[2], alive: this.factions[f].alive, score: this.scoreOf(f) });
+      rows.push({ id: f, cities: key[0], pop: key[1], broken: key[2], alive: this.factions[f].alive, score: this.scoreOf(f), surrendered: this.factions[f].surrendered });
     }
     var self = this;
     rows.sort(function (a, b) { return self.compareVerdict([a.cities, a.pop, a.broken], [b.cities, b.pop, b.broken]); });
     return rows;
   };
 
-  /** 败后「继续观战」：恢复模拟但不判胜负、不改成绩（参照包的继续观战）。 */
+  Battle.prototype.aliveFactions = function () {
+    var out = [];
+    for (var i = 0; i < this.factions.length; i++) if (this.factions[i].alive) out.push(i);
+    return out;
+  };
+
+  /** 除自己以外还剩几个活着的玩家（观战只在这个数 >=1 时可用）。 */
+  Battle.prototype.othersAlive = function (except) {
+    var n = 0;
+    for (var i = 0; i < this.factions.length; i++) {
+      if (i === except) continue;
+      if (this.factions[i].alive) n++;
+    }
+    return n;
+  };
+
+  /**
+   * 主动投降：己方城池转「无主 NPC 城」（保留等级、继续出兵、只守不攻），
+   * 本人退出争夺。参照包没有主动投降，这是本项目自定规则。
+   */
+  Battle.prototype.surrender = function (fid) {
+    var f = this.factions[fid];
+    if (!f || !f.alive || this.status !== 'running') return false;
+    f.surrendered = true;
+    f.surrenderT = this.t;
+    var i;
+    for (i = 0; i < this.cities.length; i++) {
+      var c = this.cities[i];
+      if (c.owner !== fid) continue;
+      c.owner = -1;
+      c.npc = true;
+      c.npcSpawnT = this.rng.range(1.5, 4);
+      c.pop = 0;
+      c.popSide = -1;
+      c.hp = Math.max(1, c.hp);
+      this.pushFx({ t: 'surrender', city: c.id, name: c.name, x: c.x, y: c.y, faction: fid });
+    }
+    // 塔随城走：全部转成无主塔，颜色跟着归属变灰
+    for (i = 0; i < this.towers.length; i++) {
+      if (this.towers[i].faction === fid) this.towers[i].faction = -1;
+    }
+    // 野战部队解散（只有城中留下的残部继续守）
+    for (i = this.units.length - 1; i >= 0; i--) {
+      if (this.units[i].faction !== fid) continue;
+      this.units.splice(i, 1);
+    }
+    f.alive = false;
+    f.hand = [];
+    f.queue.length = 0;
+    this.pushFx({ t: 'surrenderFaction', faction: fid, name: f.name, at: this.t });
+    this.recount();
+    this.recomputeBuffs();
+    this.checkEnd();
+    return true;
+  };
+
+  /** 败后「继续观战」：只有还有别的玩家活着才允许；全灭立即结束（不留在观战态）。 */
   Battle.prototype.spectate = function () {
     if (this.status === 'running') return false;
+    if (this.othersAlive(0) < 1) return false;
     this.spectating = true;
     this.status = 'running';
     this.pushFx({ t: 'spectate' });
@@ -1365,7 +1478,7 @@
   };
 
   Battle.prototype.checkEnd = function () {
-    if (this.status !== 'running' || this.spectating) return;
+    if (this.status !== 'running') return;
     var f, fac;
     for (f = 0; f < this.factions.length; f++) {
       fac = this.factions[f];
@@ -1375,12 +1488,22 @@
         this.pushFx({ t: 'eliminate', faction: f });
       }
     }
-    var alive = [];
-    for (f = 0; f < this.factions.length; f++) if (this.factions[f].alive) alive.push(f);
+    var alive = this.aliveFactions();
+
+    if (this.spectating) {
+      // 观战态也要收尾：剩余玩家全部阵亡或时间到，立即结束，绝不停在观战
+      if (alive.length === 0 || this.t >= this.duration) {
+        this.spectating = false;
+        this.status = 'lose';
+        this.endReason = alive.length ? '观战结束 · 时间到' : '观战结束 · 全势力覆灭';
+        this.finishRanking();
+      }
+      return;
+    }
 
     if (!this.factions[0].alive) {
       this.status = 'lose';
-      this.endReason = '全军覆没';
+      this.endReason = this.factions[0].surrendered ? '我军投降 · 城归残部' : '全军覆没';
       this.finishRanking();
       return;
     }
@@ -1427,7 +1550,8 @@
         var key = this.verdictOf(f);
         rows.push({
           id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 - f,
-          cities: key[0], pop: key[1], broken: key[2]
+          cities: key[0], pop: key[1], broken: key[2],
+          alive: this.factions[f].alive, surrendered: this.factions[f].surrendered
         });
       }
       // 淘汰结束也按「城数 → 人口 → 破城」排，分数只做最后打平用
@@ -1459,6 +1583,7 @@
         return {
           id: c.id, name: c.name, owner: c.owner, tier: c.tier, maxLevel: c.maxLevel,
           pop: c.pop, popSide: c.popSide, hp: Math.round(c.hp), maxHp: c.maxHp,
+          npc: !!c.npc,
           garrison: self.garrisonOf(c)
         };
       }),
@@ -1467,7 +1592,7 @@
           id: f.id, name: f.name, ink: Math.round(f.ink * 100) / 100,
           hand: f.hand.slice(), queue: f.queue.length,
           cities: f.cityCount, pop: f.popCount, units: f.unitCount,
-          alive: f.alive, place: f.place
+          alive: f.alive, place: f.place, surrendered: f.surrendered
         };
       })
     };

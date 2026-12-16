@@ -20,7 +20,8 @@
 
   var bgCache = {};
   function bgFor(platform, w, h, tone) {
-    var key = tone + ':' + Math.round(w) + 'x' + Math.round(h);
+    var styleId = (Pen.palette && Pen.palette().name) || 'mo';
+    var key = tone + ':' + Math.round(w) + 'x' + Math.round(h) + ':' + styleId;
     if (bgCache[key]) return bgCache[key];
     var c = platform.createCanvas(w, h);
     var ctx = c.getContext('2d');
@@ -184,6 +185,7 @@
       resource: { x: w - 96, y: top + 94, w: 84, h: 26 },
       daily: { x: 14, y: h - Math.max(58, safeBottom + 52), w: 74, h: 34 },
       video: { x: 14, y: h - Math.max(100, safeBottom + 94), w: 74, h: 34 },
+      art: { x: 14, y: h - Math.max(142, safeBottom + 136), w: 74, h: 34 },
       level: level
     };
   }
@@ -349,6 +351,33 @@
     ctx.fill();
     ctx.restore();
     Pen.text(ctx, '看视频得卡', v.x + v.w / 2 + 6, v.y + v.h / 2, 10, '#2b2620', 'center', 'middle', 'bold', true);
+
+    // 画风切换（三套水墨skin，尺寸规范共用一套）
+    var ab = lay.art;
+    if (ab) {
+      var style = Config.artStyle(state.artStyleId);
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = 'rgba(240,232,216,0.9)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(ab.x, ab.y, ab.w, ab.h, 8);
+      else ctx.rect(ab.x, ab.y, ab.w, ab.h);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(44,37,30,0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // 三色墨点示意当前套装
+      var dots = ['#1b1815', '#2f6f4f', '#b4552a'];
+      for (var di = 0; di < 3; di++) {
+        ctx.fillStyle = dots[di];
+        ctx.globalAlpha = Config.ART_STYLES[di].id === style.id ? 1 : 0.3;
+        ctx.beginPath();
+        ctx.arc(ab.x + 13 + di * 9, ab.y + ab.h / 2, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      Pen.text(ctx, style.name, ab.x + ab.w - 22, ab.y + ab.h / 2, 11, '#2b2620', 'center', 'middle', 'bold', true);
+    }
 
     Pen.text(ctx, '共 ' + Config.LEVELS.length + ' 关 · 胜 ' + state.save.data.wins + ' 负 ' + state.save.data.losses,
       w / 2, h - Math.max(22, lay.safeBottom + 18), 10, 'rgba(60,52,42,0.55)', 'center', 'middle', 'normal', true);
@@ -588,13 +617,14 @@
 
   function buildPause(w, h) {
     var pw = Math.min(w * 0.76, 300);
-    var ph = 236;
+    var ph = 292;
     var px = (w - pw) / 2, py = (h - ph) / 2 - 10;
     return {
       w: w, h: h, panel: { x: px, y: py, w: pw, h: ph },
       resume: { x: px + 28, y: py + 74, w: pw - 56, h: 44 },
       restart: { x: px + 28, y: py + 128, w: pw - 56, h: 40 },
-      quit: { x: px + 28, y: py + 176, w: pw - 56, h: 40 }
+      surrender: { x: px + 28, y: py + 176, w: pw - 56, h: 40 },
+      quit: { x: px + 28, y: py + 224, w: pw - 56, h: 40 }
     };
   }
 
@@ -609,6 +639,7 @@
     Pen.text(ctx, '墨临城下 · 战事暂歇', lay.panel.x + lay.panel.w / 2, lay.panel.y + 55, 10, 'rgba(45,38,30,0.6)', 'center', 'middle', 'normal', true);
     button(ctx, lay.resume, '继续', { primary: true, size: 17 });
     button(ctx, lay.restart, '重开一局', { size: 15 });
+    button(ctx, lay.surrender, '投降（城归残部）', { size: 14, fill: '#d9cdb6', stroke: 'rgba(90,60,40,0.7)' });
     button(ctx, lay.quit, '返回主页', { size: 15 });
   }
 
@@ -647,6 +678,10 @@
     Pen.seal(ctx, p.x + p.w / 2 + 48, p.y + 50, 24, win ? '捷' : (draw ? '和' : '殁'));
 
     Pen.text(ctx, info.reason || (win ? '一统群雄' : '全军覆没'), p.x + p.w / 2, p.y + 116, 13, 'rgba(45,38,30,0.7)', 'center', 'middle', 'bold', true);
+    // 投降 / 残部城说明（投降是本项目自定规则，参照包无）
+    if (info.note) {
+      Pen.text(ctx, info.note, p.x + p.w / 2, p.y + 132, 10, info.surrendered ? '#8c3a2a' : 'rgba(45,38,30,0.55)', 'center', 'middle', 'bold', true);
+    }
 
     // 数据
     var rows = [
@@ -656,7 +691,7 @@
       ['歼敌', String(info.kills || 0)]
     ];
     for (var i = 0; i < rows.length; i++) {
-      var ry = p.y + 140 + i * 20;
+      var ry = p.y + 140 + (info.note ? 14 : 0) + i * 20;
       Pen.text(ctx, rows[i][0], p.x + 34, ry, 11, 'rgba(45,38,30,0.6)', 'left', 'middle', 'normal', true);
       Pen.text(ctx, rows[i][1], p.x + p.w - 34, ry, 12, '#241f1b', 'right', 'middle', 'bold', true);
       ctx.save();

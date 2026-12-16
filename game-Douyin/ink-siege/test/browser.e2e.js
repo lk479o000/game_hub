@@ -632,6 +632,62 @@ function pixelStats() {
   await evaluate('(function(){var a=window.__IS_APP__;a.platform.resize();a.buildLayouts();a.mapId="";a.quitToHome();return true;})()');
   await sleep(150);
 
+  console.log('\n[画风：三套水墨skin可切换，尺寸不变]');
+  await evaluate('(function(){var a=window.__IS_APP__;a.quitToHome();return true;})()');
+  await sleep(160);
+  var artLay = await evaluate('({art: __IS_APP__.layouts.home.art, id: __IS_APP__.artStyleId, styles: __IS_APP__.constructor && 0})');
+  check('主页有画风切换入口', !!artLay.art && !!artLay.id, artLay);
+  await tap(artLay.art.x + artLay.art.w / 2, artLay.art.y + artLay.art.h / 2);
+  await sleep(220);
+  var artState = await evaluate('({id: __IS_APP__.artStyleId})');
+  check('点一下切到下一套画风', artState.id !== artLay.id, artState);
+  var styleShots = [['mo', '20-art-mo'], ['qing', '21-art-qing'], ['zhe', '22-art-zhe']];
+  var cityRs = [];
+  for (var si = 0; si < styleShots.length; si++) {
+    var sid = styleShots[si][0];
+    await evaluate('(function(){var a=window.__IS_APP__;a.applyArtStyle("' + sid + '",true);a.levelId=6;a.mapId="";a.beginBattle();return true;})()');
+    await sleep(260);
+    var one = await evaluate('(function(){var a=window.__IS_APP__;var s=a.battle;return {style:a.artStyleId,cityR:s.cityR,gap:s.minGap,' +
+      'cities:s.cities.length,status:s.status};})()');
+    cityRs.push(one.cityR);
+    check('[画风 ' + sid + '] 皮肤已生效且城池半径不变', one.style === sid && one.cityR > 0 && one.cities > 0, one);
+    await screenshot(styleShots[si][1]);
+  }
+  check('三套皮肤共用同一套城池尺寸', cityRs.length === 3 && cityRs[0] === cityRs[1] && cityRs[1] === cityRs[2], cityRs);
+  await evaluate('(function(){var a=window.__IS_APP__;a.applyArtStyle("mo",true);return true;})()');
+
+  console.log('\n[投降 → 无主 NPC 城]');
+  await evaluate('(function(){var a=window.__IS_APP__;a.levelId=6;a.mapId="";a.beginBattle();return true;})()');
+  await sleep(240);
+  var beforeSur = await evaluate('(function(){var a=window.__IS_APP__;return {cities:a.battle.factions[0].cityCount,status:a.battle.status};})()');
+  await evaluate('(function(){var a=window.__IS_APP__;a.doSurrender();return true;})()');
+  await sleep(1400);
+  var sur = await evaluate('(function(){var a=window.__IS_APP__;var s=a.battle;var npc=0;' +
+    'for(var i=0;i<s.cities.length;i++)if(s.cities[i].npc)npc++;' +
+    'return {surrendered:s.factions[0].surrendered,npc:npc,status:s.status,reason:s.endReason,' +
+    'modal:a.modal,info:a.resultInfo&&{surrendered:a.resultInfo.surrendered,note:a.resultInfo.note},others:s.othersAlive(0)};})()');
+  check('投降后城池转无主 NPC 城', beforeSur.cities > 0 && sur.surrendered === true && sur.npc === beforeSur.cities, sur);
+  check('结算体现投降（原因含投降 + 单独一行说明）', sur.status === 'lose' && /投降/.test(sur.reason) && sur.modal === 'result' && !!sur.info, sur);
+  await screenshot('23-surrender-result');
+
+  console.log('\n[观战：有剩余玩家才可用，全灭立即收尾]');
+  var spect = await evaluate('({r: __IS_APP__.layouts.result.spectate})');
+  await tap(spect.r.x + spect.r.w / 2, spect.r.y + spect.r.h / 2);
+  await sleep(260);
+  var watching = await evaluate('(function(){var a=window.__IS_APP__;return {spectating:a.battle.spectating,status:a.battle.status,modal:a.modal,others:a.battle.othersAlive(0)};})()');
+  check('还有剩余玩家时可继续观战', watching.others > 0 && watching.spectating === true && watching.status === 'running', watching);
+  // 剩余的玩家全部阵亡 → 观战必须立刻收尾，不能停在观战态
+  await evaluate('(function(){var a=window.__IS_APP__;var s=a.battle;for(var f=1;f<s.factions.length;f++)s.factions[f].alive=false;return true;})()');
+  await sleep(300);
+  var specEnd = await evaluate('(function(){var a=window.__IS_APP__;return {spectating:a.battle.spectating,status:a.battle.status,reason:a.battle.endReason};})()');
+  check('剩余玩家全灭后观战立即结束', specEnd.spectating === false && specEnd.status !== 'running' && /观战结束/.test(specEnd.reason), specEnd);
+  // 无剩余玩家时「继续观战」按钮不再放行
+  var blocked = await evaluate('(function(){var a=window.__IS_APP__;return {others:a.battle.othersAlive(0),ok:a.battle.spectate()};})()');
+  check('没有剩余玩家时观战被拒绝', blocked.others === 0 && blocked.ok === false, blocked);
+  await screenshot('24-spectate-end');
+  await evaluate('(function(){var a=window.__IS_APP__;a.quitToHome();return true;})()');
+  await sleep(150);
+
   console.log('\n[截图比对]');
   var names = Object.keys(shots);
   var unique = {};
