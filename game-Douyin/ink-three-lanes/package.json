@@ -11,7 +11,7 @@
     "test:e2e": "node test/browser.e2e.js",
     "sim": "node tools/simulate.js 24",
     "rhythm": "node tools/rhythm.js 24",
-    "levels": "node tools/levels-report.js 6",
+    "levels": "node tools/levels-report.js 160",
     "measure": "node tools/measure-skins.js"
   },
   "license": "MIT"

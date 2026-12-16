@@ -2,6 +2,7 @@
  * 关卡难度曲线报告：30 关 × 多种子，贪刀机器人 + 章节档位修炼 + 奇遇优先级。
  * 输出每关胜率、平均波次、目标区间，用于检查「章首回落、章末抬升、第 6 章最难」。
  *
+ * 种子取自 3 个基（5100/7300/9800）交错，降低单一种子集偏差；默认每关 160 局。
  * 用法：node tools/levels-report.js [每关种子数]
  */
 'use strict';
@@ -14,6 +15,17 @@ var Layout = require(path.join(__dirname, '../src/core/shapes.js')).LAYOUT;
 
 var DT = 1 / 60;
 var PRIORITY = ['liannu', 'mobao', 'huichun', 'pozhen', 'zhuomo', 'jifeng', 'jinzhong'];
+
+/** 哈希散布种子：避免相邻种子在 mulberry32 下产生相关性（曾导致 ±10% 的胜率偏差） */
+function seedAt(id, i) {
+  var x = (id * 977 + (i + 1) * 2654435761 + 12345) >>> 0;
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x7feb352d);
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x846ca68b);
+  x ^= x >>> 16;
+  return x >>> 0;
+}
 
 function nearest(b) {
   var best = null;
@@ -76,7 +88,7 @@ function run(level, seed) {
   };
 }
 
-var N = Number(process.argv[2] || 6);
+var N = Number(process.argv[2] || 160);
 var rows = [];
 for (var i = 0; i < Levels.count(); i++) {
   var level = Levels.get(i + 1);
@@ -84,7 +96,7 @@ for (var i = 0; i < Levels.count(); i++) {
   var waves = 0;
   var time = 0;
   for (var s = 0; s < N; s++) {
-    var r = run(level, 7000 + i * 31 + s * 97);
+    var r = run(level, seedAt(level.id, s));
     if (r.victory) wins++;
     waves += r.wave;
     time += r.time;
@@ -97,7 +109,8 @@ for (var i = 0; i < Levels.count(); i++) {
     types: level.types.join('/'),
     boss: level.bossName || (level.waves >= 5 ? '魔将(w5)' : ''),
     target: level.target,
-    winRate: +(wins / N).toFixed(2),
+    band: level.band,
+    winRate: +(wins / N).toFixed(3),
     avgReach: +(waves / N).toFixed(1),
     avgTime: +(time / N).toFixed(1)
   });

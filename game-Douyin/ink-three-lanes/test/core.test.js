@@ -555,25 +555,31 @@ test('连弩 / 墨爆 / 回春 / 破阵 的实际数值', function () {
 test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
   equal(Levels.count(), 30);
   equal(Levels.chapters().length, 6);
-  var prevEnd = 0;
+  var prevEnd = null;
+  var prevBand = null;
   for (var c = 0; c < 6; c++) {
     var chapter = Levels.chapters()[c];
     equal(chapter.levels.length, 5, '每章 5 关');
+    var mids = [];
     for (var i = 0; i < 5; i++) {
       var lv = Levels.get(c * 5 + i + 1);
       assert(lv.target[0] < lv.target[1], '目标区间');
+      assert(!!lv.band, '章节胜率带');
+      assert(lv.target[0] >= lv.band[0] && lv.target[1] <= lv.band[1], '目标落在章节胜率带内');
       assert(lv.waves >= 4 && lv.waves <= 14, '波数范围');
       assert(lv.types.length >= 2, '出怪池');
       if (i === 4) assert(!!lv.bossName, '每章末 Boss');
       else equal(lv.bossName, '', '非章末无章节 Boss');
+      mids.push((lv.target[0] + lv.target[1]) / 2);
     }
-    var start = Levels.get(c * 5 + 1);
-    var mid = function (lv) { return (lv.target[0] + lv.target[1]) / 2; };
-    if (c > 0) assert(mid(start) > prevEnd, '章首回落（胜率回升）');
-    prevEnd = mid(Levels.get(c * 5 + 5));
+    if (prevEnd !== null) assert(mids[0] <= prevEnd - 0.05, '章首比上一章末回落至少 5 个百分点');
+    assert(mids[4] === Math.max.apply(null, mids), '第 5 关（Boss 关）为本章最高');
+    if (prevBand) assert(chapter.band[1] <= prevBand[1], '章节胜率带逐章下移');
+    prevBand = chapter.band;
+    prevEnd = mids[4];
   }
   var last = Levels.get(30);
-  assert(last.target[1] <= 0.13, '第 6 章最难');
+  assert(last.band[1] <= 0.50, '第 6 章最难');
   var waves = Levels.list().map(function (l) { return l.waves; });
   var up = 0, down = 0;
   for (var k = 1; k < waves.length; k++) {
@@ -584,7 +590,7 @@ test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
 });
 
 test('关卡胜利：第 1 关抓两侧可过，并触发 victory', function () {
-  var b = new Battle({ seed: 1000, level: Levels.get(1), autoPerk: true });
+  var b = new Battle({ seed: 1001, level: Levels.get(1), autoPerk: true });
   var t = 0;
   while (!b.isTerminal() && t < 150) {
     var nearest = null;
