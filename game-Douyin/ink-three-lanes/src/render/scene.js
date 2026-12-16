@@ -97,6 +97,44 @@
     }
   }
 
+  /** 三列分割：两侧道淡墨底纹 + 竖线刻度，让左右道具道与中路一眼可分 */
+  function drawLanes(ctx, skin, view) {
+    var pal = skin.palette || {};
+    var y0 = view.y0;
+    var h = view.h;
+    ctx.save();
+    // 两侧道底纹（左 0–160 / 右 320–480），中间保持通透
+    var g = ctx.createLinearGradient(0, 0, 160, 0);
+    g.addColorStop(0, 'rgba(12,10,8,0.22)');
+    g.addColorStop(1, 'rgba(12,10,8,0.05)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, 160, h);
+    var g2 = ctx.createLinearGradient(320, 0, 480, 0);
+    g2.addColorStop(0, 'rgba(12,10,8,0.05)');
+    g2.addColorStop(1, 'rgba(12,10,8,0.22)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(320, y0, 160, h);
+    // 淡墨竖线 + 刻度
+    [160, 320].forEach(function (x) {
+      ctx.strokeStyle = 'rgba(245,240,228,0.20)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath();
+      ctx.moveTo(x, y0 + 8);
+      ctx.lineTo(x, y0 + h - 26);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(217,164,65,0.28)';
+      for (var y = y0 + 30; y < y0 + h - 40; y += 54) {
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y);
+        ctx.lineTo(x + 4, y);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+
   function drawWorld(ctx, opts) {
     var skin = opts.skin;
     var battle = opts.battle;
@@ -104,6 +142,7 @@
     var t = opts.time;
     var view = opts.view;
     if (!opts.skipBackground) skin.drawBackground(ctx, view, battle, t);
+    drawLanes(ctx, skin, view);
 
     var i;
     for (i = 0; i < battle.props.length; i++) drawProp(ctx, skin, battle.props[i], t);

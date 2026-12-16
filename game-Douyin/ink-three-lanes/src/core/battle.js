@@ -61,6 +61,7 @@
     this.idSeq = 1;
     this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, direct: false };
     this.monsters = [];
+    this.spawnCounts = { bing: 0, yao: 0, gui: 0, elite: 0, brute: 0, boss: 0 };
     this.props = [];
     this.bullets = [];
     this.stacks = { fen: 0, ji: 0, han: 0, bei: 0, bao: 0, po: 0 };
@@ -151,6 +152,7 @@
       bossMul: +st.bossMul.toFixed(2),
       score: this.score,
       phaseReason: this.defeatReason || this.victoryReason,
+      spawnCounts: Object.assign({}, this.spawnCounts),
       pools: {
         bullet: this.bulletPool.stats(),
         monster: this.monsterPool.stats()
@@ -235,6 +237,7 @@
     monster.glyph = type.glyph;
     monster.name = type.name;
     monster.elite = !!type.elite;
+    monster.big = !!type.big;
     monster.x = opts.x === undefined ? L.centerX + this.rng.range(-L.centerSpread, L.centerSpread) : opts.x;
     monster.y = opts.y === undefined ? L.spawnY : opts.y;
     monster.unit = unit;
@@ -251,6 +254,8 @@
     monster.boss = false;
     monster.dead = false;
     this.monsters.push(monster);
+    if (this.spawnCounts[type.id] === undefined) this.spawnCounts[type.id] = 0;
+    this.spawnCounts[type.id]++;
     this.peakMonsters = Math.max(this.peakMonsters, this.monsters.length);
     this.pushEvent({ type: 'spawn', monster: monster.id, x: monster.x, y: monster.y, elite: monster.elite });
     return monster;
@@ -285,6 +290,7 @@
     boss.chapterBoss = !!chapter;
     boss.dead = false;
     this.monsters.push(boss);
+    this.spawnCounts.boss++;
     this.bossSpawnedWave = this.wave;
     if (chapter) this.chapterBossSpawned = true;
     this.pushEvent({ type: 'boss', x: boss.x, y: boss.y, hp: hp, chapter: !!chapter, name: boss.name });
@@ -448,12 +454,12 @@
     this.vanguardT = 0.35;
     this.pushEvent({ type: 'wave', wave: this.wave });
     this.waveBannerT = 1.8;
-    if (this.wave % this.Config.BATTLE.bossEvery === 0 && this.bossSpawnedWave !== this.wave) {
+    var lastWave = this.level && this.wave >= this.level.waves;
+    if (lastWave) {
+      // 每关最后一波必有 Boss：有章节 Boss 上章节 Boss，否则上魔将
+      if (this.bossSpawnedWave !== this.wave) this.spawnBoss(!!this.level.bossName);
+    } else if (this.wave % this.Config.BATTLE.bossEvery === 0 && this.bossSpawnedWave !== this.wave) {
       this.spawnBoss(false);
-    }
-    if (this.level && this.wave === this.level.waves && this.level.bossName &&
-      this.wave % this.Config.BATTLE.bossEvery !== 0 && !this.chapterBossSpawned) {
-      this.spawnBoss(true);
     }
   };
 
@@ -712,10 +718,12 @@
   };
 
   Battle.prototype.damageProp = function (p, b) {
-    p.hp -= b.dmg;
+    // 道具逐颗结算且不吃暴击：每颗子弹固定 hitDamage（默认 1），暴击只作用于怪物
+    var dmg = this.Config.PROP.hitDamage || 1;
+    p.hp -= dmg;
     p.flash = 1;
     this.hits++;
-    this.pushEvent({ type: 'hit', x: p.x, y: p.y - 6, crit: b.crit, dmg: b.dmg, kind: 'prop' });
+    this.pushEvent({ type: 'hit', x: p.x, y: p.y - 6, crit: false, dmg: dmg, kind: 'prop' });
     if (p.hp <= 0) {
       p.hp = 0;
       this.breakProp(p);

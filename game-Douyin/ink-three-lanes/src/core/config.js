@@ -39,9 +39,9 @@
   var WAVE = {
     hpBase: 14,
     hpGrowth: 1.50,
-    spawnBase: 1.70,
-    spawnDecay: 0.88,
-    spawnMin: 0.40,
+    spawnBase: 1.30,
+    spawnDecay: 0.90,
+    spawnMin: 0.36,
     speedBase: 34,
     speedPerWave: 1.5,
     speedMax: 52,
@@ -56,22 +56,27 @@
     {
       id: 'bing', glyph: '兵', name: '墨兵',
       hpMul: 1, speedMul: 1,
-      weight: function (wave) { return wave < 3 ? 70 : (wave < 5 ? 50 : 40); }
+      weight: function (wave) { return wave < 3 ? 76 : (wave < 5 ? 58 : 46); }
     },
     {
       id: 'yao', glyph: '妖', name: '墨妖',
       hpMul: 0.78, speedMul: 1.32,
-      weight: function (wave) { return wave < 3 ? 30 : (wave < 5 ? 32 : 32); }
+      weight: function (wave) { return wave < 3 ? 24 : 28; }
     },
     {
       id: 'gui', glyph: '鬼', name: '墨鬼',
       hpMul: 1.5, speedMul: 0.76,
-      weight: function (wave) { return wave < 3 ? 0 : (wave < 5 ? 18 : 28); }
+      weight: function (wave) { return wave < 3 ? 0 : (wave < 5 ? 14 : 24); }
     },
     {
       id: 'elite', glyph: '煞', name: '墨煞', elite: true,
       hpMul: 3.0, speedMul: 0.82,
-      weight: function (wave) { return wave < 6 ? 0 : (wave < 10 ? 6 : 10); }
+      weight: function (wave) { return wave < 4 ? 0 : (wave < 6 ? 8 : 14); }
+    },
+    {
+      id: 'brute', glyph: '魃', name: '墨魃', elite: true, big: true,
+      hpMul: 8.5, speedMul: 0.62,
+      weight: function (wave) { return wave < 8 ? 0 : (wave < 11 ? 4 : 9); }
     }
   ];
 
@@ -81,10 +86,11 @@
     spawnEveryMin: 4.2,
     spawnDecayPerWave: 0.16,
     life: 3.6,
-    hpBase: 26,
-    hpPerWave: 5,
-    hpMax: 170,
-    maxActive: 1
+    hpBase: 5,
+    hpPerWave: 1.5,
+    hpMax: 30,
+    maxActive: 1,
+    hitDamage: 1
   };
 
   /**

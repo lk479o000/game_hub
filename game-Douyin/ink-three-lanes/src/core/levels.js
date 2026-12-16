@@ -32,7 +32,7 @@
     {
       id: 2, name: '寒潭古刹', short: '寒潭', theme: '#5f7f8f', band: [0.85, 0.95],
       desc: '寒潭钟声，铜甲不腐',
-      types: ['bing', 'yao', 'gui'],
+      types: ['bing', 'yao', 'gui', 'elite'],
       levels: [
         { name: '寒潭渡', waves: 5, hpMul: 1.430, spawnMul: 2.370, speedMul: 1.277, propMul: 1.00, target: [0.91, 0.93] },
         { name: '钟楼', waves: 6, hpMul: 1.474, spawnMul: 2.180, speedMul: 1.298, propMul: 1.02, target: [0.92, 0.93] },
@@ -44,7 +44,7 @@
     {
       id: 3, name: '赤壁残阳', short: '赤壁', theme: '#a8553c', band: [0.75, 0.88],
       desc: '焦土烽火，火魈巡江',
-      types: ['yao', 'gui', 'elite'],
+      types: ['yao', 'gui', 'elite', 'brute'],
       levels: [
         { name: '赤壁滩', waves: 5, hpMul: 1.797, spawnMul: 2.946, speedMul: 1.448, propMul: 1.00, target: [0.84, 0.86] },
         { name: '火船', waves: 7, hpMul: 1.713, spawnMul: 2.461, speedMul: 1.354, propMul: 1.02, target: [0.85, 0.87] },
@@ -56,7 +56,7 @@
     {
       id: 4, name: '黄泉渡口', short: '黄泉', theme: '#6b5f8a', band: [0.60, 0.78],
       desc: '彼岸花开，鬼市无灯',
-      types: ['bing', 'gui', 'elite'],
+      types: ['bing', 'gui', 'elite', 'brute'],
       levels: [
         { name: '奈何桥', waves: 6, hpMul: 2.087, spawnMul: 3.094, speedMul: 1.463, propMul: 1.00, target: [0.74, 0.76] },
         { name: '彼岸花海', waves: 7, hpMul: 2.090, spawnMul: 2.746, speedMul: 1.422, propMul: 1.02, target: [0.75, 0.77] },
@@ -68,7 +68,7 @@
     {
       id: 5, name: '天阙云阶', short: '天阙', theme: '#7a8fa8', band: [0.45, 0.65],
       desc: '云门雷池，天将巡阶',
-      types: ['bing', 'yao', 'gui', 'elite'],
+      types: ['bing', 'yao', 'gui', 'elite', 'brute'],
       levels: [
         { name: '云门', waves: 6, hpMul: 2.679, spawnMul: 3.677, speedMul: 1.595, propMul: 1.00, target: [0.59, 0.61] },
         { name: '星河廊', waves: 8, hpMul: 2.650, spawnMul: 3.170, speedMul: 1.546, propMul: 1.02, target: [0.60, 0.62] },
@@ -80,7 +80,7 @@
     {
       id: 6, name: '无字碑林', short: '碑林', theme: '#4a4a52', band: [0.30, 0.50],
       desc: '残碑无字，天魔现世',
-      types: ['bing', 'yao', 'gui', 'elite'],
+      types: ['bing', 'yao', 'gui', 'elite', 'brute'],
       levels: [
         { name: '残碑', waves: 7, hpMul: 3.372, spawnMul: 3.919, speedMul: 1.616, propMul: 1.00, target: [0.43, 0.45] },
         { name: '无字碑', waves: 9, hpMul: 3.194, spawnMul: 3.075, speedMul: 1.517, propMul: 1.02, target: [0.44, 0.46] },

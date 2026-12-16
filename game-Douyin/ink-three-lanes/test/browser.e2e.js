@@ -282,6 +282,12 @@ function connect(url) {
   var heroX1 = await evaluate('__INK_LANES__.app.battle.hero.x');
   check('拖动后英雄左移', heroX1 < heroX0 - 60, { from: heroX0, to: heroX1 });
 
+  console.log('\n[三列分割]');
+  await sleep(200);
+  await shot('20-lanes');
+  var laneShot = pngSize(shots['20-lanes']);
+  check('三列分割截图非空', laneShot.bytes > 15000, laneShot);
+
   console.log('\n[调试面板 + 击碎增益]');
   var hud = await evaluate('InkLanes.Hud.layout()');
   await tapLogical(hud.debugButton.cx, hud.debugButton.cy);

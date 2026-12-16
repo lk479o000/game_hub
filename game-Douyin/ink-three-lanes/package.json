@@ -12,7 +12,8 @@
     "sim": "node tools/simulate.js 24",
     "rhythm": "node tools/rhythm.js 24",
     "levels": "node tools/levels-report.js 160",
-    "measure": "node tools/measure-skins.js"
+    "measure": "node tools/measure-skins.js",
+    "composition": "node tools/composition.js"
   },
   "license": "MIT"
 }

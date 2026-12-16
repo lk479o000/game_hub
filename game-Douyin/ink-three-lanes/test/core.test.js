@@ -95,6 +95,58 @@ test('左右道具刷新在两侧固定线上，且只给对应侧增益', funct
   assert(left.y >= L.propYMin && left.y <= L.propYMax, '道具纵向范围');
 });
 
+test('道具不吃暴击：同一帧 20 颗暴击子弹只掉 20 血', function () {
+  var b = fresh(23);
+  b.props.length = 0;
+  var p = b.spawnProp('left', 'fen');
+  p.hp = 100;
+  p.maxHp = 100;
+  for (var i = 0; i < 20; i++) {
+    b.bullets.push({
+      id: 9000 + i, x: p.x, y: p.y + 2, vy: 0, r: 6, dmg: 999,
+      crit: true, pierce: 0, bossMul: 1, hit: {}, dead: false, phase: 0
+    });
+  }
+  b.update(1 / 60);
+  var lost = 100 - p.hp;
+  console.log('  证据：100% 暴击 + 同一帧 20 颗子弹打道具 → 掉血 ' + lost + '（期望 20）');
+  equal(lost, 20);
+  equal(b.props.length, 1);
+  var hits = b.events.filter(function (e) { return e.type === 'hit' && e.kind === 'prop'; });
+  assert(hits.length >= 20, '逐颗结算事件数 ' + hits.length);
+  hits.forEach(function (e) {
+    equal(e.crit, false);
+    equal(e.dmg, 1);
+  });
+});
+
+test('每关最后一波必有 Boss（30 关）', function () {
+  for (var id = 1; id <= Levels.count(); id++) {
+    var lv = Levels.get(id);
+    var b = new Battle({ seed: 300 + id, level: lv });
+    b.wave = lv.waves - 1;
+    b.waveT = b.waveDuration;
+    b.update(1 / 60);
+    equal(b.wave, lv.waves, 'L' + id + ' 进入最后一波');
+    equal(b.monsters.filter(function (m) { return m.boss; }).length, 1, 'L' + id + ' Boss 数');
+    equal(b.spawnCounts.boss, 1, 'L' + id + ' Boss 计数');
+  }
+});
+
+test('大精英：独立类型、沿用精英判定框、血量倍率更高', function () {
+  var brute = Config.MONSTER_TYPES.filter(function (t) { return t.id === 'brute'; })[0];
+  var elite = Config.MONSTER_TYPES.filter(function (t) { return t.id === 'elite'; })[0];
+  assert(!!brute && !!brute.elite && !!brute.big, '大精英类型存在');
+  assert(brute.hpMul > elite.hpMul, '大精英更厚');
+  var b = new Battle({ seed: 44, level: Levels.get(30) });
+  var m = b.spawnMonster('brute', { hp: 500 });
+  equal(m.type, 'brute');
+  equal(m.big, true);
+  equal(m.unit, 'elite');
+  equal(m.r, Shapes.UNIT.elite.hit);
+  equal(b.spawnCounts.brute, 1);
+});
+
 test('子弹只向上飞，且只在英雄所在列命中', function () {
   var b = fresh(17);
   b.setHeroTarget(L.centerX);
