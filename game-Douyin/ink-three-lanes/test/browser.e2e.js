@@ -476,6 +476,35 @@ function connect(url) {
   check('看完广告后开局并生效', await evaluate('__INK_LANES__.app.screen==="battle" && __INK_LANES__.app.battle.adDoubleUntil>__INK_LANES__.app.battle.time'));
   check('伤害倍率 = 2', await evaluate('__INK_LANES__.app.battle.stats().damageMul') === 2);
 
+  console.log('\n[Boss 机制：战鼓 / 唤潮 / 墨罚射线]');
+  async function bossScene(levelId) {
+    return await evaluate('(function(){var a=__INK_LANES__.app;a.levelId=' + levelId + ';a.startRun(918273);' +
+      'var b=a.battle;b.spawnT=1e9;b.vanguardT=0;b.propT=1e9;b.monsters.length=0;b.props.length=0;b.bullets.length=0;' +
+      'var boss=b.spawnBoss(true);boss.hp=boss.maxHp=1e9;boss.y=300;boss.speed=0;' +
+      'b.hero.x=240;b.hero.targetX=240;return {mech:boss.mech,name:boss.name};})()');
+  }
+  var auraScene = await bossScene(30);
+  check('第 6 章 Boss 使用战鼓光环', auraScene.mech === 'aura', auraScene);
+  var auraHp = await evaluate('(function(){var b=__INK_LANES__.app.battle;var m=b.spawnMonster("bing",{x:240,y:420});return {hp:m.hp,base:b.waveHp()};})()');
+  check('光环下新出小怪加血 35%', Math.abs(auraHp.hp / auraHp.base - 1.35) < 1e-6, auraHp);
+  await sleep(420);
+  await shot('31-boss-aura');
+  check('战鼓截图非空', pngSize(shots['31-boss-aura']).bytes > 15000);
+
+  var summonScene = await bossScene(40);
+  check('第 8 章 Boss 使用唤潮', summonScene.mech === 'summon', summonScene);
+  var summoned = await waitFor('__INK_LANES__.app.battle.bossSummons>=3', 3000, 'boss summon');
+  check('唤潮按周期召唤小怪', summoned, await evaluate('__INK_LANES__.app.battle.bossSummons'));
+  await shot('32-boss-summon');
+  check('唤潮截图非空', pngSize(shots['32-boss-summon']).bytes > 15000);
+
+  var beamScene = await bossScene(85);
+  check('第 17 章 Boss 使用墨罚射线', beamScene.mech === 'beam', beamScene);
+  var beamed = await waitFor('__INK_LANES__.app.battle.bossBeams>=1', 4000, 'boss beam');
+  check('墨罚射线蓄力后开火', beamed, await evaluate('__INK_LANES__.app.battle.bossBeams'));
+  await shot('33-boss-beam');
+  check('射线截图非空', pngSize(shots['33-boss-beam']).bytes > 15000);
+
   console.log('\n[三皮肤同尺寸定格]');
   await setViewport(480, 854, 1);
   await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(424242);var b=a.battle;b.freeze=true;b.fireT=1e9;b.propT=1e9;b.monsters.length=0;b.clearProps();b.bullets.length=0;' +

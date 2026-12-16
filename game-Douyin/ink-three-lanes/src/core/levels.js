@@ -26,7 +26,7 @@
         { name: '溪桥', waves: 5, hpMul: 0.717, spawnMul: 1.150, speedMul: 1.207, propMul: 0.97, target: [0.96, 0.97] },
         { name: '石灯巷', waves: 6, hpMul: 0.708, spawnMul: 0.980, speedMul: 1.148, propMul: 1.00, target: [0.97, 0.98] },
         { name: '山门', waves: 7, hpMul: 0.620, spawnMul: 0.539, speedMul: 1.020, propMul: 1.02, target: [0.98, 0.99] },
-        { name: '山魈祭坛', waves: 8, hpMul: 0.550, spawnMul: 0.470, speedMul: 0.989, propMul: 1.04, target: [0.99, 1.00], bossName: '山魈', bossMul: 1.44 }
+        { name: '山魈祭坛', waves: 8, hpMul: 0.272, spawnMul: 0.470, speedMul: 0.989, propMul: 1.04, target: [0.99, 1.00], bossName: '山魈', bossMul: 2.65 }
       ]
     },
     {
@@ -38,7 +38,7 @@
         { name: '钟楼', waves: 6, hpMul: 0.825, spawnMul: 1.221, speedMul: 1.298, propMul: 1.02, target: [0.92, 0.93] },
         { name: '藏经阁', waves: 7, hpMul: 0.985, spawnMul: 1.257, speedMul: 1.264, propMul: 1.04, target: [0.92, 0.94] },
         { name: '铜人阵', waves: 8, hpMul: 0.545, spawnMul: 1.126, speedMul: 1.241, propMul: 1.06, target: [0.93, 0.94] },
-        { name: '尸将殿', waves: 9, hpMul: 0.954, spawnMul: 0.789, speedMul: 1.170, propMul: 1.08, target: [0.94, 0.95], bossName: '铜甲尸将', bossMul: 1.67 }
+        { name: '尸将殿', waves: 9, hpMul: 0.507, spawnMul: 0.789, speedMul: 1.170, propMul: 1.08, target: [0.94, 0.95], bossName: '铜甲尸将', bossMul: 2.05 }
       ]
     },
     {
@@ -50,7 +50,7 @@
         { name: '火船', waves: 7, hpMul: 1.113, spawnMul: 1.600, speedMul: 1.354, propMul: 1.02, target: [0.85, 0.87] },
         { name: '焦土', waves: 8, hpMul: 0.957, spawnMul: 1.682, speedMul: 1.293, propMul: 1.04, target: [0.86, 0.87] },
         { name: '烽火台', waves: 9, hpMul: 1.330, spawnMul: 1.282, speedMul: 1.258, propMul: 1.06, target: [0.86, 0.87] },
-        { name: '火魈王座', waves: 10, hpMul: 1.210, spawnMul: 1.079, speedMul: 1.174, propMul: 1.08, target: [0.87, 0.88], bossName: '火魈王', bossMul: 1.76 }
+        { name: '火魈王座', waves: 10, hpMul: 0.751, spawnMul: 1.079, speedMul: 1.174, propMul: 1.08, target: [0.87, 0.88], bossName: '火魈王', bossMul: 1.78 }
       ]
     },
     {
@@ -62,7 +62,7 @@
         { name: '彼岸花海', waves: 7, hpMul: 1.630, spawnMul: 2.141, speedMul: 1.422, propMul: 1.02, target: [0.75, 0.77] },
         { name: '鬼市', waves: 9, hpMul: 1.496, spawnMul: 2.011, speedMul: 1.309, propMul: 1.04, target: [0.76, 0.77] },
         { name: '阎罗殿', waves: 10, hpMul: 1.727, spawnMul: 1.756, speedMul: 1.229, propMul: 1.06, target: [0.76, 0.77] },
-        { name: '鬼母池', waves: 11, hpMul: 2.030, spawnMul: 1.311, speedMul: 1.143, propMul: 1.08, target: [0.77, 0.78], bossName: '鬼母', bossMul: 1.82 }
+        { name: '鬼母池', waves: 11, hpMul: 1.163, spawnMul: 1.311, speedMul: 1.143, propMul: 1.08, target: [0.77, 0.78], bossName: '鬼母', bossMul: 1.82 }
       ]
     },
     {
@@ -74,7 +74,7 @@
         { name: '星河廊', waves: 8, hpMul: 2.253, spawnMul: 2.696, speedMul: 1.546, propMul: 1.02, target: [0.60, 0.62] },
         { name: '雷池', waves: 10, hpMul: 2.720, spawnMul: 2.384, speedMul: 1.372, propMul: 1.04, target: [0.61, 0.63] },
         { name: '天梯', waves: 11, hpMul: 2.850, spawnMul: 1.963, speedMul: 1.231, propMul: 1.06, target: [0.62, 0.64] },
-        { name: '天将台', waves: 12, hpMul: 2.600, spawnMul: 1.601, speedMul: 1.162, propMul: 1.08, target: [0.64, 0.65], bossName: '天将', bossMul: 1.95 }
+        { name: '天将台', waves: 12, hpMul: 1.247, spawnMul: 1.601, speedMul: 1.162, propMul: 1.08, target: [0.64, 0.65], bossName: '天将', bossMul: 2.30 }
       ]
     },
     {
@@ -86,7 +86,7 @@
         { name: '无字碑', waves: 9, hpMul: 3.207, spawnMul: 3.088, speedMul: 1.517, propMul: 1.02, target: [0.44, 0.46] },
         { name: '墨渊', waves: 11, hpMul: 3.660, spawnMul: 2.665, speedMul: 1.256, propMul: 1.04, target: [0.46, 0.47] },
         { name: '碑林心', waves: 12, hpMul: 3.830, spawnMul: 2.021, speedMul: 1.162, propMul: 1.06, target: [0.47, 0.49] },
-        { name: '天魔碑', waves: 14, hpMul: 3.400, spawnMul: 1.103, speedMul: 1.030, propMul: 1.08, target: [0.49, 0.50], bossName: '无字天魔', bossMul: 1.89 }
+        { name: '天魔碑', waves: 14, hpMul: 1.291, spawnMul: 1.103, speedMul: 1.030, propMul: 1.08, target: [0.49, 0.50], bossName: '无字天魔', bossMul: 3.00 }
       ]
     }
   ];
@@ -218,7 +218,7 @@
         { name: '青丘石阵', waves: 7, hpMul: 4.150, spawnMul: 2.950, speedMul: 1.280, propMul: 1.02, target: [0.39, 0.40] },
         { name: '尾火林', waves: 8, hpMul: 4.738, spawnMul: 2.550, speedMul: 1.290, propMul: 1.04, target: [0.41, 0.42] },
         { name: '幻尾洞', waves: 9, hpMul: 5.220, spawnMul: 1.950, speedMul: 1.260, propMul: 1.06, target: [0.42, 0.43] },
-        { name: '狐火娘娘祠', waves: 12, hpMul: 6.940, spawnMul: 0.850, speedMul: 1.180, propMul: 1.08, target: [0.44, 0.45], bossName: '狐火娘娘', bossMul: 4.20 }
+        { name: '狐火娘娘祠', waves: 12, hpMul: 2.464, spawnMul: 0.850, speedMul: 1.180, propMul: 1.08, target: [0.44, 0.45], bossName: '狐火娘娘', bossMul: 4.20 }
       ]
     },
     {
@@ -230,7 +230,7 @@
         { name: '盾墙道', waves: 8, hpMul: 6.033, spawnMul: 2.900, speedMul: 1.265, propMul: 1.02, target: [0.37, 0.38] },
         { name: '铁脊关', waves: 9, hpMul: 6.308, spawnMul: 2.500, speedMul: 1.240, propMul: 1.04, target: [0.38, 0.39] },
         { name: '千盾阵', waves: 10, hpMul: 6.228, spawnMul: 1.900, speedMul: 1.210, propMul: 1.06, target: [0.40, 0.41] },
-        { name: '铁脊山君台', waves: 13, hpMul: 5.243, spawnMul: 1.060, speedMul: 1.175, propMul: 1.08, target: [0.42, 0.43], bossName: '铁脊山君', bossMul: 2.15 }
+        { name: '铁脊山君台', waves: 13, hpMul: 4.189, spawnMul: 1.060, speedMul: 1.175, propMul: 1.08, target: [0.42, 0.43], bossName: '铁脊山君', bossMul: 2.15 }
       ]
     },
     {
@@ -242,7 +242,7 @@
         { name: '忘川渡口', waves: 7, hpMul: 7.400, spawnMul: 2.800, speedMul: 1.280, propMul: 1.02, target: [0.36, 0.37] },
         { name: '药人坑', waves: 8, hpMul: 7.404, spawnMul: 2.400, speedMul: 1.260, propMul: 1.04, target: [0.38, 0.39] },
         { name: '鼓动坛', waves: 9, hpMul: 8.299, spawnMul: 1.850, speedMul: 1.240, propMul: 1.06, target: [0.39, 0.40] },
-        { name: '药尸翁庐', waves: 13, hpMul: 7.000, spawnMul: 0.780, speedMul: 1.200, propMul: 1.08, target: [0.41, 0.42], bossName: '药尸翁', bossMul: 2.10 }
+        { name: '药尸翁庐', waves: 13, hpMul: 5.080, spawnMul: 0.780, speedMul: 1.200, propMul: 1.08, target: [0.41, 0.42], bossName: '药尸翁', bossMul: 2.10 }
       ]
     },
     {
@@ -254,7 +254,7 @@
         { name: '冰牢长廊', waves: 8, hpMul: 7.700, spawnMul: 2.700, speedMul: 1.320, propMul: 1.02, target: [0.34, 0.35] },
         { name: '冰牢深处', waves: 9, hpMul: 8.100, spawnMul: 2.300, speedMul: 1.300, propMul: 1.04, target: [0.36, 0.37] },
         { name: '霜狱祭台', waves: 10, hpMul: 8.391, spawnMul: 1.800, speedMul: 1.280, propMul: 1.06, target: [0.37, 0.38] },
-        { name: '霜狱判官台', waves: 12, hpMul: 8.400, spawnMul: 0.880, speedMul: 1.240, propMul: 1.08, target: [0.39, 0.40], bossName: '霜狱判官', bossMul: 2.75 }
+        { name: '霜狱判官台', waves: 12, hpMul: 7.001, spawnMul: 0.880, speedMul: 1.240, propMul: 1.08, target: [0.39, 0.40], bossName: '霜狱判官', bossMul: 2.75 }
       ]
     },
     {
@@ -266,7 +266,7 @@
         { name: '弩台', waves: 8, hpMul: 10.376, spawnMul: 2.600, speedMul: 1.270, propMul: 1.02, target: [0.33, 0.34] },
         { name: '穿云道', waves: 9, hpMul: 8.800, spawnMul: 2.200, speedMul: 1.255, propMul: 1.04, target: [0.35, 0.36] },
         { name: '连弩阵', waves: 10, hpMul: 9.429, spawnMul: 1.750, speedMul: 1.235, propMul: 1.06, target: [0.36, 0.37] },
-        { name: '箭楼都尉台', waves: 13, hpMul: 8.687, spawnMul: 0.950, speedMul: 1.200, propMul: 1.08, target: [0.38, 0.39], bossName: '箭楼都尉', bossMul: 2.20 }
+        { name: '箭楼都尉台', waves: 13, hpMul: 7.284, spawnMul: 0.950, speedMul: 1.200, propMul: 1.08, target: [0.38, 0.39], bossName: '箭楼都尉', bossMul: 2.20 }
       ]
     },
     {
@@ -278,7 +278,7 @@
         { name: '镜像滩', waves: 8, hpMul: 8.900, spawnMul: 2.500, speedMul: 1.285, propMul: 1.02, target: [0.31, 0.32] },
         { name: '左右崖', waves: 10, hpMul: 7.500, spawnMul: 2.100, speedMul: 1.265, propMul: 1.04, target: [0.33, 0.34] },
         { name: '双魈阵', waves: 11, hpMul: 8.200, spawnMul: 1.700, speedMul: 1.245, propMul: 1.06, target: [0.34, 0.35] },
-        { name: '双生魈母窟', waves: 13, hpMul: 5.700, spawnMul: 1.150, speedMul: 1.205, propMul: 1.08, target: [0.36, 0.37], bossName: '双生魈母', bossMul: 1.86 }
+        { name: '双生魈母窟', waves: 13, hpMul: 5.041, spawnMul: 1.150, speedMul: 1.205, propMul: 1.08, target: [0.36, 0.37], bossName: '双生魈母', bossMul: 1.86 }
       ]
     }
 ,
@@ -291,7 +291,7 @@
         { name: '冻甲廊', waves: 8, hpMul: 9.323, spawnMul: 2.700, speedMul: 1.285, propMul: 1.02, target: [0.34, 0.35] },
         { name: '霜盾阵', waves: 9, hpMul: 9.633, spawnMul: 2.300, speedMul: 1.270, propMul: 1.04, target: [0.35, 0.36] },
         { name: '铁甲狱', waves: 10, hpMul: 10.671, spawnMul: 1.850, speedMul: 1.250, propMul: 1.06, target: [0.36, 0.37] },
-        { name: '玄甲狱主台', waves: 13, hpMul: 6.637, spawnMul: 1.000, speedMul: 1.210, propMul: 1.08, target: [0.37, 0.38], bossName: '玄甲狱主', bossMul: 1.80 }
+        { name: '玄甲狱主台', waves: 13, hpMul: 5.784, spawnMul: 1.000, speedMul: 1.210, propMul: 1.08, target: [0.37, 0.38], bossName: '玄甲狱主', bossMul: 1.90 }
       ]
     },
     {
@@ -303,7 +303,7 @@
         { name: '骨裂谷', waves: 8, hpMul: 10.080, spawnMul: 2.600, speedMul: 1.295, propMul: 1.02, target: [0.32, 0.33] },
         { name: '药骨田', waves: 10, hpMul: 8.280, spawnMul: 2.200, speedMul: 1.280, propMul: 1.04, target: [0.33, 0.34] },
         { name: '万裂原', waves: 11, hpMul: 7.754, spawnMul: 1.800, speedMul: 1.260, propMul: 1.06, target: [0.34, 0.35] },
-        { name: '裂骨母巢', waves: 13, hpMul: 7.108, spawnMul: 0.980, speedMul: 1.220, propMul: 1.08, target: [0.35, 0.36], bossName: '裂骨母', bossMul: 1.85 }
+        { name: '裂骨母巢', waves: 13, hpMul: 5.054, spawnMul: 0.980, speedMul: 1.220, propMul: 1.08, target: [0.35, 0.36], bossName: '裂骨母', bossMul: 2.00 }
       ]
     },
     {
@@ -315,7 +315,7 @@
         { name: '三色阵', waves: 8, hpMul: 11.353, spawnMul: 2.550, speedMul: 1.305, propMul: 1.02, target: [0.31, 0.32] },
         { name: '弩盾台', waves: 9, hpMul: 10.710, spawnMul: 2.150, speedMul: 1.290, propMul: 1.04, target: [0.32, 0.33] },
         { name: '混编校场', waves: 10, hpMul: 11.400, spawnMul: 1.750, speedMul: 1.270, propMul: 1.06, target: [0.33, 0.34] },
-        { name: '混编都统台', waves: 12, hpMul: 12.300, spawnMul: 0.960, speedMul: 1.230, propMul: 1.08, target: [0.34, 0.35], bossName: '混编都统', bossMul: 1.90 }
+        { name: '混编都统台', waves: 12, hpMul: 11.070, spawnMul: 0.960, speedMul: 1.230, propMul: 1.08, target: [0.34, 0.35], bossName: '混编都统', bossMul: 1.90 }
       ]
     },
     {
@@ -327,7 +327,7 @@
         { name: '双弩廊', waves: 8, hpMul: 9.600, spawnMul: 2.500, speedMul: 1.315, propMul: 1.02, target: [0.30, 0.31] },
         { name: '寒鼓阵', waves: 9, hpMul: 8.300, spawnMul: 2.100, speedMul: 1.300, propMul: 1.04, target: [0.31, 0.32] },
         { name: '六合盘', waves: 10, hpMul: 8.700, spawnMul: 1.700, speedMul: 1.280, propMul: 1.06, target: [0.32, 0.33] },
-        { name: '六合魈王台', waves: 12, hpMul: 7.560, spawnMul: 0.940, speedMul: 1.240, propMul: 1.08, target: [0.33, 0.34], bossName: '六合魈王', bossMul: 1.90 }
+        { name: '六合魈王台', waves: 12, hpMul: 6.804, spawnMul: 0.940, speedMul: 1.240, propMul: 1.08, target: [0.33, 0.34], bossName: '六合魈王', bossMul: 1.90 }
       ]
     },
     {
@@ -339,7 +339,7 @@
         { name: '弩霜道', waves: 8, hpMul: 8.300, spawnMul: 2.450, speedMul: 1.325, propMul: 1.02, target: [0.29, 0.30] },
         { name: '雷霆廊', waves: 10, hpMul: 8.300, spawnMul: 2.050, speedMul: 1.310, propMul: 1.04, target: [0.30, 0.31] },
         { name: '天罚台', waves: 11, hpMul: 8.700, spawnMul: 1.650, speedMul: 1.290, propMul: 1.06, target: [0.31, 0.32] },
-        { name: '天罚判官阶', waves: 13, hpMul: 6.840, spawnMul: 0.920, speedMul: 1.250, propMul: 1.08, target: [0.32, 0.33], bossName: '天罚判官', bossMul: 1.35 }
+        { name: '天罚判官阶', waves: 13, hpMul: 5.917, spawnMul: 0.920, speedMul: 1.250, propMul: 1.08, target: [0.32, 0.33], bossName: '天罚判官', bossMul: 1.55 }
       ]
     },
     {
@@ -351,7 +351,7 @@
         { name: '骨盾林', waves: 9, hpMul: 12.912, spawnMul: 2.400, speedMul: 1.335, propMul: 1.02, target: [0.28, 0.29] },
         { name: '裂魈谷', waves: 10, hpMul: 11.700, spawnMul: 2.000, speedMul: 1.320, propMul: 1.04, target: [0.29, 0.30] },
         { name: '万骨坛', waves: 11, hpMul: 12.208, spawnMul: 1.600, speedMul: 1.300, propMul: 1.06, target: [0.30, 0.31] },
-        { name: '万骨佛龛', waves: 13, hpMul: 9.700, spawnMul: 0.900, speedMul: 1.260, propMul: 1.08, target: [0.31, 0.32], bossName: '万骨佛', bossMul: 1.55 }
+        { name: '万骨佛龛', waves: 13, hpMul: 8.883, spawnMul: 0.900, speedMul: 1.260, propMul: 1.08, target: [0.31, 0.32], bossName: '万骨佛', bossMul: 1.55 }
       ]
     },
     {
@@ -363,7 +363,7 @@
         { name: '残卷廊', waves: 9, hpMul: 7.200, spawnMul: 2.350, speedMul: 1.345, propMul: 1.02, target: [0.28, 0.29] },
         { name: '断笔台', waves: 10, hpMul: 7.700, spawnMul: 1.950, speedMul: 1.330, propMul: 1.04, target: [0.29, 0.30] },
         { name: '终末庭', waves: 12, hpMul: 6.000, spawnMul: 1.550, speedMul: 1.310, propMul: 1.06, target: [0.30, 0.31] },
-        { name: '终末笔冢', waves: 13, hpMul: 6.000, spawnMul: 0.880, speedMul: 1.270, propMul: 1.08, target: [0.31, 0.32], bossName: '终末笔', bossMul: 1.55 }
+        { name: '终末笔冢', waves: 13, hpMul: 5.400, spawnMul: 0.880, speedMul: 1.270, propMul: 1.08, target: [0.31, 0.32], bossName: '终末笔', bossMul: 1.55 }
       ]
     },
     {
@@ -375,7 +375,7 @@
         { name: '无字阶', waves: 9, hpMul: 7.950, spawnMul: 2.300, speedMul: 1.355, propMul: 1.02, target: [0.29, 0.30] },
         { name: '墨海', waves: 11, hpMul: 6.840, spawnMul: 1.900, speedMul: 1.340, propMul: 1.04, target: [0.30, 0.31] },
         { name: '天碑心', waves: 12, hpMul: 6.450, spawnMul: 1.500, speedMul: 1.320, propMul: 1.06, target: [0.30, 0.31] },
-        { name: '无字天碑', waves: 14, hpMul: 4.390, spawnMul: 0.860, speedMul: 1.280, propMul: 1.08, target: [0.31, 0.32], bossName: '天碑墨主', bossMul: 1.85 }
+        { name: '无字天碑', waves: 14, hpMul: 3.850, spawnMul: 0.860, speedMul: 1.280, propMul: 1.08, target: [0.31, 0.32], bossName: '天碑墨主', bossMul: 2.15 }
       ]
     }
   ];

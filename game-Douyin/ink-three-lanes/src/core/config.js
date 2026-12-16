@@ -266,7 +266,44 @@
     return waveHp(wave) / waveInterval(wave);
   }
 
+  /**
+   * 章节 Boss 的真实机制（不是加血）：Boss 在场与否、打快打慢直接改变场面。
+   *   aura   战鼓：Boss 在场时全场小怪提速，新出小怪额外加血；Boss 一倒光环立散
+   *   summon 唤潮：Boss 周期性召唤随行小怪，Boss 不死召唤不停
+   *   beam   墨罚射线：Boss 蓄力 0.9s 后射宽射线，命中压制英雄射速
+   * 按章分组：1–7 章 aura、8–14 章 summon、15–20 章 beam。
+   */
+  var BOSS_MECH = {
+    aura: {
+      id: 'aura', name: '战鼓', glyph: '鼓',
+      desc: 'Boss 登场擂鼓：立即召来 4 只随行小怪；在场时小怪移速 +40%、新出小怪血量 +35%、且小怪受到的伤害 −35%。',
+      counter: '优先集火 Boss，拖得越久小怪越难清。',
+      speed: 1.40, hp: 1.35, dr: 0.65, burst: 4
+    },
+    summon: {
+      id: 'summon', name: '唤潮', glyph: '潮',
+      desc: 'Boss 每 2.6 秒召唤 3 只随行小怪，Boss 不死召唤不停。',
+      counter: '先杀 Boss 断召唤；清屏留给召唤最密的那一波。',
+      interval: 2.6, count: 3, hpScale: 0.9, firstDelay: 0.4
+    },
+    beam: {
+      id: 'beam', name: '墨罚射线', glyph: '罚',
+      desc: 'Boss 每 2 秒蓄力 0.9 秒后射出宽射线，命中封印开火 1.4 秒并压制射速 2 秒。',
+      counter: '看到红线就横移躲开，或用护盾顶过封印窗口。',
+      interval: 2.0, warn: 0.9, suppress: 2.0, seal: 1.4, radius: 64, boltSpeed: 460
+    }
+  };
+
+  /** 按章取 Boss 机制：前期战鼓、中期唤潮、后期射线 */
+  function bossMechOf(chapter) {
+    if (chapter <= 7) return 'aura';
+    if (chapter <= 14) return 'summon';
+    return 'beam';
+  }
+
   return {
+    BOSS_MECH: BOSS_MECH,
+    bossMechOf: bossMechOf,
     BATTLE: BATTLE,
     WAVE: WAVE,
     MONSTER_TYPES: MONSTER_TYPES,

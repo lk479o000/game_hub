@@ -240,6 +240,15 @@
     },
   ];
 
+  // 章节 Boss 的机制说明与应对（按章分组：1–7 战鼓 / 8–14 唤潮 / 15–20 墨罚射线）
+  LIST.forEach(function (m) {
+    if (m.tier !== '章节 Boss' || !m.chapter) return;
+    var spec = Config.BOSS_MECH[Config.bossMechOf(m.chapter)];
+    m.mech = spec.name;
+    m.mechDesc = spec.desc;
+    m.mechCounter = spec.counter;
+  });
+
   var BY_ID = {};
   LIST.forEach(function (m) { BY_ID[m.id] = m; });
 

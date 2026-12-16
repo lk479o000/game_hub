@@ -1431,6 +1431,112 @@ test('成长曲线：每章保底修炼线全程买得起，等级上限覆盖�
   console.log('  证据：第 20 章累计可得 ' + coins + ' 铜钱，保底线 ' + 35800 + ' 铜钱');
 });
 
+test('Boss 机制：按章分三组，图鉴每个 Boss 都有机制与应对', function () {
+  var seen = {};
+  Levels.list().forEach(function (lv) {
+    if (!lv.bossName) return;
+    var mech = Config.bossMechOf(lv.chapter);
+    assert(!!Config.BOSS_MECH[mech], 'L' + lv.id + ' 没有机制');
+    seen[mech] = (seen[mech] || 0) + 1;
+  });
+  equal(Object.keys(seen).length, 3, '机制应按章分三组');
+  assert(seen.aura >= 1 && seen.summon >= 1 && seen.beam >= 1, '三种机制都要有 Boss 使用');
+  var Bestiary = require('../src/core/bestiary.js');
+  Levels.list().filter(function (lv) { return lv.bossName; }).forEach(function (lv) {
+    var entry = Bestiary.get('boss-' + Bestiary.bossKey(lv.bossName));
+    assert(!!entry, '图鉴缺 ' + lv.bossName);
+    assert(!!entry.mech && entry.mech === Config.BOSS_MECH[Config.bossMechOf(lv.chapter)].name, lv.bossName + ' 机制说明与章节不一致');
+    assert(!!entry.mechDesc && entry.mechDesc.length >= 8, lv.bossName + ' 缺机制说明');
+    assert(!!entry.mechCounter && entry.mechCounter.length >= 6, lv.bossName + ' 缺应对方法');
+  });
+});
+
+test('战鼓光环：Boss 在场时新出小怪加血、全场小怪提速', function () {
+  var level = Levels.get(30); // 第 6 章：aura
+  equal(Config.bossMechOf(level.chapter), 'aura');
+  var withBoss = new Battle({ seed: 11, level: level, autoPerk: true });
+  var solo = new Battle({ seed: 11, level: level, autoPerk: true });
+  [withBoss, solo].forEach(function (b) { b.spawnT = 9999; b.vanguardT = 0; b.propT = 9999; });
+  withBoss.spawnBoss(true);
+  var m1 = withBoss.spawnMonster('bing', { x: 240, y: 300 });
+  var m0 = solo.spawnMonster('bing', { x: 240, y: 300 });
+  close(m1.hp / m0.hp, Config.BOSS_MECH.aura.hp, 1e-6, '光环加血');
+  var y1 = m1.y, y0 = m0.y;
+  withBoss.updateMonsters(0.5);
+  solo.updateMonsters(0.5);
+  var d1 = m1.y - y1, d0 = m0.y - y0;
+  close(d1 / d0, Config.BOSS_MECH.aura.speed, 1e-6, '光环提速');
+  // Boss 一倒，光环立散
+  withBoss.killMonster(withBoss.monsters.filter(function (m) { return m.boss; })[0], false, 'test');
+  var m2 = withBoss.spawnMonster('bing', { x: 240, y: 300 });
+  close(m2.hp, solo.waveHp() * 1, 1e-6, 'Boss 死后不再加血');
+});
+
+test('唤潮：Boss 按周期召唤小怪，Boss 不死召唤不停', function () {
+  var level = Levels.get(40); // 第 8 章：summon
+  equal(Config.bossMechOf(level.chapter), 'summon');
+  var b = new Battle({ seed: 12, level: level, autoPerk: true });
+  b.spawnT = 9999; b.vanguardT = 0; b.propT = 9999;
+  b.spawnBoss(true);
+  var before = b.monsters.length;
+  advance(b, Config.BOSS_MECH.summon.firstDelay + 0.3);
+  assert(b.bossSummons >= Config.BOSS_MECH.summon.count, '没有召唤');
+  assert(b.monsters.length > before, '召唤物没有入场');
+  var first = b.bossSummons;
+  advance(b, Config.BOSS_MECH.summon.interval + 0.2);
+  assert(b.bossSummons > first, '召唤没有持续');
+});
+
+test('墨罚射线：先预警后开火，命中封印开火', function () {
+  var level = Levels.get(85); // 第 17 章：beam
+  equal(Config.bossMechOf(level.chapter), 'beam');
+  var b = new Battle({ seed: 13, level: level, autoPerk: true });
+  b.spawnT = 9999; b.vanguardT = 0; b.propT = 9999;
+  var boss = b.spawnBoss(true);
+  var sawAim = false, sawBeam = false;
+  var t = 0;
+  while (t < 4 && !sawBeam) {
+    b.update(DT);
+    t += DT;
+    b.drainEvents().forEach(function (ev) {
+      if (ev.type === 'bossAim') {
+        sawAim = true;
+        equal(Math.round(ev.warn * 10), Math.round(Config.BOSS_MECH.beam.warn * 10), '预警时长');
+      }
+      if (ev.type === 'bossBeam') sawBeam = true;
+    });
+  }
+  assert(sawAim, '没有预警事件');
+  assert(sawBeam, '没有开火事件');
+  b.hero.x = boss.aimX; b.hero.targetX = boss.aimX;
+  var sealed = false;
+  var t2 = 0;
+  while (t2 < 2.4 && !sealed) {
+    b.update(DT);
+    t2 += DT;
+    b.drainEvents().forEach(function (ev) {
+      if (ev.type === 'suppress' && ev.beam && ev.seal) sealed = true;
+    });
+  }
+  assert(sealed, '命中后没有封印开火');
+});
+
+test('Boss 不死则本波不清：Boss 存活时不判胜', function () {
+  var level = Levels.get(5);
+  var b = new Battle({ seed: 14, level: level, autoPerk: true });
+  b.spawnT = 9999; b.vanguardT = 0; b.propT = 9999;
+  b.wave = level.waves;
+  b.waveT = b.waveDuration;
+  b.awaitingVictory = true;
+  var boss = b.spawnBoss(true);
+  advance(b, 0.3);
+  equal(b.phase, 'running', 'Boss 在场时不应判胜');
+  b.monsters = b.monsters.filter(function (m) { return m.boss; });
+  b.damageMonsterRaw(boss, 1e9, false, {});
+  advance(b, 0.2);
+  equal(b.phase, 'victory', 'Boss 倒下后应判胜');
+});
+
 test('第 100 关结算 → 解锁无尽 → 进入无尽并记录最高波（完整链路）', function () {
   var state = Meta.defaults();
   Meta.recordResult(state, { levelId: 100, victory: true, coins: 0 });

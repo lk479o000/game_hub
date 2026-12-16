@@ -446,7 +446,7 @@
         for (var ci = 0; ci < cl.cards.length; ci++) {
           if (this.hit(cl.cards[ci].rect, x, y, 2) && list[cl.cards[ci].index]) {
             var entry = list[cl.cards[ci].index];
-            this.showToast(entry.name + ' · ' + entry.counter, 3.2);
+            this.showToast(entry.name + ' · ' + (entry.mech ? '【' + entry.mech + '】' + entry.mechCounter : entry.counter), 3.6);
             return;
           }
         }

@@ -41,6 +41,8 @@
     this.autoPerk = !!options.autoPerk;
     // 温和动态难度：0–3 档，只改倍率，不碰种子
     this.mercy = Math.max(0, Math.min(3, Math.floor(Number(options.mercy) || 0)));
+    // Boss 机制开关：仅用于标定 A/B（正式对局恒为 true）
+    this.bossMechEnabled = options.bossMech !== false;
     this.reset(this.seed);
   }
 
@@ -62,7 +64,7 @@
     this.shieldUntil = 0;
     this.freeze = false;
     this.idSeq = 1;
-    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, flash: 0, direct: false, suppressT: 0 };
+    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, flash: 0, direct: false, suppressT: 0, sealT: 0 };
     this.monsters = [];
     this.spawnCounts = { bing: 0, yao: 0, gui: 0, elite: 0, brute: 0, boss: 0 };
     this.props = [];
@@ -82,6 +84,9 @@
     this.bossCount = 0;
     this.bossSpawnedWave = 0;
     this.chapterBossSpawned = false;
+    this.bossSummons = 0;
+    this.bossBeams = 0;
+    this.bossAuraT = 0;
     this.fireT = 0.06;
     this.events = [];
     this.shake = 0;
@@ -204,6 +209,19 @@
         monster: this.monsterPool.stats()
       },
       endless: !!this.endless,
+      boss: (function () {
+        var b = null;
+        for (var bi = 0; bi < this.monsters.length; bi++) {
+          if (this.monsters[bi].boss && !this.monsters[bi].dead) { b = this.monsters[bi]; break; }
+        }
+        return b ? {
+          name: b.name, mech: b.mech || '', x: +b.x.toFixed(1), y: +b.y.toFixed(1),
+          hp: +b.hp.toFixed(1), maxHp: +b.maxHp.toFixed(1),
+          charging: +(b.beamCharge || 0).toFixed(2)
+        } : null;
+      }).call(this),
+      bossSummons: this.bossSummons,
+      bossBeams: this.bossBeams,
       mercy: this.mercy,
       bonusCoins: this.bonusCoins,
       summons: this.summons.map(function (s) {
@@ -279,6 +297,24 @@
     return Config.propHp(this.wave) * this.propMul;
   };
 
+  /** 当前在场且带 aura 机制的 Boss（战鼓光环） */
+  Battle.prototype.bossAura = function () {
+    for (var i = 0; i < this.monsters.length; i++) {
+      var m = this.monsters[i];
+      if (m && !m.dead && m.boss && m.mech === 'aura') return m;
+    }
+    return null;
+  };
+
+  /** 当前在场的章节 Boss（任意机制），供机器人判断优先级 */
+  Battle.prototype.liveBoss = function () {
+    for (var i = 0; i < this.monsters.length; i++) {
+      var m = this.monsters[i];
+      if (m && !m.dead && m.boss) return m;
+    }
+    return null;
+  };
+
   Battle.prototype.resolveType = function (typeId) {
     var list = this.Config.MONSTER_TYPES;
     for (var i = 0; i < list.length; i++) {
@@ -297,6 +333,9 @@
     var type = typeId ? this.resolveType(typeId) : this.pickMonsterType();
     var hp = (opts.hp || this.waveHp()) * type.hpMul;
     var speed = (opts.speed || this.waveSpeed()) * type.speedMul;
+    // 战鼓光环：Boss 在场时新出小怪额外加血（只加一次，不随帧变化）
+    var aura = this.bossAura();
+    if (aura && !opts.partner) hp *= Config.BOSS_MECH.aura.hp;
     var unit = type.elite ? 'elite' : 'monster';
     var monster = this.monsterPool.acquire();
     monster.id = this.idSeq++;
@@ -380,6 +419,22 @@
     boss.phase = 0;
     boss.boss = true;
     boss.chapterBoss = !!chapter;
+    boss.mech = (chapter && this.bossMechEnabled)
+      ? Config.bossMechOf(this.level.chapter) : '';
+    boss.summonT = Config.BOSS_MECH.summon.firstDelay;
+    boss.beamT = 0.6;
+    // 登场即触发一次机制：战鼓擂响召来随行小怪 / 唤潮首波提前
+    if (boss.mech === 'aura' && this.bossMechEnabled) {
+      for (var bi = 0; bi < 4; bi++) {
+        this.spawnMonster(this.pickMonsterType(), {
+          x: 120 + bi * 60, y: 180 + (bi % 2) * 22,
+          hp: this.waveHp() * 0.9
+        });
+      }
+      this.pushEvent({ type: 'bossSummon', x: boss.x, y: boss.y, n: 4, aura: true });
+    }
+    boss.beamCharge = 0;
+    boss.aimX = L.centerX;
     boss.dead = false;
     this.monsters.push(boss);
     this.spawnCounts.boss++;
@@ -718,7 +773,10 @@
     this.vanguardT = 0.35;
     this.pushEvent({ type: 'wave', wave: this.wave });
     this.waveBannerT = 1.8;
-    var lastWave = this.level && this.wave >= this.level.waves;
+    // 战鼓章节：Boss 提前一波压阵，章末两波都在光环下；其余章节仍在末波登场
+    var mech = (this.level && this.level.bossName) ? Config.bossMechOf(this.level.chapter) : '';
+    var bossWave = this.level ? (mech === 'aura' ? Math.max(1, this.level.waves - 1) : this.level.waves) : 0;
+    var lastWave = this.level && this.wave >= bossWave;
     if (lastWave) {
       // 每关最后一波必有 Boss：有章节 Boss 上章节 Boss，否则上魔将
       if (this.bossSpawnedWave !== this.wave) this.spawnBoss(!!this.level.bossName);
@@ -728,6 +786,8 @@
   };
 
   Battle.prototype.updateFiring = function (dt) {
+    this.hero.sealT = Math.max(0, (this.hero.sealT || 0) - dt);
+    if (this.hero.sealT > 0) return;
     var st = this.stats();
     this.fireT -= dt;
     var guard = 0;
@@ -767,10 +827,11 @@
       var b = arr[i];
       b.y += (b.vy || 300) * dt;
       if (b.y >= L.heroY - 8) {
-        if (Math.abs(this.hero.x - b.x) < 22) {
-          this.hero.suppressT = Math.max(this.hero.suppressT || 0, 1.0);
-          this.shake = Math.max(this.shake || 0, 4);
-          this.pushEvent({ type: 'suppress', x: b.x, y: L.heroY });
+        if (Math.abs(this.hero.x - b.x) < (b.r || 22)) {
+          this.hero.suppressT = Math.max(this.hero.suppressT || 0, b.suppress || 1.0);
+          if (b.seal) this.hero.sealT = Math.max(this.hero.sealT || 0, b.seal);
+          this.shake = Math.max(this.shake || 0, b.beam ? 7 : 4);
+          this.pushEvent({ type: 'suppress', x: b.x, y: L.heroY, beam: !!b.beam, seal: !!b.seal });
         }
         arr.splice(i, 1);
         continue;
@@ -825,6 +886,49 @@
       var speed = m.speed * (1 - (m.slowT > 0 ? m.slowPct : 0));
       // 减速场：全场持续减速，与命中减速取更强者
       if (this.time < this.slowFieldUntil) speed *= (1 - this.slowFieldPct);
+      // 战鼓光环：Boss 在场时小怪持续提速
+      if (!m.boss && this.bossAura()) speed *= Config.BOSS_MECH.aura.speed;
+      // 章节 Boss 机制：唤潮（周期召唤）与墨罚射线（蓄力后宽射线压制）
+      if (m.boss && m.mech === 'summon') {
+        m.summonT -= dt;
+        if (m.summonT <= 0 && this.monsters.length < 48) {
+          var spec = Config.BOSS_MECH.summon;
+          m.summonT = spec.interval;
+          var pool = (this.level && this.level.types && this.level.types.length) ? this.level.types : ['yao'];
+          for (var sk = 0; sk < spec.count; sk++) {
+            var tid = pool[Math.floor(this.rng() * pool.length)];
+            this.spawnMonster(tid, {
+              x: Shapes.clamp(m.x + (sk ? 32 : -32), 60, 420),
+              y: m.y + 6,
+              hp: Math.max(this.waveHp() * spec.hpScale, m.maxHp * 0.04)
+            });
+          }
+          this.bossSummons += spec.count;
+          this.pushEvent({ type: 'bossSummon', x: m.x, y: m.y, n: spec.count });
+        }
+      } else if (m.boss && m.mech === 'beam') {
+        var bspec = Config.BOSS_MECH.beam;
+        if (m.beamCharge > 0) {
+          m.beamCharge -= dt;
+          if (m.beamCharge <= 0) {
+            this.bossBeams++;
+            this.enemyBolts.push({
+              x: m.aimX, y: m.y + m.r, vy: bspec.boltSpeed,
+              r: bspec.radius, suppress: bspec.suppress, seal: bspec.seal,
+              beam: true, dead: false
+            });
+            this.pushEvent({ type: 'bossBeam', x: m.aimX, y: m.y });
+          }
+        } else {
+          m.beamT -= dt;
+          if (m.beamT <= 0) {
+            m.beamT = bspec.interval;
+            m.beamCharge = bspec.warn;
+            m.aimX = Shapes.clamp(this.hero.x, L.heroMinX, L.heroMaxX);
+            this.pushEvent({ type: 'bossAim', x: m.x, y: m.y, aimX: m.aimX, warn: bspec.warn });
+          }
+        }
+      }
       // 鼓动巫：周期性治疗周围怪（不回自己），压线越久越难啃
       if (m.healer) {
         m.healT -= dt;
@@ -943,6 +1047,8 @@
     var dmg = b.dmg * (b.crit ? (b.critMult || this.Config.BATTLE.critMult) : 1);
     if (m.boss) dmg *= (b.bossMul || 1);
     else if (m.elite) dmg *= (b.bossMul || 1);
+    // 战鼓光环：Boss 在场时小怪减伤（打 Boss 才是解法）
+    if (!m.boss && this.bossAura()) dmg *= Config.BOSS_MECH.aura.dr;
     m.flash = 1;
     var st = this.stats();
     // 护盾怪：先扣盾，盾破前不掉血
@@ -981,6 +1087,7 @@
     if (m.dead) return;
     opts = opts || {};
     var allowExplode = opts.allowExplode !== false;
+    if (!m.boss && this.bossAura()) dmg *= Config.BOSS_MECH.aura.dr;
     m.flash = Math.max(m.flash, 0.35);
     if (m.shield > 0) {
       var absorbed = Math.min(m.shield, dmg);

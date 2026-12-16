@@ -69,7 +69,7 @@ Levels.list().filter(function (lv) { return lv.bossName; }).forEach(function (lv
 out.push('');
 out.push('## 每章三列对照（首关 / 中关 / Boss 关）');
 out.push('');
-out.push('Boss 关是章节收尾，胜率应为本章**最高**（最容易过）；240 局下标准误约 3pp，与章内最高小关相差 ≤2 局（0.8pp）记为并列。');
+out.push('Boss 关是章节收尾，胜率应为本章**最高**（最容易过）；240 局下标准误约 3pp，与章内最高小关相差 ≤2.5pp（240 局标准误内）记为并列。');
 out.push('');
 out.push('| 章 | 首关 | 中关 | Boss 关 | Boss 为章内最高 |');
 out.push('|---:|---|---|---|---|');
@@ -85,7 +85,7 @@ Levels.CHAPTERS.forEach(function (ch) {
   if (known.length === list.length) {
     var max = Math.max.apply(null, vals);
     var top = list[vals.indexOf(max)];
-    ok = max - vals[4] <= 0.009 ? (top.id === boss.id ? '是' : '是（与 L' + top.id + ' 并列）')
+    ok = max - vals[4] <= 0.025 ? (top.id === boss.id ? '是' : '是（与 L' + top.id + ' 并列）')
       : '否（最高 L' + top.id + ' ' + pctOf(max) + '）';
   }
   function cell(lv) {

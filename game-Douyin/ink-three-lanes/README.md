@@ -14,8 +14,8 @@
 python3 -m http.server 8166
 # http://127.0.0.1:8166/index.html
 
-npm test          # 78 核心单测 + 53 项 tt 冒烟 + 45 行尺寸测量
-npm run test:e2e  # 125 项 Chromium E2E + 截图 + 动态图 + perf.json
+npm test          # 83 核心单测 + 53 项 tt 冒烟 + 45 行尺寸测量
+npm run test:e2e  # 134 项 Chromium E2E + 截图 + 动态图 + perf.json
 npm run rhythm    # 24 种子节奏采样（JSON）
 npm run levels    # 100 关难度曲线（每关 240 局）
 npm run growth    # 成长曲线：每章保底修炼线成本 vs 可得铜钱
@@ -163,12 +163,12 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 
 | 套件 | 数量 | 覆盖 |
 |---|---:|---|
-| `test/core.test.js` | **78** | 三路、22 种道具审计、外援独立开火、控制类效果、碰撞、波次、奇遇数值、30 关表、无尽、图鉴覆盖、存档 v2→v3 迁移、成长货币、瓶颈奖赏、动态难度、心流通道、双/三广告位、对象池、拖拽跟手、皮肤外接框、道具 4 层纵深队列与破损分档、水墨 61 笔骨骼绑定与飞散方向 |
+| `test/core.test.js` | **83** | 三路、22 种道具审计、外援独立开火、控制类效果、碰撞、波次、奇遇数值、30 关表、无尽、图鉴覆盖、Boss 三种机制（战鼓/唤潮/墨罚射线）与图鉴应对、存档 v2→v3 迁移、成长货币、瓶颈奖赏、动态难度、心流通道、双/三广告位、对象池、拖拽跟手、皮肤外接框、道具 4 层纵深队列与破损分档、水墨 61 笔骨骼绑定与飞散方向 |
 | `test/tt-smoke.js` | **53** | mock tt + canvas + touch：主界面/关卡/修炼/战斗/奇遇/结算/广告/复活/重试/通关/存档 |
 | `test/browser.e2e.js` | **125** | Chromium + CDP：全部界面截图（含图鉴、三外援、成长、无尽）、道具 4 层队列/补位/分档、分割线像素对比、三皮肤数值一致、击碎顿帧、双倍火力、Mock 复活、窄屏、三套皮肤 GIF、7 张笔画标注图 + `glyph-bones.gif`、性能采样 |
 | `tools/measure-skins.js` | **45** | 3 皮肤 × 15 变体绘制外接框 = 规范 box |
 
-最近一次：`npm test` 通过（78 + 53 + 测量 45）；`npm run test:e2e` **125/125**；`npm run levels`（240 局/关）通过。
+最近一次：`npm test` 通过（83 + 53 + 测量 45）；`npm run test:e2e` **134/134**；`npm run levels`（240 局/关）通过。
 
 ## 截图
 

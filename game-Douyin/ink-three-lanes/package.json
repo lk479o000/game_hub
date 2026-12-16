@@ -16,6 +16,7 @@
     "table": "node tools/levels-table.js docs/difficulty-data.json docs/100关总表.md",
     "chart": "node tools/difficulty-chart.js docs/difficulty-data.json screenshots/100-level-curve.svg docs/difficulty-zero.json",
     "growth": "node tools/growth-curve.js docs/成长曲线.md screenshots/growth-curve.svg",
+    "bossab": "node tools/boss-ab.js 240 5-100 docs/boss-ab.json",
     "tune": "node tools/retune.js 1-100 240",
     "measure": "node tools/measure-skins.js",
     "composition": "node tools/composition.js"

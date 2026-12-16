@@ -163,6 +163,51 @@
       ctx.stroke();
       ctx.restore();
     }
+    // 章节 Boss 机制：战鼓光环 / 唤潮涨落 / 墨罚射线蓄力
+    if (m.boss && m.mech === 'aura') {
+      ctx.save();
+      ctx.globalAlpha = 0.26 + 0.12 * Math.sin(t * 4.2);
+      ctx.strokeStyle = '#e2b34a';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, box.w * 0.9 + Math.sin(t * 4.2) * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#e2b34a';
+      ctx.font = '600 10px ' + Draw.FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('战鼓', m.x, m.y - box.h * 0.72);
+      ctx.restore();
+    } else if (m.boss && m.mech === 'summon') {
+      ctx.save();
+      ctx.globalAlpha = 0.24 + 0.14 * Math.sin(t * 3.6);
+      ctx.strokeStyle = '#c33a2a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y + 6, box.w * 0.78 + Math.sin(t * 3.6) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#e2b34a';
+      ctx.font = '600 10px ' + Draw.FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('唤潮', m.x, m.y - box.h * 0.72);
+      ctx.restore();
+    } else if (m.boss && m.mech === 'beam' && m.beamCharge > 0) {
+      ctx.save();
+      var warn = Math.min(1, m.beamCharge / 0.9);
+      ctx.globalAlpha = 0.35 + 0.45 * (1 - warn);
+      ctx.strokeStyle = '#c33a2a';
+      ctx.lineWidth = 2 + 3 * (1 - warn);
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(m.aimX, m.y + m.r);
+      ctx.lineTo(m.aimX, 800);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
   }
 
   /** 三列分割：两侧道淡墨底纹 + 竖线刻度，让左右道具道与中路一眼可分 */
@@ -646,16 +691,17 @@
       ctx.font = '500 9px ' + Draw.FONT;
       ctx.fillText(clip(m.intro, 21), r.x + 12, r.y + 54);
       ctx.fillStyle = 'rgba(244,231,207,0.5)';
-      ctx.fillText(clip('外形：' + m.shape, 23), r.x + 12, r.y + 70);
+      ctx.font = '500 9px ' + Draw.FONT;
+      ctx.fillText(clip(m.mech ? '机制：' + m.mech + ' · ' + m.mechDesc : '外形：' + m.shape, 24), r.x + 12, r.y + 70);
       ctx.fillStyle = 'rgba(226,179,74,0.8)';
-      ctx.fillText(clip('克制：' + m.counter, 23), r.x + 12, r.y + 86);
+      ctx.fillText(clip(m.mech ? '应对：' + m.mechCounter : '克制：' + m.counter, 24), r.x + 12, r.y + 86);
       ctx.restore();
     }
 
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(244,231,207,0.42)';
     ctx.font = '500 10px ' + Draw.FONT;
-    ctx.fillText('图鉴随关卡推进自动解锁阅读 · 13 种含常规 Boss 与 6 个章节 Boss', 240, 826);
+    ctx.fillText('图鉴随关卡推进自动解锁阅读 · ' + list.length + ' 种含常规 Boss 与 20 个章节 Boss', 240, 826);
     ctx.restore();
   }
 

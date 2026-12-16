@@ -270,6 +270,18 @@
       this.text(240, 470, '清墨 · 清屏 ' + (ev.killed || 0), '#ffd66e', 22, 1.25);
     } else if (ev.type === 'bolt') {
       this.text(240, 360, '雷罚 ' + ev.dmg + ' × ' + (ev.hit || 0), '#cfe6ff', 18, 1.2);
+    } else if (ev.type === 'bossSummon') {
+      this.ring(ev.x, ev.y, '#8f2f26', 78, 0.55);
+      this.text(ev.x, ev.y - 46, '唤潮 · 召来 ' + ev.n, '#e2b34a', 15, 1.2);
+    } else if (ev.type === 'bossAim') {
+      this.bossAim = { x: ev.x, y: ev.y, aimX: ev.aimX, t: ev.warn || 0.9, max: ev.warn || 0.9 };
+      this.text(ev.aimX, ev.y + 30, '墨罚射线', '#c33a2a', 14, Math.min(1, ev.warn || 0.9));
+    } else if (ev.type === 'bossBeam') {
+      this.bossAim = null;
+      this.ring(ev.x, 800, '#c33a2a', 64, 0.5);
+      this.burst(ev.x, 796, '#c33a2a', 10, 150);
+    } else if (ev.type === 'suppress' && ev.beam) {
+      this.text(ev.x, 700, ev.seal ? '封印 · 无法开火' : '压制', '#c33a2a', 18, 0.9);
     }
   };
 

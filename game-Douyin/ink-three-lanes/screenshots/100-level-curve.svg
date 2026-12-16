@@ -53,148 +53,148 @@
 <line x1="62" y1="56" x2="930" y2="56" stroke="#2b2722" opacity="0.12"/>
 <text x="52" y="60" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">100%</text>
 <polyline points="66.3,92.5 75.0,85.5 83.7,70.5 92.4,56.0 101.1,56.0 109.7,122.0 118.4,100.0 127.1,144.0 135.8,85.5 144.5,114.5 153.1,173.5 161.8,210.0 170.5,232.0 179.2,224.5 187.9,129.5 196.5,283.5 205.2,290.5 213.9,268.5 222.6,312.5 231.3,312.5 239.9,430.0 248.6,459.5 257.3,452.0 266.0,430.0 274.7,415.5 283.3,488.5 292.0,466.5 300.7,496.0 309.4,488.5 318.1,444.5 326.7,496.0 335.4,496.0 344.1,496.0 352.8,481.5 361.5,481.5 370.1,488.5 378.8,488.5 387.5,496.0 396.2,488.5 404.9,488.5 413.5,496.0 422.2,496.0 430.9,496.0 439.6,496.0 448.3,488.5 456.9,496.0 465.6,496.0 474.3,496.0 483.0,496.0 491.7,496.0 500.3,496.0 509.0,496.0 517.7,496.0 526.4,496.0 535.1,496.0 543.7,496.0 552.4,496.0 561.1,496.0 569.8,496.0 578.5,496.0 587.1,496.0 595.8,496.0 604.5,496.0 613.2,496.0 621.9,496.0 630.5,496.0 639.2,496.0 647.9,496.0 656.6,496.0 665.3,496.0 673.9,496.0 682.6,496.0 691.3,496.0 700.0,496.0 708.7,496.0 717.3,496.0 726.0,496.0 734.7,496.0 743.4,496.0 752.1,496.0 760.7,496.0 769.4,496.0 778.1,496.0 786.8,496.0 795.5,496.0 804.1,496.0 812.8,496.0 821.5,496.0 830.2,496.0 838.9,496.0 847.5,496.0 856.2,496.0 864.9,496.0 873.6,496.0 882.3,496.0 890.9,496.0 899.6,496.0 908.3,496.0 917.0,496.0 925.7,496.0" fill="none" stroke="#2f5f8f" stroke-width="2" opacity="0.85"/>
-<polyline points="66.3,74.5 75.0,67.0 83.7,63.5 92.4,57.8 101.1,57.8 109.7,103.5 118.4,90.8 127.1,85.5 135.8,87.2 144.5,83.3 153.1,116.3 161.8,123.8 170.5,112.8 179.2,120.2 187.9,111.0 196.5,164.2 205.2,169.5 213.9,158.5 222.6,158.5 231.3,156.8 239.9,230.2 248.6,228.5 257.3,222.8 266.0,226.3 274.7,217.5 283.3,303.3 292.0,298.0 300.7,296.2 309.4,289.2 318.1,283.5 326.7,332.8 335.4,323.5 344.1,312.5 352.8,309.0 361.5,301.5 370.1,336.7 378.8,334.5 387.5,329.2 396.2,320.0 404.9,310.8 413.5,334.5 422.2,332.8 430.9,323.5 439.6,318.2 448.3,310.8 456.9,347.3 465.6,347.3 474.3,331.0 483.0,334.5 491.7,320.0 500.3,343.8 509.0,347.3 517.7,334.5 526.4,331.0 535.1,323.5 543.7,362.2 552.4,351.2 561.1,349.5 569.8,354.8 578.5,340.2 587.1,349.5 595.8,347.3 604.5,340.2 613.2,347.3 621.9,340.2 630.5,351.2 639.2,349.5 647.9,351.2 656.6,340.2 665.3,342.0 673.9,364.0 682.6,354.8 691.3,354.8 700.0,347.3 708.7,345.5 717.3,356.5 726.0,375.0 734.7,358.3 743.4,362.2 752.1,355.2 760.7,364.0 769.4,360.5 778.1,367.5 786.8,369.7 795.5,356.5 804.1,365.8 812.8,376.8 821.5,360.5 830.2,362.2 838.9,351.2 847.5,378.5 856.2,365.8 864.9,371.5 873.6,368.4 882.3,358.3 890.9,375.0 899.6,376.8 908.3,358.3 917.0,362.2 925.7,360.5" fill="none" stroke="#2b2722" stroke-width="2.2"/>
+<polyline points="66.3,74.5 75.0,67.0 83.7,63.5 92.4,57.8 101.1,64.8 109.7,103.5 118.4,90.8 127.1,85.5 135.8,87.2 144.5,78.0 153.1,116.3 161.8,123.8 170.5,112.8 179.2,120.2 187.9,120.2 196.5,164.2 205.2,169.5 213.9,158.5 222.6,158.5 231.3,153.2 239.9,230.2 248.6,228.5 257.3,222.8 266.0,226.3 274.7,219.2 283.3,303.3 292.0,298.0 300.7,296.2 309.4,289.2 318.1,280.4 326.7,332.8 335.4,323.5 344.1,312.5 352.8,309.0 361.5,303.3 370.1,336.7 378.8,334.5 387.5,329.2 396.2,320.0 404.9,325.3 413.5,334.5 422.2,332.8 430.9,323.5 439.6,318.2 448.3,312.5 456.9,347.3 465.6,347.3 474.3,331.0 483.0,334.5 491.7,325.3 500.3,343.8 509.0,347.3 517.7,334.5 526.4,331.0 535.1,329.2 543.7,362.2 552.4,351.2 561.1,349.5 569.8,354.8 578.5,345.5 587.1,349.5 595.8,347.3 604.5,340.2 613.2,347.3 621.9,321.8 630.5,351.2 639.2,349.5 647.9,351.2 656.6,340.2 665.3,329.2 673.9,364.0 682.6,354.8 691.3,354.8 700.0,347.3 708.7,353.0 717.3,356.5 726.0,375.0 734.7,358.3 743.4,362.2 752.1,351.2 760.7,364.0 769.4,360.5 778.1,367.5 786.8,369.7 795.5,369.7 804.1,365.8 812.8,376.8 821.5,360.5 830.2,362.2 838.9,365.8 847.5,378.5 856.2,365.8 864.9,371.5 873.6,368.4 882.3,365.8 890.9,375.0 899.6,376.8 908.3,358.3 917.0,362.2 925.7,351.2" fill="none" stroke="#2b2722" stroke-width="2.2"/>
 <circle cx="66.34" cy="74.48000000000002" r="2.4" fill="#2b2722"/>
 <circle cx="75.02" cy="67.00000000000001" r="2.4" fill="#2b2722"/>
 <circle cx="83.7" cy="63.480000000000004" r="2.4" fill="#2b2722"/>
 <circle cx="92.38" cy="57.760000000000005" r="2.4" fill="#2b2722"/>
-<path d="M101.06 50.760000000000005 L108.06 57.760000000000005 L101.06 64.76 L94.06 57.760000000000005 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="101.06" y="46.760000000000005" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">100</text>
+<path d="M101.06 57.80000000000001 L108.06 64.80000000000001 L101.06 71.80000000000001 L94.06 64.80000000000001 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="101.06" y="53.80000000000001" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">98</text>
 <circle cx="109.74000000000001" cy="103.52" r="2.4" fill="#2b2722"/>
 <circle cx="118.42" cy="90.75999999999999" r="2.4" fill="#2b2722"/>
 <circle cx="127.1" cy="85.47999999999998" r="2.4" fill="#2b2722"/>
 <circle cx="135.78" cy="87.23999999999998" r="2.4" fill="#2b2722"/>
-<path d="M144.46 76.28000000000003 L151.46 83.28000000000003 L144.46 90.28000000000003 L137.46 83.28000000000003 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="144.46" y="72.28000000000003" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">94</text>
+<path d="M144.46 71.00000000000003 L151.46 78.00000000000003 L144.46 85.00000000000003 L137.46 78.00000000000003 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="144.46" y="67.00000000000003" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">95</text>
 <circle cx="153.14" cy="116.28" r="2.4" fill="#2b2722"/>
 <circle cx="161.82" cy="123.76" r="2.4" fill="#2b2722"/>
 <circle cx="170.5" cy="112.76" r="2.4" fill="#2b2722"/>
 <circle cx="179.18" cy="120.24000000000001" r="2.4" fill="#2b2722"/>
-<path d="M187.85999999999999 104 L194.85999999999999 111 L187.85999999999999 118 L180.85999999999999 111 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="187.85999999999999" y="100" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">88</text>
+<path d="M187.85999999999999 113.24000000000001 L194.85999999999999 120.24000000000001 L187.85999999999999 127.24000000000001 L180.85999999999999 120.24000000000001 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="187.85999999999999" y="109.24000000000001" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">85</text>
 <circle cx="196.54" cy="164.24" r="2.4" fill="#2b2722"/>
 <circle cx="205.22" cy="169.52" r="2.4" fill="#2b2722"/>
 <circle cx="213.89999999999998" cy="158.51999999999998" r="2.4" fill="#2b2722"/>
 <circle cx="222.57999999999998" cy="158.51999999999998" r="2.4" fill="#2b2722"/>
-<path d="M231.26000000000002 149.76 L238.26000000000002 156.76 L231.26000000000002 163.76 L224.26000000000002 156.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="231.26000000000002" y="145.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">77</text>
+<path d="M231.26000000000002 146.24 L238.26000000000002 153.24 L231.26000000000002 160.24 L224.26000000000002 153.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="231.26000000000002" y="142.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">78</text>
 <circle cx="239.94" cy="230.24" r="2.4" fill="#2b2722"/>
 <circle cx="248.62" cy="228.48000000000002" r="2.4" fill="#2b2722"/>
 <circle cx="257.3" cy="222.76" r="2.4" fill="#2b2722"/>
 <circle cx="265.98" cy="226.28" r="2.4" fill="#2b2722"/>
-<path d="M274.65999999999997 210.48 L281.65999999999997 217.48 L274.65999999999997 224.48 L267.65999999999997 217.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="274.65999999999997" y="206.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">63</text>
+<path d="M274.65999999999997 212.24 L281.65999999999997 219.24 L274.65999999999997 226.24 L267.65999999999997 219.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="274.65999999999997" y="208.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">63</text>
 <circle cx="283.34000000000003" cy="303.28000000000003" r="2.4" fill="#2b2722"/>
 <circle cx="292.02" cy="298" r="2.4" fill="#2b2722"/>
 <circle cx="300.70000000000005" cy="296.24" r="2.4" fill="#2b2722"/>
 <circle cx="309.38" cy="289.20000000000005" r="2.4" fill="#2b2722"/>
-<path d="M318.06 276.48 L325.06 283.48 L318.06 290.48 L311.06 283.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="318.06" y="272.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">48</text>
+<path d="M318.06 273.4 L325.06 280.4 L318.06 287.4 L311.06 280.4 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="318.06" y="269.4" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">49</text>
 <circle cx="326.74" cy="332.76" r="2.4" fill="#2b2722"/>
 <circle cx="335.42" cy="323.52" r="2.4" fill="#2b2722"/>
 <circle cx="344.1" cy="312.52" r="2.4" fill="#2b2722"/>
 <circle cx="352.78000000000003" cy="309" r="2.4" fill="#2b2722"/>
-<path d="M361.46 294.52 L368.46 301.52 L361.46 308.52 L354.46 301.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="361.46" y="290.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">44</text>
+<path d="M361.46 296.28000000000003 L368.46 303.28000000000003 L361.46 310.28000000000003 L354.46 303.28000000000003 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="361.46" y="292.28000000000003" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">44</text>
 <circle cx="370.14" cy="336.72" r="2.4" fill="#2b2722"/>
 <circle cx="378.82" cy="334.52" r="2.4" fill="#2b2722"/>
 <circle cx="387.5" cy="329.24" r="2.4" fill="#2b2722"/>
 <circle cx="396.18" cy="320" r="2.4" fill="#2b2722"/>
-<path d="M404.86 303.76 L411.86 310.76 L404.86 317.76 L397.86 310.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="404.86" y="299.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">42</text>
+<path d="M404.86 318.28 L411.86 325.28 L404.86 332.28 L397.86 325.28 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="404.86" y="314.28" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">39</text>
 <circle cx="413.54" cy="334.52" r="2.4" fill="#2b2722"/>
 <circle cx="422.21999999999997" cy="332.76" r="2.4" fill="#2b2722"/>
 <circle cx="430.9" cy="323.52" r="2.4" fill="#2b2722"/>
 <circle cx="439.58" cy="318.24" r="2.4" fill="#2b2722"/>
-<path d="M448.26 303.76 L455.26 310.76 L448.26 317.76 L441.26 310.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="448.26" y="299.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">42</text>
+<path d="M448.26 305.52 L455.26 312.52 L448.26 319.52 L441.26 312.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="448.26" y="301.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">42</text>
 <circle cx="456.94" cy="347.28" r="2.4" fill="#2b2722"/>
 <circle cx="465.62" cy="347.28" r="2.4" fill="#2b2722"/>
 <circle cx="474.29999999999995" cy="331" r="2.4" fill="#2b2722"/>
 <circle cx="482.97999999999996" cy="334.52" r="2.4" fill="#2b2722"/>
-<path d="M491.65999999999997 313 L498.65999999999997 320 L491.65999999999997 327 L484.65999999999997 320 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="491.65999999999997" y="309" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">40</text>
+<path d="M491.65999999999997 318.28 L498.65999999999997 325.28 L491.65999999999997 332.28 L484.65999999999997 325.28 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="491.65999999999997" y="314.28" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">39</text>
 <circle cx="500.34000000000003" cy="343.76" r="2.4" fill="#2b2722"/>
 <circle cx="509.02000000000004" cy="347.28" r="2.4" fill="#2b2722"/>
 <circle cx="517.7" cy="334.52" r="2.4" fill="#2b2722"/>
 <circle cx="526.3800000000001" cy="331" r="2.4" fill="#2b2722"/>
-<path d="M535.0600000000001 316.52 L542.0600000000001 323.52 L535.0600000000001 330.52 L528.0600000000001 323.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="535.0600000000001" y="312.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">39</text>
+<path d="M535.0600000000001 322.24 L542.0600000000001 329.24 L535.0600000000001 336.24 L528.0600000000001 329.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="535.0600000000001" y="318.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">38</text>
 <circle cx="543.74" cy="362.23999999999995" r="2.4" fill="#2b2722"/>
 <circle cx="552.42" cy="351.24" r="2.4" fill="#2b2722"/>
 <circle cx="561.0999999999999" cy="349.48" r="2.4" fill="#2b2722"/>
 <circle cx="569.78" cy="354.76000000000005" r="2.4" fill="#2b2722"/>
-<path d="M578.4599999999999 333.24 L585.4599999999999 340.24 L578.4599999999999 347.24 L571.4599999999999 340.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="578.4599999999999" y="329.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<path d="M578.4599999999999 338.52 L585.4599999999999 345.52 L578.4599999999999 352.52 L571.4599999999999 345.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="578.4599999999999" y="334.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">34</text>
 <circle cx="587.14" cy="349.48" r="2.4" fill="#2b2722"/>
 <circle cx="595.8199999999999" cy="347.28" r="2.4" fill="#2b2722"/>
 <circle cx="604.5" cy="340.24" r="2.4" fill="#2b2722"/>
 <circle cx="613.1800000000001" cy="347.28" r="2.4" fill="#2b2722"/>
-<path d="M621.86 333.24 L628.86 340.24 L621.86 347.24 L614.86 340.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="621.86" y="329.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<path d="M621.86 314.76 L628.86 321.76 L621.86 328.76 L614.86 321.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="621.86" y="310.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">40</text>
 <circle cx="630.5400000000001" cy="351.24" r="2.4" fill="#2b2722"/>
 <circle cx="639.22" cy="349.48" r="2.4" fill="#2b2722"/>
 <circle cx="647.9000000000001" cy="351.24" r="2.4" fill="#2b2722"/>
 <circle cx="656.58" cy="340.24" r="2.4" fill="#2b2722"/>
-<path d="M665.26 335 L672.26 342 L665.26 349 L658.26 342 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="665.26" y="331" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<path d="M665.26 322.24 L672.26 329.24 L665.26 336.24 L658.26 329.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="665.26" y="318.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">38</text>
 <circle cx="673.9399999999999" cy="364" r="2.4" fill="#2b2722"/>
 <circle cx="682.62" cy="354.76000000000005" r="2.4" fill="#2b2722"/>
 <circle cx="691.3" cy="354.76000000000005" r="2.4" fill="#2b2722"/>
 <circle cx="699.98" cy="347.28" r="2.4" fill="#2b2722"/>
-<path d="M708.66 338.52 L715.66 345.52 L708.66 352.52 L701.66 345.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="708.66" y="334.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">34</text>
+<path d="M708.66 346 L715.66 353 L708.66 360 L701.66 353 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="708.66" y="342" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">33</text>
 <circle cx="717.34" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
 <circle cx="726.02" cy="375" r="2.4" fill="#2b2722"/>
 <circle cx="734.7" cy="358.28000000000003" r="2.4" fill="#2b2722"/>
 <circle cx="743.38" cy="362.23999999999995" r="2.4" fill="#2b2722"/>
-<path d="M752.0600000000001 348.2 L759.0600000000001 355.2 L752.0600000000001 362.2 L745.0600000000001 355.2 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="752.0600000000001" y="344.2" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">32</text>
+<path d="M752.0600000000001 344.24 L759.0600000000001 351.24 L752.0600000000001 358.24 L745.0600000000001 351.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="752.0600000000001" y="340.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">33</text>
 <circle cx="760.74" cy="364" r="2.4" fill="#2b2722"/>
 <circle cx="769.42" cy="360.47999999999996" r="2.4" fill="#2b2722"/>
 <circle cx="778.0999999999999" cy="367.52" r="2.4" fill="#2b2722"/>
 <circle cx="786.78" cy="369.72" r="2.4" fill="#2b2722"/>
-<path d="M795.4599999999999 349.52000000000004 L802.4599999999999 356.52000000000004 L795.4599999999999 363.52000000000004 L788.4599999999999 356.52000000000004 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="795.4599999999999" y="345.52000000000004" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">32</text>
+<path d="M795.4599999999999 362.72 L802.4599999999999 369.72 L795.4599999999999 376.72 L788.4599999999999 369.72 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="795.4599999999999" y="358.72" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">29</text>
 <circle cx="804.14" cy="365.76" r="2.4" fill="#2b2722"/>
 <circle cx="812.8199999999999" cy="376.76" r="2.4" fill="#2b2722"/>
 <circle cx="821.5" cy="360.47999999999996" r="2.4" fill="#2b2722"/>
 <circle cx="830.1800000000001" cy="362.23999999999995" r="2.4" fill="#2b2722"/>
-<path d="M838.86 344.24 L845.86 351.24 L838.86 358.24 L831.86 351.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="838.86" y="340.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">33</text>
+<path d="M838.86 358.76 L845.86 365.76 L838.86 372.76 L831.86 365.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="838.86" y="354.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">30</text>
 <circle cx="847.5400000000001" cy="378.52" r="2.4" fill="#2b2722"/>
 <circle cx="856.22" cy="365.76" r="2.4" fill="#2b2722"/>
 <circle cx="864.9000000000001" cy="371.48" r="2.4" fill="#2b2722"/>
 <circle cx="873.58" cy="368.4" r="2.4" fill="#2b2722"/>
-<path d="M882.26 351.28000000000003 L889.26 358.28000000000003 L882.26 365.28000000000003 L875.26 358.28000000000003 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="882.26" y="347.28000000000003" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">31</text>
+<path d="M882.26 358.76 L889.26 365.76 L882.26 372.76 L875.26 365.76 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="882.26" y="354.76" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">30</text>
 <circle cx="890.9399999999999" cy="375" r="2.4" fill="#2b2722"/>
 <circle cx="899.62" cy="376.76" r="2.4" fill="#2b2722"/>
 <circle cx="908.3" cy="358.28000000000003" r="2.4" fill="#2b2722"/>
 <circle cx="916.98" cy="362.23999999999995" r="2.4" fill="#2b2722"/>
-<path d="M925.66 353.47999999999996 L932.66 360.47999999999996 L925.66 367.47999999999996 L918.66 360.47999999999996 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
-<text x="925.66" y="349.47999999999996" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">31</text>
+<path d="M925.66 344.24 L932.66 351.24 L925.66 358.24 L918.66 351.24 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="925.66" y="340.24" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">33</text>
 <text x="946" y="68" font-family="serif" font-size="12" fill="#2b2722">20 个瓶颈关（Boss）</text>
-<text x="946" y="86" font-family="serif" font-size="9" fill="#6b6257">L5 山魈祭坛 100%</text>
-<text x="946" y="101" font-family="serif" font-size="9" fill="#6b6257">L10 尸将殿 94%</text>
-<text x="946" y="116" font-family="serif" font-size="9" fill="#6b6257">L15 火魈王座 88%</text>
-<text x="946" y="131" font-family="serif" font-size="9" fill="#6b6257">L20 鬼母池 77%</text>
+<text x="946" y="86" font-family="serif" font-size="9" fill="#6b6257">L5 山魈祭坛 98%</text>
+<text x="946" y="101" font-family="serif" font-size="9" fill="#6b6257">L10 尸将殿 95%</text>
+<text x="946" y="116" font-family="serif" font-size="9" fill="#6b6257">L15 火魈王座 85%</text>
+<text x="946" y="131" font-family="serif" font-size="9" fill="#6b6257">L20 鬼母池 78%</text>
 <text x="946" y="146" font-family="serif" font-size="9" fill="#6b6257">L25 天将台 63%</text>
-<text x="946" y="161" font-family="serif" font-size="9" fill="#6b6257">L30 天魔碑 48%</text>
+<text x="946" y="161" font-family="serif" font-size="9" fill="#6b6257">L30 天魔碑 49%</text>
 <text x="946" y="176" font-family="serif" font-size="9" fill="#6b6257">L35 狐火娘娘祠 44%</text>
-<text x="946" y="191" font-family="serif" font-size="9" fill="#6b6257">L40 铁脊山君台 42%</text>
+<text x="946" y="191" font-family="serif" font-size="9" fill="#6b6257">L40 铁脊山君台 39%</text>
 <text x="946" y="206" font-family="serif" font-size="9" fill="#6b6257">L45 药尸翁庐 42%</text>
-<text x="946" y="221" font-family="serif" font-size="9" fill="#6b6257">L50 霜狱判官台 40%</text>
-<text x="1042" y="86" font-family="serif" font-size="9" fill="#6b6257">L55 箭楼都尉台 39%</text>
-<text x="1042" y="101" font-family="serif" font-size="9" fill="#6b6257">L60 双生魈母窟 35%</text>
-<text x="1042" y="116" font-family="serif" font-size="9" fill="#6b6257">L65 玄甲狱主台 35%</text>
-<text x="1042" y="131" font-family="serif" font-size="9" fill="#6b6257">L70 裂骨母巢 35%</text>
-<text x="1042" y="146" font-family="serif" font-size="9" fill="#6b6257">L75 混编都统台 34%</text>
-<text x="1042" y="161" font-family="serif" font-size="9" fill="#6b6257">L80 六合魈王台 32%</text>
-<text x="1042" y="176" font-family="serif" font-size="9" fill="#6b6257">L85 天罚判官阶 32%</text>
-<text x="1042" y="191" font-family="serif" font-size="9" fill="#6b6257">L90 万骨佛龛 33%</text>
-<text x="1042" y="206" font-family="serif" font-size="9" fill="#6b6257">L95 终末笔冢 31%</text>
-<text x="1042" y="221" font-family="serif" font-size="9" fill="#6b6257">L100 无字天碑 31%</text>
+<text x="946" y="221" font-family="serif" font-size="9" fill="#6b6257">L50 霜狱判官台 39%</text>
+<text x="1042" y="86" font-family="serif" font-size="9" fill="#6b6257">L55 箭楼都尉台 38%</text>
+<text x="1042" y="101" font-family="serif" font-size="9" fill="#6b6257">L60 双生魈母窟 34%</text>
+<text x="1042" y="116" font-family="serif" font-size="9" fill="#6b6257">L65 玄甲狱主台 40%</text>
+<text x="1042" y="131" font-family="serif" font-size="9" fill="#6b6257">L70 裂骨母巢 38%</text>
+<text x="1042" y="146" font-family="serif" font-size="9" fill="#6b6257">L75 混编都统台 33%</text>
+<text x="1042" y="161" font-family="serif" font-size="9" fill="#6b6257">L80 六合魈王台 33%</text>
+<text x="1042" y="176" font-family="serif" font-size="9" fill="#6b6257">L85 天罚判官阶 29%</text>
+<text x="1042" y="191" font-family="serif" font-size="9" fill="#6b6257">L90 万骨佛龛 30%</text>
+<text x="1042" y="206" font-family="serif" font-size="9" fill="#6b6257">L95 终末笔冢 30%</text>
+<text x="1042" y="221" font-family="serif" font-size="9" fill="#6b6257">L100 无字天碑 33%</text>
 <text x="946" y="256" font-family="serif" font-size="10" fill="#2b2722">最高 L4 99.6%</text>
 <text x="946" y="272" font-family="serif" font-size="10" fill="#2b2722">最低 L91 26.7%</text>
 <text x="946" y="294" font-family="serif" font-size="10" fill="#2f5f8f">裸装最低 L28 0.0%</text>
