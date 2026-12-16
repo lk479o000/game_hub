@@ -1,12 +1,14 @@
 /**
  * 战斗模拟（纯规则，不碰 canvas）。
  *
- * 核心机制：
- * 1) 墨相消：红墨与黑墨相遇，按每秒 inkDrainRate 互相溶掉对方的墨；墨尽即散。
- * 2) 兵种克制：枪→骑→盾→弓→枪，克制方伤害 ×1.65、被克方 ×0.62。
- * 3) 据点：站在据点圈内积累占领进度；占领后按类型给全军加成，同类型只取最高。
- * 4) 基地：兵冲到敌方城门会把整份墨灌进去造成伤害，城门塔同时放箭。
- * 5) 公平：双方同一套经济、卡池、升阶时钟；AI 只强在决策，不吃数值。
+ * 本轮规则重做：
+ * 1) 没有双方上下主城，地图中间的具名城池才是目标；2~5 个势力同场。
+ * 2) 每张地图开局可占的城池固定（startPool），具体分到哪几座随机。
+ * 3) 己方城池按属性定时产兵，兵绕城游走；敌人进观察范围才追、进攻击范围才打。
+ * 4) 无主城池靠「送兵进去」填人口，填满归己方；己方城池继续填人口可升级。
+ * 5) 城池层级 a/b/c/d = 最高可升 0/1/2/3 次，层级决定出兵效率与驻兵上限。
+ * 6) 兵可圈选后下令移动；靠近敌城或敌兵按克制逻辑开打。
+ * 7) 卡牌分 I/II/III 级；塔卡建在己方城池，兵卡在己方城池生成，法术全局/点选生效。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -22,6 +24,7 @@
   var WORLD = Config.WORLD;
   var CLASSES = Config.CLASSES;
   var CARDS = Config.CARDS;
+  var CITY_TYPES = Config.CITY_TYPES;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function dist2(ax, ay, bx, by) {
@@ -30,135 +33,151 @@
   }
   function dist(ax, ay, bx, by) { return Math.sqrt(dist2(ax, ay, bx, by)); }
 
-  function other(side) { return side === 'blue' ? 'red' : 'blue'; }
-
   function Battle(opts) {
     opts = opts || {};
     var level = opts.level || Config.LEVELS[0];
     this.level = level;
     this.opts = opts;
-    this.rng = RngMod.create(opts.seed === undefined ? 'ink-siege' : opts.seed);
+    this.rng = RngMod.create(opts.seed === undefined ? 'ink-city' : opts.seed);
     this.t = 0;
-    this.duration = level.duration || RULE.duration;
+    this.duration = opts.duration || level.duration || RULE.duration;
     this.status = 'running';
     this.endReason = '';
+    this.place = 0;
+    this.ranking = [];
+    this.finalPhase = false;
+    this.players = clamp(level.players || opts.players || 2, 2, 5);
+    this.map = opts.map ? MapMod.create(opts.map) : MapMod.pick(this.players, this.rng);
+    this.cardLevels = opts.cardLevels || {};
     this.nextId = 1;
     this.units = [];
     this.towers = [];
-    this.zones = [];
     this.fx = [];
-    this.nodes = MapMod.create(level.map).map(function (n) {
+    this.cities = this.map.cities.map(function (c) {
+      var maxLevel = clamp(c.level || 0, 0, 3);
+      var maxHp = RULE.cityHp[maxLevel];
       return {
-        id: n.id, name: n.name, x: n.x, y: n.y,
-        nx: n.x / WORLD.w, ny: n.y / WORLD.h,
-        type: n.type, buff: n.buff,
-        owner: 'neutral', cap: 0, capSide: null,
-        pulse: 0, towerCd: 0
+        id: c.id, name: c.name, x: c.x, y: c.y, nx: c.nx, ny: c.ny,
+        type: c.type, maxLevel: maxLevel, tier: 0,
+        owner: -1, pop: 0, popSide: -1,
+        hp: maxHp, maxHp: maxHp,
+        spawnT: this.rng.range(1.5, 3.5),
+        atkCd: 0.8, trainT: 0, trainMul: 0, pulse: 0, hits: 0
       };
-    });
-    this.sides = {
-      blue: this.makeSide('blue'),
-      red: this.makeSide('red')
+    }, this);
+    this.factions = [];
+    for (var i = 0; i < this.players; i++) this.factions.push(this.makeFaction(i));
+    this.stats = {
+      deploys: 0, annihilated: 0, captures: 0, upgrades: 0,
+      absorbs: 0, skills: 0, broken: 0, orders: 0
     };
-    this.ai = opts.ai === false ? null : AiMod.create(this, 'red', level.aiSkill || 1);
-    this.blueAi = opts.blueAi ? AiMod.create(this, 'blue', opts.blueAi) : null;
-    this.stats = { deploys: 0, annihilated: 0, captures: 0, skills: 0, combos: 0, summons: 0 };
-    this.finalPhase = false;
-    this.recomputeBuffs();
-    if (opts.garrison !== false) this.spawnGarrisons();
-    this.pushFx({ t: 'start', level: level.id });
-  }
-
-  /** 中立据点守军：不进则不占，攻城前必须先打掉守军。 */
-  Battle.prototype.spawnGarrisons = function () {
-    var clsFor = {
-      attack: 'spear', defense: 'shield', resource: 'spear',
-      speed: 'cav', archery: 'bow', medic: 'shield', central: 'shield'
-    };
-    var baseInk = 2.4 + (this.level.aiSkill || 1) * 0.3;
-    for (var i = 0; i < this.nodes.length; i++) {
-      var n = this.nodes[i];
-      var count = n.type === 'central' ? 4 : (n.type === 'archery' ? 3 : 2);
-      var cls = clsFor[n.type] || 'spear';
-      for (var k = 0; k < count; k++) {
-        var ang = (k / count) * Math.PI * 2;
-        var proto = CLASSES[cls];
-        this.units.push({
-          id: this.nextId++,
-          side: 'neutral',
-          cls: cls,
-          ink: baseInk * (n.type === 'central' ? 1.35 : 1),
-          maxInk: baseInk * (n.type === 'central' ? 1.35 : 1),
-          x: n.x + Math.cos(ang) * 22,
-          y: n.y + Math.sin(ang) * 22,
-          tx: n.x, ty: n.y,
-          phase: 'guard',
-          static: true,
-          target: null,
-          speed: 0,
-          range: proto.range,
-          engaged: false,
-          flash: 0,
-          bob: this.rng.range(0, 6.28),
-          born: 0,
-          wet: 0, slow: 0, slowMul: 0, defT: 0, defMul: 0, speedT: 0, speedMul: 1
-        });
+    this.assignStarts();
+    this.spawnOpening();
+    this.recount();
+    this.ais = [];
+    if (opts.ai !== false) {
+      var skill = level.aiSkill || 1;
+      for (var f = 1; f < this.players; f++) {
+        this.ais.push(AiMod.create(this, f, skill));
       }
     }
-  };
+    this.recomputeBuffs();
+    this.pushFx({ t: 'start', level: level.id, players: this.players, map: this.map.name });
+  }
 
-  /** 双方同卡池：玩家自带卡组，AI 从同一池子组 8 张（至少 3 张兵卡），无任何特权。 */
-  Battle.prototype.makeDeck = function (id) {
-    var wanted = id === 'blue' ? this.opts.blueDeck : this.opts.redDeck;
-    if (Config.validateDeck(wanted)) return wanted.slice();
-    if (id === 'blue') return Config.DEFAULT_DECK.slice();
-    // AI 组牌：4 兵 + 2 塔 + 2 技；4 级起会带上墨雨/火计的连招（只是选牌思路，不是数值特权）
-    var self = this;
-    var units = this.rng.shuffle(Config.cardsOfCat('unit')).slice(0, 4);
-    var towers = this.rng.shuffle(Config.cardsOfCat('tower')).slice(0, 2);
-    var skills = (this.level.aiSkill || 1) >= 4
-      ? ['ink_rain', 'fire_oil']
-      : this.rng.shuffle(Config.cardsOfCat('skill')).slice(0, 2);
-    var deck = units.concat(towers, skills);
-    void self;
-    if (!Config.validateDeck(deck)) return Config.DEFAULT_DECK.slice();
-    return deck;
-  };
+  /* ---------------- 初始化 ---------------- */
 
-  Battle.prototype.makeSide = function (id) {
+  Battle.prototype.makeFaction = function (id) {
     var deck = this.makeDeck(id);
     var hand = deck.splice(0, RULE.handSize);
-    var core = id === 'blue' ? { x: WORLD.w * 0.5, y: WORLD.h - 64 } : { x: WORLD.w * 0.5, y: 64 };
-    var coreMax = this.level.coreHp || RULE.coreHp;
+    var name = id === 0 ? '我' : (Config.AI_NAMES[(id - 1) % Config.AI_NAMES.length]);
     return {
       id: id,
+      name: name,
+      short: Config.FACTION_NAMES[id] || String(id + 1),
+      color: Config.FACTION_COLORS[id] || '#1e1a17',
+      tint: Config.FACTION_TINTS[id] || '#4a443d',
       ink: RULE.startInk,
       inkRate: RULE.baseInk,
       maxInk: RULE.maxInk,
       hand: hand,
       deck: deck,
-      core: core,
-      coreHp: coreMax,
-      coreMax: coreMax,
-      coreCd: 0.9,
-      deployCd: 0,
       queue: [],
-      buffs: { atk: 1, def: 1, inkBonus: 0 },
-      nodeCount: 0,
-      captures: 0,
+      deployCd: 0,
+      buffs: { atk: 1, def: 1, speed: 1, inkBonus: 0, regen: 0 },
+      cityCount: 0,
+      popCount: 0,
+      unitCount: 0,
       kills: 0,
       losses: 0,
+      captures: 0,
       deployed: 0,
-      income: 0,
-      spent: 0
+      spent: 0,
+      alive: true,
+      place: 0
     };
+  };
+
+  /** 同一卡池：玩家用自己卡组，AI 从同一池子组 8 张，没有任何数值特权。 */
+  Battle.prototype.makeDeck = function (id) {
+    if (id === 0 && Config.validateDeck(this.opts.playerDeck)) return this.opts.playerDeck.slice();
+    var units = this.rng.shuffle(Config.cardsOfCat('unit')).slice(0, 4);
+    var towers = this.rng.shuffle(Config.cardsOfCat('tower')).slice(0, 2);
+    var skills = (this.level.aiSkill || 1) >= 4
+      ? ['rocket', 'conscript']
+      : this.rng.shuffle(Config.cardsOfCat('spell')).slice(0, 2);
+    var deck = units.concat(towers, skills);
+    if (!Config.validateDeck(deck)) return Config.DEFAULT_DECK.slice();
+    return deck;
+  };
+
+  /** 随机分配起始城池：池子固定，具体分到哪几座每局随机。 */
+  Battle.prototype.assignStarts = function () {
+    var self = this;
+    var pool = this.map.startPool.filter(function (id) {
+      for (var i = 0; i < self.cities.length; i++) if (self.cities[i].id === id) return true;
+      return false;
+    });
+    pool = this.rng.shuffle(pool);
+    var per = Math.min(RULE.startCities, Math.max(1, Math.floor(pool.length / this.players)));
+    for (var f = 0; f < this.factions.length; f++) {
+      for (var k = 0; k < per && pool.length; k++) {
+        var cid = pool.shift();
+        for (var i = 0; i < this.cities.length; i++) {
+          if (this.cities[i].id !== cid) continue;
+          this.cities[i].owner = f;
+          this.cities[i].hp = this.cities[i].maxHp;
+          this.cities[i].pop = 0;
+          this.cities[i].popSide = -1;
+          this.cities[i].tier = 0;
+        }
+      }
+    }
+    this.recount();
+  };
+
+  /** 开局每座起始城放 2 名守兵，另 1 名放在首城（刚好够去抢一座空城）。 */
+  Battle.prototype.spawnOpening = function () {
+    for (var f = 0; f < this.factions.length; f++) {
+      var mine = this.ownCities(f);
+      for (var i = 0; i < mine.length; i++) {
+        var n = i === 0 ? 2 : 1;
+        for (var k = 0; k < n; k++) {
+          this.spawnUnit(f, this.produceClass(mine[i]), mine[i], { state: 'patrol' });
+        }
+      }
+      // 首城多给 1 名，凑够 RULE.startUnits
+      if (mine.length) {
+        var extra = RULE.startUnits - (mine.length + 1);
+        for (var e = 0; e < extra; e++) this.spawnUnit(f, 'spear', mine[0], { state: 'patrol' });
+      }
+    }
   };
 
   Battle.prototype.pushFx = function (fx) {
     fx.id = this.nextId++;
     this.fx.push(fx);
-    if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
-    return fx;
+    if (this.fx.length > 260) this.fx.splice(0, this.fx.length - 260);
   };
 
   Battle.prototype.drainFx = function () {
@@ -167,304 +186,413 @@
     return out;
   };
 
-  Battle.prototype.rank = function () {
-    return Math.min(RULE.maxRank, 1 + Math.floor(this.t / RULE.rankSeconds));
+  /* ---------------- 查询 ---------------- */
+
+  Battle.prototype.player = function () { return this.factions[0]; };
+
+  Battle.prototype.cityById = function (id) {
+    for (var i = 0; i < this.cities.length; i++) if (this.cities[i].id === id) return this.cities[i];
+    return null;
   };
 
-  Battle.prototype.unitInkMul = function () {
-    return 1 + RULE.rankInk * (this.rank() - 1);
+  Battle.prototype.ownCities = function (fid) {
+    return this.cities.filter(function (c) { return c.owner === fid; });
   };
 
-  /** 同类型取最高：攻/守/粮/驿/医各取所有己方据点里的最大值，再各自生效。 */
+  Battle.prototype.produceClass = function (city) {
+    var t = CITY_TYPES[city.type];
+    return (t && t.produce) || 'spear';
+  };
+
+  Battle.prototype.nearestOwnCity = function (fid, x, y, maxDist) {
+    var best = null, bd = Infinity;
+    for (var i = 0; i < this.cities.length; i++) {
+      var c = this.cities[i];
+      if (c.owner !== fid) continue;
+      var d = dist(x, y, c.x, c.y);
+      if (d < bd) { bd = d; best = c; }
+    }
+    if (best && maxDist !== undefined && bd > maxDist) return null;
+    return best;
+  };
+
+  /** 城池管辖范围（96）内的己方单位数 = 驻兵。 */
+  Battle.prototype.garrisonOf = function (city) {
+    var n = 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead || u.faction !== city.owner) continue;
+      if (dist2(u.x, u.y, city.x, city.y) <= RULE.cityRuleRadius * RULE.cityRuleRadius) n++;
+    }
+    return n;
+  };
+
+  Battle.prototype.captureNeed = function (city) {
+    return RULE.neutralBase + city.maxLevel;
+  };
+
+  Battle.prototype.cardDef = function (cardId) {
+    return Config.cardTier(cardId, this.cardLevels[cardId] || 1);
+  };
+
+  Battle.prototype.handDefs = function (fid) {
+    var f = this.factions[fid];
+    if (!f) return [];
+    var out = [];
+    for (var i = 0; i < f.hand.length; i++) out.push(this.cardDef(f.hand[i]));
+    return out;
+  };
+
+  /* ---------------- 单位 ---------------- */
+
+  Battle.prototype.spawnUnit = function (fid, cls, city, opts) {
+    opts = opts || {};
+    var proto = CLASSES[cls] || CLASSES.spear;
+    var ang = this.rng.range(0, Math.PI * 2);
+    var cx = city ? city.x : WORLD.w * 0.5;
+    var cy = city ? city.y : WORLD.h * 0.5;
+    var r = city ? RULE.cityRadius * 0.6 + this.rng.range(4, 16) : 16;
+    var u = {
+      id: this.nextId++,
+      faction: fid,
+      cls: cls,
+      ink: proto.ink,
+      maxInk: proto.ink,
+      x: cx + Math.cos(ang) * r,
+      y: cy + Math.sin(ang) * r,
+      homeCity: city ? city.id : null,
+      state: opts.state || 'patrol',
+      orbitAng: ang,
+      orbitR: 26 + this.rng.range(0, 18),
+      orderX: cx, orderY: cy,
+      holdX: cx, holdY: cy,
+      targetKind: null,
+      targetId: null,
+      retarget: 0,
+      speed: proto.speed,
+      range: proto.range,
+      engaged: false,
+      flash: 0,
+      bob: this.rng.range(0, Math.PI * 2),
+      born: this.t,
+      boostT: 0,
+      boostMul: 1,
+      ordered: false,
+      fromCard: !!opts.fromCard
+    };
+    this.units.push(u);
+    return u;
+  };
+
+  Battle.prototype.buffsOf = function (fid) {
+    var f = this.factions[fid];
+    return f ? f.buffs : { atk: 1, def: 1, speed: 1, inkBonus: 0, regen: 0 };
+  };
+
+  /** 城池加成：攻/守/粮/驿/医各取已占同类最高值，中央大城额外三系小加成。 */
   Battle.prototype.recomputeBuffs = function () {
-    var self = this;
-    ['blue', 'red'].forEach(function (id) {
-      var side = self.sides[id];
-      var atk = 0, def = 0, ink = 0, speed = 0, regen = 0, count = 0;
-      for (var i = 0; i < self.nodes.length; i++) {
-        var n = self.nodes[i];
-        if (n.owner !== id) continue;
-        count++;
-        if (n.buff && n.buff.atk) atk = Math.max(atk, n.buff.atk);
-        if (n.buff && n.buff.def) def = Math.max(def, n.buff.def);
-        if (n.buff && n.buff.ink) ink = Math.max(ink, n.buff.ink);
-        if (n.buff && n.buff.speed) speed = Math.max(speed, n.buff.speed);
-        if (n.buff && n.buff.regen) regen = Math.max(regen, n.buff.regen);
+    for (var f = 0; f < this.factions.length; f++) {
+      var b = { atk: 1, def: 1, speed: 1, inkBonus: 0, regen: 0 };
+      for (var i = 0; i < this.cities.length; i++) {
+        var c = this.cities[i];
+        if (c.owner !== f) continue;
+        var t = c.tier;
+        if (c.type === 'attack') b.atk = Math.max(b.atk, 1 + 0.15 + 0.03 * t);
+        else if (c.type === 'defense') b.def = Math.max(b.def, 1 + 0.15 + 0.03 * t);
+        else if (c.type === 'resource') b.inkBonus = Math.max(b.inkBonus, 0.25 + 0.05 * t);
+        else if (c.type === 'speed') b.speed = Math.max(b.speed, 1 + 0.10 + 0.02 * t);
+        else if (c.type === 'medic') b.regen = Math.max(b.regen, 0.30 + 0.05 * t);
+        else if (c.type === 'central') {
+          b.atk = Math.max(b.atk, 1.12 + 0.02 * t);
+          b.def = Math.max(b.def, 1.12 + 0.02 * t);
+          b.inkBonus = Math.max(b.inkBonus, 0.22 + 0.02 * t);
+        }
       }
-      side.buffs = { atk: 1 + atk, def: 1 + def, inkBonus: ink, speed: 1 + speed, regen: regen, nodeCount: count };
-      side.inkRate = RULE.baseInk + ink;
-      side.nodeCount = count;
-    });
+      this.factions[f].buffs = b;
+    }
+  };
+
+  Battle.prototype.recount = function () {
+    for (var f = 0; f < this.factions.length; f++) {
+      this.factions[f].cityCount = 0;
+      this.factions[f].popCount = 0;
+    }
+    for (var i = 0; i < this.cities.length; i++) {
+      var c = this.cities[i];
+      if (c.owner >= 0 && this.factions[c.owner]) {
+        this.factions[c.owner].cityCount++;
+        this.factions[c.owner].popCount += c.pop;
+      }
+    }
+    var uc = {};
+    for (var k = 0; k < this.units.length; k++) {
+      var u = this.units[k];
+      if (u.dead) continue;
+      uc[u.faction] = (uc[u.faction] || 0) + 1;
+    }
+    for (var g = 0; g < this.factions.length; g++) this.factions[g].unitCount = uc[g] || 0;
+  };
+
+  /* ---------------- 指令 ---------------- */
+
+  /** 圈选：返回矩形内的己方（默认玩家）单位 id。 */
+  Battle.prototype.selectUnits = function (x0, y0, x1, y1, fid) {
+    fid = fid === undefined ? 0 : fid;
+    var ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+    var ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    var out = [];
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead || u.faction !== fid) continue;
+      if (u.x >= ax && u.x <= bx && u.y >= ay && u.y <= by) out.push(u.id);
+    }
+    return out;
+  };
+
+  /** 移动指令：把选中的兵派到某点（走过去会顺路填人口、打敌城）。 */
+  Battle.prototype.orderMove = function (fid, ids, x, y) {
+    if (this.status !== 'running') return 0;
+    var p = this.clampPoint(x / WORLD.w, y / WORLD.h);
+    var moved = 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead || u.faction !== fid) continue;
+      if (ids && ids.indexOf(u.id) < 0) continue;
+      u.state = 'move';
+      u.orderX = p.x;
+      u.orderY = p.y;
+      u.targetKind = null;
+      u.targetId = null;
+      u.ordered = true;
+      moved++;
+    }
+    if (moved) {
+      this.stats.orders++;
+      this.pushFx({ t: 'order', faction: fid, x: p.x, y: p.y, n: moved });
+    }
+    return moved;
   };
 
   Battle.prototype.clampPoint = function (nx, ny) {
     return {
-      x: clamp(nx, 0.04, 0.96) * WORLD.w,
-      y: clamp(ny, 0.05, 0.95) * WORLD.h
+      x: clamp(nx, 0.03, 0.97) * WORLD.w,
+      y: clamp(ny, 0.04, 0.96) * WORLD.h
     };
   };
 
-  Battle.prototype.chooseTargetNode = function (sideId, x, y) {
-    var best = null, bestScore = Infinity;
-    for (var i = 0; i < this.nodes.length; i++) {
-      var n = this.nodes[i];
-      if (n.owner === sideId) continue;
-      var d = dist(x, y, n.x, n.y);
-      var score = d + (n.owner === other(sideId) ? -50 : 0) + (n.type === 'central' ? 30 : 0);
-      if (score < bestScore) { bestScore = score; best = n; }
-    }
-    return best;
-  };
+  /* ---------------- 卡牌 ---------------- */
 
-  /** 三路：按落点 x 分左/中/右，出兵先走到本路集结点再前压（路线可预判）。 */
-  Battle.prototype.laneOf = function (nx) {
-    if (nx < 0.36) return 'left';
-    if (nx > 0.64) return 'right';
-    return 'center';
-  };
-
-  Battle.prototype.laneX = function (lane) {
-    if (lane === 'left') return WORLD.w * 0.2;
-    if (lane === 'right') return WORLD.w * 0.8;
-    return WORLD.w * 0.5;
-  };
-
-  Battle.prototype.spawnSquad = function (sideId, card, x, y, spawnOpts) {
-    spawnOpts = spawnOpts || {};
-    var side = this.sides[sideId];
-    var cls = CLASSES[card.cls];
-    var inkMul = this.unitInkMul() * side.buffs.def;
-    var baseInk = card.ink || cls.ink;
-    var baseSpeed = card.speed || 1;
-    var foeCore = this.sides[other(sideId)].core;
-    var spawnAt = !!spawnOpts.spawnAt;
-    if (!spawnAt && dist(x, y, foeCore.x, foeCore.y) < 96) {
-      var ang = Math.atan2(y - foeCore.y, x - foeCore.x);
-      x = clamp(foeCore.x + Math.cos(ang) * 96, 24, WORLD.w - 24);
-      y = clamp(foeCore.y + Math.sin(ang) * 96, 40, WORLD.h - 40);
-    }
-    var count = spawnOpts.count || card.count;
-    var cols = Math.ceil(Math.sqrt(count));
-    var spawned = [];
-    for (var i = 0; i < count; i++) {
-      var ox = ((i % cols) - (cols - 1) / 2) * 16;
-      var oy = (Math.floor(i / cols) - (cols - 1) / 2) * 16;
-      var ox0 = spawnAt ? x + ox * 1.6 : side.core.x + ox;
-      var oy0 = spawnAt ? y + oy * 1.6 : side.core.y + (sideId === 'blue' ? 26 : -26) + oy;
-      var lane = this.laneOf(x / WORLD.w);
-      var stageX = this.laneX(lane);
-      var stageY = side.core.y + (sideId === 'blue' ? -110 : 110);
-      var u = {
-        id: this.nextId++,
-        side: sideId,
-        cls: card.cls,
-        ink: baseInk * inkMul,
-        maxInk: baseInk * inkMul,
-        x: ox0 + this.rng.range(-4, 4),
-        y: oy0 + this.rng.range(-4, 4),
-        tx: spawnAt ? x + ox * 0.6 : stageX,
-        ty: spawnAt ? y + oy * 0.6 : stageY,
-        phase: spawnAt ? 'assault' : 'order',
-        stage: spawnAt ? 2 : 1,
-        lane: lane,
-        dropX: x + ox * 0.6,
-        dropY: y + oy * 0.6,
-        target: null,
-        speed: cls.speed * baseSpeed * (side.buffs.speed || 1),
-        range: cls.range,
-        engaged: false,
-        flash: 0,
-        bob: this.rng.range(0, 6.28),
-        born: this.t,
-        wet: 0,
-        slow: 0,
-        slowMul: 0,
-        defT: 0,
-        defMul: 0,
-        speedT: 0,
-        speedMul: 1,
-        orderX: x,
-        orderY: y
-      };
-      this.units.push(u);
-      spawned.push(u);
-    }
-    side.deployed += count;
-    this.stats.deploys++;
-    this.pushFx({ t: 'deploy', side: sideId, x: spawnAt ? x : side.core.x, y: spawnAt ? y : side.core.y, cls: card.cls, n: count });
-    return spawned;
-  };
-
-  Battle.prototype.spawnTower = function (sideId, card, x, y) {
-    var tower = {
-      id: this.nextId++,
-      side: sideId,
-      cardId: card.id,
-      x: x,
-      y: y,
-      ink: card.tower.ink,
-      maxInk: card.tower.ink,
-      range: card.tower.range,
-      damage: card.tower.damage,
-      interval: card.tower.interval,
-      splash: card.tower.splash || 0,
-      cd: 0.2,
-      life: RULE.towerLife,
-      flash: 0
-    };
-    this.towers.push(tower);
-    this.pushFx({ t: 'build', side: sideId, x: x, y: y, cardId: card.id });
-    return tower;
-  };
-
-  /**
-   * 技卡结算：先算即时效果（灼烧爆发/绊马掉墨/就地征兵），再留一个持续区域。
-   * 协同：火计打在湿身目标上触发「蒸腾」，伤害 ×1.65。
-   */
-  Battle.prototype.spawnZone = function (sideId, card, x, y) {
-    var s = card.skill;
-    var self = this;
-    this.stats.skills++;
-    if (s.kind === 'conscript') {
-      var list = this.spawnSquad(sideId, {
-        cls: 'spear', count: s.count, ink: RULE.conscriptInk
-      }, x, y, { spawnAt: true });
-      this.stats.summons += list.length;
-      this.pushFx({ t: 'summon', side: sideId, x: x, y: y, n: list.length });
-      return { kind: s.kind, units: list.length };
-    }
-    if (s.kind === 'fire') {
-      var steam = 0;
-      for (var i = 0; i < this.units.length; i++) {
-        var fu = this.units[i];
-        if (fu.dead || fu.side === sideId) continue;
-        if (dist(fu.x, fu.y, x, y) > s.radius) continue;
-        var slowMult = fu.slow > 0 ? RULE.slowDamage : 1;
-        if (fu.wet > 0) {
-          steam++;
-          fu.wet = 0;
-          this.damageUnit(fu, s.burst * RULE.comboSteam * slowMult, sideId);
-        } else {
-          this.damageUnit(fu, s.burst * slowMult, sideId);
-        }
-      }
-      if (steam > 0) {
-        this.stats.combos++;
-        this.pushFx({ t: 'combo', name: '蒸腾', detail: '墨雨 × 火计', x: x, y: y, side: sideId, n: steam });
-      }
-    }
-    if (s.kind === 'snare') {
-      for (var k = 0; k < this.units.length; k++) {
-        var su = this.units[k];
-        if (su.dead || su.side === sideId) continue;
-        if (dist(su.x, su.y, x, y) > s.radius) continue;
-        su.slow = Math.max(su.slow || 0, s.duration);
-        su.slowMul = s.slow;
-        if (su.cls === 'cav') this.damageUnit(su, 1.3, sideId); // 绊马：骑兵直接掉墨
-      }
-    }
-    var zone = {
-      id: this.nextId++,
-      side: sideId,
-      kind: s.kind,
-      target: s.target || 'enemy',
-      x: x,
-      y: y,
-      radius: s.radius,
-      left: s.duration,
-      total: s.duration,
-      dps: s.dps || 0,
-      atk: s.atk || 0,
-      def: s.def || 0,
-      slow: s.slow || 0,
-      wet: !!s.wet,
-      tick: 0
-    };
-    this.zones.push(zone);
-    this.pushFx({ t: 'cast', side: sideId, x: x, y: y, kind: zone.kind });
-    void self;
-    return zone;
-  };
-
-  /** 卡牌索引出牌（HUD 与 AI 共用）。 */
-  Battle.prototype.deployHand = function (sideId, index, nx, ny) {
-    var side = this.sides[sideId];
-    if (!side || this.status !== 'running') return { ok: false, reason: 'over' };
-    var cardId = side.hand[index];
+  Battle.prototype.deployHand = function (fid, index, nx, ny) {
+    var f = this.factions[fid];
+    if (!f || this.status !== 'running') return { ok: false, reason: 'over' };
+    var cardId = f.hand[index];
     if (!cardId) return { ok: false, reason: 'card' };
-    return this.deployCard(sideId, cardId, nx, ny);
+    return this.deployCard(fid, cardId, nx, ny);
   };
 
-  Battle.prototype.deployCard = function (sideId, cardId, nx, ny) {
-    var side = this.sides[sideId];
-    var card = CARDS[cardId];
-    if (!side || !card) return { ok: false, reason: 'card' };
-    if (this.status !== 'running') return { ok: false, reason: 'over' };
-    var idx = side.hand.indexOf(cardId);
+  Battle.prototype.deployCard = function (fid, cardId, nx, ny) {
+    var f = this.factions[fid];
+    if (!f || this.status !== 'running') return { ok: false, reason: 'over' };
+    var card = this.cardDef(cardId);
+    if (!card) return { ok: false, reason: 'card' };
+    var idx = f.hand.indexOf(cardId);
     if (idx < 0) return { ok: false, reason: 'hand' };
-    if (side.ink + 1e-6 < card.cost) return { ok: false, reason: 'ink' };
-    if (side.deployCd > 0) return { ok: false, reason: 'cd' };
+    if (f.ink + 1e-6 < card.cost) return { ok: false, reason: 'ink' };
+    if (f.deployCd > 0) return { ok: false, reason: 'cd' };
     var p = this.clampPoint(nx, ny);
-    side.ink -= card.cost;
-    side.spent = (side.spent || 0) + card.cost;
-    side.deployCd = RULE.deployCd;
-    side.hand[idx] = side.deck.shift();
-    side.deck.push(cardId);
-    if (!side.hand[idx]) {
-      side.hand.splice(idx, 1);
+
+    if (card.cat === 'unit') {
+      var city = this.nearestOwnCity(fid, p.x, p.y, 200);
+      if (!city) return { ok: false, reason: 'city' };
+      this.payCard(f, card);
+      var list = [];
+      for (var i = 0; i < card.count; i++) {
+        var u = this.spawnUnit(fid, card.cls, city, { state: 'patrol', fromCard: true });
+        if (dist(city.x, city.y, p.x, p.y) > 60) {
+          u.state = 'move';
+          u.orderX = p.x;
+          u.orderY = p.y;
+        }
+        list.push(u);
+      }
+      f.deployed += list.length;
+      this.stats.deploys++;
+      this.pushFx({ t: 'deploy', faction: fid, city: city.id, x: city.x, y: city.y, cls: card.cls, n: list.length });
+      return { ok: true, cardId: cardId, city: city.id, n: list.length };
     }
-    if (card.cat === 'unit') this.spawnSquad(sideId, card, p.x, p.y);
-    else if (card.cat === 'tower') this.spawnTower(sideId, card, p.x, p.y);
-    else this.spawnZone(sideId, card, p.x, p.y);
-    return { ok: true, cardId: cardId, x: p.x, y: p.y };
+
+    if (card.cat === 'tower') {
+      var tcity = this.nearestOwnCity(fid, p.x, p.y, 200);
+      if (!tcity) return { ok: false, reason: 'city' };
+      this.payCard(f, card);
+      var tower = {
+        id: this.nextId++,
+        faction: fid,
+        cardId: cardId,
+        cityId: tcity.id,
+        x: tcity.x + this.rng.range(-14, 14),
+        y: tcity.y - 26 + this.rng.range(-4, 4),
+        ink: card.ink,
+        maxInk: card.ink,
+        range: card.range,
+        damage: card.damage,
+        interval: card.interval,
+        splash: card.splash || 0,
+        cd: 0.25,
+        life: RULE.towerLife,
+        flash: 0
+      };
+      this.towers.push(tower);
+      this.stats.deploys++;
+      this.pushFx({ t: 'build', faction: fid, x: tower.x, y: tower.y, cardId: cardId });
+      return { ok: true, cardId: cardId, city: tcity.id };
+    }
+
+    // 法术 / 技能卡
+    var res = this.castSpell(fid, card, p);
+    if (!res.ok) return res;
+    this.payCard(f, card);
+    this.stats.skills++;
+    this.pushFx({ t: 'cast', faction: fid, x: p.x, y: p.y, kind: card.id });
+    return res;
   };
 
-  /** 墨不够时进队列，回墨后自动出牌（最多 3 条）。 */
-  Battle.prototype.queueCard = function (sideId, cardId, nx, ny) {
-    var side = this.sides[sideId];
-    if (!side || this.status !== 'running') return false;
-    if (side.queue.length >= RULE.queueMax) return false;
-    side.queue.push({ cardId: cardId, nx: nx, ny: ny });
+  Battle.prototype.payCard = function (f, card) {
+    var idx = f.hand.indexOf(card.id);
+    f.ink -= card.cost;
+    f.spent += card.cost;
+    f.deployCd = RULE.deployCd;
+    var next = f.deck.shift();
+    if (next) {
+      f.hand[idx] = next;
+      f.deck.push(card.id);
+    } else {
+      f.hand.splice(idx, 1);
+    }
+  };
+
+  Battle.prototype.castSpell = function (fid, card, p) {
+    var self = this;
+    var i, u;
+    if (card.id === 'rocket') {
+      var hitUnits = 0, hitCities = 0;
+      for (i = 0; i < this.units.length; i++) {
+        u = this.units[i];
+        if (u.dead || u.faction === fid) continue;
+        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
+        this.damageUnit(u, card.damage, fid);
+        hitUnits++;
+      }
+      for (i = 0; i < this.cities.length; i++) {
+        var c = this.cities[i];
+        if (c.owner === fid || c.owner < 0) continue;
+        if (dist(c.x, c.y, p.x, p.y) > card.radius + RULE.cityRadius) continue;
+        this.damageCity(c, card.siege, fid);
+        hitCities++;
+      }
+      this.pushFx({ t: 'boom', x: p.x, y: p.y, faction: fid, radius: card.radius, n: hitUnits });
+      return { ok: true, cardId: card.id, units: hitUnits, cities: hitCities };
+    }
+    if (card.id === 'train') {
+      var tc = this.nearestOwnCity(fid, p.x, p.y, 200);
+      if (!tc) return { ok: false, reason: 'city' };
+      tc.trainT = card.duration;
+      tc.trainMul = card.boost;
+      return { ok: true, cardId: card.id, city: tc.id };
+    }
+    if (card.id === 'conscript') {
+      var cc = this.nearestOwnCity(fid, p.x, p.y, 200);
+      if (!cc) return { ok: false, reason: 'city' };
+      var cls = this.produceClass(cc);
+      for (i = 0; i < card.count; i++) this.spawnUnit(fid, cls, cc, { state: 'patrol', fromCard: true });
+      this.stats.summon = (this.stats.summon || 0) + card.count;
+      this.pushFx({ t: 'summon', faction: fid, x: cc.x, y: cc.y, n: card.count });
+      return { ok: true, cardId: card.id, city: cc.id, n: card.count };
+    }
+    if (card.id === 'heal') {
+      var healed = 0;
+      for (i = 0; i < this.units.length; i++) {
+        u = this.units[i];
+        if (u.dead || u.faction !== fid) continue;
+        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
+        u.ink = Math.min(u.maxInk, u.ink + card.amount);
+        healed++;
+      }
+      this.pushFx({ t: 'heal', x: p.x, y: p.y, faction: fid, radius: card.radius, n: healed });
+      return { ok: true, cardId: card.id, n: healed };
+    }
+    if (card.id === 'march') {
+      var boosted = 0;
+      for (i = 0; i < this.units.length; i++) {
+        u = this.units[i];
+        if (u.dead || u.faction !== fid) continue;
+        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
+        u.boostT = Math.max(u.boostT, card.duration);
+        u.boostMul = 1 + card.boost;
+        boosted++;
+      }
+      this.pushFx({ t: 'march', x: p.x, y: p.y, faction: fid, radius: card.radius, n: boosted });
+      return { ok: true, cardId: card.id, n: boosted };
+    }
+    void self;
+    return { ok: false, reason: 'card' };
+  };
+
+  Battle.prototype.queueCard = function (fid, cardId, nx, ny) {
+    var f = this.factions[fid];
+    if (!f || this.status !== 'running') return false;
+    if (f.queue.length >= RULE.queueMax) return false;
+    f.queue.push({ cardId: cardId, nx: nx, ny: ny });
     return true;
   };
 
-  Battle.prototype.refresh = function (sideId) {
-    var side = this.sides[sideId];
-    if (!side || this.status !== 'running') return false;
-    if (side.ink < RULE.refreshCost) return false;
-    side.ink -= RULE.refreshCost;
-    for (var i = 0; i < side.hand.length; i++) side.deck.push(side.hand[i]);
-    side.hand = side.deck.splice(0, RULE.handSize);
-    this.pushFx({ t: 'refresh', side: sideId });
+  Battle.prototype.refresh = function (fid) {
+    var f = this.factions[fid];
+    if (!f || this.status !== 'running') return false;
+    if (f.ink < RULE.refreshCost) return false;
+    f.ink -= RULE.refreshCost;
+    for (var i = 0; i < f.hand.length; i++) f.deck.push(f.hand[i]);
+    f.hand = f.deck.splice(0, RULE.handSize);
+    this.pushFx({ t: 'refresh', faction: fid });
     return true;
   };
 
-  Battle.prototype.buffsOf = function (sideId) {
-    var side = this.sides[sideId];
-    return side ? side.buffs : { atk: 1, def: 1, inkBonus: 0, speed: 1, regen: 0 };
-  };
+  /* ---------------- 战斗结算 ---------------- */
 
-  Battle.prototype.damageUnit = function (u, amount, bySide) {
+  Battle.prototype.damageUnit = function (u, amount, byFaction) {
     if (u.dead) return;
     u.ink -= amount;
     u.flash = 0.16;
     if (u.ink <= 0.14) {
       u.ink = 0;
       u.dead = true;
-      if (u.side !== 'neutral') {
-        var enemy = this.sides[other(u.side)];
-        enemy.kills++;
-        this.sides[u.side].losses++;
-        this.stats.annihilated++;
-      }
-      this.pushFx({ t: 'annihilate', x: u.x, y: u.y, side: u.side, cls: u.cls, by: bySide || other(u.side) });
+      if (this.factions[u.faction]) this.factions[u.faction].losses++;
+      if (byFaction !== undefined && this.factions[byFaction]) this.factions[byFaction].kills++;
+      this.stats.annihilated++;
+      this.pushFx({ t: 'annihilate', x: u.x, y: u.y, faction: u.faction, cls: u.cls, by: byFaction });
     }
   };
 
-  /**
-   * 成对结算：异色兵相遇时双向同时结算，保证“同墨同归于尽”，
-   * 而不是先手方多打一帧。射程不同则各打各的（弓能隔空占便宜）。
-   */
+  Battle.prototype.damageCity = function (city, amount, byFaction) {
+    if (city.owner < 0 || this.status !== 'running') return;
+    city.hp -= amount;
+    city.hits += amount;
+    if (city.hp > 0) return;
+    var old = city.owner;
+    city.owner = byFaction;
+    city.hp = city.maxHp * 0.55;
+    city.tier = 0;
+    city.pop = 0;
+    city.popSide = -1;
+    city.pulse = 1;
+    this.stats.broken++;
+    if (this.factions[byFaction]) this.factions[byFaction].captures++;
+    this.pushFx({ t: 'broken', city: city.id, name: city.name, x: city.x, y: city.y, faction: byFaction, from: old });
+    this.recount();
+    this.recomputeBuffs();
+  };
+
+  /** 成对结算：异色兵相遇双向同时掉墨，保证「同墨同归于尽」。 */
   Battle.prototype.resolveCombat = function (dt) {
     var i, j;
     for (i = 0; i < this.units.length; i++) {
@@ -476,455 +604,491 @@
       if (a.dead) continue;
       for (j = i + 1; j < this.units.length; j++) {
         var b = this.units[j];
-        if (b.dead || b.side === a.side) continue;
+        if (b.dead || b.faction === a.faction) continue;
         var d = dist(a.x, a.y, b.x, b.y);
-        var aHit = d <= a.range + 2;
-        var bHit = d <= b.range + 2;
-        if (!aHit && !bHit) continue;
-        var ba = this.buffsOf(a.side);
-        var bb = this.buffsOf(b.side);
-        if (aHit) {
+        if (d > a.range + 2 && d > b.range + 2) continue;
+        var ba = this.buffsOf(a.faction);
+        var bb = this.buffsOf(b.faction);
+        if (d <= a.range + 2) {
           a.engaged = true;
-          var effA = Config.counterMultiplier(a.cls, b.cls) * ba.atk * (a.buffT > 0 ? (a.buffMul || 1) : 1);
-          var wetA = (a.cls === 'bow' && b.wet > 0) ? RULE.bowWetBonus : 1;
-          var slowB = b.slow > 0 ? RULE.slowDamage : 1;
-          var defB = bb.def * (b.defT > 0 ? 1 + (b.defMul || 0) : 1);
-          b.dmg += RULE.inkDrainRate * dt * effA * wetA * slowB / Math.max(0.2, defB);
+          b.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(a.cls, b.cls) * ba.atk / Math.max(0.2, bb.def);
         }
-        if (bHit) {
+        if (d <= b.range + 2) {
           b.engaged = true;
-          var effB = Config.counterMultiplier(b.cls, a.cls) * bb.atk * (b.buffT > 0 ? (b.buffMul || 1) : 1);
-          var wetB = (b.cls === 'bow' && a.wet > 0) ? RULE.bowWetBonus : 1;
-          var slowA = a.slow > 0 ? RULE.slowDamage : 1;
-          var defA = ba.def * (a.defT > 0 ? 1 + (a.defMul || 0) : 1);
-          a.dmg += RULE.inkDrainRate * dt * effB * wetB * slowA / Math.max(0.2, defA);
+          a.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(b.cls, a.cls) * bb.atk / Math.max(0.2, ba.def);
         }
       }
     }
     for (i = 0; i < this.units.length; i++) {
       var u = this.units[i];
       if (u.dead) continue;
-      if (u.dmg > 0) this.damageUnit(u, u.dmg, other(u.side));
+      if (u.dmg > 0) this.damageUnit(u, u.dmg, null);
       u.dmg = 0;
     }
   };
 
-  Battle.prototype.unitStep = function (u, dt) {
-    var foeSide = other(u.side);
-    var i;
-    u.buffT = Math.max(0, (u.buffT || 0) - dt);
-    u.wet = Math.max(0, (u.wet || 0) - dt);
-    u.slow = Math.max(0, (u.slow || 0) - dt);
-    u.defT = Math.max(0, (u.defT || 0) - dt);
-    u.speedT = Math.max(0, (u.speedT || 0) - dt);
-    if (u.dead) return;
+  Battle.prototype.findTarget = function (u) {
+    var bestUnit = null, bd = RULE.sight * RULE.sight;
+    for (var i = 0; i < this.units.length; i++) {
+      var o = this.units[i];
+      if (o.dead || o.faction === u.faction) continue;
+      var d = dist2(u.x, u.y, o.x, o.y);
+      if (d < bd) { bd = d; bestUnit = o; }
+    }
+    var bestCity = null, cd = (RULE.sight + RULE.cityRadius) * (RULE.sight + RULE.cityRadius);
+    for (var k = 0; k < this.cities.length; k++) {
+      var c = this.cities[k];
+      if (c.owner === u.faction || c.owner < 0) continue;
+      var d2 = dist2(u.x, u.y, c.x, c.y);
+      if (d2 < cd) { cd = d2; bestCity = c; }
+    }
+    if (bestUnit && (!bestCity || bd <= cd)) {
+      u.targetKind = 'unit';
+      u.targetId = bestUnit.id;
+      return true;
+    }
+    if (bestCity) {
+      u.targetKind = 'city';
+      u.targetId = bestCity.id;
+      return true;
+    }
+    return false;
+  };
 
+  Battle.prototype.targetPos = function (u) {
+    if (u.targetKind === 'unit') {
+      for (var i = 0; i < this.units.length; i++) {
+        var o = this.units[i];
+        if (o.id === u.targetId && !o.dead) return o;
+      }
+      return null;
+    }
+    if (u.targetKind === 'city') {
+      var c = this.cityById(u.targetId);
+      if (c && c.owner >= 0 && c.owner !== u.faction) return c;
+      return null;
+    }
+    return null;
+  };
+
+  Battle.prototype.unitStep = function (u, dt) {
+    if (u.dead) return;
+    u.flash = Math.max(0, u.flash - dt);
+    u.boostT = Math.max(0, u.boostT - dt);
+    u.retarget = Math.max(0, (u.retarget || 0) - dt);
     if (u.engaged) {
       u.bob += dt * 5.2;
       return;
     }
-    if (u.static) {
-      u.bob += dt * 1.6;
+    var b = this.buffsOf(u.faction);
+    var sp = u.speed * b.speed * (u.boostT > 0 ? u.boostMul : 1);
+
+    if (u.state === 'patrol') {
+      var home = u.homeCity ? this.cityById(u.homeCity) : null;
+      if (!home || home.owner !== u.faction) {
+        home = this.nearestOwnCity(u.faction, u.x, u.y);
+        u.homeCity = home ? home.id : null;
+      }
+      if (u.retarget <= 0) {
+        u.retarget = 0.35;
+        if (this.findTarget(u)) {
+          u.state = 'chase';
+        }
+      }
+      if (u.state === 'patrol') {
+        if (home) {
+          u.orbitAng += dt * (0.55 + u.speed / 300);
+          var tx = home.x + Math.cos(u.orbitAng) * u.orbitR;
+          var ty = home.y + Math.sin(u.orbitAng) * u.orbitR * 0.8;
+          this.stepToward(u, tx, ty, sp * 0.55, dt);
+        } else {
+          u.bob += dt;
+        }
+        return;
+      }
+    }
+
+    if (u.state === 'move') {
+      var d = dist(u.x, u.y, u.orderX, u.orderY);
+      if (d < 6) {
+        u.state = 'hold';
+        u.holdX = u.orderX;
+        u.holdY = u.orderY;
+      } else {
+        this.stepToward(u, u.orderX, u.orderY, sp, dt);
+        return;
+      }
+    }
+
+    if (u.state === 'chase') {
+      var tgt = this.targetPos(u);
+      if (!tgt) {
+        u.state = 'return';
+        u.targetKind = null;
+        u.targetId = null;
+        return;
+      }
+      var td = dist(u.x, u.y, tgt.x, tgt.y);
+      var reach = (u.range || 24) + (u.targetKind === 'city' ? RULE.cityRadius : 4);
+      if (td > reach) this.stepToward(u, tgt.x, tgt.y, sp, dt);
       return;
     }
 
-    if (u.phase === 'order') {
-      if (dist2(u.x, u.y, u.tx, u.ty) < 18 * 18) {
-        if (u.stage === 1) {
-          u.stage = 2;
-          u.tx = u.dropX;
-          u.ty = u.dropY;
-        } else {
-          u.phase = 'assault';
-          u.target = null;
-        }
+    if (u.state === 'return') {
+      var h2 = u.homeCity ? this.cityById(u.homeCity) : null;
+      if (!h2 || h2.owner !== u.faction) {
+        h2 = this.nearestOwnCity(u.faction, u.x, u.y);
+        u.homeCity = h2 ? h2.id : null;
       }
-    }
-    if (u.phase === 'assault') {
-      var needRetarget = !u.target;
-      if (u.target && u.target !== 'core') {
-        var tn = null;
-        for (i = 0; i < this.nodes.length; i++) if (this.nodes[i].id === u.target) tn = this.nodes[i];
-        if (!tn || tn.owner === u.side) needRetarget = true;
+      if (!h2) { u.state = 'hold'; return; }
+      if (dist(u.x, u.y, h2.x, h2.y) < RULE.cityRadius + 12) {
+        u.state = 'patrol';
+      } else {
+        this.stepToward(u, h2.x, h2.y, sp, dt);
       }
-      if (needRetarget) {
-        var next = this.chooseTargetNode(u.side, u.x, u.y);
-        if (next) {
-          u.target = next.id;
-          u.tx = next.x; u.ty = next.y;
-        } else {
-          var ec = this.sides[foeSide].core;
-          u.target = 'core';
-          u.tx = ec.x; u.ty = ec.y;
-        }
-      } else if (u.target === 'core') {
-        var fc = this.sides[foeSide].core;
-        u.tx = fc.x; u.ty = fc.y;
-      }
+      return;
     }
 
-    var dx = u.tx - u.x, dy = u.ty - u.y;
+    // hold：原地待命，敌人进观察范围才动
+    if (u.retarget <= 0) {
+      u.retarget = 0.4;
+      if (this.findTarget(u)) u.state = 'chase';
+    }
+    u.bob += dt * 1.4;
+  };
+
+  Battle.prototype.stepToward = function (u, tx, ty, sp, dt) {
+    var dx = tx - u.x, dy = ty - u.y;
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    var slowMul = u.slow > 0 ? (1 - (u.slowMul || 0)) : 1;
-    var buffMul = u.speedT > 0 ? (u.speedMul || 1) : 1;
-    var sp = u.speed * slowMul * buffMul * (u.phase === 'order' ? 1.06 : 1);
     if (len > 2) {
       u.x += dx / len * sp * dt;
       u.y += dy / len * sp * dt;
-      u.bob += dt * (sp / 12);
+      u.bob += dt * (sp / 14);
     }
     u.x = clamp(u.x, 12, WORLD.w - 12);
-    u.y = clamp(u.y, 26, WORLD.h - 26);
+    u.y = clamp(u.y, 20, WORLD.h - 20);
   };
+
+  /* ---------------- 主循环 ---------------- */
 
   Battle.prototype.update = function (dt) {
     if (this.status !== 'running') return;
     dt = Math.min(dt, 0.05);
     this.t += dt;
     var self = this;
-    if (!this.finalPhase && this.duration - this.t <= 30) {
+    if (!this.finalPhase && this.duration - this.t <= RULE.finalSeconds) {
       this.finalPhase = true;
       this.pushFx({ t: 'final', at: this.duration - this.t });
     }
+    var econ = this.finalPhase ? RULE.finalBoost : 1;
 
-    ['blue', 'red'].forEach(function (id) {
-      var s = self.sides[id];
-      var mul = self.finalPhase ? 1.5 : 1;
-      s.ink = Math.min(s.maxInk, s.ink + s.inkRate * mul * dt);
-      s.income = (s.income || 0) + s.inkRate * mul * dt;
-      s.deployCd = Math.max(0, s.deployCd - dt);
-      s.coreCd -= dt;
-      if (s.queue.length) {
-        var order = s.queue[0];
-        var res = self.deployCard(id, order.cardId, order.nx, order.ny);
-        if (res.ok) s.queue.shift();
-        else if (res.reason !== 'ink' && res.reason !== 'cd') s.queue.shift();
+    // 1) 经济与队列
+    for (var f = 0; f < this.factions.length; f++) {
+      var fac = this.factions[f];
+      fac.ink = Math.min(fac.maxInk, fac.ink + (fac.inkRate + fac.buffs.inkBonus) * econ * dt);
+      fac.deployCd = Math.max(0, fac.deployCd - dt);
+      if (fac.queue.length) {
+        var order = fac.queue[0];
+        var res = this.deployCard(f, order.cardId, order.nx, order.ny);
+        if (res.ok) fac.queue.shift();
+        else if (res.reason !== 'ink' && res.reason !== 'cd') fac.queue.shift();
       }
-      var foe = self.sides[other(id)];
-      if (s.coreCd <= 0) {
-        var target = null, best = Infinity;
-        for (var i = 0; i < self.units.length; i++) {
-          var u = self.units[i];
-          if (u.dead || u.side === id) continue;
-          var d = dist(u.x, u.y, s.core.x, s.core.y);
-          if (d < RULE.coreTowerRange && d < best) { best = d; target = u; }
-        }
-        if (target) {
-          s.coreCd = RULE.coreTowerInterval;
-          self.damageUnit(target, RULE.coreTowerDamage * (1 + 0.12 * (self.rank() - 1)), id);
-          self.pushFx({ t: 'arrow', x0: s.core.x, y0: s.core.y, x1: target.x, y1: target.y, side: id });
-        } else {
-          s.coreCd = 0.3;
-        }
-      }
-    });
-
-    if (this.ai) this.ai.update(dt);
-    if (this.blueAi) this.blueAi.update(dt);
-
-    this.resolveCombat(dt);
-
-    var i, u;
-    for (i = 0; i < this.units.length; i++) {
-      u = this.units[i];
-      if (u.dead) continue;
-      u.flash = Math.max(0, u.flash - dt);
-      this.unitStep(u, dt);
     }
 
-    for (i = this.towers.length - 1; i >= 0; i--) {
-      var tw = this.towers[i];
+    // 2) 城池产兵
+    for (var ci = 0; ci < this.cities.length; ci++) {
+      var c = this.cities[ci];
+      c.pulse = Math.max(0, c.pulse - dt * 1.4);
+      if (c.owner < 0) continue;
+      c.trainT = Math.max(0, c.trainT - dt);
+      var cap = RULE.garrisonCap[c.tier];
+      if (this.garrisonOf(c) >= cap) { c.spawnT = Math.min(c.spawnT, 1.2); continue; }
+      var speedUp = c.trainT > 0 ? (1 - c.trainMul) : 1;
+      c.spawnT -= dt / Math.max(0.3, speedUp);
+      if (c.spawnT <= 0) {
+        c.spawnT = RULE.production[c.tier];
+        this.spawnUnit(c.owner, this.produceClass(c), c, { state: 'patrol' });
+        this.pushFx({ t: 'spawn', faction: c.owner, city: c.id, x: c.x, y: c.y });
+      }
+    }
+
+    // 3) AI
+    for (var ai = 0; ai < this.ais.length; ai++) this.ais[ai].update(dt);
+    if (this.opts.factionAi) this.opts.factionAi(this, dt);
+
+    // 4) 兵与兵
+    this.resolveCombat(dt);
+
+    // 5) 兵与城
+    for (var ui = 0; ui < this.units.length; ui++) {
+      var u = this.units[ui];
+      if (u.dead) continue;
+      for (var k = 0; k < this.cities.length; k++) {
+        var city = this.cities[k];
+        if (city.owner < 0 || city.owner === u.faction) continue;
+        var d = dist(u.x, u.y, city.x, city.y);
+        if (d > RULE.cityRadius + u.range + 2) continue;
+        var atk = this.buffsOf(u.faction).atk;
+        this.damageCity(city, RULE.inkDrainRate * RULE.citySiege * atk * dt, u.faction);
+        if (this.rng.chance(dt * 1.6)) this.pushFx({ t: 'siege', x: city.x, y: city.y, faction: u.faction });
+      }
+    }
+
+    // 6) 城池放箭
+    for (var si = 0; si < this.cities.length; si++) {
+      var sc = this.cities[si];
+      if (sc.owner < 0) continue;
+      var rate = sc.type === 'archery' ? 0.9 : (sc.type === 'central' ? 0.8 : (sc.type === 'attack' ? 1.1 : 1.45));
+      sc.atkCd = Math.max(0, sc.atkCd - dt);
+      var tgtU = null, bd2 = 132 * 132;
+      for (var uj = 0; uj < this.units.length; uj++) {
+        var eu = this.units[uj];
+        if (eu.dead || eu.faction === sc.owner) continue;
+        var dd = dist2(eu.x, eu.y, sc.x, sc.y);
+        if (dd < bd2) { bd2 = dd; tgtU = eu; }
+      }
+      if (tgtU && sc.atkCd <= 0) {
+        sc.atkCd = rate;
+        this.damageUnit(tgtU, 1.05 + 0.18 * sc.tier, sc.owner);
+        this.pushFx({ t: 'arrow', x0: sc.x, y0: sc.y, x1: tgtU.x, y1: tgtU.y, faction: sc.owner });
+      }
+    }
+
+    // 7) 塔
+    for (var ti = this.towers.length - 1; ti >= 0; ti--) {
+      var tw = this.towers[ti];
       tw.life -= dt;
       tw.cd -= dt;
       tw.flash = Math.max(0, tw.flash - dt);
       if (tw.life <= 0 || tw.ink <= 0) {
-        this.pushFx({ t: 'towerGone', x: tw.x, y: tw.y, side: tw.side });
-        this.towers.splice(i, 1);
+        this.pushFx({ t: 'towerGone', x: tw.x, y: tw.y, faction: tw.faction });
+        this.towers.splice(ti, 1);
         continue;
       }
-      for (var k = 0; k < this.units.length; k++) {
-        var au = this.units[k];
-        if (au.dead || au.side === tw.side) continue;
-        if (dist(au.x, au.y, tw.x, tw.y) < 34) {
-          tw.ink -= 2.2 * dt;
+      for (var uk = 0; uk < this.units.length; uk++) {
+        var au = this.units[uk];
+        if (au.dead || au.faction === tw.faction) continue;
+        if (dist(au.x, au.y, tw.x, tw.y) < 30) {
+          tw.ink -= 2.0 * dt;
           tw.flash = 0.12;
         }
       }
-      if (tw.cd <= 0) {
-        var pickU = null, pickD = Infinity;
-        for (var j = 0; j < this.units.length; j++) {
-          var eu = this.units[j];
-          if (eu.dead || eu.side === tw.side) continue;
-          var dd = dist(eu.x, eu.y, tw.x, tw.y);
-          if (dd < tw.range && dd < pickD) { pickD = dd; pickU = eu; }
-        }
-        if (pickU) {
-          tw.cd = tw.interval;
-          if (tw.splash > 0) {
-            for (var sj = 0; sj < this.units.length; sj++) {
-              var su = this.units[sj];
-              if (su.dead || su.side === tw.side) continue;
-              if (dist(su.x, su.y, pickU.x, pickU.y) <= tw.splash) {
-                this.damageUnit(su, tw.damage, tw.side);
-              }
-            }
-            this.pushFx({ t: 'boom', x: pickU.x, y: pickU.y, side: tw.side, radius: tw.splash });
-          } else {
-            this.damageUnit(pickU, tw.damage, tw.side);
-            this.pushFx({ t: 'arrow', x0: tw.x, y0: tw.y, x1: pickU.x, y1: pickU.y, side: tw.side });
-          }
-        } else {
-          tw.cd = 0.2;
-        }
+      if (tw.cd > 0) continue;
+      var pickU = null, pickD = tw.range * tw.range;
+      for (var uq = 0; uq < this.units.length; uq++) {
+        var tu = this.units[uq];
+        if (tu.dead || tu.faction === tw.faction) continue;
+        var d3 = dist2(tu.x, tu.y, tw.x, tw.y);
+        if (d3 < pickD) { pickD = d3; pickU = tu; }
       }
-    }
-
-    // 中央要塞：被占领后自动向圈内敌军放箭
-    for (i = 0; i < this.nodes.length; i++) {
-      var cn = this.nodes[i];
-      if (cn.type !== 'central' || cn.owner === 'neutral') continue;
-      cn.towerCd = Math.max(0, (cn.towerCd || 0) - dt);
-      if (cn.towerCd > 0) continue;
-      var cnTarget = null, cnD = Infinity;
-      for (var ci = 0; ci < this.units.length; ci++) {
-        var cu2 = this.units[ci];
-        if (cu2.dead || cu2.side === cn.owner) continue;
-        var cdd = dist(cu2.x, cu2.y, cn.x, cn.y);
-        if (cdd < 152 && cdd < cnD) { cnD = cdd; cnTarget = cu2; }
-      }
-      if (cnTarget) {
-        cn.towerCd = 1.15;
-        this.damageUnit(cnTarget, 1.05 * (1 + 0.12 * (this.rank() - 1)), cn.owner);
-        this.pushFx({ t: 'arrow', x0: cn.x, y0: cn.y, x1: cnTarget.x, y1: cnTarget.y, side: cn.owner });
+      if (!pickU) continue;
+      tw.cd = tw.interval;
+      if (tw.splash > 0) {
+        for (var us = 0; us < this.units.length; us++) {
+          var su = this.units[us];
+          if (su.dead || su.faction === tw.faction) continue;
+          if (dist(su.x, su.y, pickU.x, pickU.y) <= tw.splash) this.damageUnit(su, tw.damage, tw.faction);
+        }
+        this.pushFx({ t: 'boom', x: pickU.x, y: pickU.y, faction: tw.faction, radius: tw.splash });
       } else {
-        cn.towerCd = 0.3;
+        this.damageUnit(pickU, tw.damage, tw.faction);
+        this.pushFx({ t: 'arrow', x0: tw.x, y0: tw.y, x1: pickU.x, y1: pickU.y, faction: tw.faction });
       }
     }
 
-    // 弩楼：占下后自动放箭（比中央要塞弱、射程短）
-    for (i = 0; i < this.nodes.length; i++) {
-      var an = this.nodes[i];
-      if (an.type !== 'archery' || an.owner === 'neutral') continue;
-      an.towerCd = Math.max(0, (an.towerCd || 0) - dt);
-      if (an.towerCd > 0) continue;
-      var aTarget = null, aD = Infinity;
-      for (var ai2 = 0; ai2 < this.units.length; ai2++) {
-        var au2 = this.units[ai2];
-        if (au2.dead || au2.side === an.owner) continue;
-        var add = dist(au2.x, au2.y, an.x, an.y);
-        if (add < 126 && add < aD) { aD = add; aTarget = au2; }
-      }
-      if (aTarget) {
-        an.towerCd = 1.35;
-        this.damageUnit(aTarget, (an.buff.arrow || 0.9) * (1 + 0.1 * (this.rank() - 1)), an.owner);
-        this.pushFx({ t: 'arrow', x0: an.x, y0: an.y, x1: aTarget.x, y1: aTarget.y, side: an.owner });
-      } else {
-        an.towerCd = 0.3;
+    // 8) 医城：脱战部队缓慢回墨
+    for (var mf = 0; mf < this.factions.length; mf++) {
+      var regen = this.factions[mf].buffs.regen;
+      if (!regen) continue;
+      for (var ru = 0; ru < this.units.length; ru++) {
+        var rr = this.units[ru];
+        if (rr.dead || rr.faction !== mf || rr.engaged) continue;
+        if (rr.ink < rr.maxInk) rr.ink = Math.min(rr.maxInk, rr.ink + regen * dt);
       }
     }
 
-    // 医馆：脱战部队缓慢回墨（据点属性只作用于己方）
-    ['blue', 'red'].forEach(function (id) {
-      var regen = self.sides[id].buffs.regen;
-      if (!regen) return;
-      for (var ri = 0; ri < self.units.length; ri++) {
-        var ru = self.units[ri];
-        if (ru.side !== id || ru.dead || ru.engaged) continue;
-        if (ru.ink < ru.maxInk) ru.ink = Math.min(ru.maxInk, ru.ink + regen * dt);
-      }
-    });
+    // 9) 移动
+    for (var mi = 0; mi < this.units.length; mi++) this.unitStep(this.units[mi], dt);
 
-    for (i = this.zones.length - 1; i >= 0; i--) {
-      var z = this.zones[i];
-      z.left -= dt;
-      z.tick -= dt;
-      if (z.tick <= 0) {
-        z.tick = 0.2;
-        var m;
-        if (z.kind === 'rain') {
-          for (m = 0; m < this.units.length; m++) {
-            var zu = this.units[m];
-            if (zu.dead || zu.side === z.side) continue;
-            if (dist(zu.x, zu.y, z.x, z.y) < z.radius) {
-              this.damageUnit(zu, z.dps * 0.2, z.side);
-              if (z.wet && !zu.dead) zu.wet = Math.max(zu.wet || 0, RULE.wetTime);
-            }
-          }
-          this.pushFx({ t: 'rainTick', x: z.x, y: z.y, radius: z.radius, side: z.side });
-        } else if (z.kind === 'fire') {
-          for (m = 0; m < this.units.length; m++) {
-            var fu = this.units[m];
-            if (fu.dead || fu.side === z.side) continue;
-            if (dist(fu.x, fu.y, z.x, z.y) < z.radius) {
-              var fm = fu.slow > 0 ? RULE.slowDamage : 1;
-              this.damageUnit(fu, z.dps * 0.2 * (fu.wet > 0 ? 1.3 : 1) * fm, z.side);
-            }
-          }
-          this.pushFx({ t: 'burnTick', x: z.x, y: z.y, radius: z.radius, side: z.side });
-        } else if (z.kind === 'snare') {
-          for (m = 0; m < this.units.length; m++) {
-            var nu = this.units[m];
-            if (nu.dead || nu.side === z.side) continue;
-            if (dist(nu.x, nu.y, z.x, z.y) < z.radius) {
-              nu.slow = Math.max(nu.slow || 0, 0.45);
-              nu.slowMul = z.slow;
-            }
-          }
-        } else if (z.kind === 'drum') {
-          z.tick = 0.4;
-          for (var q = 0; q < this.units.length; q++) {
-            var du = this.units[q];
-            if (du.dead || du.side !== z.side) continue;
-            if (dist(du.x, du.y, z.x, z.y) < z.radius) {
-              du.buffT = Math.max(du.buffT || 0, 0.7);
-              du.buffMul = 1 + z.atk;
-              if (du.cls === 'cav') { du.speedT = Math.max(du.speedT || 0, 0.7); du.speedMul = 1.12; }
-            }
-          }
-        } else if (z.kind === 'wall') {
-          z.tick = 0.4;
-          for (var wq = 0; wq < this.units.length; wq++) {
-            var wu = this.units[wq];
-            if (wu.dead || wu.side !== z.side) continue;
-            if (dist(wu.x, wu.y, z.x, z.y) < z.radius) {
-              wu.defT = Math.max(wu.defT || 0, 0.7);
-              wu.defMul = z.def * (wu.cls === 'shield' ? 1.15 : 1);
-            }
-          }
-        }
-      }
-      if (z.left <= 0) this.zones.splice(i, 1);
+    // 10) 送兵填人口
+    this.resolveAbsorb();
+
+    // 11) 清理
+    for (var di = this.units.length - 1; di >= 0; di--) {
+      if (this.units[di].dead) this.units.splice(di, 1);
     }
 
-    // 城门吃墨：兵冲到城门，把整份墨灌进去
-    for (i = 0; i < this.units.length; i++) {
-      u = this.units[i];
-      if (u.dead) continue;
-      var foeCore = this.sides[other(u.side)].core;
-      if (dist(u.x, u.y, foeCore.x, foeCore.y) <= RULE.coreHitRadius) {
-        var dmg = u.ink * RULE.coreDamagePerInk * (1 + RULE.rankDamage * (this.rank() - 1));
-        var fs = this.sides[other(u.side)];
-        fs.coreHp = Math.max(0, fs.coreHp - dmg);
-        u.ink = 0;
-        u.dead = true;
-        this.sides[u.side].losses++;
-        this.pushFx({ t: 'gateHit', x: foeCore.x, y: foeCore.y, side: u.side, amount: dmg });
-      }
-    }
-
-    // 据点占领
+    this.recount();
     this.recomputeBuffs();
-    for (i = 0; i < this.nodes.length; i++) {
-      var n = this.nodes[i];
-      n.pulse = Math.max(0, n.pulse - dt);
-      var inkB = 0, inkR = 0, inkN = 0;
-      for (var ui = 0; ui < this.units.length; ui++) {
-        var cu = this.units[ui];
-        if (cu.dead) continue;
-        if (dist2(cu.x, cu.y, n.x, n.y) > RULE.captureRadius * RULE.captureRadius) continue;
-        if (cu.side === 'blue') inkB += cu.ink;
-        else if (cu.side === 'red') inkR += cu.ink;
-        else inkN += cu.ink;
-      }
-      // 守军没清完不能占点（攻要塞必须先破守军）
-      if (inkN > 0) {
-        if (n.cap > 0) n.cap = Math.max(0, n.cap - dt * 0.5);
-        continue;
-      }
-      if (inkB > 0 && inkR === 0) this.captureStep(n, 'blue', inkB, dt);
-      else if (inkR > 0 && inkB === 0) this.captureStep(n, 'red', inkR, dt);
-      else if (n.cap > 0) n.cap = Math.max(0, n.cap - dt * 0.35);
-    }
-
-    for (i = this.units.length - 1; i >= 0; i--) {
-      if (this.units[i].dead) this.units.splice(i, 1);
-    }
-
     this.checkEnd();
   };
 
-  Battle.prototype.captureStep = function (n, sideId, ink, dt) {
-    if (n.owner === sideId) {
-      n.cap = Math.max(0, n.cap - dt * 0.7);
-      return;
-    }
-    if (n.capSide !== sideId) {
-      n.cap = Math.max(0, n.cap - dt * 0.8);
-      if (n.cap <= 0.001) n.capSide = sideId;
-    }
-    if (n.capSide !== sideId) return;
-    n.cap += dt * (RULE.captureRate + RULE.captureInkRate * Math.min(24, ink));
-    if (n.cap >= 1) {
-      var old = n.owner;
-      n.owner = sideId;
-      n.cap = 0;
-      n.capSide = null;
-      n.pulse = 1;
-      this.sides[sideId].captures++;
-      this.stats.captures++;
-      this.pushFx({ t: 'capture', node: n.id, x: n.x, y: n.y, side: sideId, from: old });
-      this.recomputeBuffs();
-      // 拿下据点后，附近我方部队改压下一个目标
-      for (var i = 0; i < this.units.length; i++) {
-        var u = this.units[i];
-        if (u.dead || u.side !== sideId) continue;
-        if (u.target === n.id) u.target = null;
+  /** 玩家/AI 下令走到城池附近的兵会被城池「吸收」：无主城填人口，己方城填人口升级。 */
+  Battle.prototype.resolveAbsorb = function () {
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead) continue;
+      if (u.state !== 'move' && u.state !== 'hold') continue;
+      for (var k = 0; k < this.cities.length; k++) {
+        var c = this.cities[k];
+        if (dist2(u.x, u.y, c.x, c.y) > RULE.absorbRadius * RULE.absorbRadius) continue;
+        if (c.owner === u.faction) {
+          // 只有被明确下令送回来的兵才算「填充人口」，自家产出的兵不会被自家城吃掉；
+          // 目的地不在城边的（只是路过/开拔）也不吸收，避免刚下令就被自家城吞了。
+          if (!u.ordered) continue;
+          if (dist(u.orderX, u.orderY, c.x, c.y) > RULE.absorbRadius) continue;
+          this.absorbInto(u, c);
+          break;
+        }
+        if (c.owner < 0) {
+          this.absorbInto(u, c);
+          break;
+        }
       }
     }
+  };
+
+  Battle.prototype.absorbInto = function (u, city) {
+    u.dead = true;
+    this.stats.absorbs++;
+    if (city.owner < 0) {
+      if (city.pop > 0 && city.popSide !== u.faction) {
+        city.pop--;
+        if (city.pop <= 0) { city.pop = 0; city.popSide = u.faction; }
+      } else {
+        city.popSide = u.faction;
+        city.pop++;
+      }
+      this.pushFx({ t: 'absorb', city: city.id, x: city.x, y: city.y, faction: u.faction, pop: city.pop, need: this.captureNeed(city) });
+      if (city.pop >= this.captureNeed(city)) {
+        city.owner = u.faction;
+        city.pop = 0;
+        city.popSide = -1;
+        city.tier = 0;
+        city.hp = city.maxHp;
+        city.pulse = 1;
+        if (this.factions[u.faction]) this.factions[u.faction].captures++;
+        this.stats.captures++;
+        this.pushFx({ t: 'capture', city: city.id, name: city.name, x: city.x, y: city.y, faction: u.faction });
+        this.recount();
+        this.recomputeBuffs();
+      }
+      return;
+    }
+    // 己方城：填人口升级（层级越高需要越多）
+    var need = RULE.popNeed[Math.min(3, city.tier)];
+    if (city.tier >= city.maxLevel) {
+      city.pop = Math.min(need, city.pop + 1);
+      this.pushFx({ t: 'absorb', city: city.id, x: city.x, y: city.y, faction: u.faction, pop: city.pop, need: need });
+      return;
+    }
+    city.pop++;
+    this.pushFx({ t: 'absorb', city: city.id, x: city.x, y: city.y, faction: u.faction, pop: city.pop, need: need });
+    if (city.pop >= need) {
+      city.pop = 0;
+      city.tier = Math.min(city.maxLevel, city.tier + 1);
+      city.pulse = 1;
+      city.hp = Math.min(city.maxHp, city.hp + city.maxHp * 0.15);
+      this.stats.upgrades++;
+      this.pushFx({ t: 'upgrade', city: city.id, name: city.name, x: city.x, y: city.y, faction: u.faction, tier: city.tier });
+      this.recomputeBuffs();
+    }
+  };
+
+  /* ---------------- 胜负 ---------------- */
+
+  Battle.prototype.scoreOf = function (f) {
+    var fac = this.factions[f];
+    var hpSum = 0;
+    for (var i = 0; i < this.cities.length; i++) if (this.cities[i].owner === f) hpSum += this.cities[i].hp;
+    return fac.cityCount * 1000 + fac.popCount * 40 + fac.unitCount * 12 + hpSum * 0.05;
   };
 
   Battle.prototype.checkEnd = function () {
     if (this.status !== 'running') return;
-    var blue = this.sides.blue, red = this.sides.red;
-    if (red.coreHp <= 0) {
-      this.status = 'win';
-      this.endReason = '城破';
-    } else if (blue.coreHp <= 0) {
-      this.status = 'lose';
-      this.endReason = '失守';
-    } else if (this.t >= this.duration) {
-      var br = blue.coreHp / blue.coreMax;
-      var rr = red.coreHp / red.coreMax;
-      if (Math.abs(br - rr) < 0.02) this.status = 'draw';
-      else this.status = br > rr ? 'win' : 'lose';
-      this.endReason = this.status === 'draw' ? '势均力敌' : '鏖战到底';
+    var f, fac;
+    for (f = 0; f < this.factions.length; f++) {
+      fac = this.factions[f];
+      if (!fac.alive) continue;
+      if (fac.cityCount === 0 && fac.unitCount === 0) {
+        fac.alive = false;
+        this.pushFx({ t: 'eliminate', faction: f });
+      }
     }
-    if (this.status !== 'running') {
-      this.pushFx({ t: 'end', status: this.status, reason: this.endReason });
+    var alive = [];
+    for (f = 0; f < this.factions.length; f++) if (this.factions[f].alive) alive.push(f);
+
+    if (!this.factions[0].alive) {
+      this.status = 'lose';
+      this.endReason = '全军覆没';
+      this.finishRanking();
+      return;
+    }
+    if (alive.length <= 1) {
+      this.status = 'win';
+      this.endReason = '一统群雄';
+      this.finishRanking();
+      return;
+    }
+    if (this.t >= this.duration) {
+      var rows = [];
+      for (f = 0; f < this.factions.length; f++) {
+        rows.push({ id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 });
+      }
+      rows.sort(function (a, b) { return b.score - a.score; });
+      if (rows.length > 1 && Math.abs(rows[0].score - rows[1].score) < 0.5) {
+        this.status = rows[0].id === 0 || rows[1].id === 0 ? 'draw' : 'lose';
+      } else {
+        this.status = rows[0].id === 0 ? 'win' : 'lose';
+      }
+      this.endReason = this.status === 'draw' ? '势均力敌' : '鏖战到底';
+      this.finishRanking(rows);
     }
   };
 
-  Battle.prototype.other = other;
+  Battle.prototype.finishRanking = function (rows) {
+    if (!rows) {
+      rows = [];
+      for (var f = 0; f < this.factions.length; f++) {
+        rows.push({ id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 - f });
+      }
+      rows.sort(function (a, b) { return b.score - a.score; });
+    }
+    this.ranking = rows;
+    for (var i = 0; i < rows.length; i++) {
+      this.factions[rows[i].id].place = i + 1;
+      if (rows[i].id === 0) this.place = i + 1;
+    }
+    this.pushFx({ t: 'end', status: this.status, reason: this.endReason, place: this.place });
+  };
 
   Battle.prototype.debugInfo = function () {
+    var self = this;
     return {
       status: this.status,
       t: this.t,
-      rank: this.rank(),
+      place: this.place,
+      players: this.players,
+      map: this.map.name,
+      finalPhase: this.finalPhase,
       units: this.units.length,
       towers: this.towers.length,
-      zones: this.zones.length,
-      blue: {
-        ink: this.sides.blue.ink,
-        hp: this.sides.blue.coreHp,
-        hand: this.sides.blue.hand.slice(),
-        queue: this.sides.blue.queue.length,
-        nodes: this.sides.blue.nodeCount,
-        buffs: this.sides.blue.buffs
-      },
-      red: {
-        ink: this.sides.red.ink,
-        hp: this.sides.red.coreHp,
-        hand: this.sides.red.hand.slice(),
-        nodes: this.sides.red.nodeCount,
-        buffs: this.sides.red.buffs
-      }
+      cities: this.cities.map(function (c) {
+        return {
+          id: c.id, name: c.name, owner: c.owner, tier: c.tier, maxLevel: c.maxLevel,
+          pop: c.pop, popSide: c.popSide, hp: Math.round(c.hp), maxHp: c.maxHp,
+          garrison: self.garrisonOf(c)
+        };
+      }),
+      factions: this.factions.map(function (f) {
+        return {
+          id: f.id, name: f.name, ink: Math.round(f.ink * 100) / 100,
+          hand: f.hand.slice(), queue: f.queue.length,
+          cities: f.cityCount, pop: f.popCount, units: f.unitCount,
+          alive: f.alive, place: f.place
+        };
+      })
     };
-  };
-
-  Battle.prototype.ownerOf = function (nodeId) {
-    for (var i = 0; i < this.nodes.length; i++) if (this.nodes[i].id === nodeId) return this.nodes[i].owner;
-    return null;
   };
 
   Battle.prototype.fastForward = function (seconds, dt, onStep) {
@@ -937,9 +1101,7 @@
     return this;
   };
 
-  function create(opts) {
-    return new Battle(opts);
-  }
+  function create(opts) { return new Battle(opts); }
 
-  return { create: create, Battle: Battle, other: other, dist: dist };
+  return { create: create, Battle: Battle, dist: dist };
 }));

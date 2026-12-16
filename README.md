@@ -52,7 +52,7 @@ game_hub/
 - 长坂护幼 (Changban Huyou)：竖屏动作护送，位于 `game-Douyin/changban-huyou`
 - 篝火守夜人 (Ember Watch)：竖屏 3×3 合成守夜塔防，六波夜袭，程序化绘制美术，位于 `game-Douyin/ember-watch`
 - 巴掌风暴 (Palm Storm)：竖屏放置拍打，小人刷新、巴巴掌落下拍成金币，五条升级线、连击/暴击/离线收益，透视地台 + Canvas 程序化美术，位于 `game-Douyin/slap-storm`
-- 墨临城下 (Ink Siege)：水墨 1v1 据点攻城，异色墨相溶即散、四兵种相克、拖拽出兵与队列、占点加成、破敌城门，10 关 AI 难度，位于 `game-Douyin/ink-siege`
+- 墨临城下 (Ink Siege)：水墨多人夺城，地图中间具名城池、2~5 势力同场，城池产兵、人口占城与 a~d 升级、圈选下令，12 张 I/II/III 分级卡牌与看广告得卡，10 关 AI 同权限，位于 `game-Douyin/ink-siege`
 
 ## 开发
 

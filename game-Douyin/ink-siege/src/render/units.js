@@ -90,6 +90,41 @@
       ctx.lineTo(16 + atk * 5, -29 + atk * 1.5);
       ctx.closePath();
       ctx.fill();
+    } else if (cls === 'sword') {
+      // 剑侠：细长身形 + 斜劈长剑，机动最高
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-2.2, -11); ctx.lineTo(-4 + walk * 2.6, -1);
+      ctx.moveTo(2.2, -11); ctx.lineTo(4 - walk * 2.6, -1);
+      ctx.stroke();
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(1 + atk * 1.2, -22.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(1.4, -25.4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      // 披风
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(-1, -21);
+      ctx.quadraticCurveTo(-11 - walk * 2, -14, -7, -4);
+      ctx.quadraticCurveTo(-3, -10, -1, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      // 长剑
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-5, -13);
+      ctx.lineTo(11 + atk * 8, -31 + atk * 3);
+      ctx.stroke();
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-2, -16);
+      ctx.lineTo(-7, -10);
+      ctx.stroke();
     } else if (cls === 'shield') {
       // 腿
       ctx.lineWidth = 1.9;
@@ -265,79 +300,104 @@
   }
 
   /**
-   * 据点：墨团 + 虚线环 + 名称 + 类型角标 + 占领进度弧。
+   * 城池：墨团 + 层级虚线圈（升级一次一层）+ 名称 + 类型角标 + 人口/驻兵 + 血条。
+   * city: { id,name,owner,tier,maxLevel,pop,need,type,hp,maxHp,garrison,cap,pulse }
    */
-  function node(ctx, opts) {
-    var n = opts.node;
+  function city(ctx, opts) {
+    var c = opts.city;
     var r = opts.r || 26;
     var t = opts.t || 0;
-    var owner = n.owner;
-    var color = owner === 'blue' ? INK : (owner === 'red' ? RED : '#7d7466');
-    var capColor = n.capSide ? (n.capSide === 'blue' ? INK : RED) : null;
+    var owner = c.owner;
+    var owned = owner !== undefined && owner !== null && owner >= 0;
+    var color = owned ? (Config.FACTION_COLORS[owner] || INK) : '#7d7466';
+    var type = Config.CITY_TYPES[c.type] || Config.CITY_TYPES.attack;
 
-    // 中央要塞的塔影
-    if (n.type === 'central') {
+    // 中央大城的塔影
+    if (c.type === 'central') {
       ctx.save();
-      ctx.globalAlpha = 0.22;
-      tower(ctx, { x: n.x, y: n.y - r * 0.15, size: opts.scale * 1.25, color: owner === 'red' ? RED : '#5a534a', t: t, ratio: 1, side: owner });
+      ctx.globalAlpha = 0.2;
+      tower(ctx, { x: c.x, y: c.y - r * 0.2, size: opts.scale * 1.2, color: owned ? color : '#5a534a', t: t, ratio: 1, side: owner });
       ctx.restore();
     }
 
-    // 外虚线环（呼吸）
-    var pulse = 1 + Math.sin(t * 2.2 + n.x * 0.01) * 0.025 + (n.pulse > 0 ? (1 - n.pulse) * 0.35 : 0);
-    Pen.dashRing(ctx, n.x, n.y, r * 1.34 * pulse, color, owner === 'neutral' ? [4, 5] : [6, 4], 1.5, 0.55);
-    Pen.dashRing(ctx, n.x, n.y, r * 1.62 * pulse, color, [2, 7], 1, 0.22);
+    var pulse = 1 + Math.sin(t * 2.2 + c.x * 0.01) * 0.02 + (c.pulse > 0 ? (1 - c.pulse) * 0.3 : 0);
+
+    // 层级虚线圈：已升级 tier 层实虚线，未达上限画淡线
+    for (var lv = 0; lv < 3; lv++) {
+      var rr = r * 1.2 + lv * 6.5;
+      if (lv < (c.tier || 0)) {
+        Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [5, 4], 1.6, 0.75);
+      } else if (lv < (c.maxLevel || 0)) {
+        Pen.dashRing(ctx, c.x, c.y, rr * pulse, color, [2, 7], 1, 0.2);
+      }
+    }
+    Pen.dashRing(ctx, c.x, c.y, r * 1.52 * pulse, color, [2, 7], 1, 0.16);
 
     // 墨团本体
     ctx.save();
-    if (owner === 'neutral') {
-      Pen.inkBlob(ctx, n.x, n.y, r, '#f6efdf', 'node' + n.id, 0.96, 0.12);
-      Pen.inkBlob(ctx, n.x, n.y, r * 0.86, '#e6dcc6', 'node2' + n.id, 0.5, 0.16);
+    if (!owned) {
+      Pen.inkBlob(ctx, c.x, c.y, r, '#f6efdf', 'city' + c.id, 0.96, 0.12);
+      Pen.inkBlob(ctx, c.x, c.y, r * 0.86, '#e6dcc6', 'city2' + c.id, 0.5, 0.16);
     } else {
-      Pen.inkBlob(ctx, n.x, n.y, r, color, 'node' + n.id, 0.95, 0.12);
-      Pen.inkBlob(ctx, n.x, n.y, r * 0.72, owner === 'red' ? '#7d221b' : '#0f0d0b', 'node2' + n.id, 0.35, 0.2);
+      Pen.inkBlob(ctx, c.x, c.y, r, color, 'city' + c.id, 0.95, 0.12);
+      Pen.inkBlob(ctx, c.x, c.y, r * 0.72, '#0f0d0b', 'city2' + c.id, 0.32, 0.2);
     }
     ctx.restore();
 
     // 名称
-    var labelColor = owner === 'neutral' ? '#3b352d' : '#f4ecdb';
-    Pen.text(ctx, n.name, n.x, n.y + 0.5, Math.max(10, r * 0.58), labelColor, 'center', 'middle', 'bold');
+    var labelColor = owned ? '#f4ecdb' : '#3b352d';
+    Pen.text(ctx, c.name, c.x, c.y + 0.5, Math.max(10, r * 0.58), labelColor, 'center', 'middle', 'bold');
 
     // 类型角标
-    var type = Config.NODE_TYPES[n.type];
-    var tx = n.x + r * 0.78;
-    var ty = n.y - r * 0.82;
+    var tx = c.x + r * 0.78;
+    var ty = c.y - r * 0.82;
     ctx.save();
     ctx.globalAlpha = 0.95;
-    Pen.inkBlob(ctx, tx, ty, r * 0.34, type.tint, 'tag' + n.id, 0.95, 0.1);
+    Pen.inkBlob(ctx, tx, ty, r * 0.34, type.tint, 'tag' + c.id, 0.95, 0.1);
     Pen.text(ctx, type.label, tx, ty + 0.5, Math.max(8, r * 0.4), '#f6eddb', 'center', 'middle', 'bold');
     ctx.restore();
 
-    // 占领进度弧
-    if (n.cap > 0.01 && capColor) {
-      ctx.save();
-      ctx.strokeStyle = capColor;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = Math.max(2, r * 0.13);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, r * 1.18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.cap);
-      ctx.stroke();
-      ctx.restore();
+    // 层级字母（a/b/c/d）
+    if ((c.maxLevel || 0) > 0) {
+      var grade = ['a', 'b', 'c', 'd'][Math.min(3, c.maxLevel)];
+      Pen.text(ctx, grade, c.x - r * 0.82, c.y - r * 0.72, Math.max(8, r * 0.38), color, 'center', 'middle', 'bold', true);
     }
 
-    // 据点加成小字
-    if (owner !== 'neutral' && opts.showBuff) {
-      var buffTxt = n.buff.atk ? ('攻 +' + Math.round(n.buff.atk * 100) + '%')
-        : n.buff.def ? ('守 +' + Math.round(n.buff.def * 100) + '%')
-          : n.buff.ink ? ('墨 +' + n.buff.ink.toFixed(2) + '/s')
-            : n.buff.speed ? ('行 +' + Math.round(n.buff.speed * 100) + '%')
-              : n.buff.regen ? ('医 +' + n.buff.regen.toFixed(2) + '/s')
-                : n.buff.arrow ? ('弩 ' + n.buff.arrow.toFixed(1))
-                  : '';
-      if (buffTxt) Pen.text(ctx, buffTxt, n.x, n.y + r * 1.5, Math.max(8, r * 0.36), color, 'center', 'middle', 'bold');
+    // 人口进度弧（无主城=占领人口，己方城=升级人口）
+    var need = c.need || 0;
+    if (need > 0 && c.pop > 0) {
+      var prog = Math.min(1, c.pop / need);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = Math.max(2, r * 0.12);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 1.08, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+      ctx.restore();
+      Pen.text(ctx, c.pop + '/' + need, c.x, c.y + r * 1.42, Math.max(8, r * 0.34), color, 'center', 'middle', 'bold', true);
+    }
+
+    // 血条 + 驻兵
+    if (owned) {
+      var bw = r * 1.9;
+      var ratio = Math.max(0, Math.min(1, (c.hp || 0) / (c.maxHp || 1)));
+      ctx.save();
+      ctx.fillStyle = 'rgba(30,26,22,0.35)';
+      ctx.fillRect(c.x - bw / 2, c.y + r * 1.16, bw, 3);
+      ctx.fillStyle = color;
+      ctx.fillRect(c.x - bw / 2, c.y + r * 1.16, bw * ratio, 3);
+      ctx.restore();
+      if (c.cap) {
+        Pen.text(ctx, (c.garrison || 0) + '/' + c.cap, c.x, c.y + r * 1.62,
+          Math.max(8, r * 0.32), 'rgba(50,44,36,0.7)', 'center', 'middle', 'bold', true);
+      }
     }
   }
+
+  /** 兼容旧命名。 */
+  var node = city;
 
   /** 卡面图标（兵种/塔/技）。 */
   function cardIcon(ctx, art, x, y, s, color) {
@@ -347,10 +407,81 @@
     ctx.fillStyle = color || INK;
     ctx.strokeStyle = color || INK;
     ctx.lineCap = 'round';
-    if (art === 'spear' || art === 'cav' || art === 'shield' || art === 'bow') {
+    if (art === 'spear' || art === 'cav' || art === 'shield' || art === 'bow' || art === 'sword') {
       soldier(ctx, {
         cls: art, x: 0, y: 14, size: 1.42, color: color || INK, t: 0.6, moving: true, engaged: true, ratio: 1
       });
+    } else if (art === 'rocket') {
+      // 火箭：弹体 + 尾焰
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, 16);
+      ctx.lineTo(-2, -8);
+      ctx.quadraticCurveTo(0, -18, 2, -8);
+      ctx.lineTo(4, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(-6, 16);
+      ctx.quadraticCurveTo(0, 26, 6, 16);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-2, 18);
+      ctx.lineTo(-6, 24);
+      ctx.moveTo(2, 18);
+      ctx.lineTo(6, 24);
+      ctx.stroke();
+    } else if (art === 'train') {
+      // 练兵：旗 + 上升箭头
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-10, 18);
+      ctx.lineTo(-10, -18);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-10, -18);
+      ctx.lineTo(8, -13);
+      ctx.lineTo(-10, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(8, 16);
+      ctx.lineTo(8, 2);
+      ctx.moveTo(2, 8);
+      ctx.lineTo(8, 2);
+      ctx.lineTo(14, 8);
+      ctx.stroke();
+    } else if (art === 'heal') {
+      // 医疗：药囊 + 十字
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 4, 15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-2, -13);
+      ctx.lineTo(2, -13);
+      ctx.lineTo(3, -6);
+      ctx.lineTo(-3, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(-7, 4);
+      ctx.lineTo(7, 4);
+      ctx.moveTo(0, -3);
+      ctx.lineTo(0, 11);
+      ctx.stroke();
+    } else if (art === 'march') {
+      // 神速行军：三重风纹
+      ctx.lineWidth = 2.2;
+      for (var mw = 0; mw < 3; mw++) {
+        ctx.beginPath();
+        ctx.moveTo(-16 + mw * 3, -10 + mw * 8);
+        ctx.quadraticCurveTo(0, -16 + mw * 8, 15 - mw * 2, -6 + mw * 8);
+        ctx.stroke();
+      }
     } else if (art === 'arrowTower' || art === 'musketTower') {
       tower(ctx, { x: 0, y: 16, size: 1.05, color: color || INK, t: 0, ratio: 1, side: 'blue' });
       ctx.save();
@@ -523,10 +654,22 @@
     cardIcon(ctx, cardDef.art, x + w / 2, y + h * (small ? 0.46 : 0.52), Math.min(w, h) / (small ? 64 : 54), cat.deep);
     // 名称
     Pen.text(ctx, cardDef.name, x + w / 2, y + h * (small ? 0.84 : 0.79), Math.max(8, w * (small ? 0.22 : 0.19)), cat.deep, 'center', 'middle', 'bold');
+    var lvIdx = Math.max(0, Math.min(2, (cardDef.level || 1) - 1));
     if (!small) {
       Pen.text(ctx, cardDef.brief, x + w / 2, y + h * 0.9, Math.max(7, w * 0.115), 'rgba(52,44,36,0.7)', 'center', 'middle', 'normal', true);
-      // 类型标签
-      Pen.text(ctx, cat.label, x + w * 0.16, y + h * 0.12, Math.max(8, w * 0.13), '#f7efdd', 'center', 'middle', 'bold', true);
+      // 类型 + 级别（I / II / III）
+      Pen.text(ctx, cat.label + ' ' + Config.CARD_LEVELS[lvIdx], x + w * 0.2, y + h * 0.12, Math.max(8, w * 0.13), '#f7efdd', 'center', 'middle', 'bold', true);
+    }
+    // 级别小点（三档，点亮到当前级别）
+    var pipR = Math.max(1.6, w * 0.028);
+    for (var pp = 0; pp < 3; pp++) {
+      ctx.save();
+      ctx.globalAlpha = pp <= lvIdx ? 0.95 : 0.3;
+      ctx.fillStyle = pp <= lvIdx ? '#f0d089' : '#6b6154';
+      ctx.beginPath();
+      ctx.arc(x + w * 0.16 + pp * pipR * 3, y + h - Math.max(5, h * 0.045), pipR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     // 墨耗
     var cx = x + w * (small ? 0.78 : 0.82), cy = y + h * (small ? 0.14 : 0.12);
@@ -567,6 +710,7 @@
   return {
     soldier: soldier,
     tower: tower,
+    city: city,
     node: node,
     cardIcon: cardIcon,
     card: card,

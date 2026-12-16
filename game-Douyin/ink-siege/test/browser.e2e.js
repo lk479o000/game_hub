@@ -1,9 +1,9 @@
 /**
  * 浏览器端到端 + 截图断言（零第三方依赖，直接走 Chrome DevTools Protocol）。
  *
- * 覆盖：题名 → 主页 → 关卡 → 两军对战 → 战斗（拖拽出兵/占点/墨效）→ 暂停 → 结算 → 主页。
+ * 覆盖：题名 → 主页 → 关卡 → 多人对战 → 战斗（出兵/圈选下令/队列/占城/升级/破城）→ 暂停 → 结算 → 广告领卡 → 主页。
  * 断言：无 JS 异常、状态数值、点击热区、PNG 尺寸、画布墨色像素分布、截图互不相同。
- * 产物：screenshots/01-title.png … 09-home-after.png
+ * 产物：screenshots/01-title.png … 11-home-after.png
  *
  * 用法：node test/browser.e2e.js
  * 前置：本机有 /opt/google/chrome/chrome 或 CHROME_BIN 指定的 Chrome。
@@ -22,7 +22,6 @@ var PORT = Number(process.env.PORT || 8158);
 var CDP_PORT = Number(process.env.CDP_PORT || 9448);
 var CHROME = process.env.CHROME_BIN || '/opt/google/chrome/chrome';
 var BASE = 'http://127.0.0.1:' + PORT + '/index.html';
-var CAPTURE_ONLY = process.argv.indexOf('--capture-only') >= 0;
 
 var passed = 0, failed = 0;
 var consoleErrors = [];
@@ -140,7 +139,6 @@ function evaluate(expr) {
   });
 }
 
-/** 在页面里执行一个函数（自动序列化），避免手写表达式字符串。 */
 function evalFn(fn, arg) {
   var src = '(' + fn.toString() + ')(' + (arg === undefined ? '' : JSON.stringify(arg)) + ')';
   return evaluate(src);
@@ -166,7 +164,7 @@ async function tap(x, y) {
   await mouse('mousePressed', x, y, 1);
   await sleep(40);
   await mouse('mouseReleased', x, y, 0);
-  await sleep(90);
+  await sleep(110);
 }
 
 async function drag(x1, y1, x2, y2) {
@@ -176,7 +174,7 @@ async function drag(x1, y1, x2, y2) {
     await sleep(24);
   }
   await mouse('mouseReleased', x2, y2, 0);
-  await sleep(120);
+  await sleep(160);
 }
 
 function pixelStats() {
@@ -216,7 +214,7 @@ function pixelStats() {
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await cdp('Page.navigate', { url: BASE });
-  await sleep(1200);
+  await sleep(1300);
   await evaluate('window.__IS_APP__ && window.__IS_APP__.screen');
   console.log('  · 页面已加载');
 
@@ -233,23 +231,24 @@ function pixelStats() {
   console.log('\n[主页]');
   var startPos = await evaluate('({x: __IS_APP__.layouts.title.start.x, y: __IS_APP__.layouts.title.start.y})');
   await tap(startPos.x, startPos.y);
-  var homeState = await evaluate('({ screen: __IS_APP__.screen })');
-  check('点题名进入主页', homeState.screen === 'home', homeState);
+  check('点题名进入主页', (await evaluate('__IS_APP__.screen')) === 'home');
   await sleep(300);
   shot = await screenshot('02-home');
   check('主页截图有内容（> 20KB）', shot.length > 20480, shot.length);
   px = await pixelStats();
   check('主页是宣纸浅色底（亮像素 > 20%）', px.cream > 0.2, px);
+  var homeLay = await evaluate('({ video: __IS_APP__.layouts.home.video, daily: __IS_APP__.layouts.home.daily })');
+  check('主页有看视频得卡入口', !!homeLay.video);
 
   console.log('\n[关卡详情]');
   var stage = await evaluate('({x: __IS_APP__.layouts.home.stage.x, y: __IS_APP__.layouts.home.stage.y})');
   await tap(stage.x, stage.y);
-  check('点据点进入关卡详情', (await evaluate('__IS_APP__.screen')) === 'level');
+  check('点城池进入关卡详情', (await evaluate('__IS_APP__.screen')) === 'level');
   await sleep(250);
   shot = await screenshot('03-level');
   check('关卡页截图有内容（> 15KB）', shot.length > 15360, shot.length);
-  var modes = await evaluate('({pvp: __IS_APP__.layouts.level.pvp, three: __IS_APP__.layouts.level.three})');
-  check('关卡页有三档模式按钮', !!modes.pvp && !!modes.three);
+  var modes = await evaluate('({pvp: __IS_APP__.layouts.level.pvp, three: __IS_APP__.layouts.level.three, team: __IS_APP__.layouts.level.team})');
+  check('关卡页有三档模式按钮', !!modes.pvp && !!modes.three && !!modes.team);
 
   console.log('\n[出征卡组]');
   var deckBtn = await evaluate('__IS_APP__.layouts.level.deck');
@@ -271,6 +270,7 @@ function pixelStats() {
     });
     return out;
   });
+  check('卡池是 12 张分级卡', (await evaluate('__IS_APP__.layouts.deck.cards.length')) === 12);
   await tap(picks.remove.x + picks.remove.w / 2, picks.remove.y + picks.remove.h / 2);
   check('点卡下阵（8 → 7）', (await evaluate('__IS_APP__.deckDraft.length')) === 7);
   await tap(picks.add.x + picks.add.w / 2, picks.add.y + picks.add.h / 2);
@@ -279,123 +279,143 @@ function pixelStats() {
   var doneBtn = await evaluate('__IS_APP__.layouts.deck.done');
   await tap(doneBtn.x + doneBtn.w / 2, doneBtn.y + doneBtn.h / 2);
   check('整军完毕返回关卡页', (await evaluate('__IS_APP__.modal')) === null);
-  check('卡组写入存档', (await evaluate('__IS_APP__.save.deck().length')) === 8 && (await evaluate('__IS_APP__.save.deck().indexOf("' + picks.add.id + '")')) >= 0);
+  check('卡组写入存档', (await evaluate('__IS_APP__.save.deck().length')) === 8 &&
+    (await evaluate('__IS_APP__.save.deck().indexOf("' + picks.add.id + '")')) >= 0);
 
-  console.log('\n[两军对战 → 战斗]');
+  console.log('\n[多人对战 → 战斗]');
   await evaluate('__IS_APP__.levelId = 5; __IS_APP__.save.data.lastLevel = 5; true');
-  await tap(modes.pvp.x + modes.pvp.w / 2, modes.pvp.y + modes.pvp.h / 2);
-  check('点两军对战进入匹配', (await evaluate('__IS_APP__.screen')) === 'matching');
+  await evaluate('__IS_APP__.layouts.level = window.InkSiege.Ui.buildLevel(__IS_APP__.w, __IS_APP__.h, 24, 0, window.InkSiege.Config.levelById(5)); true');
+  var pvpBtn = await evaluate('__IS_APP__.layouts.level.pvp');
+  await tap(pvpBtn.x + pvpBtn.w / 2, pvpBtn.y + pvpBtn.h / 2);
+  check('点开战进入匹配', (await evaluate('__IS_APP__.screen')) === 'matching');
   await sleep(700);
   shot = await screenshot('04-matching');
   check('匹配截图有内容（> 10KB）', shot.length > 10240, shot.length);
   await sleep(1200);
-  check('匹配后进入两军对战展示', (await evaluate('__IS_APP__.screen')) === 'vs');
+  check('匹配后进入对阵', (await evaluate('__IS_APP__.screen')) === 'vs');
   await screenshot('05-vs');
   await sleep(1700);
   check('对阵后进入战斗', (await evaluate('__IS_APP__.screen')) === 'battle');
   var battleInfo = await evaluate('__IS_APP__.battle.debugInfo()');
-  check('战场已初始化（手牌 3 张）', battleInfo.blue.hand.length === 3, battleInfo.blue);
-  check('AI 与我方同墨（无数值特权）', battleInfo.blue.ink === battleInfo.red.ink, battleInfo);
+  check('战场已初始化（手牌 3 张）', battleInfo.factions[0].hand.length === 3, battleInfo.factions[0]);
+  check('3 人局有 2 个 AI 势力', battleInfo.players === 3 && battleInfo.factions.length === 3, battleInfo.players);
+  check('地图容量不小于人数', (await evaluate('__IS_APP__.battle.map.capacity')) >= 3);
+  check('没有上下主城', battleInfo.blue === undefined && (await evaluate('__IS_APP__.battle.sides')) === undefined);
 
-  console.log('\n[拖拽出兵]');
+  console.log('\n[拖拽出兵 → 己方城池]');
   var hud = await evalFn(function () {
     var app = window.__IS_APP__;
     var sim = app.battle;
-    sim.sides.blue.ink = 10;
+    sim.factions[0].ink = 10;
     var idx = 0;
-    for (var i = 0; i < sim.sides.blue.hand.length; i++) {
-      if (window.InkSiege.Config.CARDS[sim.sides.blue.hand[i]].cat === 'unit') { idx = i; break; }
+    for (var i = 0; i < sim.factions[0].hand.length; i++) {
+      if (window.InkSiege.Config.CARDS[sim.factions[0].hand[i]].cat === 'unit') { idx = i; break; }
     }
-    return { cards: app.hudLay().cards, field: app.hudLay().field.field, w: app.w, index: idx };
+    var city = sim.ownCities(0)[0];
+    var f = app.hudLay().field;
+    return { cards: app.hudLay().cards, index: idx, w: app.w, drop: { x: f.ox + city.x * f.scale, y: f.oy + city.y * f.scale } };
   });
   var before = await evaluate('__IS_APP__.battle.units.length');
   await drag(hud.cards[hud.index].x + hud.cards[hud.index].w / 2, hud.cards[hud.index].y + hud.cards[hud.index].h / 2,
-    hud.w / 2, hud.field.y + hud.field.h * 0.66);
-  var after = await evaluate('({units: __IS_APP__.battle.units.length, queue: __IS_APP__.battle.sides.blue.queue.length, ink: __IS_APP__.battle.sides.blue.ink})');
-  check('拖拽兵牌后出兵（或入队）', after.units > before || after.queue > 0, { before: before, after: after });
+    hud.drop.x, hud.drop.y);
+  var after = await evaluate('({units: __IS_APP__.battle.units.length, queue: __IS_APP__.battle.factions[0].queue.length, ink: __IS_APP__.battle.factions[0].ink})');
+  check('拖拽兵牌到己方城池后出兵（或入队）', after.units > before || after.queue > 0, { before: before, after: after });
+  check('出牌后手牌仍是 3 张', (await evaluate('__IS_APP__.battle.factions[0].hand.length')) === 3);
   await sleep(900);
   shot = await screenshot('06-battle');
   check('战斗截图有内容（> 25KB）', shot.length > 25600, shot.length);
   px = await pixelStats();
-  check('战场有墨色兵与据点（暗像素 3%~70%）', px.dark > 0.03 && px.dark < 0.7, px);
-  check('战场有红墨敌军（红色像素 > 0.1%）', px.red > 0.001, px);
+  check('战场有墨色兵与城池（暗像素 3%~70%）', px.dark > 0.03 && px.dark < 0.7, px);
+  check('战场有朱色敌军（红色像素 > 0.1%）', px.red > 0.001, px);
 
-  console.log('\n[三路 / 队列 / 决战]');
-  var firstLane = await evalFn(function () {
-    var list = window.__IS_APP__.battle.units.filter(function (u) { return u.side === 'blue'; });
-    return list.length ? list[list.length - 1].lane : null;
-  });
-  check('出兵按落点分路（左/中/右）', firstLane === 'center' || firstLane === 'left' || firstLane === 'right', firstLane);
-  await evalFn(function () { window.__IS_APP__.battle.sides.blue.ink = 0; return true; });
-  var hud2 = await evaluate('({cards: __IS_APP__.hudLay().cards, field: __IS_APP__.hudLay().field.field, w: __IS_APP__.w})');
-  await drag(hud2.cards[0].x + hud2.cards[0].w / 2, hud2.cards[0].y + hud2.cards[0].h / 2,
-    hud2.w * 0.2, hud2.field.y + hud2.field.h * 0.6);
-  var queued = await evaluate('({q: __IS_APP__.battle.sides.blue.queue.length})');
-  check('墨不足自动入队', queued.q >= 1, queued);
-  await evalFn(function () { window.__IS_APP__.battle.sides.blue.ink = 10; return true; });
-  await sleep(700);
-  check('队列回墨后自动出牌', (await evaluate('__IS_APP__.battle.sides.blue.queue.length')) === 0);
-  var leftLane = await evalFn(function () {
-    var list = window.__IS_APP__.battle.units.filter(function (u) {
-      return u.side === 'blue' && u.lane === 'left';
-    });
-    return list.length;
-  });
-  check('左路落点派出左路兵', leftLane >= 1, leftLane);
-  await evalFn(function () {
-    var s = window.__IS_APP__.battle;
-    s.t = s.duration - 29;
-    return true;
-  });
-  await sleep(220);
-  check('最后 30 秒进入决战', (await evaluate('__IS_APP__.lastPhase')) === 'final');
-
-  console.log('\n[占点 / 墨相消]');
-  await evalFn(function () {
+  console.log('\n[圈选 / 下令移动]');
+  var selInfo = await evalFn(function () {
     var app = window.__IS_APP__;
     var sim = app.battle;
-    var node = sim.nodes[4];
-    sim.spawnSquad('blue', { cls: 'shield', count: 4 }, node.x, node.y);
-    sim.units.forEach(function (u) {
-      if (u.side === 'neutral') { u.ink = 0; u.dead = true; }
-      if (u.side === 'blue') {
-        u.x = node.x; u.y = node.y;
-        u.tx = node.x; u.ty = node.y;
-        u.phase = 'assault'; u.target = node.id;
-      }
-    });
-    sim.fastForward(4.5);
-    return true;
+    var mine = sim.units.filter(function (u) { return u.faction === 0; });
+    var f = app.hudLay().field;
+    var u = mine[0];
+    return { x: f.ox + u.x * f.scale, y: f.oy + u.y * f.scale, id: u.id };
   });
-  var owned = await evaluate('__IS_APP__.battle.nodes.filter(function(n){return n.owner==="blue"}).length');
-  check('站桩后可占领据点', owned >= 1, owned);
-  var fxCount = await evaluate('__IS_APP__.field.particles.length');
-  check('墨相消/占领有粒子特效', fxCount > 0, fxCount);
-  await sleep(300);
-  await screenshot('07-capture');
+  await tap(selInfo.x, selInfo.y);
+  check('点兵可选中', (await evaluate('__IS_APP__.selectedIds.length')) >= 1);
+  var targetPt = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var f = app.hudLay().field;
+    return { x: f.ox + 300 * f.scale, y: f.oy + 760 * f.scale };
+  });
+  await tap(targetPt.x, targetPt.y);
+  var ordered = await evalFn(function (id) {
+    var u = window.__IS_APP__.battle.units.filter(function (x) { return x.id === id; })[0];
+    return u ? { state: u.state, ordered: u.ordered } : null;
+  }, selInfo.id);
+  check('点地面给选中部队下令移动', !!ordered && (ordered.state === 'move' || ordered.ordered === true), ordered);
+  await evaluate('__IS_APP__.battle.factions[0].ink = 0; true');
+  var hud2 = await evaluate('({cards: __IS_APP__.hudLay().cards, field: __IS_APP__.hudLay().field.field, w: __IS_APP__.w, drop: __IS_APP__.hudLay()})');
+  var ownCityPt = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var city = app.battle.ownCities(0)[0];
+    var f = app.hudLay().field;
+    return { x: f.ox + city.x * f.scale, y: f.oy + city.y * f.scale };
+  });
+  await drag(hud2.cards[0].x + hud2.cards[0].w / 2, hud2.cards[0].y + hud2.cards[0].h / 2, ownCityPt.x, ownCityPt.y);
+  check('墨不足自动入队', (await evaluate('__IS_APP__.battle.factions[0].queue.length')) >= 1);
+  await evaluate('__IS_APP__.battle.factions[0].ink = 10; true');
+  await sleep(800);
+  check('队列回墨后自动出牌', (await evaluate('__IS_APP__.battle.factions[0].queue.length')) === 0);
 
-  console.log('\n[技卡协同]');
-  await evalFn(function () {
+  console.log('\n[占无主城 / 升级 / 破城]');
+  var capResult = await evalFn(function () {
     var app = window.__IS_APP__;
     var sim = app.battle;
-    var x = 300, y = 430;
-    for (var i = 0; i < 3; i++) {
-      sim.units.push({
-        id: 900000 + i, side: 'red', cls: 'shield', ink: 6, maxInk: 6,
-        x: x + (i - 1) * 14, y: y + 8, tx: x, ty: y,
-        phase: 'assault', target: 'core', speed: 0, range: 24,
-        engaged: false, flash: 0, bob: 0, wet: 0, slow: 0, defT: 0
-      });
+    var target = sim.cities.filter(function (c) { return c.owner < 0; })[0];
+    if (!target) return null;
+    var need = sim.captureNeed(target);
+    for (var i = 0; i < need; i++) {
+      var u = sim.spawnUnit(0, 'spear', target, { state: 'move' });
+      u.x = target.x + 20; u.y = target.y;
+      u.orderX = target.x; u.orderY = target.y; u.ordered = true;
     }
-    sim.spawnZone('blue', window.InkSiege.Config.CARDS.ink_rain, x, y);
-    sim.fastForward(0.5);
-    sim.spawnZone('blue', window.InkSiege.Config.CARDS.fire_oil, x, y);
+    sim.fastForward(0.6);
+    return { id: target.id, owner: target.owner, pop: target.pop, need: need, tier: target.tier };
+  });
+  check('送兵进无主城后归己方、城内无人口', !!capResult && capResult.owner === 0 && capResult.pop === 0, capResult);
+  await evalFn(function () {
+    var app = window.__IS_APP__;
+    app.field.addFx({ t: 'capture', city: app.battle.cities[0].id, name: app.battle.cities[0].name, x: app.battle.cities[0].x, y: app.battle.cities[0].y, faction: 0 });
     return true;
   });
-  await sleep(260);
-  var combo = await evaluate('({n: __IS_APP__.battle.stats.combos, last: __IS_APP__.lastCombo})');
-  check('墨雨 + 火计触发「蒸腾」', combo.n >= 1, combo);
-  check('蒸腾有播报', combo.last === '蒸腾', combo.last);
+  await sleep(320);
+  await screenshot('07-capture');
+  var upResult = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var sim = app.battle;
+    var city = sim.ownCities(0).filter(function (c) { return c.maxLevel >= 1; })[0];
+    if (!city) return { tier: -1, maxLevel: -1 };
+    city.tier = 0; city.pop = 0;
+    var need = window.InkSiege.Config.RULE.popNeed[0];
+    for (var i = 0; i < need; i++) {
+      var u = sim.spawnUnit(0, 'spear', city, { state: 'move' });
+      u.x = city.x + 20; u.y = city.y;
+      u.orderX = city.x; u.orderY = city.y; u.ordered = true;
+    }
+    sim.fastForward(0.6);
+    return { tier: city.tier, maxLevel: city.maxLevel, pop: city.pop };
+  });
+  check('己方城池填人口后升级一层', upResult.tier === 1, upResult);
+  var breakResult = await evalFn(function () {
+    var app = window.__IS_APP__;
+    var sim = app.battle;
+    sim.ais.length = 0; // 破城验证期间暂停 AI 决策，避免别的势力来抢
+    var enemy = sim.cities.filter(function (c) { return c.owner > 0; })[0];
+    if (!enemy) return { owner: -1 };
+    enemy.hp = 0.5;
+    var u = sim.spawnUnit(0, 'sword', enemy, { state: 'patrol' });
+    u.x = enemy.x + 10; u.y = enemy.y;
+    sim.fastForward(0.4);
+    return { owner: enemy.owner, hp: Math.round(enemy.hp) };
+  });
+  check('打空敌城 HP 后归属翻转', breakResult.owner === 0, breakResult);
 
   console.log('\n[暂停]');
   var pauseBtn = await evaluate('__IS_APP__.hudLay().pause');
@@ -408,47 +428,56 @@ function pixelStats() {
   await tap(resume.x + 20, resume.y + 20);
   check('可继续战斗', (await evaluate('__IS_APP__.modal')) === null);
 
-  console.log('\n[结算]');
+  console.log('\n[占城获胜 → 结算]');
   await evalFn(function () {
-    var app = window.__IS_APP__;
-    var sim = app.battle;
-    sim.sides.red.coreHp = 1;
-    var core = sim.sides.red.core;
-    sim.units.push({
-      id: 999999, side: 'blue', cls: 'shield', ink: 5, maxInk: 5,
-      x: core.x, y: core.y + 8, tx: core.x, ty: core.y + 8,
-      phase: 'assault', target: 'core', speed: 0, range: 24,
-      engaged: false, flash: 0, bob: 0, buffT: 0
-    });
+    var sim = window.__IS_APP__.battle;
+    sim.cities.forEach(function (c) { c.owner = 0; c.hp = c.maxHp; });
+    sim.units = sim.units.filter(function (u) { return u.faction === 0; });
+    sim.recount();
     return true;
   });
-  await sleep(1400);
+  await sleep(1600);
   var result = await evaluate('({modal: __IS_APP__.modal, status: __IS_APP__.battle.status, info: __IS_APP__.resultInfo})');
-  check('破城后弹出结算', result.modal === 'result' && result.status === 'win', result);
-  check('结算包含用时/占点/歼敌', !!result.info && !!result.info.timeText && typeof result.info.captures === 'number', result.info);
+  check('占下全城后弹出结算', result.modal === 'result' && result.status === 'win', result);
+  check('结算包含名次/用时/占城/战利品', !!result.info && result.info.place === 1 &&
+    !!result.info.timeText && typeof result.info.captures === 'number' && !!result.info.reward, result.info);
   await sleep(200);
   shot = await screenshot('09-result-win');
   check('结算截图有内容（> 20KB）', shot.length > 20480, shot.length);
+
+  console.log('\n[结算广告再得一张]');
+  var adBtn = await evaluate('__IS_APP__.layouts.result.ad');
+  var colBefore = await evaluate('JSON.stringify(__IS_APP__.save.data.collection)');
+  await tap(adBtn.x + 20, adBtn.y + 19);
+  check('打开模拟广告', (await evaluate('__IS_APP__.modal')) === 'ad');
+  await sleep(2600);
+  var adClaim = await evaluate('__IS_APP__.layouts.ad.claim');
+  await tap(adClaim.x + 20, adClaim.y + 20);
+  await sleep(200);
+  var adState = await evaluate('({modal: __IS_APP__.modal, claimed: __IS_APP__.resultInfo.adClaimed, col: JSON.stringify(__IS_APP__.save.data.collection)})');
+  check('看广告后回到结算并多拿一张卡', adState.modal === 'result' && adState.claimed === true && adState.col !== colBefore, adState);
+  await screenshot('10-result-ad');
 
   console.log('\n[回主页]');
   var homeBtn = await evaluate('__IS_APP__.layouts.result.home');
   await tap(homeBtn.x + 20, homeBtn.y + 10);
   check('结算可回主页', (await evaluate('__IS_APP__.screen')) === 'home');
   await sleep(350);
-  await screenshot('10-home-after');
+  await screenshot('11-home-after');
 
   console.log('\n[截图比对]');
   var names = Object.keys(shots);
   var unique = {};
   names.forEach(function (n) { unique[shots[n]] = true; });
-  check('截图数量 >= 9', names.length >= 9, names.length);
+  check('截图数量 >= 11', names.length >= 11, names.length);
   check('各界面截图互不相同', Object.keys(unique).length === names.length, Object.keys(unique).length + '/' + names.length);
 
   console.log('\n[稳定性]');
   check('无 JS 异常 / console.error', consoleErrors.length === 0, consoleErrors.slice(0, 3));
-  check('没有出现白屏（战斗后画布仍有墨色）', px.dark > 0.05, px);
+  check('没有出现白屏（画面仍有宣纸底与墨色）', px.dark > 0.02 && px.cream > 0.2, px);
   var finalState = await evaluate('({screen: __IS_APP__.screen, save: __IS_APP__.save.data})');
   check('存档记录了胜利与解锁', finalState.save.wins >= 1 && finalState.save.unlocked >= 2, finalState.save);
+  check('卡牌收藏含 12 张', Object.keys(finalState.save.collection || {}).length === 12);
 
   console.log('\n────────────────────────');
   console.log('通过 ' + passed + ' 项，失败 ' + failed + ' 项');
@@ -464,5 +493,3 @@ function pixelStats() {
   if (server) server.close();
   process.exit(1);
 });
-
-void CAPTURE_ONLY;

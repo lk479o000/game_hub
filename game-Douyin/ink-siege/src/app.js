@@ -1,5 +1,5 @@
 /**
- * 应用层：界面路由、输入（点选/拖拽/队列）、战斗循环、音效与存档。
+ * 应用层：界面路由、输入（点选卡牌 / 圈选兵 / 下令移动）、战斗循环、音效、存档与 Mock 广告。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -41,17 +41,20 @@
     this.last = 0;
     this.field = new Field();
     this.battle = null;
-    this.levelId = clamp(this.save.data.lastLevel || 1, 1, 10);
+    this.levelId = clamp(this.save.data.lastLevel || 1, 1, Config.LEVELS.length);
     this.matchingT = 0;
     this.vsT = 0;
     this.finishT = 0;
     this.announce = null;
     this.drag = null;
+    this.box = null;
+    this.selectedIds = [];
     this.selectedIndex = -1;
     this.resultInfo = null;
+    this.ad = null;
     this.logLines = [];
     this.rankRows = [];
-    this.opponent = null;
+    this.foes = [];
     this.paused = false;
     this.today = todayKey();
     this.dailyCardId = this.pickDailyCard();
@@ -63,6 +66,12 @@
   App.prototype.pickDailyCard = function () {
     var ids = Config.CARD_IDS;
     var seed = RngMod.hash(this.today + this.save.data.wins);
+    return ids[seed % ids.length];
+  };
+
+  App.prototype.randomCard = function (salt) {
+    var seed = RngMod.hash(String(salt || '') + this.time + this.save.data.battles + this.save.data.wins);
+    var ids = Config.CARD_IDS;
     return ids[seed % ids.length];
   };
 
@@ -79,6 +88,7 @@
       pause: Ui.buildPause(w, h),
       result: Ui.buildResult(w, h, st, sb),
       daily: Ui.buildDaily(w, h),
+      ad: Ui.buildAd(w, h),
       settings: Ui.buildSettings(w, h),
       log: Ui.buildLog(w, h),
       rank: Ui.buildRank(w, h)
@@ -103,23 +113,32 @@
     var lines = [];
     var cleared = this.save.data.cleared;
     for (var c = cleared.length - 1; c >= 0 && lines.length < 4; c--) {
-      lines.push({ text: '第 ' + cleared[c] + ' 关 ' + Config.levelById(cleared[c]).name + ' · 已破敌城', win: true });
+      var lv = Config.levelById(cleared[c]);
+      lines.push({ text: '第 ' + cleared[c] + ' 关 ' + lv.name + ' · ' + lv.players + ' 人局夺城', win: true });
     }
     if (this.save.data.losses) lines.push({ text: '累计失守 ' + this.save.data.losses + ' 次，墨债未清', win: false });
-    if (this.save.data.wins) lines.push({ text: '累计破城 ' + this.save.data.wins + ' 次', win: true });
+    if (this.save.data.wins) lines.push({ text: '累计夺城 ' + this.save.data.wins + ' 次', win: true });
     if (!lines.length) {
       lines.push({ text: '营中无战报，先去打一仗。', win: false });
-      lines.push({ text: '提示：墨色相溶即散，别让红墨贴上来。', win: true });
+      lines.push({ text: '提示：把兵送进空城填人口，填满就归你。', win: true });
     }
     this.logLines = lines;
   };
 
-  App.prototype.opponentFor = function (levelId) {
+  App.prototype.foeListFor = function (levelId) {
     var lv = Config.levelById(levelId);
     var rng = RngMod.create('foe' + levelId + this.save.data.wins);
-    var name = Config.AI_NAMES[rng.int(0, Config.AI_NAMES.length - 1)];
     var rank = lv.aiSkill <= 2 ? '乡勇' : lv.aiSkill <= 4 ? '亭长' : lv.aiSkill <= 6 ? '军侯' : lv.aiSkill <= 8 ? '校尉' : '中郎将';
-    return { name: name, rank: rank, skill: lv.aiSkill };
+    var list = [];
+    var used = {};
+    for (var i = 0; i < lv.players - 1; i++) {
+      var idx = rng.int(0, Config.AI_NAMES.length - 1);
+      var guard = 0;
+      while (used[idx] && guard++ < 20) idx = (idx + 1) % Config.AI_NAMES.length;
+      used[idx] = true;
+      list.push({ name: Config.AI_NAMES[idx], rank: rank, skill: lv.aiSkill });
+    }
+    return list;
   };
 
   App.prototype.bindInput = function () {
@@ -162,7 +181,9 @@
     this.screen = screen;
     this.modal = null;
     this.drag = null;
+    this.box = null;
     this.selectedIndex = -1;
+    this.selectedIds = [];
     if (screen === 'home') {
       this.layouts.home = Ui.buildHome(this.w, this.h, this.platform.safeTop, this.platform.safeBottom, this.save, Config.levelById(this.levelId));
       this.rebuildMeta();
@@ -174,7 +195,7 @@
     this.save.data.lastLevel = this.levelId;
     this.save.flush();
     this.layouts.level = Ui.buildLevel(this.w, this.h, this.platform.safeTop, this.platform.safeBottom, Config.levelById(this.levelId));
-    this.opponent = this.opponentFor(this.levelId);
+    this.foes = this.foeListFor(this.levelId);
     this.matchingT = 0;
     this.goto('matching');
     this.audio.play('match');
@@ -184,17 +205,23 @@
     var lv = Config.levelById(this.levelId);
     this.battle = BattleMod.create({
       level: lv,
-      seed: 'battle-' + this.levelId + '-' + Date.now() % 100000,
-      blueDeck: this.save.deck()
+      seed: 'battle-' + this.levelId + '-' + (Date.now() % 100000),
+      playerDeck: this.save.deck(),
+      cardLevels: this.save.cardLevels()
     });
     this.field.reset();
     this.finishT = 0;
     this.resultInfo = null;
     this.paused = false;
     this.announce = null;
+    this.selectedIds = [];
+    this.selectedIndex = -1;
+    this.box = null;
     this.goto('battle');
-    var hint = lv.tutorial || '拖兵牌到战场，先占据点再破城';
-    this.setAnnounce('战起', hint, 3.4);
+    this.hudLay();
+    var hint = lv.tutorial || '点自己的兵圈选，再点地面下令占城';
+    this.setAnnounce('战起', lv.players + ' 人局 · ' + this.battle.map.name, 3.2);
+    void hint;
     this.audio.play('capture');
   };
 
@@ -219,81 +246,90 @@
     this.time += dt;
     if (this.screen === 'matching') {
       this.matchingT += dt;
-      if (this.matchingT > 1.6) {
+      if (this.matchingT > 1.5) {
         this.vsT = 0;
         this.screen = 'vs';
       }
     } else if (this.screen === 'vs') {
       this.vsT += dt;
-      if (this.vsT > 1.5) this.beginBattle();
-    } else if (this.screen === 'battle' && this.battle && !this.modal) {
+      if (this.vsT > 1.4) this.beginBattle();
+    } else if (this.screen === 'battle' && this.battle && (!this.modal || this.modal === 'result')) {
       this.updateBattle(dt);
+    }
+    if (this.modal === 'ad' && this.ad) {
+      this.ad.left = Math.max(0, this.ad.left - dt);
     }
     if (this.announce) {
       this.announce.age += dt;
       if (this.announce.age > this.announce.life) this.announce = null;
     }
-    if (this.modal === 'result' && this.resultInfo) {
-      // 结算界面不再推进战局
-    }
   };
 
   App.prototype.updateBattle = function (dt) {
     var sim = this.battle;
-    if (sim.status === 'running') {
-      sim.update(dt);
-    }
+    if (sim.status === 'running') sim.update(dt);
     var fx = sim.drainFx();
     for (var i = 0; i < fx.length; i++) {
-      var f = fx[i];
-      this.field.addFx(f);
-      this.handleFxSound(f);
+      this.field.addFx(fx[i]);
+      this.handleFxSound(fx[i]);
     }
     this.field.update(dt);
+    this.pruneSelection();
     if (sim.status !== 'running') {
       this.finishT += dt;
       if (this.finishT > 0.9 && this.modal !== 'result') this.showResult();
     }
   };
 
+  App.prototype.pruneSelection = function () {
+    if (!this.selectedIds.length || !this.battle) return;
+    var alive = {};
+    for (var i = 0; i < this.battle.units.length; i++) {
+      var u = this.battle.units[i];
+      if (!u.dead) alive[u.id] = true;
+    }
+    var out = [];
+    for (var k = 0; k < this.selectedIds.length; k++) {
+      if (alive[this.selectedIds[k]]) out.push(this.selectedIds[k]);
+    }
+    this.selectedIds = out;
+  };
+
   App.prototype.handleFxSound = function (f) {
-    if (f.t === 'deploy') this.audio.play('deploy');
+    if (f.t === 'deploy' || f.t === 'summon' || f.t === 'spawn') this.audio.play('deploy');
     else if (f.t === 'annihilate') this.audio.play('ink');
     else if (f.t === 'capture') {
       this.audio.play('capture');
-      this.setAnnounce(f.side === 'blue' ? '据点入手' : '据点失守', this.nodeName(f.node), 1.8);
+      if (f.faction === 0) this.setAnnounce('城入我手', f.name || '', 1.8);
+      else if (f.from === 0) this.setAnnounce('城池易主', f.name || '', 1.6);
       this.platform.vibrate(18);
-    } else if (f.t === 'arrow') this.audio.play('arrow');
+    } else if (f.t === 'upgrade') {
+      this.audio.play('build');
+      if (f.faction === 0) this.setAnnounce('城池升级', (f.name || '') + ' · 层级 ' + ['a', 'b', 'c', 'd'][f.tier], 1.8);
+      this.platform.vibrate(14);
+    } else if (f.t === 'broken') {
+      this.audio.play('gate');
+      this.setAnnounce('破城', (f.name || '') + (f.faction === 0 ? ' 已归我' : ' 失守'), 2);
+      this.platform.vibrate(24);
+    } else if (f.t === 'absorb') this.audio.play('tap');
+    else if (f.t === 'arrow') this.audio.play('arrow');
     else if (f.t === 'build') this.audio.play('build');
-    else if (f.t === 'cast') {
-      this.audio.play('skill');
-      if (f.kind === 'fire') this.audio.play('fire');
-    } else if (f.t === 'combo') {
-      this.audio.play('combo');
-      this.lastCombo = f.name;
-      this.setAnnounce(f.name, f.detail + ' · 敌军 ' + (f.n || 1) + ' 队受创', 2.2);
-      this.platform.vibrate(20);
-    } else if (f.t === 'summon') {
-      this.audio.play('deploy');
-    } else if (f.t === 'final') {
-      this.lastPhase = 'final';
-      this.setAnnounce('决战', '最后三十秒 · 双方回墨 +50%', 3);
+    else if (f.t === 'cast') this.audio.play('skill');
+    else if (f.t === 'boom') this.audio.play('fire');
+    else if (f.t === 'order') this.audio.play('tap');
+    else if (f.t === 'final') {
+      this.setAnnounce('决战', '最后三十秒 · 回墨 +50%', 3);
       this.audio.play('match');
       this.platform.vibrate(26);
-    } else if (f.t === 'boom') {
-      this.audio.play('fire');
-    } else if (f.t === 'gateHit') {
-      this.audio.play('gate');
-      this.platform.vibrate(24);
     } else if (f.t === 'end') {
       this.audio.play(f.status === 'win' ? 'win' : 'lose');
     }
   };
 
-  App.prototype.nodeName = function (id) {
+  App.prototype.cityName = function (id) {
     var sim = this.battle;
     if (!sim) return '';
-    for (var i = 0; i < sim.nodes.length; i++) if (sim.nodes[i].id === id) return sim.nodes[i].name;
+    for (var i = 0; i < sim.cities.length; i++) if (sim.cities[i].id === id) return sim.cities[i].name;
     return '';
   };
 
@@ -301,20 +337,23 @@
     var sim = this.battle;
     this.modal = 'result';
     this.paused = true;
+    if (this.resultInfo) return;
     var win = sim.status === 'win';
     var draw = sim.status === 'draw';
-    var result = draw ? 'draw' : (win ? 'win' : 'lose');
-    if (this.resultInfo) return;
+    var me = sim.factions[0];
+    var cardId = this.randomCard('reward' + this.levelId);
+    var gained = this.save.grantCard(cardId);
     this.resultInfo = {
-      result: result,
+      result: draw ? 'draw' : (win ? 'win' : 'lose'),
       reason: sim.endReason,
       timeText: Math.floor(sim.t / 60) + ':' + pad2(Math.floor(sim.t % 60)),
-      captures: sim.stats.captures,
-      kills: sim.sides.blue.kills,
-      combos: sim.stats.combos,
-      skills: sim.stats.skills,
-      hp: sim.sides.blue.coreHp,
-      hpMax: sim.sides.blue.coreMax,
+      captures: me.captures,
+      broken: sim.stats.broken,
+      kills: me.kills,
+      place: sim.place,
+      players: sim.players,
+      reward: gained ? { id: gained.id, level: gained.after, leveled: gained.leveled } : null,
+      adClaimed: false,
       hasNext: win && this.levelId < Config.LEVELS.length
     };
     this.save.record(this.levelId, win ? 'win' : (draw ? 'draw' : 'lose'), sim.t);
@@ -325,7 +364,6 @@
 
   App.prototype.onDown = function (x, y) {
     this.audio.unlock();
-    var lay = this.layouts;
     if (this.screen === 'title') {
       this.goto('home');
       this.audio.play('tap');
@@ -344,7 +382,8 @@
       return;
     }
     if (this.screen === 'battle' && this.battle) {
-      var hit = Hud.hit(this.hudLay(), x, y);
+      var lay = this.hudLay();
+      var hit = Hud.hit(lay, x, y);
       if (!hit) return;
       if (hit.type === 'pause') {
         this.modal = 'pause';
@@ -352,11 +391,11 @@
         return;
       }
       if (hit.type === 'refresh') {
-        if (this.battle.refresh('blue')) this.audio.play('tap');
+        if (this.battle.refresh(0)) this.audio.play('tap');
         return;
       }
       if (hit.type === 'card') {
-        var cardId = this.battle.sides.blue.hand[hit.index];
+        var cardId = this.battle.factions[0].hand[hit.index];
         if (!cardId) return;
         this.selectedIndex = hit.index;
         this.drag = {
@@ -366,36 +405,68 @@
         return;
       }
       if (hit.type === 'field') {
-        if (this.selectedIndex >= 0) {
-          this.deployAt(this.selectedIndex, x, y);
-        }
+        var w = FieldMod.toWorld(lay.field, x, y);
+        this.box = { x0: w.x, y0: w.y, x1: w.x, y1: w.y, sx: x, sy: y, moved: false };
       }
       return;
     }
-    void lay;
   };
 
   App.prototype.onMove = function (x, y) {
-    if (this.screen === 'battle' && this.drag) {
+    if (this.screen !== 'battle') return;
+    if (this.drag) {
       this.drag.x = x;
       this.drag.y = y;
       if (Math.abs(x - this.drag.startX) + Math.abs(y - this.drag.startY) > 8) this.drag.moved = true;
       this.drag.overField = FieldMod.inField(this.hudLay().field, x, y);
     }
+    if (this.box) {
+      var lay = this.hudLay();
+      var w = FieldMod.toWorld(lay.field, x, y);
+      this.box.x1 = w.x;
+      this.box.y1 = w.y;
+      if (Math.abs(x - this.box.sx) + Math.abs(y - this.box.sy) > 14) this.box.moved = true;
+    }
   };
 
   App.prototype.onUp = function (x, y) {
-    if (this.screen === 'battle' && this.drag) {
+    if (this.screen !== 'battle' || !this.battle) return;
+    var lay = this.hudLay();
+    if (this.drag) {
       var drag = this.drag;
       this.drag = null;
-      var lay = this.hudLay();
       if (FieldMod.inField(lay.field, x, y)) {
         this.deployAt(drag.index, x, y);
       } else if (!drag.moved) {
-        // 单击选中：下一次点战场即出兵
         this.selectedIndex = drag.index;
       } else {
         this.selectedIndex = -1;
+      }
+      return;
+    }
+    if (this.box) {
+      var box = this.box;
+      this.box = null;
+      if (!FieldMod.inField(lay.field, x, y) && !box.moved) return;
+      if (box.moved) {
+        var ids = this.battle.selectUnits(box.x0, box.y0, box.x1, box.y1, 0);
+        this.selectedIds = ids;
+        if (ids.length) this.setAnnounce('已选 ' + ids.length + ' 兵', '点地面下令移动', 1.2);
+        this.audio.play('tap');
+        return;
+      }
+      // 单击：有选中部队就下令移动，否则点选最近的一小队
+      var world = FieldMod.toWorld(lay.field, x, y);
+      if (this.selectedIds.length) {
+        var moved = this.battle.orderMove(0, this.selectedIds, world.x, world.y);
+        if (moved) {
+          this.audio.play('tap');
+          this.platform.vibrate(8);
+        }
+      } else {
+        var near = this.battle.selectUnits(world.x - 42, world.y - 42, world.x + 42, world.y + 42, 0);
+        this.selectedIds = near;
+        if (near.length) this.audio.play('tap');
       }
     }
   };
@@ -405,22 +476,39 @@
     if (!sim || sim.status !== 'running') return;
     var lay = this.hudLay();
     var world = FieldMod.toWorld(lay.field, x, y);
-    var cardId = sim.sides.blue.hand[index];
+    var cardId = sim.factions[0].hand[index];
     if (!cardId) return;
-    var res = sim.deployHand('blue', index, world.x / Config.WORLD.w, world.y / Config.WORLD.h);
+    var def = sim.cardDef(cardId);
+    var nx = world.x / Config.WORLD.w, ny = world.y / Config.WORLD.h;
+    if (def && (def.cat === 'unit' || (def.cat === 'tower') || def.id === 'train' || def.id === 'conscript')) {
+      var city = sim.nearestOwnCity(0, world.x, world.y, 200);
+      if (!city) {
+        city = sim.nearestOwnCity(0, world.x, world.y);
+        if (city) {
+          nx = city.x / Config.WORLD.w;
+          ny = city.y / Config.WORLD.h;
+        }
+      }
+      if (!city) {
+        this.setToast('没有己方城池');
+        return;
+      }
+    }
+    var res = sim.deployHand(0, index, nx, ny);
     if (res.ok) {
       this.audio.play('deploy');
       this.platform.vibrate(10);
       this.selectedIndex = -1;
     } else if (res.reason === 'ink') {
-      // 墨不够：进队列，回墨自动出
-      if (sim.queueCard('blue', cardId, world.x / Config.WORLD.w, world.y / Config.WORLD.h)) {
+      if (sim.queueCard(0, cardId, nx, ny)) {
         this.setAnnounce('墨不足', '已入出兵队列', 1.4);
         this.audio.play('tap');
         this.selectedIndex = -1;
       }
+    } else if (res.reason === 'city') {
+      this.setToast('需要己方城池');
     } else if (res.reason === 'cd') {
-      this.setAnnounce('收令', '稍候再出兵', 1.0);
+      this.setAnnounce('收令', '稍候再出兵', 0.9);
     }
   };
 
@@ -443,6 +531,10 @@
       this.audio.play('tap');
       return;
     }
+    if (x >= lay.video.x && x <= lay.video.x + lay.video.w && y >= lay.video.y && y <= lay.video.y + lay.video.h) {
+      this.openAd('home');
+      return;
+    }
     var dx = x - lay.stage.x, dy = y - lay.stage.y;
     if (dx * dx + dy * dy < lay.stage.r * lay.stage.r * 2.4) {
       this.goto('level');
@@ -462,7 +554,7 @@
       return;
     }
     if (this.hitRect(lay.three, x, y) || this.hitRect(lay.team, x, y)) {
-      this.setToast('该模式需更高军阶，暂未开放');
+      this.setToast('多人模式已并入本关：本局 ' + Config.levelById(this.levelId).players + ' 人');
       return;
     }
     if (this.hitRect(lay.deck, x, y)) {
@@ -472,7 +564,7 @@
     }
   };
 
-  /** 卡组编辑：点卡上/下阵（草稿态），凑满 8 张且至少 3 张兵卡才能出征。 */
+  /** 卡组编辑：点卡上/下阵（草稿态），凑满 8 张且至少 2 张兵卡才能出征。 */
   App.prototype.handleDeckDown = function (x, y) {
     var lay = this.layouts.deck;
     if (!this.deckDraft) this.deckDraft = this.save.deck();
@@ -484,7 +576,7 @@
     }
     if (this.hitRect(lay.done, x, y)) {
       if (!Config.validateDeck(this.deckDraft)) {
-        this.setToast('卡组需 8 张、且至少 3 张兵卡');
+        this.setToast('卡组需 8 张、且至少 2 张兵卡');
         return;
       }
       this.save.setDeck(this.deckDraft);
@@ -516,10 +608,40 @@
     this.toast = { text: text, age: 0, life: 1.8 };
   };
 
+  /* ---------------- Mock 广告 ---------------- */
+
+  App.prototype.openAd = function (purpose) {
+    this.ad = { purpose: purpose, left: 2.2 };
+    this.modal = 'ad';
+    this.audio.play('match');
+  };
+
+  App.prototype.claimAd = function () {
+    if (!this.ad || this.ad.left > 0) return;
+    var purpose = this.ad.purpose;
+    this.ad = null;
+    this.modal = purpose === 'home' ? null : 'result';
+    var id = this.randomCard('ad' + purpose + this.save.data.adCards);
+    var got = this.save.grantCard(id, true);
+    var def = got ? Config.cardTier(got.id, got.after) : null;
+    if (purpose === 'home') {
+      this.setToast(def ? ('获得 ' + def.name + ' ' + Config.CARD_LEVELS[def.level - 1]) : '卡牌已满级，折算墨 +40');
+    } else if (this.resultInfo) {
+      this.resultInfo.adClaimed = true;
+      this.resultInfo.adReward = got ? { id: got.id, level: got.after } : null;
+      this.setToast(def ? ('额外获得 ' + def.name + ' ' + Config.CARD_LEVELS[def.level - 1]) : '卡牌已满级，折算墨 +40');
+    }
+    this.audio.play('capture');
+  };
+
   App.prototype.handleModalDown = function (x, y) {
     var lay = this.layouts;
     if (this.modal === 'deck') {
       this.handleDeckDown(x, y);
+      return;
+    }
+    if (this.modal === 'ad') {
+      if (this.ad && this.ad.left <= 0 && this.hitRect(lay.ad.claim, x, y)) this.claimAd();
       return;
     }
     if (this.modal === 'pause') {
@@ -531,6 +653,10 @@
     }
     if (this.modal === 'result') {
       var r = lay.result;
+      if (this.hitRect(r.ad, x, y)) {
+        if (this.resultInfo && !this.resultInfo.adClaimed) this.openAd('battle');
+        return;
+      }
       if (this.hitRect(r.again, x, y)) { this.restart(); return; }
       if (this.hitRect(r.next, x, y)) {
         if (this.resultInfo && this.resultInfo.hasNext) {
@@ -629,9 +755,10 @@
       Ui.renderMatching(ctx, this.layouts.matching, state, this.time, { text: '正在寻找同阶对手…' });
     } else if (this.screen === 'vs') {
       Ui.renderVs(ctx, this.layouts.vs, state, this.time, {
-        ourName: '我', ourRank: this.opponent ? this.opponent.rank : '乡勇',
-        foeName: this.opponent ? this.opponent.name : '墨十三',
-        foeRank: this.opponent ? this.opponent.rank : '乡勇',
+        title: Config.levelById(this.levelId).players + ' 人混战',
+        ourName: '我', ourRank: Config.levelById(this.levelId).officer,
+        foes: this.foes,
+        mapName: Config.pickMap ? '随机地图' : '',
         readyText: '整军待发…'
       });
     } else if (this.screen === 'battle' && this.battle) {
@@ -642,6 +769,7 @@
     else if (this.modal === 'deck') Ui.renderDeck(ctx, this.layouts.deck, state);
     else if (this.modal === 'result' && this.resultInfo) Ui.renderResult(ctx, this.layouts.result, state, this.resultInfo);
     else if (this.modal === 'daily') Ui.renderDaily(ctx, this.layouts.daily, state, this.time);
+    else if (this.modal === 'ad') Ui.renderAd(ctx, this.layouts.ad, state, this.ad);
     else if (this.modal === 'settings') Ui.renderSettings(ctx, this.layouts.settings, state);
     else if (this.modal === 'log') Ui.renderLog(ctx, this.layouts.log, state);
     else if (this.modal === 'rank') Ui.renderRank(ctx, this.layouts.rank, state);
@@ -653,7 +781,7 @@
       else {
         ctx.save();
         ctx.globalAlpha = 0.9;
-        var tw = Math.min(this.w * 0.7, 260);
+        var tw = Math.min(this.w * 0.78, 280);
         Pen.inkBanner(ctx, this.w / 2 - tw / 2, this.h * 0.38, tw, 34, 'toast', 0.86);
         Pen.text(ctx, this.toast.text, this.w / 2, this.h * 0.38 + 17, 12, '#f3e9d6', 'center', 'middle', 'bold');
         ctx.restore();
@@ -667,38 +795,38 @@
     var preview = null;
     if (this.drag && this.drag.overField) {
       var w = FieldMod.toWorld(lay.field, this.drag.x, this.drag.y);
-      var card = Config.CARDS[this.drag.cardId];
-      var ok = sim.sides.blue.ink + 1e-6 >= card.cost;
-      var lane = sim.laneOf(w.x / Config.WORLD.w);
-      var laneName = lane === 'left' ? '左路' : (lane === 'right' ? '右路' : '中路');
-      preview = {
-        x: clamp(w.x, 20, Config.WORLD.w - 20),
-        y: clamp(w.y, 20, Config.WORLD.h - 20),
-        ok: ok,
-        lane: lane,
-        laneName: laneName,
-        route: [
-          { x: sim.sides.blue.core.x, y: sim.sides.blue.core.y },
-          { x: sim.laneX(lane), y: sim.sides.blue.core.y - 110 },
-          { x: clamp(w.x, 20, Config.WORLD.w - 20), y: clamp(w.y, 20, Config.WORLD.h - 20) }
-        ],
-        label: card.name + ' → ' + laneName + (ok ? '' : ' · 墨不足入队')
-      };
-    } else if (this.selectedIndex >= 0) {
-      preview = null;
+      var def = sim.cardDef(this.drag.cardId);
+      var ok = sim.factions[0].ink + 1e-6 >= def.cost;
+      if (def.cat === 'unit' || def.cat === 'tower' || def.id === 'train' || def.id === 'conscript') {
+        var city = sim.nearestOwnCity(0, w.x, w.y, 200) || sim.nearestOwnCity(0, w.x, w.y);
+        preview = {
+          x: w.x, y: w.y, ok: !!city,
+          label: city ? (def.name + ' → ' + city.name) : '需要己方城池',
+          city: city ? { x: city.x, y: city.y, r: 40 * lay.scale } : null
+        };
+      } else {
+        preview = { x: w.x, y: w.y, ok: ok, radius: def.radius || 0, label: def.name + (ok ? '' : ' · 墨不足') };
+      }
+    }
+    var sel = null;
+    if (this.box) {
+      sel = { x0: this.box.x0, y0: this.box.y0, x1: this.box.x1, y1: this.box.y1 };
     }
     this.field.render(ctx, sim, lay.field, {
       platform: this.platform,
       dark: false,
-      preview: preview
+      preview: preview,
+      selection: sel,
+      selectedIds: this.selectedIds
     });
     Hud.render(ctx, sim, lay, {
       platform: this.platform,
       dragging: this.drag ? {
         index: this.drag.index, x: this.drag.x, y: this.drag.y,
-        card: Config.CARDS[this.drag.cardId]
+        card: sim.cardDef(this.drag.cardId)
       } : null,
       selectedIndex: this.selectedIndex,
+      selectedCount: this.selectedIds.length,
       announce: this.announce,
       safeTop: this.platform.safeTop
     });
@@ -714,7 +842,8 @@
       battle: this.battle ? this.battle.debugInfo() : null,
       save: this.save.data,
       selectedIndex: this.selectedIndex,
-      queue: this.battle ? this.battle.sides.blue.queue.length : 0
+      selected: this.selectedIds.length,
+      queue: this.battle ? this.battle.factions[0].queue.length : 0
     };
   };
 

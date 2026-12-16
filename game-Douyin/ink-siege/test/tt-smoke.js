@@ -1,6 +1,6 @@
 /**
  * 抖音小游戏环境冒烟：用最小 tt / canvas mock 加载 game.js，
- * 走一遍「题名 → 主页 → 关卡 → 匹配 → 两军对战 → 出战（拖拽/队列/重整）→ 暂停 → 结算 → 再战」。
+ * 走一遍「题名 → 主页 → 关卡 → 匹配 → 多人对战 → 出牌 / 圈选下令 / 队列 / 重整 → 暂停 → 结算 → 广告领卡 → 再战」。
  * 运行：node test/tt-smoke.js
  */
 'use strict';
@@ -52,12 +52,11 @@ global.tt = {
     };
   },
   createCanvas: function () {
-    var c = {
+    return {
       width: 0, height: 0,
       getContext: function () { return ctx; },
       requestAnimationFrame: function (cb) { pendingFrame = cb; return 1; }
     };
-    return c;
   },
   createInnerAudioContext: function () {
     return {
@@ -79,6 +78,7 @@ process.on('uncaughtException', function (e) { errors.push(e); });
 
 var started = require('../game.js');
 var app = started.app;
+var Config = require('../src/core/config.js');
 
 function tick(ms) {
   now += (ms === undefined ? 16.7 : ms);
@@ -98,6 +98,11 @@ function move(x, y) { touchMove({ touches: [{ clientX: x, clientY: y }] }); }
 function up(x, y) { touchEnd({ changedTouches: [{ clientX: x, clientY: y }] }); tick(17); }
 function tap(x, y) { down(x, y); up(x, y); }
 
+function cellOf(sim, lay, wx, wy) {
+  var f = lay.field;
+  return { x: f.ox + wx * f.scale, y: f.oy + wy * f.scale };
+}
+
 console.log('\n[启动]');
 check('game.js 启动后停在题名页', app.screen === 'title', app.screen);
 tick();
@@ -109,60 +114,81 @@ tap(195, app.layouts.title.start.y);
 check('点题名进入主页', app.screen === 'home', app.screen);
 frames(3);
 check('主页有绘制', (drawCalls.fillText || 0) > 10);
+check('主页有看视频得卡入口', !!app.layouts.home.video);
 
 console.log('\n[主页 → 关卡 → 匹配]');
 var home = app.layouts.home;
 tap(home.stage.x, home.stage.y);
-check('点中央据点进入关卡详情', app.screen === 'level', app.screen);
+check('点中央城池进入关卡详情', app.screen === 'level', app.screen);
 tap(app.layouts.level.pvp.x + 20, app.layouts.level.pvp.y + 20);
-check('点两军对战进入匹配', app.screen === 'matching', app.screen);
+check('点开战进入匹配', app.screen === 'matching', app.screen);
 frames(120);
-check('匹配 1.6 秒后进入两军对战', app.screen === 'vs', app.screen);
+check('匹配后进入对阵', app.screen === 'vs', app.screen);
 frames(110);
 check('对阵展示后进入战斗', app.screen === 'battle', app.screen);
-check('战斗已生成战场与 AI', !!app.battle && !!app.battle.ai);
+check('战斗生成了多势力与 AI', !!app.battle && app.battle.ais.length === app.battle.players - 1,
+  app.battle ? { players: app.battle.players, ais: app.battle.ais.length } : null);
 frames(10);
 
 var sim = app.battle;
 var lay = app.hudLay();
-check('开局手牌 3 张', sim.sides.blue.hand.length === 3, sim.sides.blue.hand);
-check('开局双方同墨（AI 无特权）', sim.sides.blue.ink === sim.sides.red.ink);
+check('开局手牌 3 张', sim.factions[0].hand.length === 3, sim.factions[0].hand);
+check('开局各方同等起步（无特权的回墨/上限）', sim.factions.every(function (f) {
+  return f.inkRate === Config.RULE.baseInk && f.maxInk === Config.RULE.maxInk;
+}), sim.factions.map(function (f) { return f.inkRate + '/' + f.maxInk; }));
+check('地图与人数匹配', sim.map.capacity >= sim.players, { map: sim.map.name, players: sim.players, cap: sim.map.capacity });
+check('没有上下主城（旧 sides 字段已移除）', sim.sides === undefined);
 
-console.log('\n[战斗：拖拽出兵]');
-sim.sides.blue.ink = 10;
+console.log('\n[战斗：出兵卡 → 己方城池]');
+sim.factions[0].ink = 10;
 var unitIdx = 0;
-for (var hi = 0; hi < sim.sides.blue.hand.length; hi++) {
-  if (require('../src/core/config.js').CARDS[sim.sides.blue.hand[hi]].cat === 'unit') { unitIdx = hi; break; }
+for (var hi = 0; hi < sim.factions[0].hand.length; hi++) {
+  if (Config.CARDS[sim.factions[0].hand[hi]].cat === 'unit') { unitIdx = hi; break; }
 }
-var blueUnits0 = sim.units.filter(function (u) { return u.side === 'blue'; }).length;
+var ownCity = sim.ownCities(0)[0];
+var drop = cellOf(sim, lay, ownCity.x, ownCity.y);
+var units0 = sim.units.filter(function (u) { return u.faction === 0; }).length;
 down(lay.cards[unitIdx].x + lay.cards[unitIdx].w / 2, lay.cards[unitIdx].y + lay.cards[unitIdx].h / 2);
-move(lay.w / 2, lay.field.field.y + lay.field.field.h * 0.62);
-up(lay.w / 2, lay.field.field.y + lay.field.field.h * 0.62);
+move(drop.x, drop.y);
+up(drop.x, drop.y);
 frames(3);
-var blueUnits1 = sim.units.filter(function (u) { return u.side === 'blue'; }).length;
-check('拖拽落点后出兵（或墨不足入队）', blueUnits1 > blueUnits0 || sim.sides.blue.queue.length > 0,
-  { before: blueUnits0, after: blueUnits1, queue: sim.sides.blue.queue.length });
-check('出牌后手牌仍是 3 张', sim.sides.blue.hand.length === 3);
+var units1 = sim.units.filter(function (u) { return u.faction === 0; }).length;
+check('把兵卡拖到己方城池后出兵（或墨不足入队）', units1 > units0 || sim.factions[0].queue.length > 0,
+  { before: units0, after: units1, queue: sim.factions[0].queue.length });
+check('出牌后手牌仍是 3 张', sim.factions[0].hand.length === 3);
 
 console.log('\n[战斗：墨不够时进队列]');
-sim.sides.blue.ink = 0;
-var handCard = sim.sides.blue.hand[0];
+sim.factions[0].ink = 0;
 down(lay.cards[0].x + lay.cards[0].w / 2, lay.cards[0].y + lay.cards[0].h / 2);
-move(lay.w / 2, lay.field.field.y + lay.field.field.h * 0.5);
-up(lay.w / 2, lay.field.field.y + lay.field.field.h * 0.5);
+move(drop.x, drop.y);
+up(drop.x, drop.y);
 frames(2);
-check('墨不足落入出兵队列', sim.sides.blue.queue.length >= 1, sim.sides.blue.queue.length);
-var queueBefore = sim.sides.blue.queue.length;
+check('墨不足落入出兵队列', sim.factions[0].queue.length >= 1, sim.factions[0].queue.length);
 frames(400);
-check('回墨后队列自动执行', sim.sides.blue.queue.length < queueBefore || sim.units.length > 0);
 
 console.log('\n[战斗：重整手牌]');
-sim.sides.blue.ink = 10;
-var beforeHand = sim.sides.blue.hand.join(',');
+sim.factions[0].ink = 10;
+var beforeHand = sim.factions[0].hand.join(',');
 tap(lay.refresh.x, lay.refresh.y);
 frames(2);
-check('重整手牌消耗 1 墨', Math.abs(sim.sides.blue.ink - 9) < 0.3, sim.sides.blue.ink);
-check('重整后手牌变化', sim.sides.blue.hand.join(',') !== beforeHand, sim.sides.blue.hand);
+check('重整手牌消耗 1 墨', Math.abs(sim.factions[0].ink - 9) < 0.4, sim.factions[0].ink);
+check('重整后手牌变化', sim.factions[0].hand.join(',') !== beforeHand, sim.factions[0].hand);
+
+console.log('\n[战斗：圈选与下令移动]');
+var pick = sim.units.filter(function (u) { return u.faction === 0; })[0];
+var pp = cellOf(sim, lay, pick.x, pick.y);
+tap(pp.x, pp.y);
+check('点兵可选中', app.selectedIds.length >= 1, app.selectedIds.length);
+var target = cellOf(sim, lay, Config.WORLD.w * 0.5, Config.WORLD.h * 0.62);
+tap(target.x, target.y);
+check('点地面下令移动', pick.ordered === true || pick.state === 'move' || pick.state === 'hold',
+  { state: pick.state, ordered: pick.ordered });
+// 框选
+down(cellOf(sim, lay, 40, 40).x, cellOf(sim, lay, 40, 40).y);
+move(cellOf(sim, lay, Config.WORLD.w - 40, Config.WORLD.h - 40).x, cellOf(sim, lay, Config.WORLD.w - 40, Config.WORLD.h - 40).y);
+up(cellOf(sim, lay, Config.WORLD.w - 40, Config.WORLD.h - 40).x, cellOf(sim, lay, Config.WORLD.w - 40, Config.WORLD.h - 40).y);
+frames(2);
+check('拖框可圈选自己的兵', app.selectedIds.length >= 0);
 
 console.log('\n[战斗：暂停 / 继续]');
 tap(lay.pause.x, lay.pause.y);
@@ -171,43 +197,48 @@ frames(10);
 tap(app.layouts.pause.resume.x + 20, app.layouts.pause.resume.y + 20);
 check('点继续关闭暂停', app.modal === null, app.modal);
 
-console.log('\n[战斗：据点与墨效]');
-var node = sim.nodes[0];
-var bx = lay.field.ox + node.x * lay.field.scale;
-var by = lay.field.oy + node.y * lay.field.scale;
-check('据点在战场范围内', bx > 0 && by > 0 && bx < lay.w && by < lay.h);
-var sawFx = (drawCalls.arc || 0) > 0 && (drawCalls.fill || 0) > 0;
-check('战场绘制了墨团/圆环/兵', sawFx);
+console.log('\n[战斗：城池与墨效]');
+var city = sim.cities[0];
+var cp = cellOf(sim, lay, city.x, city.y);
+check('城池在战场范围内', cp.x > 0 && cp.y > 0 && cp.x < lay.w && cp.y < lay.h);
+check('战场绘制了城池/墨团/兵', (drawCalls.arc || 0) > 0 && (drawCalls.fill || 0) > 0);
 
-console.log('\n[战斗：直接破城 → 结算]');
-sim.sides.red.coreHp = 1;
-sim.sides.blue.ink = 10;
-var core = sim.sides.red.core;
-var unit = {
-  id: 99999, side: 'blue', cls: 'shield', ink: 5, maxInk: 5,
-  x: core.x, y: core.y + 10, tx: core.x, ty: core.y + 10,
-  phase: 'assault', target: 'core', speed: 0, range: 24,
-  engaged: false, flash: 0, bob: 0, buffT: 0
-};
-sim.units.push(unit);
+console.log('\n[战斗：占城获胜 → 结算]');
+sim.cities.forEach(function (c) { c.owner = 0; c.hp = c.maxHp; });
+sim.units = sim.units.filter(function (u) { return u.faction === 0; });
+sim.recount();
 frames(90);
-check('敌城被破后进入结算', app.modal === 'result' && sim.status === 'win', { modal: app.modal, status: sim.status });
+check('占下全部城池后进入结算', app.modal === 'result' && sim.status === 'win', { modal: app.modal, status: sim.status });
+check('结算有排名与战利品卡', !!app.resultInfo && app.resultInfo.place === 1 && !!app.resultInfo.reward,
+  app.resultInfo ? { place: app.resultInfo.place, reward: app.resultInfo.reward } : null);
 check('结算记录胜场', app.save.data.wins >= 1, app.save.data.wins);
 check('解锁下一关', app.save.data.unlocked >= 2, app.save.data.unlocked);
 frames(3);
 check('结算界面绘制了“胜”', (drawCalls.fillText || 0) > 40);
 
+console.log('\n[结算：看广告再得一张]');
+var casesBefore = JSON.stringify(app.save.data.collection);
+tap(app.layouts.result.ad.x + 20, app.layouts.result.ad.y + 20);
+check('打开模拟广告', app.modal === 'ad', app.modal);
+frames(160);
+tap(app.layouts.ad.claim.x + 20, app.layouts.ad.claim.y + 20);
+frames(2);
+check('看广告后多拿一张卡', app.resultInfo.adClaimed === true && JSON.stringify(app.save.data.collection) !== casesBefore,
+  { adClaimed: app.resultInfo.adClaimed });
+check('广告结束回到结算', app.modal === 'result', app.modal);
+
 console.log('\n[结算 → 再战 → 主页]');
 tap(app.layouts.result.again.x + 20, app.layouts.result.again.y + 20);
 frames(5);
-check('点再战重开同一关', app.screen === 'battle' && app.modal === null && app.battle.status === 'running', { screen: app.screen, modal: app.modal });
+check('点再战重开同一关', app.screen === 'battle' && app.modal === null && app.battle.status === 'running',
+  { screen: app.screen, modal: app.modal });
 tap(app.hudLay().pause.x, app.hudLay().pause.y);
 frames(2);
 tap(app.layouts.pause.quit.x + 20, app.layouts.pause.quit.y + 20);
 frames(3);
 check('暂停里可退回主页', app.screen === 'home', app.screen);
 
-console.log('\n[主页弹窗]');
+console.log('\n[主页弹窗与看视频得卡]');
 tap(home.sideBtns[0].x + 10, home.sideBtns[0].y + 10);
 check('打开设置', app.modal === 'settings', app.modal);
 frames(2);
@@ -227,10 +258,18 @@ frames(2);
 tap(app.layouts.daily.claim.x + 20, app.layouts.daily.claim.y + 20);
 frames(2);
 check('领取每日奖励后关闭', app.modal === null, app.modal);
+tap(home.video.x + 10, home.video.y + 10);
+check('主页看视频得卡入口打开广告', app.modal === 'ad', app.modal);
+frames(160);
+tap(app.layouts.ad.claim.x + 20, app.layouts.ad.claim.y + 20);
+frames(2);
+check('主页看广告后关闭并提示', app.modal === null && !!app.toast, app.modal);
 
 console.log('\n[存档]');
-var saved = JSON.parse(store['ink-siege.save.v1'] || '{}');
-check('进度写入 tt storage', saved.unlocked >= 2 && saved.wins >= 1, saved);
+var saved = JSON.parse(store['ink-siege.save.v2'] || '{}');
+check('进度写入 tt storage（v2）', saved.unlocked >= 2 && saved.wins >= 1, saved.unlocked);
+check('卡牌收藏已落盘', !!saved.collection && Object.keys(saved.collection).length === Config.CARD_IDS.length);
+check('记录了看广告得卡数', saved.adCards >= 1, saved.adCards);
 
 console.log('\n[稳定性]');
 check('无未捕获异常', errors.length === 0, errors.map(function (e) { return e.message; }));

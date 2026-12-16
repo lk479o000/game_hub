@@ -143,7 +143,7 @@
     Pen.inkBanner(ctx, w / 2 - titleW / 2, lay.titleY - 46, titleW, 92, 'title', 0.95);
     Pen.text(ctx, '墨临城下', w / 2 - 6, lay.titleY - 8, Math.min(52, w * 0.14), '#f5ecda', 'center', 'middle', 'bold');
     Pen.seal(ctx, w / 2 + titleW * 0.34, lay.titleY - 48, 26, '攻', { rotate: 0.06 });
-    Pen.text(ctx, '水墨 · 据点 · 1v1 攻防', w / 2, lay.titleY + 58, 12, 'rgba(232,222,200,0.82)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, '水墨 · 城池 · 多人攻防', w / 2, lay.titleY + 58, 12, 'rgba(232,222,200,0.82)', 'center', 'middle', 'normal', true);
     Pen.text(ctx, '黑墨与红墨相溶即散', w / 2, lay.titleY + 78, 11, 'rgba(232,222,200,0.55)', 'center', 'middle', 'normal', true);
 
     // 开始
@@ -183,6 +183,7 @@
       start: { x: w - Math.min(74, w * 0.19), y: h - Math.max(84, safeBottom + 80), r: Math.min(45, w * 0.115) },
       resource: { x: w - 96, y: top + 94, w: 84, h: 26 },
       daily: { x: 14, y: h - Math.max(58, safeBottom + 52), w: 74, h: 34 },
+      video: { x: 14, y: h - Math.max(100, safeBottom + 94), w: 74, h: 34 },
       level: level
     };
   }
@@ -326,6 +327,29 @@
       ctx.restore();
     }
 
+    // 看视频得卡
+    var v = lay.video;
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = 'rgba(240,232,216,0.9)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(v.x, v.y, v.w, v.h, 8);
+    else ctx.rect(v.x, v.y, v.w, v.h);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(44,37,30,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 播放三角
+    ctx.fillStyle = '#a5352c';
+    ctx.beginPath();
+    ctx.moveTo(v.x + 12, v.y + v.h / 2 - 5);
+    ctx.lineTo(v.x + 20, v.y + v.h / 2);
+    ctx.lineTo(v.x + 12, v.y + v.h / 2 + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    Pen.text(ctx, '看视频得卡', v.x + v.w / 2 + 6, v.y + v.h / 2, 10, '#2b2620', 'center', 'middle', 'bold', true);
+
     Pen.text(ctx, '共 ' + Config.LEVELS.length + ' 关 · 胜 ' + state.save.data.wins + ' 负 ' + state.save.data.losses,
       w / 2, h - Math.max(22, lay.safeBottom + 18), 10, 'rgba(60,52,42,0.55)', 'center', 'middle', 'normal', true);
   }
@@ -358,16 +382,22 @@
     Pen.text(ctx, lv.officer, w / 2, lay.title.y, Math.min(24, w * 0.062), '#f6ecd9', 'center', 'middle', 'bold');
     Pen.text(ctx, '墨  100', w - 58, lay.title.y + 2, 12, 'rgba(240,232,216,0.85)', 'center', 'middle', 'bold', true);
 
-    button(ctx, lay.pvp, '两军对战', { primary: true, size: 19 });
-    button(ctx, lay.three, '三国之战', {
-      disabled: true, lock: true, size: 17,
-      sub: '【' + (state.save.data.unlocked > 3 ? '中级军士' : '初级军士') + '】开放', subColor: 'rgba(45,38,30,0.55)'
+    button(ctx, lay.pvp, '开战 · ' + lv.players + ' 人局', {
+      primary: true, size: 19,
+      sub: 'AI ' + (lv.players - 1) + ' 名 · 地图随机'
     });
-    button(ctx, lay.team, '组队决战', {
-      disabled: true, lock: true, size: 17,
-      sub: '【中级军士】开放', subColor: 'rgba(45,38,30,0.55)'
+    button(ctx, lay.three, lv.players >= 3 ? '三国之战 · 已并入本局' : '三国之战', {
+      disabled: true, lock: lv.players < 3, size: 16,
+      sub: lv.players >= 3 ? '本局 ' + lv.players + ' 人 · 多人混战' : '【第 5 关起】3 人混战',
+      subColor: 'rgba(45,38,30,0.55)'
+    });
+    button(ctx, lay.team, lv.players >= 4 ? '群雄逐鹿 · 已并入本局' : '组队决战', {
+      disabled: true, lock: lv.players < 4, size: 16,
+      sub: lv.players >= 4 ? '本局 ' + lv.players + ' 人 · 多势力' : '【第 7 关起】4~5 人混战',
+      subColor: 'rgba(45,38,30,0.55)'
     });
     Pen.text(ctx, '· ' + lv.name + ' ·', w / 2, lay.pvp.y - 22, 11, 'rgba(235,225,205,0.65)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, '本局 ' + lv.players + ' 人 · 地图按人数随机（可能抽到更大容量的图）', w / 2, lay.pvp.y + lay.pvp.h + 12, 10, 'rgba(235,225,205,0.55)', 'center', 'middle', 'normal', true);
 
     // 出征卡组入口
     var d = lay.deck;
@@ -393,8 +423,9 @@
       for (var k = 0; k < row.ids.length; k++) {
         var cw2 = row.ids.length > 4 ? 30 : 34;
         var cx = 42 + k * (cw2 + 6);
+        var lvl = state.save && state.save.cardLevel ? state.save.cardLevel(row.ids[k]) : 1;
         Units.card(ctx, {
-          card: Config.CARDS[row.ids[k]], x: cx, y: cy + i * 50, w: cw2, h: 44
+          card: Config.cardTier(row.ids[k], lvl), x: cx, y: cy + i * 50, w: cw2, h: 44
         });
       }
     }
@@ -470,7 +501,7 @@
     var w = lay.w, h = lay.h;
     ctx.drawImage(bgFor(state.platform, w, h, 'dark'), 0, 0, w, h);
     Pen.inkBanner(ctx, w / 2 - 110, lay.safeTop + 48, 220, 56, 'vs', 0.9);
-    Pen.text(ctx, '两军对战', w / 2, lay.safeTop + 77, 25, '#f6ecd9', 'center', 'middle', 'bold');
+    Pen.text(ctx, info.title || '多人对战', w / 2, lay.safeTop + 77, 25, '#f6ecd9', 'center', 'middle', 'bold');
     Pen.text(ctx, '墨  97', w - 56, lay.safeTop + 96, 12, 'rgba(240,232,216,0.85)', 'center', 'middle', 'bold', true);
 
     function playerCard(x, y, r, side, name, rank, align) {
@@ -504,7 +535,12 @@
       void align;
     }
     playerCard(lay.our.x + 30, lay.our.y, lay.our.r, 'blue', info.ourName || '我', info.ourRank || '乡勇');
-    playerCard(lay.foe.x - 30, lay.foe.y, lay.foe.r, 'red', info.foeName || '墨十三', info.foeRank || '乡勇');
+    var foes = info.foes || [{ name: info.foeName || '墨十三', rank: info.foeRank || '乡勇' }];
+    for (var fi = 0; fi < foes.length; fi++) {
+      var fy = lay.foe.y - Math.max(0, foes.length - 1) * 26 + fi * 52;
+      playerCard(lay.foe.x - 30, fy, lay.foe.r, 'red', foes[fi].name, foes[fi].rank);
+    }
+    Pen.text(ctx, '本局 ' + (foes.length + 1) + ' 人 · ' + (info.mapName || '随机地图'), w / 2, lay.center.y + 54, 11, 'rgba(235,225,205,0.7)', 'center', 'middle', 'normal', true);
 
     // VS
     var cx = lay.center.x, cy = lay.center.y;
@@ -567,14 +603,15 @@
   /* ---------------- 结算 ---------------- */
 
   function buildResult(w, h, safeTop, safeBottom) {
-    var pw = Math.min(w * 0.82, 322);
-    var ph = 342;
-    var px = (w - pw) / 2, py = (h - ph) / 2 - 12;
+    var pw = Math.min(w * 0.86, 330);
+    var ph = Math.min(432, h - Math.max(40, safeTop || 0) - (safeBottom || 0) - 20);
+    var px = (w - pw) / 2, py = (h - ph) / 2 - 8;
     return {
       w: w, h: h, panel: { x: px, y: py, w: pw, h: ph },
-      again: { x: px + 26, y: py + 254, w: (pw - 64) / 2, h: 44 },
-      next: { x: px + pw / 2 + 6, y: py + 254, w: (pw - 64) / 2, h: 44 },
-      home: { x: px + 26, y: py + 304, w: pw - 52, h: 30 }
+      ad: { x: px + 26, y: py + ph - 138, w: pw - 52, h: 38 },
+      again: { x: px + 26, y: py + ph - 90, w: (pw - 64) / 2, h: 42 },
+      next: { x: px + pw / 2 + 6, y: py + ph - 90, w: (pw - 64) / 2, h: 42 },
+      home: { x: px + 26, y: py + ph - 40, w: pw - 52, h: 28 }
     };
   }
 
@@ -590,33 +627,47 @@
     var draw = info.result === 'draw';
     ctx.save();
     ctx.globalAlpha = 0.14;
-    Pen.inkBlob(ctx, p.x + p.w / 2, p.y + 92, 92, win ? '#2b2620' : RED, 'res', 1, 0.18);
+    Pen.inkBlob(ctx, p.x + p.w / 2, p.y + 80, 78, win ? '#2b2620' : RED, 'res', 1, 0.18);
     ctx.restore();
-    Pen.text(ctx, draw ? '平' : (win ? '胜' : '败'), p.x + p.w / 2, p.y + 88, 74, draw ? '#6b6255' : (win ? '#221d19' : RED), 'center', 'middle', 'bold');
-    Pen.seal(ctx, p.x + p.w / 2 + 54, p.y + 58, 26, win ? '捷' : (draw ? '和' : '殁'));
+    Pen.text(ctx, draw ? '平' : (win ? '胜' : '败'), p.x + p.w / 2, p.y + 76, 62, draw ? '#6b6255' : (win ? '#221d19' : RED), 'center', 'middle', 'bold');
+    Pen.seal(ctx, p.x + p.w / 2 + 48, p.y + 50, 24, win ? '捷' : (draw ? '和' : '殁'));
 
-    Pen.text(ctx, info.reason || (win ? '城破' : '失守'), p.x + p.w / 2, p.y + 138, 13, 'rgba(45,38,30,0.7)', 'center', 'middle', 'bold', true);
+    Pen.text(ctx, info.reason || (win ? '一统群雄' : '全军覆没'), p.x + p.w / 2, p.y + 116, 13, 'rgba(45,38,30,0.7)', 'center', 'middle', 'bold', true);
 
     // 数据
     var rows = [
+      ['名次', '第 ' + (info.place || 1) + ' / ' + (info.players || 2) + ' 名'],
       ['用时', info.timeText],
-      ['占点 / 协同', info.captures + ' / ' + (info.combos || 0)],
-      ['歼敌', String(info.kills)],
-      ['我方城门', Math.max(0, Math.round(info.hp)) + ' / ' + info.hpMax]
+      ['占城 / 破城', (info.captures || 0) + ' / ' + (info.broken || 0)],
+      ['歼敌', String(info.kills || 0)]
     ];
     for (var i = 0; i < rows.length; i++) {
-      var ry = p.y + 166 + i * 21;
+      var ry = p.y + 140 + i * 20;
       Pen.text(ctx, rows[i][0], p.x + 34, ry, 11, 'rgba(45,38,30,0.6)', 'left', 'middle', 'normal', true);
       Pen.text(ctx, rows[i][1], p.x + p.w - 34, ry, 12, '#241f1b', 'right', 'middle', 'bold', true);
       ctx.save();
       ctx.globalAlpha = 0.12;
       ctx.strokeStyle = '#241f1b';
       ctx.beginPath();
-      ctx.moveTo(p.x + 30, ry + 11);
-      ctx.lineTo(p.x + p.w - 30, ry + 11);
+      ctx.moveTo(p.x + 30, ry + 10);
+      ctx.lineTo(p.x + p.w - 30, ry + 10);
       ctx.stroke();
       ctx.restore();
     }
+
+    // 战利品卡
+    var rw = info.reward;
+    if (rw) {
+      Pen.text(ctx, '战利品', p.x + 34, p.y + 206, 11, 'rgba(45,38,30,0.6)', 'left', 'middle', 'normal', true);
+      var def = Config.cardTier(rw.id, rw.level || 1);
+      Units.card(ctx, { card: def, x: p.x + 52, y: p.y + 218, w: 42, h: 56, small: true });
+      Pen.text(ctx, def.name + ' ' + Config.CARD_LEVELS[(def.level || 1) - 1] + (rw.leveled ? ' （升级）' : ''),
+        p.x + 104, p.y + 242, 12, '#241f1b', 'left', 'middle', 'bold', true);
+    }
+
+    button(ctx, lay.ad, info.adClaimed ? '已领额外卡牌' : '看视频 · 再得一张', {
+      disabled: !!info.adClaimed, size: 13, primary: !info.adClaimed
+    });
 
     if (info.hasNext) button(ctx, lay.next, '下一关', { primary: true, size: 15 });
     else Pen.text(ctx, '已至最后一关', lay.next.x + lay.next.w / 2, lay.next.y + lay.next.h / 2, 11, 'rgba(45,38,30,0.5)', 'center', 'middle', 'normal', true);
@@ -648,7 +699,7 @@
     Pen.text(ctx, '每日奖励', lay.w / 2, p.y + 36, 22, '#241f1b', 'center', 'middle', 'bold');
     Pen.text(ctx, '×', lay.close.x + 14, lay.close.y + 14, 18, '#5a5145', 'center', 'middle', 'bold');
 
-    var cardDef = Config.CARDS[state.dailyCardId || 'spear_camp'];
+    var cardDef = Config.cardTier(state.dailyCardId || 'spear_camp', state.save.cardLevel(state.dailyCardId || 'spear_camp'));
     var cw = 82, ch = 112;
     var cx = lay.w / 2 - cw / 2, cy = p.y + 96;
     ctx.save();
@@ -776,7 +827,7 @@
     var gridW = cw * cols + gap * (cols - 1);
     var x0 = (w - gridW) / 2;
     var cards = [];
-    for (var i = 0; i < 15; i++) {
+    for (var i = 0; i < Config.CARD_IDS.length; i++) {
       cards.push({
         x: x0 + (i % cols) * (cw + gap),
         y: gridY + Math.floor(i / cols) * (ch + gap),
@@ -811,7 +862,7 @@
       var slot = lay.slots[s];
       var cid = deck[s];
       if (cid) {
-        Units.card(ctx, { card: Config.CARDS[cid], x: slot.x, y: slot.y, w: slot.w, h: slot.h, small: true });
+        Units.card(ctx, { card: Config.cardTier(cid, state.save.cardLevel(cid)), x: slot.x, y: slot.y, w: slot.w, h: slot.h, small: true });
       } else {
         ctx.save();
         ctx.strokeStyle = 'rgba(240,232,216,0.35)';
@@ -820,13 +871,13 @@
         ctx.restore();
       }
     }
-    Pen.text(ctx, '卡组 ' + deck.length + '/8 · 至少 3 张兵卡 · 点下方卡牌上/下阵', w / 2, lay.slots[0].y + lay.slots[0].h + 12, 10, 'rgba(240,232,216,0.7)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, '卡组 ' + deck.length + '/8 · 至少 2 张兵卡 · 点下方卡牌上/下阵', w / 2, lay.slots[0].y + lay.slots[0].h + 12, 10, 'rgba(240,232,216,0.7)', 'center', 'middle', 'normal', true);
 
     for (var k = 0; k < lay.cards.length; k++) {
       var c = lay.cards[k];
       var picked = !!counts[c.id];
       Units.card(ctx, {
-        card: Config.CARDS[c.id], x: c.x, y: c.y, w: c.w, h: c.h,
+        card: Config.cardTier(c.id, state.save.cardLevel(c.id)), x: c.x, y: c.y, w: c.w, h: c.h,
         dim: picked ? 0 : 0.5,
         selected: picked
       });
@@ -842,8 +893,46 @@
     }
 
     var ty = lay.done.y - 16;
-    Pen.text(ctx, '协同：墨雨→火计（蒸腾）· 铁壁→盾兵 · 鼓阵→骑兵 · 绊马索→枪兵', w / 2, ty, 9, 'rgba(240,232,216,0.62)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, '兵卡需点己方城池生成 · 塔卡建在己方城池 · 法术点区域释放', w / 2, ty, 9, 'rgba(240,232,216,0.62)', 'center', 'middle', 'normal', true);
     button(ctx, lay.done, '整军完毕', { primary: true, size: 17 });
+  }
+
+  /* ---------------- Mock 广告 ---------------- */
+
+  function buildAd(w, h) {
+    var pw = Math.min(w * 0.8, 300);
+    var ph = 238;
+    var px = (w - pw) / 2, py = (h - ph) / 2;
+    return {
+      w: w, h: h,
+      panel: { x: px, y: py, w: pw, h: ph },
+      claim: { x: px + 28, y: py + 156, w: pw - 56, h: 46 }
+    };
+  }
+
+  function renderAd(ctx, lay, state, info) {
+    var w = lay.w, h = lay.h;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,9,8,0.82)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    var p = lay.panel;
+    Pen.panel(ctx, p.x, p.y, p.w, p.h, { fill: '#14110e' });
+    Pen.text(ctx, '广 告', p.x + p.w / 2, p.y + 34, 15, 'rgba(240,232,216,0.6)', 'center', 'middle', 'bold', true);
+    // 模拟播放画面
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#221d19';
+    ctx.fillRect(p.x + 34, p.y + 58, p.w - 68, 74);
+    ctx.globalAlpha = 0.4;
+    Pen.mountains(ctx, p.w - 68, 74, 'ad', { layers: 2, baseY: p.y + 92, color: 'rgba(220,208,184,' });
+    ctx.restore();
+    Pen.text(ctx, '（未发布 · 模拟广告位）', p.x + p.w / 2, p.y + 100, 11, 'rgba(240,232,216,0.75)', 'center', 'middle', 'normal', true);
+    Pen.text(ctx, info && info.left > 0 ? '剩余 ' + Math.ceil(info.left) + ' 秒' : '播放完毕', p.x + p.w / 2, p.y + 148, 11,
+      'rgba(235,225,205,0.7)', 'center', 'middle', 'bold', true);
+    button(ctx, lay.claim, info && info.left > 0 ? '播放中…' : '领取卡牌', {
+      disabled: !!(info && info.left > 0), primary: !(info && info.left > 0), size: 16
+    });
   }
 
   return {
@@ -856,6 +945,7 @@
     buildPause: buildPause, renderPause: renderPause,
     buildResult: buildResult, renderResult: renderResult,
     buildDaily: buildDaily, renderDaily: renderDaily,
+    buildAd: buildAd, renderAd: renderAd,
     buildSettings: buildSettings, renderSettings: renderSettings,
     buildLog: buildLog, renderLog: renderLog,
     buildRank: buildRank, renderRank: renderRank,

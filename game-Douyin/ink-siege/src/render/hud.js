@@ -1,6 +1,6 @@
 /**
- * 战斗 HUD：双方主将墨环、倒计时、据点比分、墨条、手牌、队列、暂停/重整。
- * 几何布局同时供绘制与点击命中使用，保证“看到的”和“点到的”一致。
+ * 战斗 HUD：多势力城池计分、倒计时、墨条、3 张手牌、队列、暂停/重整、选中提示。
+ * 几何布局同时供绘制与点击命中使用，保证「看到的」和「点到的」一致。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./pen.js'), require('./units.js'), require('./field.js'), require('../core/config.js'));
@@ -14,6 +14,7 @@
   var RULE = Config.RULE;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function fcolor(fid) { return Config.FACTION_COLORS[fid] || '#1e1a17'; }
 
   function buildLayout(w, h, safeTop, safeBottom, level) {
     var lay = Field.layout(w, h, safeTop, safeBottom);
@@ -38,15 +39,16 @@
       field: lay,
       bar: bar,
       top: topY,
-      our: { x: 38, y: topY, r: 24 },
-      enemy: { x: w - 38, y: topY, r: 24 },
-      timer: { x: w / 2, y: topY - 9 },
-      score: { x: w / 2, y: topY + 13 },
+      timer: { x: w / 2, y: topY - 10 },
+      score: { x: w / 2, y: topY + 12 },
+      our: { x: 38, y: topY, r: 22 },
+      fear: { x: w - 52, y: topY, r: 6 },
       cards: cards,
       pause: pause,
       refresh: refresh,
       ink: { x: areaX, y: bar.y + 9, w: Math.max(60, areaR - areaX), h: 8 },
       queue: { x: pause.x, y: bar.y + 8, r: 3.4, gap: 11 },
+      selectText: { x: w / 2, y: bar.y - 20 },
       level: level
     };
   }
@@ -68,59 +70,23 @@
     return null;
   }
 
-  function avatar(ctx, opts) {
-    var side = opts.side;
+  function factionChip(ctx, opts) {
     var x = opts.x, y = opts.y, r = opts.r;
-    var ratio = opts.ratio;
-    var color = side === 'red' ? Units.RED : '#241f1b';
+    var color = fcolor(opts.id);
     ctx.save();
-    // 外墨环（血量）
-    ctx.strokeStyle = 'rgba(35,30,25,0.22)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(x, y, r + 3, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(x, y, r + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, ratio));
-    ctx.stroke();
-    // 头像底
-    ctx.fillStyle = side === 'red' ? '#efe4d2' : '#efe9dc';
+    // 底
+    ctx.fillStyle = '#efe9dc';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(40,34,28,0.6)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // 剪影：头盔 + 脸 + 肩线
+    // 墨饼
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(x - r * 0.52, y + r * 0.58);
-    ctx.quadraticCurveTo(x, y - r * 0.02, x + r * 0.52, y + r * 0.58);
-    ctx.quadraticCurveTo(x, y + r * 0.3, x - r * 0.52, y + r * 0.58);
+    ctx.arc(x, y, r - 3.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ecdfc6';
-    ctx.beginPath();
-    ctx.ellipse(x, y - r * 0.1, r * 0.25, r * 0.29, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y - r * 0.22, r * 0.34, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(x - r * 0.4, y - r * 0.26, r * 0.8, r * 0.08);
-    // 盔缨
-    ctx.strokeStyle = side === 'red' ? '#d05a4c' : '#c8a45c';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x, y - r * 0.56);
-    ctx.quadraticCurveTo(x + r * 0.12, y - r * 0.9, x + r * 0.36, y - r * 0.82);
-    ctx.stroke();
-    // 阶层小字
-    Pen.text(ctx, opts.tag || '', x, y + r + 12, 10, color, 'center', 'middle', 'bold', true);
     ctx.restore();
+    Pen.text(ctx, opts.short || '', x, y + 0.5, r * 0.9, '#f5ecda', 'center', 'middle', 'bold');
+    if (opts.sub) Pen.text(ctx, opts.sub, x, y + r + 11, 10, color, 'center', 'middle', 'bold', true);
   }
 
   function circularButton(ctx, opts) {
@@ -161,22 +127,6 @@
       ctx.lineTo(x + 4, y - 2);
       ctx.closePath();
       ctx.fill();
-    } else if (opts.icon === 'sound') {
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x - 7, y - 3);
-      ctx.lineTo(x - 3, y - 3);
-      ctx.lineTo(x + 2, y - 8);
-      ctx.lineTo(x + 2, y + 8);
-      ctx.lineTo(x - 3, y + 3);
-      ctx.lineTo(x - 7, y + 3);
-      ctx.closePath();
-      ctx.fill();
-      if (!opts.muted) {
-        ctx.beginPath();
-        ctx.arc(x + 3, y, 6, -0.9, 0.9);
-        ctx.stroke();
-      }
     }
     ctx.restore();
   }
@@ -185,10 +135,10 @@
     if (!ann) return;
     var k = ann.age / ann.life;
     var alpha = k < 0.15 ? k / 0.15 : (k > 0.75 ? (1 - k) / 0.25 : 1);
-    var y = lay.field.field.y + 64 + (1 - alpha) * -8;
+    var y = lay.field.field.y + 62 + (1 - alpha) * -8;
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
-    var w = Math.min(lay.w * 0.7, 260);
+    var w = Math.min(lay.w * 0.72, 270);
     Pen.inkBanner(ctx, lay.w / 2 - w / 2, y - 18, w, 36, 'ann' + ann.text, 0.86);
     Pen.text(ctx, ann.text, lay.w / 2, y + 1, 17, '#f3e9d6', 'center', 'middle', 'bold');
     if (ann.sub) Pen.text(ctx, ann.sub, lay.w / 2, y + 27, 11, '#4a4238', 'center', 'middle', 'bold', true);
@@ -198,7 +148,7 @@
   function render(ctx, sim, lay, opts) {
     opts = opts || {};
     var bar = lay.bar;
-    var blue = sim.sides.blue, red = sim.sides.red;
+    var me = sim.factions[0];
 
     // 底部纸带
     ctx.save();
@@ -215,11 +165,12 @@
     ctx.stroke();
     ctx.restore();
 
-    // 手牌
+    // 手牌（3 张，用掉一张补一张）
+    var handDefs = sim.handDefs(0);
     for (var i = 0; i < 3; i++) {
       var c = lay.cards[i];
-      var cardId = blue.hand[i];
-      if (!cardId) {
+      var def = handDefs[i];
+      if (!def) {
         ctx.save();
         ctx.strokeStyle = 'rgba(60,52,42,0.35)';
         ctx.setLineDash([5, 5]);
@@ -228,16 +179,14 @@
         ctx.restore();
         continue;
       }
-      var card = Config.CARDS[cardId];
-      var affordable = blue.ink + 1e-6 >= card.cost;
+      var affordable = me.ink + 1e-6 >= def.cost;
       var dragging = opts.dragging && opts.dragging.index === i;
       Units.card(ctx, {
-        card: card, x: c.x, y: c.y, w: c.w, h: c.h,
+        card: def, x: c.x, y: c.y, w: c.w, h: c.h,
         dim: dragging ? 0.55 : (affordable ? 0 : 0.42),
         selected: opts.selectedIndex === i
       });
       if (!affordable) {
-        // 墨不足：卡上画一条墨线
         ctx.save();
         ctx.globalAlpha = 0.5;
         ctx.strokeStyle = '#2b2620';
@@ -250,49 +199,18 @@
       }
     }
 
-    // 据点加成带（同类型取最高；不同类型并列）
-    var chips = [];
-    var bf = blue.buffs;
-    if (bf.atk > 1.001) chips.push(['攻', '+' + Math.round((bf.atk - 1) * 100) + '%', '#a5352c']);
-    if (bf.def > 1.001) chips.push(['守', '+' + Math.round((bf.def - 1) * 100) + '%', '#2c5459']);
-    if (bf.inkBonus > 0.001) chips.push(['粮', '+' + bf.inkBonus.toFixed(2), '#8a6a24']);
-    if (bf.speed > 1.001) chips.push(['驿', '+' + Math.round((bf.speed - 1) * 100) + '%', '#4a6b3a']);
-    if (bf.regen > 0.001) chips.push(['医', '+' + bf.regen.toFixed(2), '#7a5a3a']);
-    var archCount = 0;
-    for (var na = 0; na < sim.nodes.length; na++) {
-      if (sim.nodes[na].type === 'archery' && sim.nodes[na].owner === 'blue') archCount++;
-    }
-    if (archCount > 0) chips.push(['弩', '×' + archCount, '#5b4a6e']);
-    if (chips.length) {
-      ctx.save();
-      var cxp = lay.w - 10;
-      for (var ci2 = chips.length - 1; ci2 >= 0; ci2--) {
-        var txt = chips[ci2][0] + chips[ci2][1];
-        ctx.font = 'bold 9px "Songti SC","Noto Serif CJK SC",serif';
-        var tw2 = ctx.measureText(txt).width;
-        cxp -= tw2 + 10;
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = chips[ci2][2];
-        ctx.fillRect(cxp, bar.y - 16, 4, 9);
-        Pen.text(ctx, txt, cxp + 7, bar.y - 12, 9, 'rgba(38,32,26,0.92)', 'left', 'middle', 'bold', true);
-        cxp -= 6;
-      }
-      ctx.restore();
-    }
-
     // 墨条
     var ink = lay.ink;
     Pen.text(ctx, '墨', ink.x - 9, ink.y + ink.h / 2, 11, '#2b2620', 'center', 'middle', 'bold');
     ctx.save();
     ctx.fillStyle = 'rgba(40,34,28,0.18)';
     ctx.fillRect(ink.x, ink.y, ink.w, ink.h);
-    var ratio = blue.ink / blue.maxInk;
+    var ratio = me.ink / me.maxInk;
     var ig = ctx.createLinearGradient(ink.x, 0, ink.x + ink.w, 0);
     ig.addColorStop(0, '#23201c');
     ig.addColorStop(1, '#4c463c');
     ctx.fillStyle = ig;
     ctx.fillRect(ink.x, ink.y, ink.w * ratio, ink.h);
-    // 分段刻度
     ctx.globalAlpha = 0.5;
     ctx.strokeStyle = '#efe7d6';
     ctx.lineWidth = 1;
@@ -304,12 +222,12 @@
       ctx.stroke();
     }
     ctx.restore();
-    Pen.text(ctx, blue.ink.toFixed(1), ink.x + ink.w + 12, ink.y + ink.h / 2, 11, '#2b2620', 'left', 'middle', 'bold', true);
+    Pen.text(ctx, me.ink.toFixed(1), ink.x + ink.w + 12, ink.y + ink.h / 2, 11, '#2b2620', 'left', 'middle', 'bold', true);
 
     // 队列
     for (var q = 0; q < RULE.queueMax; q++) {
       var qx = lay.queue.x + (q - (RULE.queueMax - 1) / 2) * lay.queue.gap;
-      var filled = q < blue.queue.length;
+      var filled = q < me.queue.length;
       ctx.save();
       ctx.globalAlpha = filled ? 0.9 : 0.3;
       ctx.fillStyle = filled ? '#2f6f8f' : '#7d7466';
@@ -322,29 +240,48 @@
     circularButton(ctx, { x: lay.pause.x, y: lay.pause.y, r: lay.pause.r, icon: 'pause' });
     circularButton(ctx, {
       x: lay.refresh.x, y: lay.refresh.y, r: lay.refresh.r, icon: 'refresh',
-      dim: blue.ink < RULE.refreshCost
+      dim: me.ink < RULE.refreshCost
     });
 
-    // 顶部：双方主将
-    avatar(ctx, { x: lay.our.x, y: lay.our.y, r: lay.our.r, side: 'blue', ratio: blue.coreHp / blue.coreMax, tag: '我' });
-    avatar(ctx, { x: lay.enemy.x, y: lay.enemy.y, r: lay.enemy.r, side: 'red', ratio: red.coreHp / red.coreMax, tag: '敌' });
+    // 顶部：我方城池数 + 敌势
+    factionChip(ctx, { x: lay.our.x, y: lay.our.y, r: lay.our.r, id: 0, short: '我', sub: '城 ' + me.cityCount });
+    var ai = [];
+    for (var f = 1; f < sim.factions.length; f++) ai.push(sim.factions[f]);
+    var ax = lay.w - 24;
+    for (var a = 0; a < ai.length; a++) {
+      var fac = ai[a];
+      ctx.save();
+      ctx.globalAlpha = fac.alive ? 1 : 0.3;
+      ctx.fillStyle = fcolor(fac.id);
+      ctx.beginPath();
+      ctx.arc(ax, lay.our.y - 4, lay.fear.r + 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      Pen.text(ctx, String(fac.cityCount), ax, lay.our.y + 11, 10, '#3b352d', 'center', 'middle', 'bold', true);
+      ax -= (lay.fear.r * 2 + 14);
+    }
 
     // 倒计时
     var left = Math.max(0, sim.duration - sim.t);
     var mm = Math.floor(left / 60);
     var ss = Math.floor(left % 60);
     Pen.text(ctx, mm + ':' + (ss < 10 ? '0' + ss : ss), lay.timer.x, lay.timer.y, 20, '#2b2620', 'center', 'middle', 'bold', true);
-    // 据点比分
-    ctx.save();
-    var scoreTxt = '据点 ' + blue.nodeCount + ' : ' + red.nodeCount;
-    ctx.globalAlpha = 0.95;
-    Pen.text(ctx, scoreTxt, lay.score.x, lay.score.y, 11, '#4a4238', 'center', 'middle', 'bold', true);
-    ctx.restore();
+    Pen.text(ctx, sim.map.name + ' · ' + sim.players + ' 人', lay.score.x, lay.score.y, 10, '#4a4238', 'center', 'middle', 'bold', true);
 
-    // 兵阶
-    var rankNames = ['新兵', '老兵', '锐士', '精锐'];
-    var rankTxt = rankNames[Math.min(rankNames.length - 1, sim.rank() - 1)];
-    Pen.text(ctx, rankTxt, lay.timer.x, lay.timer.y + 17, 9, '#7d6a4a', 'center', 'middle', 'bold', true);
+    // 决战提示
+    if (sim.finalPhase) {
+      Pen.text(ctx, '决战', lay.timer.x, lay.timer.y - 20, 9, '#a5352c', 'center', 'middle', 'bold', true);
+    }
+
+    // 选中提示
+    if (opts.selectedCount) {
+      ctx.save();
+      var sw = Math.min(lay.w * 0.5, 200);
+      ctx.globalAlpha = 0.9;
+      Pen.text(ctx, '已选 ' + opts.selectedCount + ' 兵 · 点地面下令', lay.selectText.x, lay.selectText.y, 10, '#2f6f8f', 'center', 'middle', 'bold', true);
+      void sw;
+      ctx.restore();
+    }
 
     // 新手关标签
     if (lay.level && lay.level.tutorial) {
@@ -355,10 +292,9 @@
       ctx.restore();
     }
 
-    // 播报
     if (opts.announce) announce(ctx, lay, opts.announce);
 
-    // 拖拽卡（跟随手指）
+    // 拖拽卡
     if (opts.dragging && opts.dragging.card) {
       var dc = opts.dragging.card;
       var dw = 74, dh = 104;
@@ -375,5 +311,5 @@
     }
   }
 
-  return { buildLayout: buildLayout, hit: hit, render: render, avatar: avatar, circularButton: circularButton };
+  return { buildLayout: buildLayout, hit: hit, render: render, factionChip: factionChip, circularButton: circularButton };
 }));
