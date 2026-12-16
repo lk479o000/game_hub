@@ -5,7 +5,7 @@
  *       → 升级 → 暂停 → 胜利结算 → 结算广告 → 插屏 → 词条三选一 → 失败结算
  *       → 四尺寸（360×640 / 375×667 / 390×844 / 430×932）不裁切校验。
  * 断言：无 JS 异常、状态数值、点击热区、PNG 尺寸、画布墨色像素分布、截图互不相同。
- * 产物：screenshots/01-title.png ... 18-size-360x640-battle.png
+ * 产物：screenshots/01-title.png ... 19-tutorial-drag.png
  *
  * 用法：node test/browser.e2e.js
  * 前置：本机有 /opt/google/chrome/chrome 或 CHROME_BIN 指定的 Chrome。
@@ -314,6 +314,14 @@ async function main() {
   check('广告奖励已带进开局（兵符 > 基础 6）', t1.supply > 6, t1.supply);
   await shot('12-tutorial');
 
+  // 选中兵牌后，引导第 2 步应出现「拖动出兵」的手势演示
+  var c0 = JSON.parse(await evaluate('JSON.stringify(window.ZiBing.Layout.cards(window.__ZB_APP__.battle.availableKeys().length)[0])'));
+  await tap(c0.x + c0.w / 2, c0.y + 30);
+  await evaluate('window.__ZB_APP__.update(1/60); window.__ZB_APP__.render(); 1');
+  var t2 = await evaluate('window.__ZB_APP__.debug().tutorial');
+  check('引导推进到拖动演示（第 2 步）', t2 === 1, t2);
+  await shot('19-tutorial-drag');
+
   // ---------- 战斗（自动推进） ----------
   await evaluate('window.__ZB_APP__.startLevel(3, 99); window.__ZB_APP__.stepFor(12, true); window.__ZB_APP__.paused = true; 1');
   var d = JSON.parse(await evaluate('JSON.stringify(window.__ZB_APP__.debug())'));
@@ -487,7 +495,7 @@ async function main() {
       await shot('18-size-360x640-battle');
     }
   }
-  check('四尺寸截图齐全', Object.keys(shots).length >= 18, Object.keys(shots).length);
+  check('四尺寸截图齐全', Object.keys(shots).length >= 19, Object.keys(shots).length);
 
   console.log('\n浏览器 E2E：' + passed + ' 通过 / ' + failed + ' 失败');
   console.log('截图输出：' + SHOTS);

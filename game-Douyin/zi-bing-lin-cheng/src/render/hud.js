@@ -292,6 +292,41 @@
       ctx.stroke();
       ctx.restore();
     }
+    // 借鉴参考包 lottie 手势引导的表现：第 2 步用一段循环的滑动轨迹
+    // 演示「把兵牌拖到兵道」，纯 Canvas 自绘，不引入 lottie 运行时。
+    if (tutorial.step === 1 && battle) {
+      var card = Layout.cards(battle.availableKeys().length)[0];
+      if (card) {
+        var cx = card.x + card.w / 2;
+        var cy = card.y + card.h / 2;
+        var dx = Layout.W / 2;
+        var dy = Layout.lane(1);
+        var phase = (time % 2.4) / 2.4;
+        var k = phase < 0.72 ? phase / 0.72 : 1;
+        var mx = cx + (dx - cx) * k;
+        var my = cy + (dy - cy) * k - Math.sin(Math.PI * k) * 46;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(184,135,59,0.5)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.quadraticCurveTo(cx, cy - 60, dx, dy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 指尖 + 余波
+        ctx.fillStyle = 'rgba(27,21,18,0.82)';
+        ctx.beginPath();
+        ctx.arc(mx, my, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(184,135,59,' + (0.7 - k * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 12 + k * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     var bubbleH = Layout.H < 760 ? 52 : 62;
     var y = Layout.skillBtn.y - bubbleH - 10;
     var w = Layout.W - 44;
@@ -301,7 +336,10 @@
     roundRect(ctx, x, y, w, bubbleH, 10);
     ctx.fill();
     text(ctx, TUTORIAL_TEXT[Math.min(TUTORIAL_TEXT.length - 1, tutorial.step)], x + 14, y + 25, 12.5, '#f2e9d6', 'left', 600);
-    text(ctx, '第 ' + (tutorial.step + 1) + ' / 4 步 · 跟着做一遍就会了', x + 14, y + 45, 10.5, 'rgba(242,233,214,0.6)', 'left');
+    var hint = tutorial.step === 1
+      ? '第 2 / 4 步 · 也可以直接把兵牌拖到兵道'
+      : '第 ' + (tutorial.step + 1) + ' / 4 步 · 跟着做一遍就会了';
+    text(ctx, hint, x + 14, y + 45, 10.5, 'rgba(242,233,214,0.6)', 'left');
     var skip = { x: x + w - 56, y: y + 10, w: 44, h: 24 };
     ctx.strokeStyle = 'rgba(242,233,214,0.4)';
     ctx.lineWidth = 1;

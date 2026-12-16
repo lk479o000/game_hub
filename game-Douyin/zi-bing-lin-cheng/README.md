@@ -231,7 +231,7 @@ L9 75.0s  L10 53.6s L11 57.8s L12 70.8s L13 58.5s L14 73.6s L15 64.4s L16 81.4s
 zi-bing-lin-cheng/
 ├── game.js                   抖音小游戏入口（CommonJS，可直接被 Node require）
 ├── game.json                 竖屏配置
-├── project.config.json       compileType: game，appid: tt0000000000000000
+├── project.config.json       compileType: game，appid: testAppId，打包排除 assets_temp
 ├── index.html                浏览器版（同一套 src，无构建）
 ├── src/
 │   ├── core/                 纯规则层（无 canvas / 无 Math.random）
@@ -250,10 +250,13 @@ zi-bing-lin-cheng/
 │   ├── ads.js                激励视频 / 插屏 / Banner 抽象 + Mock
 │   └── audio.js              程序化音效
 ├── assets/audio/             脚本生成的 11 个 wav
+├── assets_temp/              只读参考包（LayaAir 安卓包《墨战》解包，40 MB）
+│                             **不参与打包**，分析见 docs/assets-temp-analysis.md
+├── docs/                     assets_temp-analysis.md（参考资源结论与实施计划）
 ├── preview/                  字形自查页、单屏校验页（不参与小游戏包）
-├── test/                     core.test.js / tt-smoke.js / browser.e2e.js
+├── test/                     core.test.js / tt-smoke.js / browser.e2e.js / package.test.js
 ├── tools/                    gen-audio.js / sim-campaign.js
-└── screenshots/              E2E 产出的 18 张截图（含四尺寸矩阵）
+└── screenshots/              E2E 产出的 19 张截图（含四尺寸矩阵）
 ```
 
 ## 8. 验证
@@ -261,12 +264,13 @@ zi-bing-lin-cheng/
 ```bash
 node test/core.test.js        # 39 项核心单测（字形/骨架/数值/关卡/词条/广告频控/战斗/存档/平衡）
 node test/tt-smoke.js         # 59 项 tt 冒烟（mock tt + canvas + 广告，走完整交互链路）
-node test/browser.e2e.js      # 73 项浏览器 E2E + 18 张截图断言（Chrome CDP）
+node test/browser.e2e.js      # 75 项浏览器 E2E + 19 张截图断言（Chrome CDP）
+node test/package.test.js     # 10 项打包自检（testAppId / 排除 assets_temp / 源码不引用）
 node tools/sim-campaign.js    # 16 关机器人通关与时长
 node tools/gen-audio.js       # 重新生成音效 wav
 ```
 
-当前结果：**39 / 59 / 73 全通过**，16 关全部可通关，放水必输。
+当前结果：**39 / 59 / 75 / 10 全通过**，16 关全部可通关，放水必输。
 
 E2E 断言除了状态值，还会：
 - 取战场区域像素，统计墨色（我方）与朱砂色（敌方）占比，确认「真的画了字」；
@@ -279,13 +283,27 @@ E2E 断言除了状态值，还会：
 ## 9. 在抖音开发者工具中打开
 
 1. 用「抖音开发者工具」→ 导入项目 → 选择本目录（含 `game.json` 的那一层）；
-2. 项目类型选 **小游戏**，AppID 用 `tt0000000000000000`（测试号）或换成自己的；
+2. 项目类型选 **小游戏**，AppID 暂时用 `testAppId`（见 `project.config.json`），正式上线前换成自己的；
 3. 直接编译预览，无需 npm install / 无需构建；
 4. 浏览器直接看效果：`python3 -m http.server 8157` 后打开 `http://127.0.0.1:8157/index.html`（`?level=7` 可直跳关卡）。
 
 **接入真实广告**：把 `src/ads.js` 里 `CONFIG.published` 改成 `true`，并替换
 `bannerId / interstitialId / rewardedId` 为抖音后台申请的广告位 ID。
 未发布时保持 `false`，所有广告位都会走 Mock 并在界面上明确标注「模拟广告 · 未发布」。
+
+### 9.1 参考资源 assets_temp（只读，绝不进包）
+
+`assets_temp/` 是从 LayaAir 安卓联运包《墨战》解出的 `assets` 目录（约 40 MB / 1581 个文件）：
+Conch 运行时脚本、百度/广点通/快手/好游快爆广告 SDK、加密包、LayaAir 字体、
+1545 个图集/音频缓存、3 个 lottie 手势引导动画。
+
+- **能直接用：没有**（架构、版权、合规三重不兼容）；
+- **只能参考**：手势引导形式、卡牌/军衔命名节奏、广告位清单；
+- **不能用**：`scripts/*`、`*.jar`、`*.dex`、`na.czl`、`zlsioh.dat`、`font/layabox.ttf`、`cache/**`、`saio_res/**`。
+
+完整盘点、逐项判定与后续计划见 [docs/assets-temp-analysis.md](docs/assets-temp-analysis.md)。
+`project.config.json` 已用 `packOptions.ignore` 排除该目录，`node test/package.test.js`
+会断言这条配置存在且源码没有引用它，防止误打包。
 
 ## 10. 已知限制
 
@@ -296,3 +314,4 @@ E2E 断言除了状态值，还会：
 - 未接入支付、排行榜、云存档；`game.json` 只开了竖屏与状态栏隐藏。
 - 字形为手写坐标近似，`关/城/将` 这类多笔画字在小尺寸下辨识度弱于 `卒/兵/刀/弓`；`preview/glyphs.html` 可继续调坐标。
 - 广告频控是会话级的（不写存档），重启小游戏后次数重置；正式运营前需要改成按自然日持久化。
+- `assets_temp/` 只是参考包：不要复制其中的美术/音频/协议文本，也不要把它打进包；导出或迁移工程时记得保留 `packOptions.ignore`。
