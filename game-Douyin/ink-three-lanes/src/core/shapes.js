@@ -23,6 +23,7 @@
   var UNIT = {
     hero: { w: 36, h: 50, hit: 16 },
     monster: { w: 42, h: 46, hit: 19 },
+    elite: { w: 56, h: 62, hit: 26 },
     boss: { w: 84, h: 92, hit: 38 },
     prop: { w: 48, h: 56, hit: 23 },
     bullet: { w: 10, h: 20, hit: 6 }

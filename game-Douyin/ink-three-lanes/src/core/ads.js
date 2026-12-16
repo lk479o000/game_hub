@@ -21,6 +21,7 @@
   function Ads(platform, options) {
     options = options || {};
     this.platform = platform || {};
+    this.placement = options.placement || 'default';
     this.adUnitId = options.adUnitId || Config.ADS.adUnitId;
     this.mockDelay = options.mockDelay === undefined ? Config.ADS.mockDelay : options.mockDelay;
     this.mode = 'mock';
@@ -77,9 +78,10 @@
   };
 
   Ads.prototype.describe = function () {
+    var tag = this.placement === 'default' ? '' : (Config.ADS.placements[this.placement] ? Config.ADS.placements[this.placement].label + '：' : this.placement + '：');
     return this.mode === 'real'
-      ? '真实广告 ' + this.adUnitId
-      : '模拟广告（' + this.adUnitId + '）';
+      ? tag + '真实广告 ' + this.adUnitId
+      : tag + '模拟广告（' + this.adUnitId + '）';
   };
 
   Ads.prototype.mockResult = function () {
@@ -137,7 +139,53 @@
     });
   };
 
+  /** 多广告位管理：复活 + 开局双倍火力，各自独立真实/Mock 状态 */
+  function AdManager(platform, options) {
+    options = options || {};
+    this.platform = platform || {};
+    this.slots = {};
+    var units = options.adUnits || Config.ADS.adUnits || {};
+    var self = this;
+    Object.keys(Config.ADS.placements).forEach(function (id) {
+      self.slots[id] = new Ads(platform, {
+        adUnitId: units[id] || Config.ADS.adUnitId,
+        mockDelay: options.mockDelay,
+        placement: id
+      });
+    });
+  }
+
+  AdManager.prototype.get = function (id) { return this.slots[id] || null; };
+  AdManager.prototype.describe = function (id) {
+    var slot = this.slots[id];
+    return slot ? slot.describe() : '无广告位';
+  };
+  AdManager.prototype.describeAll = function () {
+    var parts = [];
+    var self = this;
+    Object.keys(this.slots).forEach(function (id) { parts.push(self.slots[id].describe()); });
+    return parts.join(' · ');
+  };
+  AdManager.prototype.short = function () {
+    var real = [];
+    var self = this;
+    Object.keys(this.slots).forEach(function (id) {
+      if (self.slots[id].mode === 'real') {
+        var p = Config.ADS.placements[id];
+        real.push(p ? p.label : id);
+      }
+    });
+    return real.length ? ('真实广告 · ' + real.join('/')) : '模拟广告（占位广告位）';
+  };
+  AdManager.prototype.modes = function () {
+    var out = {};
+    var self = this;
+    Object.keys(this.slots).forEach(function (id) { out[id] = self.slots[id].mode; });
+    return out;
+  };
+
   Ads.isPlaceholder = isPlaceholder;
+  Ads.AdManager = AdManager;
 
   return Ads;
 }));

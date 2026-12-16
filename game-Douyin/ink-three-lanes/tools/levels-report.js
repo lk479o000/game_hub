@@ -1,0 +1,106 @@
+/**
+ * 关卡难度曲线报告：30 关 × 多种子，贪刀机器人 + 章节档位修炼 + 奇遇优先级。
+ * 输出每关胜率、平均波次、目标区间，用于检查「章首回落、章末抬升、第 6 章最难」。
+ *
+ * 用法：node tools/levels-report.js [每关种子数]
+ */
+'use strict';
+
+var path = require('path');
+var Battle = require(path.join(__dirname, '../src/core/battle.js'));
+var Levels = require(path.join(__dirname, '../src/core/levels.js'));
+var Meta = require(path.join(__dirname, '../src/core/meta.js'));
+var Layout = require(path.join(__dirname, '../src/core/shapes.js')).LAYOUT;
+
+var DT = 1 / 60;
+var PRIORITY = ['liannu', 'mobao', 'huichun', 'pozhen', 'zhuomo', 'jifeng', 'jinzhong'];
+
+function nearest(b) {
+  var best = null;
+  for (var i = 0; i < b.monsters.length; i++) {
+    var m = b.monsters[i];
+    if (!best || m.y > best.y) best = m;
+  }
+  return best;
+}
+
+function greedy(b) {
+  var m = nearest(b);
+  var safe = !m || (Layout.defenseY - (m.y + m.r)) > 180;
+  if (b.props.length && safe) {
+    var target = b.props[0];
+    for (var i = 1; i < b.props.length; i++) {
+      if (b.props[i].life > target.life) target = b.props[i];
+    }
+    b.setHeroTarget(target.x);
+  } else {
+    b.setHeroTarget(Layout.centerX);
+  }
+}
+
+function choose(b) {
+  if (!b.pendingPerk) return;
+  var id = b.pendingPerk[0].id;
+  for (var i = 0; i < PRIORITY.length; i++) {
+    if (b.pendingPerk.some(function (p) { return p.id === PRIORITY[i]; })) {
+      id = PRIORITY[i];
+      break;
+    }
+  }
+  b.choosePerk(id);
+}
+
+function metaFor(chapter) {
+  return Meta.bonus({
+    upgrades: { atk: chapter * 2, speed: chapter, crit: chapter }
+  });
+}
+
+function run(level, seed) {
+  var b = new Battle({
+    seed: seed, level: level, autoPerk: false,
+    metaBonus: metaFor(level.chapter)
+  });
+  var t = 0;
+  while (!b.isTerminal() && t < 260) {
+    choose(b);
+    if (!b.pendingPerk) greedy(b);
+    b.update(DT);
+    t += DT;
+  }
+  return {
+    victory: b.phase === 'victory',
+    wave: b.wave,
+    time: +b.time.toFixed(1),
+    phase: b.phase
+  };
+}
+
+var N = Number(process.argv[2] || 6);
+var rows = [];
+for (var i = 0; i < Levels.count(); i++) {
+  var level = Levels.get(i + 1);
+  var wins = 0;
+  var waves = 0;
+  var time = 0;
+  for (var s = 0; s < N; s++) {
+    var r = run(level, 7000 + i * 31 + s * 97);
+    if (r.victory) wins++;
+    waves += r.wave;
+    time += r.time;
+  }
+  rows.push({
+    id: level.id,
+    chapter: level.chapter,
+    name: level.name,
+    waves: level.waves,
+    types: level.types.join('/'),
+    boss: level.bossName || (level.waves >= 5 ? '魔将(w5)' : ''),
+    target: level.target,
+    winRate: +(wins / N).toFixed(2),
+    avgReach: +(waves / N).toFixed(1),
+    avgTime: +(time / N).toFixed(1)
+  });
+}
+
+console.log(JSON.stringify({ seeds: N, rows: rows }, null, 2));

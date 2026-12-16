@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>墨守三路 · 素材规格标尺</title>
+<style>html,body{margin:0;background:#14110d}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="sheet" width="1440" height="900"></canvas>
+<script src="../src/core/shapes.js"></script>
+<script src="../src/render/draw.js"></script>
+<script src="../src/render/skins/ink.js"></script>
+<script src="../src/render/skins/taoist.js"></script>
+<script src="../src/render/skins/shadow.js"></script>
+<script>
+(function () {
+  var ctx = document.getElementById('sheet').getContext('2d');
+  var W = 1440, H = 900;
+  var skins = [InkLanes.Skins.ink, InkLanes.Skins.taoist, InkLanes.Skins.shadow];
+  var FONT = InkLanes.Draw.FONT;
+  ctx.fillStyle = '#14110d';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+
+  ctx.fillStyle = '#f4e7cf';
+  ctx.font = '700 28px ' + FONT;
+  ctx.textAlign = 'left';
+  ctx.fillText('墨守三路 · 素材规格标尺（逻辑 px，2× 贴图另计）', 28, 36);
+  ctx.fillStyle = 'rgba(244,231,207,0.55)';
+  ctx.font = '500 12px ' + FONT;
+  ctx.fillText('三套皮肤共用同一 Shapes.UNIT box 与碰撞圆；尺寸不符的图片会被拒绝并回退矢量。', 28, 62);
+
+  function ticks(x, y, w, h) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(80,64,40,0.22)';
+    ctx.lineWidth = 1;
+    for (var gx = 0; gx <= w; gx += 10) {
+      ctx.beginPath(); ctx.moveTo(x + gx, y); ctx.lineTo(x + gx, y + h); ctx.stroke();
+    }
+    for (var gy = 0; gy <= h; gy += 10) {
+      ctx.beginPath(); ctx.moveTo(x, y + gy); ctx.lineTo(x + w, y + gy); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(150,45,35,0.9)';
+    ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+    ctx.restore();
+  }
+
+  function label(text, x, y, color, size, align) {
+    ctx.fillStyle = color || 'rgba(58,42,30,0.9)';
+    ctx.font = '600 ' + (size || 10) + 'px ' + FONT;
+    ctx.textAlign = align || 'center';
+    ctx.fillText(text, x, y);
+  }
+
+  var columns = [
+    { skin: skins[0], title: '水墨活字兵法', color: '#8f2f26' },
+    { skin: skins[1], title: 'Q版道士抓鬼', color: '#2f6f5e' },
+    { skin: skins[2], title: '非遗皮影戏', color: '#8a4a26' }
+  ];
+
+  columns.forEach(function (col, ci) {
+    var x0 = 24 + ci * 472;
+    // 浅色面板，保证三套深色剪影都可见
+    ctx.fillStyle = 'rgba(238,226,203,0.96)';
+    ctx.strokeStyle = 'rgba(226,179,74,0.55)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(x0, 82, 444, 646);
+    ctx.strokeRect(x0 + 0.5, 82.5, 444, 646);
+
+    ctx.fillStyle = col.color;
+    ctx.font = '700 19px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText((ci + 1) + ' · ' + col.title, x0 + 16, 106);
+    ctx.strokeStyle = 'rgba(58,42,30,0.18)';
+    ctx.beginPath(); ctx.moveTo(x0 + 16, 120); ctx.lineTo(x0 + 428, 120); ctx.stroke();
+
+    // 英雄
+    var hb = InkLanes.Shapes.boxAt('hero', x0 + 60, 172);
+    ticks(hb.x - hb.w / 2, hb.y - hb.h / 2, hb.w, hb.h);
+    col.skin.hero(ctx, hb, { vx: 260, recoil: 1, fireFlash: 1, flash: 0 }, 1.2);
+    label('英雄 36×50', hb.x, hb.y + 38);
+    label('2× 72×100', hb.x, hb.y + 51, 'rgba(58,42,30,0.55)', 9);
+
+    // 普通怪
+    ['bing', 'yao', 'gui'].forEach(function (type, i) {
+      var m = InkLanes.Shapes.boxAt('monster', x0 + 130 + i * 66, 172);
+      ticks(m.x - m.w / 2, m.y - m.h / 2, m.w, m.h);
+      col.skin.monster(ctx, m, { type: type, glyph: ['兵', '妖', '鬼'][i], phase: i, flash: 0 }, 1.4 + i);
+      label('42×46', m.x, m.y + 38, 'rgba(58,42,30,0.75)', 9);
+    });
+
+    // 精英 / Boss
+    var eb = InkLanes.Shapes.boxAt('elite', x0 + 86, 286);
+    ticks(eb.x - eb.w / 2, eb.y - eb.h / 2, eb.w, eb.h);
+    col.skin.monster(ctx, eb, { type: 'elite', glyph: '煞', phase: 0.4, flash: 0 }, 2.1);
+    label('精英 56×62', eb.x, eb.y + 40);
+    label('2× 112×124', eb.x, eb.y + 53, 'rgba(58,42,30,0.55)', 9);
+
+    var bb = InkLanes.Shapes.boxAt('boss', x0 + 300, 292);
+    ticks(bb.x - bb.w / 2, bb.y - bb.h / 2, bb.w, bb.h);
+    col.skin.boss(ctx, bb, { boss: true, glyph: '魔', phase: 0.2, flash: 0 }, 2.6);
+    label('Boss 84×92', bb.x, bb.y + 58);
+    label('2× 168×184', bb.x, bb.y + 71, 'rgba(58,42,30,0.55)', 9);
+
+    // 左右六种道具
+    var props = [
+      { side: 'left', glyph: '分', key: 'prop_fen' },
+      { side: 'left', glyph: '疾', key: 'prop_ji' },
+      { side: 'left', glyph: '寒', key: 'prop_han' },
+      { side: 'right', glyph: '倍', key: 'prop_bei' },
+      { side: 'right', glyph: '暴', key: 'prop_bao' },
+      { side: 'right', glyph: '破', key: 'prop_po' }
+    ];
+    props.forEach(function (p, i) {
+      var px = x0 + 56 + (i % 3) * 132;
+      var py = 400 + Math.floor(i / 3) * 76;
+      var pb = InkLanes.Shapes.boxAt('prop', px, py);
+      ticks(pb.x - pb.w / 2, pb.y - pb.h / 2, pb.w, pb.h);
+      col.skin.prop(ctx, pb, { side: p.side, glyph: p.glyph, phase: i, flash: 0, hp: 10, maxHp: 10 }, 1.2 + i * 0.2);
+      label(p.key + ' 48×56', px, py + 38, 'rgba(58,42,30,0.8)', 9);
+    });
+
+    // 子弹三档
+    var bullets = [
+      { crit: false, dmg: 5, pierce: 0, label: 'base' },
+      { crit: false, dmg: 12, pierce: 1, label: 'sword' },
+      { crit: true, dmg: 10, pierce: 2, label: 'thunder' }
+    ];
+    bullets.forEach(function (b, i) {
+      var bx = x0 + 156 + i * 72;
+      var box = InkLanes.Shapes.boxAt('bullet', bx, 568);
+      ticks(box.x - box.w / 2, box.y - box.h / 2, box.w, box.h);
+      col.skin.bullet(ctx, box, { crit: b.crit, dmg: b.dmg, pierce: b.pierce, phase: i }, 1.6);
+      label(b.label, bx, 594, 'rgba(58,42,30,0.8)', 9);
+    });
+    label('子弹 10×20 · 2× 20×40', x0 + 222, 612, 'rgba(58,42,30,0.6)', 9);
+
+    ctx.fillStyle = 'rgba(58,42,30,0.55)';
+    ctx.font = '500 9px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText('assets/skins/' + col.skin.id + '/{key}.png', x0 + 16, 704);
+  });
+
+  // 底部规则说明
+  ctx.fillStyle = 'rgba(244,231,207,0.78)';
+  ctx.font = '600 11px ' + FONT;
+  ctx.textAlign = 'left';
+  var lines = [
+    '统一规范：英雄 36×50 / r16 · 小怪 42×46 / r19 · 精英 56×62 / r26 · Boss 84×92 / r38 · 道具 48×56 / r23 · 子弹 10×20 / r6。',
+    '2× 贴图像素：72×100 · 84×92 · 112×124 · 168×184 · 96×112 · 20×40；文件命名固定为 key.png，目录 assets/skins/{skin}/。',
+    '加载时校验图片宽高必须等于 2× 逻辑尺寸，否则拒绝该贴图并回退矢量，避免替换素材破坏判定与手感。',
+    '每个单位先绘制“铺满 box 的内切椭圆占位光环”，因此三套皮肤的实测绘制外接框严格相等（100% 占位率）。'
+  ];
+  lines.forEach(function (line, i) {
+    ctx.fillText(line, 28, 754 + i * 22);
+  });
+  ctx.fillStyle = 'rgba(244,231,207,0.35)';
+  ctx.font = '500 9px ' + FONT;
+  ctx.fillText('标尺网格 10px / 格 · 红框为逻辑 box · 由 tools/spec-sheet.html 生成 · 2× 图仅用于 AI 生图替换', 28, 858);
+})();
+</script>
+</body>
+</html>

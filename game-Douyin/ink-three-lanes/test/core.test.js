@@ -14,6 +14,9 @@ var Ads = require(path.join(__dirname, '../src/core/ads.js'));
 var Measure = require(path.join(__dirname, '../src/render/measure.js'));
 var Skins = require(path.join(__dirname, '../src/render/skins/index.js'));
 var Assets = require(path.join(__dirname, '../src/render/assets.js'));
+var Levels = require(path.join(__dirname, '../src/core/levels.js'));
+var Meta = require(path.join(__dirname, '../src/core/meta.js'));
+var Perks = require(path.join(__dirname, '../src/core/perks.js'));
 
 var passed = 0;
 var failed = 0;
@@ -248,7 +251,7 @@ group('碰撞与尺寸一致性');
 
 test('规范表：碰撞圆 + 2 倍贴图接口', function () {
   var table = Shapes.specTable();
-  equal(table.length, 5);
+  equal(table.length, 6);
   table.forEach(function (s) {
     assert(s.hit > 0, s.key + ' hit');
     equal(s.spriteW, s.w * 2, s.key + ' spriteW');
@@ -277,6 +280,7 @@ test('三套皮肤同一 box 的实测外接框完全相同', function () {
   var cases = [
     { key: 'hero', draw: function (skin, ctx, box) { skin.hero(ctx, box, { x: box.x, vx: 200, recoil: 1, flash: 1 }, 1.1); } },
     { key: 'monster', draw: function (skin, ctx, box) { skin.monster(ctx, box, { type: 'gui', glyph: '鬼', phase: 0.4, flash: 1 }, 2.2); } },
+    { key: 'elite', draw: function (skin, ctx, box) { skin.monster(ctx, box, { type: 'elite', glyph: '煞', phase: 0.2, flash: 1 }, 3.1); } },
     { key: 'boss', draw: function (skin, ctx, box) { skin.boss(ctx, box, { boss: true, glyph: '魔', phase: 0.2, flash: 1 }, 3.3); } },
     { key: 'prop', draw: function (skin, ctx, box) { skin.prop(ctx, box, { side: 'left', glyph: '分', phase: 0.8, flash: 1 }, 1.4); } },
     { key: 'bullet', draw: function (skin, ctx, box) { skin.bullet(ctx, box, { crit: true, dmg: 10, pierce: 1, phase: 0.3 }, 2.5); } }
@@ -297,7 +301,7 @@ test('三套皮肤同一 box 的实测外接框完全相同', function () {
 
 test('标准化贴图接口：尺寸必须等于 2 倍逻辑 box', function () {
   var manifest = Assets.manifest();
-  equal(manifest.length, 10);
+  equal(manifest.length, 15);
   manifest.forEach(function (item) {
     var unit = Shapes.UNIT[item.unit];
     equal(item.w, unit.w * 2, item.key + ' 宽');
@@ -396,12 +400,12 @@ test('Boss 血量按 1.55 递增', function () {
 
 test('只守中路必输、抓两侧明显更久（4 种子）', function () {
   function run(greedy, seed) {
-    var b = new Battle({ seed: seed });
+    var b = new Battle({ seed: seed, autoPerk: true });
     for (var i = 0; i < 900 * 60 && !b.isTerminal(); i++) {
       if (greedy) {
         var nearest = null;
         b.monsters.forEach(function (m) { if (!nearest || m.y > nearest.y) nearest = m; });
-        if (b.props.length && (!nearest || nearest.y < 400)) {
+        if (b.props.length && (!nearest || (L.defenseY - (nearest.y + nearest.r)) > 180)) {
           var target = b.props[0];
           b.props.forEach(function (p) { if (p.life > target.life) target = p; });
           b.setHeroTarget(target.x);
@@ -497,6 +501,194 @@ test('广告复活：清场 + 护盾，每局一次', function () {
   b.update(0.1);
   b.defeat('breach');
   equal(b.revive(), false, '第二次复活失败');
+});
+
+/* ------------------------------ 奇遇 / 关卡 / 存档 ------------------------------ */
+group('奇遇、关卡与局外循环');
+
+test('三选一：Boss 后暂停，词条数值进入 stats', function () {
+  var b = new Battle({ seed: 301 });
+  b.wave = 5;
+  b.onBossKilled(false);
+  equal(b.pendingPerk.length, 3, '三个候选');
+  var id = b.pendingPerk[0].id;
+  var before = b.stats().bullets;
+  assert(b.choosePerk(id), '选择成功');
+  equal(b.pendingPerk, null, '选择后恢复');
+  if (id === 'liannu') equal(b.stats().bullets, before + 1);
+  assert(Object.keys(b.perks).length === 1, '词条记录');
+});
+
+test('词条全满时不再弹卷轴、不冻结战斗', function () {
+  var b = new Battle({ seed: 302 });
+  Perks.list().forEach(function (p) { b.perks[p.id] = p.max; });
+  b.wave = 5;
+  b.onBossKilled(false);
+  equal(b.pendingPerk, null);
+  b.update(0.1);
+  assert(b.time > 0, 'update 未被冻结');
+});
+
+test('连弩 / 墨爆 / 回春 / 破阵 的实际数值', function () {
+  var b = new Battle({ seed: 303, autoPerk: true });
+  var base = b.stats();
+  Perks.apply(b, 'liannu');
+  close(b.stats().bullets, base.bullets + 1, 1e-9);
+  close(b.stats().interval, base.interval * 0.92, 1e-9);
+  Perks.apply(b, 'pozhen');
+  equal(b.stats().pierce, 1);
+  close(b.stats().bossMul, 1.25, 1e-9);
+  Perks.apply(b, 'huichun');
+  b.updatePerks(12.1);
+  assert(b.shieldUntil > b.time, '回春护盾');
+
+  var e = new Battle({ seed: 305, autoPerk: true });
+  e.perks.mobao = 1;
+  e.perkStats = Perks.stats(e.perks);
+  var m1 = e.spawnMonster('bing', { x: L.centerX, y: 400, hp: 10 });
+  var m2 = e.spawnMonster('bing', { x: L.centerX + 20, y: 400, hp: 4 });
+  e.killMonster(m1, false, 'test');
+  equal(e.kills, 2, '爆炸连锁击杀');
+  assert(m2.dead, '范围内怪物被墨爆击杀');
+});
+
+test('30 关 / 6 章，Boss 与目标胜率曲线有起伏', function () {
+  equal(Levels.count(), 30);
+  equal(Levels.chapters().length, 6);
+  var prevEnd = 0;
+  for (var c = 0; c < 6; c++) {
+    var chapter = Levels.chapters()[c];
+    equal(chapter.levels.length, 5, '每章 5 关');
+    for (var i = 0; i < 5; i++) {
+      var lv = Levels.get(c * 5 + i + 1);
+      assert(lv.target[0] < lv.target[1], '目标区间');
+      assert(lv.waves >= 4 && lv.waves <= 14, '波数范围');
+      assert(lv.types.length >= 2, '出怪池');
+      if (i === 4) assert(!!lv.bossName, '每章末 Boss');
+      else equal(lv.bossName, '', '非章末无章节 Boss');
+    }
+    var start = Levels.get(c * 5 + 1);
+    var mid = function (lv) { return (lv.target[0] + lv.target[1]) / 2; };
+    if (c > 0) assert(mid(start) > prevEnd, '章首回落（胜率回升）');
+    prevEnd = mid(Levels.get(c * 5 + 5));
+  }
+  var last = Levels.get(30);
+  assert(last.target[1] <= 0.13, '第 6 章最难');
+  var waves = Levels.list().map(function (l) { return l.waves; });
+  var up = 0, down = 0;
+  for (var k = 1; k < waves.length; k++) {
+    if (waves[k] > waves[k - 1]) up++;
+    if (waves[k] < waves[k - 1]) down++;
+  }
+  assert(up > 0 && down > 0, '波数曲线有起伏');
+});
+
+test('关卡胜利：第 1 关抓两侧可过，并触发 victory', function () {
+  var b = new Battle({ seed: 1000, level: Levels.get(1), autoPerk: true });
+  var t = 0;
+  while (!b.isTerminal() && t < 150) {
+    var nearest = null;
+    b.monsters.forEach(function (m) { if (!nearest || m.y > nearest.y) nearest = m; });
+    var safe = !nearest || (L.defenseY - (nearest.y + nearest.r)) > 180;
+    if (b.props.length && safe) {
+      var target = b.props[0];
+      b.props.forEach(function (p) { if (p.life > target.life) target = p; });
+      b.setHeroTarget(target.x);
+    } else b.setHeroTarget(L.centerX);
+    b.update(DT);
+    t += DT;
+  }
+  equal(b.phase, 'victory');
+  equal(b.wave, 4);
+});
+
+test('存档：旧版皮肤迁移、购买升级、结算解锁', function () {
+  var map = {};
+  var storage = { get: function (k) { return map[k]; }, set: function (k, v) { map[k] = v; } };
+  map[Meta.LEGACY_SKIN_KEY] = 'taoist';
+  var loaded = Meta.load(storage);
+  equal(loaded.migrated, true);
+  equal(loaded.state.skin, 'taoist');
+  equal(loaded.state.version, 2);
+  loaded.state.coins = 200;
+  var r1 = Meta.buy(loaded.state, 'atk');
+  equal(r1.ok, true);
+  equal(loaded.state.upgrades.atk, 1);
+  assert(loaded.state.coins < 200);
+  Meta.save(storage, loaded.state);
+  var again = Meta.load(storage);
+  equal(again.state.upgrades.atk, 1);
+  Meta.recordResult(again.state, { victory: true, levelId: 3, coins: 50 });
+  equal(again.state.unlocked, 4);
+  equal(again.state.highest, 3);
+  close(Meta.bonus(again.state).damage, 1, 1e-9);
+});
+
+test('双广告位：复活 / 双倍火力独立 Mock 与真实', function () {
+  var mock = new Ads.AdManager({ tt: null }, { mockDelay: 0 });
+  equal(mock.modes().revive, 'mock');
+  equal(mock.modes().double, 'mock');
+  assert(mock.short().indexOf('模拟广告') >= 0);
+
+  var units = [];
+  var fakeTT = {
+    createRewardedVideoAd: function (opts) {
+      units.push(opts.adUnitId);
+      var ad = {
+        onLoad: function (cb) { ad._load = cb; },
+        onError: function (cb) { ad._error = cb; },
+        onClose: function (cb) { ad._close = cb; },
+        load: function () { if (ad._load) ad._load(); return Promise.resolve(); },
+        show: function () { setTimeout(function () { ad._close({ isEnded: true }); }, 0); return Promise.resolve(); }
+      };
+      return ad;
+    }
+  };
+  var real = new Ads.AdManager({ tt: fakeTT }, {
+    mockDelay: 0, adUnits: { revive: 'adunit-revive-1', double: 'adunit-double-1' }
+  });
+  equal(real.modes().revive, 'real');
+  equal(real.modes().double, 'real');
+  equal(units[0], 'adunit-revive-1');
+  equal(units[1], 'adunit-double-1');
+  assert(real.short().indexOf('真实广告') >= 0);
+  return real.get('double').show().then(function (res) {
+    equal(res.source, 'real');
+  });
+});
+
+test('对象池：子弹与怪物复用，不无限创建', function () {
+  var b = fresh(307);
+  b.setHeroTarget(L.centerX);
+  for (var i = 0; i < 40; i++) b.fire();
+  var created = b.bulletPool.stats().created;
+  for (var j = 0; j < b.bullets.length; j++) b.bulletPool.release(b.bullets[j]);
+  b.bullets.length = 0;
+  for (var k = 0; k < 40; k++) b.fire();
+  assert(b.bulletPool.stats().reused > 0, '子弹复用');
+  assert(b.bulletPool.stats().created < 80, '没有无限创建');
+  var m = b.spawnMonster('bing', { y: 400, hp: 1 });
+  b.killMonster(m, false, 'test');
+  var ms = b.monsterPool.stats();
+  assert(ms.free >= 1 && ms.reused === 0, '怪物释放进池');
+  b.spawnMonster('bing', { y: 400, hp: 1 });
+  assert(b.monsterPool.stats().reused >= 1, '怪物复用');
+});
+
+test('拖拽跟手：目标立即生效，4 帧内到位且无指数拖尾', function () {
+  var b = fresh(311);
+  b.dragHeroTo(L.heroMaxX);
+  equal(b.hero.targetX, L.heroMaxX);
+  b.update(DT);
+  b.update(DT);
+  b.update(DT);
+  assert(b.hero.x > L.centerX + 100, '快速移动');
+  b.dragHeroTo(L.centerX);
+  for (var i = 0; i < 5; i++) b.update(DT);
+  close(b.hero.x, L.centerX, 1, '回中');
+  b.setHeroTarget(L.sideX.left);
+  b.update(DT);
+  assert(b.hero.x < L.centerX && b.hero.x > L.sideX.left, '键盘目标有加速度，不瞬移');
 });
 
 /* ------------------------------ 运行 ------------------------------ */

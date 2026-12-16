@@ -5,23 +5,26 @@
  *   - 英雄固定在底部一条线（y = LAYOUT.heroY），只能左右滑动；
  *   - 自动向正上方无限射击（无手动冷却）；
  *   - 中路出怪，怪物推进到 defenseY 即失败；
- *   - 左右两路刷带独立血条的增益道具，打碎获得对应增益。
+ *   - 左右两路刷带独立血条的增益道具，打碎获得对应增益；
+ *   - 每 5 波 Boss；Boss 死亡后进入三选一奇遇（autoPerk 时可自动选择）；
+ *   - 关卡模式下按 level.waves 结算胜利。
  *
- * 所有随机都走种子 RNG，`update(dt)` 纯粹由状态和 dt 决定；
- * 皮肤只是渲染参数，不进入这个文件（因此切换皮肤不可能改变数值）。
+ * 所有随机都走种子 RNG；皮肤只是渲染参数，不进入这个文件。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
-      require('./rng.js'), require('./shapes.js'), require('./config.js'), require('./buffs.js')
+      require('./rng.js'), require('./shapes.js'), require('./config.js'),
+      require('./buffs.js'), require('./perks.js'), require('./pool.js')
     );
   } else {
     root.InkLanes = root.InkLanes || {};
     root.InkLanes.Battle = factory(
-      root.InkLanes.Rng, root.InkLanes.Shapes, root.InkLanes.Config, root.InkLanes.Buffs
+      root.InkLanes.Rng, root.InkLanes.Shapes, root.InkLanes.Config,
+      root.InkLanes.Buffs, root.InkLanes.Perks, root.InkLanes.Pool
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Rng, Shapes, Config, Buffs) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Rng, Shapes, Config, Buffs, Perks, Pool) {
   'use strict';
 
   var L = Shapes.LAYOUT;
@@ -30,7 +33,11 @@
   function Battle(options) {
     options = options || {};
     this.Config = options.config || Config;
+    this.options = options;
     this.seed = options.seed === undefined ? 20261216 : options.seed;
+    this.level = options.level || null;
+    this.metaBonus = options.metaBonus || { damage: 0, moveMul: 1, crit: 0 };
+    this.autoPerk = !!options.autoPerk;
     this.reset(this.seed);
   }
 
@@ -52,19 +59,23 @@
     this.shieldUntil = 0;
     this.freeze = false;
     this.idSeq = 1;
-    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0 };
+    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, direct: false };
     this.monsters = [];
     this.props = [];
     this.bullets = [];
     this.stacks = { fen: 0, ji: 0, han: 0, bei: 0, bao: 0, po: 0 };
     this.doubleUntil = 0;
+    this.adDoubleUntil = 0;
     this.buffLog = [];
     this.spawnT = 1.2;
+    this.vanguardT = Config.BATTLE.vanguardDelay;
+    this.vanguardWave = 0;
     this.propT = Config.PROP.firstDelay;
     this.propSide = 'right';
     this.propCount = 0;
     this.bossCount = 0;
     this.bossSpawnedWave = 0;
+    this.chapterBossSpawned = false;
     this.fireT = 0.06;
     this.events = [];
     this.shake = 0;
@@ -72,10 +83,29 @@
     this.waveBannerT = 0;
     this.score = 0;
     this.peakMonsters = 0;
+    this.awaitingVictory = false;
+    this.victoryReason = '';
+    this.coinsEarned = 0;
+
+    this.perks = {};
+    this.perkStats = Perks.blank();
+    this.perkLog = [];
+    this.pendingPerk = null;
+    this.healT = 0;
+    this.doubleFireSeconds = 0;
+
+    this.levelCfg = this.level;
+    this.waveDuration = this.level ? (this.level.waveDuration || B.levelWaveDuration) : B.waveDuration;
+    this.hpMul = this.level ? this.level.hpMul : 1;
+    this.spawnMul = this.level ? this.level.spawnMul : 1;
+    this.speedMul = this.level ? this.level.speedMul : 1;
+    this.propMul = this.level ? this.level.propMul : 1;
+
+    this.bulletPool = new Pool(function () { return {}; }, function (o) { o.dead = true; o.hit = null; }, 90);
+    this.monsterPool = new Pool(function () { return {}; }, function (o) { o.dead = true; }, 80);
     return this;
   };
 
-  /** 应用增益（道具击碎 / 调试 / 测试） */
   Battle.prototype.applyBuff = function (id) {
     var spec = Buffs.apply(this, id, this.Config);
     if (spec) this.pushEvent({ type: 'buff', id: id, name: spec.name, side: spec.side });
@@ -94,7 +124,10 @@
       time: +this.time.toFixed(3),
       wave: this.wave,
       phase: this.phase,
+      level: this.level ? this.level.id : 0,
+      levelWaves: this.level ? this.level.waves : 0,
       heroX: +this.hero.x.toFixed(2),
+      heroTargetX: +this.hero.targetX.toFixed(2),
       kills: this.kills,
       propsBroken: this.propsBroken,
       monsterCount: this.monsters.length,
@@ -105,21 +138,30 @@
         fen: this.stacks.fen, ji: this.stacks.ji, han: this.stacks.han,
         bei: this.stacks.bei, bao: this.stacks.bao, po: this.stacks.po
       },
+      perks: Object.assign({}, this.perks),
+      pendingPerk: this.pendingPerk ? this.pendingPerk.map(function (p) { return p.id; }) : [],
       doubleLeft: +Math.max(0, this.doubleUntil - this.time).toFixed(2),
+      adDoubleLeft: +Math.max(0, this.adDoubleUntil - this.time).toFixed(2),
       interval: +st.interval.toFixed(4),
       bullets: st.bullets,
       crit: +st.crit.toFixed(3),
       pierce: st.pierce,
       damage: st.damage,
       damageMul: st.damageMul,
-      score: this.score
+      bossMul: +st.bossMul.toFixed(2),
+      score: this.score,
+      phaseReason: this.defeatReason || this.victoryReason,
+      pools: {
+        bullet: this.bulletPool.stats(),
+        monster: this.monsterPool.stats()
+      }
     };
   };
 
   Battle.prototype.pushEvent = function (event) {
     event.t = this.time;
     this.events.push(event);
-    if (this.events.length > 240) this.events.shift();
+    if (this.events.length > 260) this.events.shift();
   };
 
   Battle.prototype.drainEvents = function () {
@@ -133,6 +175,13 @@
   };
 
   Battle.prototype.setHeroTarget = function (x) {
+    this.hero.direct = false;
+    this.hero.targetX = Shapes.clamp(x, L.heroMinX, L.heroMaxX);
+  };
+
+  /** 拖拽：目标立即跟手，去掉指数平滑造成的拖尾 */
+  Battle.prototype.dragHeroTo = function (x) {
+    this.hero.direct = true;
     this.hero.targetX = Shapes.clamp(x, L.heroMinX, L.heroMaxX);
   };
 
@@ -144,81 +193,120 @@
     return this.time < this.shieldUntil;
   };
 
-  /** 供模拟器/调试：直接放一只怪（不改 RNG 序列之外的状态） */
-  Battle.prototype.spawnMonster = function (typeId, opts) {
-    opts = opts || {};
-    var type = null;
+  Battle.prototype.waveHp = function () {
+    return Config.waveHp(this.wave) * this.hpMul;
+  };
+
+  Battle.prototype.waveInterval = function () {
+    return Math.max(0.30, Config.waveInterval(this.wave) / this.spawnMul);
+  };
+
+  Battle.prototype.waveSpeed = function () {
+    return Config.waveSpeed(this.wave) * this.speedMul;
+  };
+
+  Battle.prototype.propHp = function () {
+    return Config.propHp(this.wave) * this.propMul;
+  };
+
+  Battle.prototype.resolveType = function (typeId) {
     var list = this.Config.MONSTER_TYPES;
     for (var i = 0; i < list.length; i++) {
-      if (list[i].id === typeId) type = list[i];
+      if (list[i].id === typeId && this.typeAllowed(list[i])) return list[i];
     }
-    if (!type) type = this.pickMonsterType();
-    var hp = (opts.hp || Config.waveHp(this.wave)) * type.hpMul;
-    var speed = (opts.speed || Config.waveSpeed(this.wave)) * type.speedMul;
-    var monster = {
-      id: this.idSeq++,
-      kind: 'monster',
-      type: type.id,
-      glyph: type.glyph,
-      name: type.name,
-      x: opts.x === undefined ? L.centerX + this.rng.range(-L.centerSpread, L.centerSpread) : opts.x,
-      y: opts.y === undefined ? L.spawnY : opts.y,
-      r: Shapes.hitOf('monster'),
-      hp: hp,
-      maxHp: hp,
-      speed: speed,
-      slowT: 0,
-      slowPct: 0,
-      flash: 0,
-      phase: this.rng.range(0, Math.PI * 2),
-      boss: false
-    };
+    return this.pickMonsterType();
+  };
+
+  Battle.prototype.typeAllowed = function (type) {
+    if (!this.level || !this.level.types) return true;
+    return this.level.types.indexOf(type.id) >= 0;
+  };
+
+  Battle.prototype.spawnMonster = function (typeId, opts) {
+    opts = opts || {};
+    var type = typeId ? this.resolveType(typeId) : this.pickMonsterType();
+    var hp = (opts.hp || this.waveHp()) * type.hpMul;
+    var speed = (opts.speed || this.waveSpeed()) * type.speedMul;
+    var unit = type.elite ? 'elite' : 'monster';
+    var monster = this.monsterPool.acquire();
+    monster.id = this.idSeq++;
+    monster.kind = 'monster';
+    monster.type = type.id;
+    monster.glyph = type.glyph;
+    monster.name = type.name;
+    monster.elite = !!type.elite;
+    monster.x = opts.x === undefined ? L.centerX + this.rng.range(-L.centerSpread, L.centerSpread) : opts.x;
+    monster.y = opts.y === undefined ? L.spawnY : opts.y;
+    monster.unit = unit;
+    monster.r = Shapes.hitOf(unit);
+    monster.hp = hp;
+    monster.maxHp = hp;
+    monster.speed = speed;
+    monster.slowT = 0;
+    monster.slowPct = 0;
+    monster.burnT = 0;
+    monster.burnDps = 0;
+    monster.flash = 0;
+    monster.phase = this.rng.range(0, Math.PI * 2);
+    monster.boss = false;
+    monster.dead = false;
     this.monsters.push(monster);
     this.peakMonsters = Math.max(this.peakMonsters, this.monsters.length);
-    this.pushEvent({ type: 'spawn', monster: monster.id, x: monster.x, y: monster.y });
+    this.pushEvent({ type: 'spawn', monster: monster.id, x: monster.x, y: monster.y, elite: monster.elite });
     return monster;
   };
 
-  Battle.prototype.spawnBoss = function () {
+  Battle.prototype.spawnBoss = function (forceChapter) {
     this.bossCount++;
-    var hp = Config.bossHp(this.bossCount);
-    var boss = {
-      id: this.idSeq++,
-      kind: 'monster',
-      type: 'boss',
-      glyph: '魔',
-      name: '魔将',
-      x: L.centerX,
-      y: L.spawnY - 24,
-      r: Shapes.hitOf('boss'),
-      hp: hp,
-      maxHp: hp,
-      speed: Config.WAVE.bossSpeed,
-      slowT: 0,
-      slowPct: 0,
-      flash: 0,
-      phase: 0,
-      boss: true
-    };
+    var chapter = forceChapter || (this.level && this.wave >= this.level.waves && this.level.bossName);
+    var mul = this.hpMul * (chapter ? (this.level.bossMul || 1) : 1);
+    var hp = Config.bossHp(this.bossCount) * mul;
+    var boss = this.monsterPool.acquire();
+    boss.id = this.idSeq++;
+    boss.kind = 'monster';
+    boss.type = 'boss';
+    boss.glyph = '魔';
+    boss.name = chapter ? this.level.bossName : '魔将';
+    boss.elite = false;
+    boss.x = L.centerX;
+    boss.y = L.spawnY - 24;
+    boss.unit = 'boss';
+    boss.r = Shapes.hitOf('boss');
+    boss.hp = hp;
+    boss.maxHp = hp;
+    boss.speed = Config.WAVE.bossSpeed * (this.speedMul || 1);
+    boss.slowT = 0;
+    boss.slowPct = 0;
+    boss.burnT = 0;
+    boss.burnDps = 0;
+    boss.flash = 0;
+    boss.phase = 0;
+    boss.boss = true;
+    boss.chapterBoss = !!chapter;
+    boss.dead = false;
     this.monsters.push(boss);
     this.bossSpawnedWave = this.wave;
-    this.pushEvent({ type: 'boss', x: boss.x, y: boss.y, hp: hp });
+    if (chapter) this.chapterBossSpawned = true;
+    this.pushEvent({ type: 'boss', x: boss.x, y: boss.y, hp: hp, chapter: !!chapter, name: boss.name });
     return boss;
   };
 
   Battle.prototype.pickMonsterType = function () {
     var list = this.Config.MONSTER_TYPES;
+    var avail = [];
+    var i;
+    for (i = 0; i < list.length; i++) if (this.typeAllowed(list[i])) avail.push(list[i]);
+    if (!avail.length) avail = list;
     var total = 0;
-    for (var i = 0; i < list.length; i++) total += list[i].weight(this.wave);
+    for (i = 0; i < avail.length; i++) total += avail[i].weight(this.wave);
     var roll = this.rng() * total;
-    for (var j = 0; j < list.length; j++) {
-      roll -= list[j].weight(this.wave);
-      if (roll <= 0) return list[j];
+    for (i = 0; i < avail.length; i++) {
+      roll -= avail[i].weight(this.wave);
+      if (roll <= 0) return avail[i];
     }
-    return list[0];
+    return avail[0];
   };
 
-  /** 刷一个增益道具（side: 'left' | 'right'，buff 不传则随机） */
   Battle.prototype.spawnProp = function (side, buffId) {
     if (!side) side = this.propSide;
     var pool = [];
@@ -232,7 +320,7 @@
       id = pool[0];
       spec = this.Config.BUFFS[id];
     }
-    var hp = Config.propHp(this.wave);
+    var hp = this.propHp();
     var prop = {
       id: this.idSeq++,
       kind: 'prop',
@@ -268,24 +356,31 @@
       for (i = 0; i < n; i++) offsets.push((i - (n - 1) / 2) * this.Config.BATTLE.bulletOffset);
     }
     for (i = 0; i < offsets.length; i++) {
-      this.bullets.push({
-        id: this.idSeq++,
-        x: this.hero.x + offsets[i],
-        y: L.muzzleY,
-        vy: -this.Config.BATTLE.bulletSpeed,
-        r: Shapes.hitOf('bullet'),
-        dmg: dmg,
-        crit: crit,
-        pierce: st.pierce,
-        hit: {},
-        dead: false,
-        phase: this.rng.range(0, Math.PI * 2)
-      });
+      var b = this.bulletPool.acquire();
+      b.id = this.idSeq++;
+      b.x = this.hero.x + offsets[i];
+      b.y = L.muzzleY;
+      b.vy = -this.Config.BATTLE.bulletSpeed;
+      b.r = Shapes.hitOf('bullet');
+      b.dmg = dmg;
+      b.crit = crit;
+      b.pierce = st.pierce;
+      b.bossMul = st.bossMul;
+      b.hit = {};
+      b.dead = false;
+      b.phase = this.rng.range(0, Math.PI * 2);
+      this.bullets.push(b);
       this.shots++;
     }
     this.hero.recoil = 1;
     this.hero.fireFlash = 1;
     this.pushEvent({ type: 'fire', x: this.hero.x, y: L.muzzleY, crit: crit, bullets: n });
+  };
+
+  Battle.prototype.grantDoubleFire = function (seconds) {
+    this.doubleFireSeconds = Math.max(this.doubleFireSeconds, seconds || this.Config.BATTLE.adDoubleSeconds);
+    this.adDoubleUntil = Math.max(this.adDoubleUntil, this.time + this.doubleFireSeconds);
+    this.pushEvent({ type: 'doubleFire', seconds: this.doubleFireSeconds });
   };
 
   Battle.prototype.update = function (seconds) {
@@ -297,6 +392,7 @@
     this.hero.fireFlash = Math.max(0, this.hero.fireFlash - dt * 9);
     this.waveBannerT = Math.max(0, this.waveBannerT - dt);
 
+    if (this.pendingPerk) return;
     if (this.phase !== 'running') return;
 
     this.time += dt;
@@ -309,13 +405,16 @@
     this.updateProps(dt);
     this.updateMonsters(dt);
     this.updateBullets(dt);
+    this.updatePerks(dt);
+    this.checkVictory();
     this.updateScore();
 
-    for (var i = 0; i < this.monsters.length; i++) {
+    var i;
+    for (i = 0; i < this.monsters.length; i++) {
       if (this.monsters[i].flash > 0) this.monsters[i].flash = Math.max(0, this.monsters[i].flash - dt * 8);
     }
-    for (var j = 0; j < this.props.length; j++) {
-      if (this.props[j].flash > 0) this.props[j].flash = Math.max(0, this.props[j].flash - dt * 8);
+    for (i = 0; i < this.props.length; i++) {
+      if (this.props[i].flash > 0) this.props[i].flash = Math.max(0, this.props[i].flash - dt * 8);
     }
   };
 
@@ -323,8 +422,15 @@
     var h = this.hero;
     var prev = h.x;
     var diff = h.targetX - h.x;
-    var step = diff * Math.min(1, dt * this.Config.BATTLE.heroFollow);
-    var maxStep = this.Config.BATTLE.heroMaxSpeed * dt;
+    var moveMul = (this.metaBonus.moveMul || 1) * (this.perkStats.moveMul || 1);
+    var maxSpeed = (h.direct ? this.Config.BATTLE.dragMaxSpeed : this.Config.BATTLE.heroMaxSpeed) * moveMul;
+    var step;
+    if (h.direct) {
+      step = diff;
+    } else {
+      step = diff * Math.min(1, dt * this.Config.BATTLE.heroFollow);
+    }
+    var maxStep = maxSpeed * dt;
     if (step > maxStep) step = maxStep;
     if (step < -maxStep) step = -maxStep;
     h.x = Shapes.clamp(h.x + step, L.heroMinX, L.heroMaxX);
@@ -332,13 +438,22 @@
   };
 
   Battle.prototype.updateWave = function (dt) {
-    if (this.waveT < this.Config.BATTLE.waveDuration) return;
-    this.waveT -= this.Config.BATTLE.waveDuration;
+    if (this.waveT < this.waveDuration) return;
+    if (this.level && this.wave >= this.level.waves) {
+      this.awaitingVictory = true;
+      return;
+    }
+    this.waveT -= this.waveDuration;
     this.wave++;
+    this.vanguardT = 0.35;
     this.pushEvent({ type: 'wave', wave: this.wave });
     this.waveBannerT = 1.8;
     if (this.wave % this.Config.BATTLE.bossEvery === 0 && this.bossSpawnedWave !== this.wave) {
-      this.spawnBoss();
+      this.spawnBoss(false);
+    }
+    if (this.level && this.wave === this.level.waves && this.level.bossName &&
+      this.wave % this.Config.BATTLE.bossEvery !== 0 && !this.chapterBossSpawned) {
+      this.spawnBoss(true);
     }
   };
 
@@ -356,12 +471,20 @@
 
   Battle.prototype.updateSpawn = function (dt) {
     if (this.freeze) return;
+    if (this.awaitingVictory) return;
+    if (this.vanguardT > 0) {
+      this.vanguardT -= dt;
+      if (this.vanguardT <= 0 && this.vanguardWave !== this.wave) {
+        this.vanguardWave = this.wave;
+        this.spawnMonster(null, { y: this.Config.BATTLE.vanguardY });
+      }
+    }
     this.spawnT -= dt;
     var guard = 0;
     while (this.spawnT <= 0 && guard < 4) {
       guard++;
       this.spawnMonster();
-      this.spawnT += Config.waveInterval(this.wave) * this.rng.range(0.92, 1.08);
+      this.spawnT += this.waveInterval() * this.rng.range(0.92, 1.08);
     }
   };
 
@@ -387,6 +510,12 @@
     if (this.freeze) return;
     for (var i = this.monsters.length - 1; i >= 0; i--) {
       var m = this.monsters[i];
+      if (!m || m.dead) continue;
+      if (m.burnT > 0) {
+        m.burnT -= dt;
+        if (m.burnDps > 0) this.damageMonsterRaw(m, m.burnDps * dt, false, { burn: true, allowExplode: false });
+        if (m.dead) continue;
+      }
       if (m.slowT > 0) {
         m.slowT -= dt;
         if (m.slowT <= 0) m.slowPct = 0;
@@ -409,12 +538,27 @@
       var b = this.bullets[i];
       b.y += b.vy * dt;
       if (b.y < L.hudH - 20) {
-        this.bullets.splice(i, 1);
+        this.removeBullet(i);
         continue;
       }
       this.resolveBullet(b);
-      if (b.dead) this.bullets.splice(i, 1);
+      if (b.dead) this.removeBullet(i);
     }
+  };
+
+  Battle.prototype.removeBullet = function (index) {
+    var b = this.bullets[index];
+    var last = this.bullets.pop();
+    if (index < this.bullets.length) this.bullets[index] = last;
+    this.bulletPool.release(b);
+  };
+
+  Battle.prototype.removeMonster = function (m) {
+    var idx = this.monsters.indexOf(m);
+    if (idx < 0) return;
+    var last = this.monsters.pop();
+    if (idx < this.monsters.length) this.monsters[idx] = last;
+    this.monsterPool.release(m);
   };
 
   Battle.prototype.resolveBullet = function (b) {
@@ -433,7 +577,6 @@
       }
     }
     if (!candidates.length) return;
-    // 英雄从下往上射：先命中离英雄最近的（y 最大）
     candidates.sort(function (a, c) { return c.obj.y - a.obj.y; });
     for (var k = 0; k < candidates.length; k++) {
       if (b.dead) break;
@@ -448,36 +591,123 @@
   };
 
   Battle.prototype.damageMonster = function (m, b) {
-    var st = this.stats();
     if (m.dead) return;
-    m.hp -= b.dmg;
-    m.flash = 1;
     this.hits++;
+    var dmg = b.dmg * (m.boss ? (b.bossMul || 1) : 1);
+    m.flash = 1;
+    var st = this.stats();
     if (st.slowPct > 0) {
       m.slowPct = Math.max(m.slowPct, st.slowPct);
       m.slowT = Math.max(m.slowT, st.slowDur);
     }
-    if (m.hp <= 0) {
-      m.hp = 0;
-      m.dead = true;
-      this.kills++;
-      if (m.boss) this.bossKills++;
-      this.shake = Math.max(this.shake, m.boss ? 9 : 2.2);
-      this.pushEvent({ type: 'kill', x: m.x, y: m.y, boss: m.boss, glyph: m.glyph, crit: b.crit });
-      var idx = this.monsters.indexOf(m);
-      if (idx >= 0) this.monsters.splice(idx, 1);
-      if (m.boss) {
-        this.flash = 0.9;
-        this.shake = 12;
-      }
+    if (this.perkStats.burnDps > 0) {
+      m.burnDps = Math.max(m.burnDps, this.perkStats.burnDps);
+      m.burnT = Math.max(m.burnT, this.perkStats.burnDur);
+    }
+    if (m.hp <= dmg) {
+      this.killMonster(m, b.crit, 'bullet');
     } else {
-      this.pushEvent({ type: 'hit', x: m.x, y: m.y - 4, crit: b.crit, dmg: b.dmg, kind: 'monster' });
+      m.hp -= dmg;
+      this.pushEvent({ type: 'hit', x: m.x, y: m.y - 4, crit: b.crit, dmg: dmg, kind: 'monster' });
       if (b.crit) this.shake = Math.max(this.shake, 1.6);
     }
-    if (b.pierce > 0) {
-      b.pierce--;
+    if (b.pierce > 0) b.pierce--;
+    else b.dead = true;
+  };
+
+  /** 灼烧/爆炸等无子弹伤害；allowExplode 控制是否连锁 */
+  Battle.prototype.damageMonsterRaw = function (m, dmg, crit, opts) {
+    if (m.dead) return;
+    opts = opts || {};
+    var allowExplode = opts.allowExplode !== false;
+    m.flash = Math.max(m.flash, 0.35);
+    if (m.hp <= dmg) {
+      this.killMonster(m, !!crit, opts.burn ? 'burn' : 'explode', allowExplode);
     } else {
-      b.dead = true;
+      m.hp -= dmg;
+      if (!opts.burn) {
+        this.pushEvent({ type: 'hit', x: m.x, y: m.y - 4, crit: !!crit, dmg: dmg, kind: 'monster' });
+      }
+    }
+  };
+
+  Battle.prototype.killMonster = function (m, crit, source, allowExplode) {
+    if (m.dead) return;
+    m.dead = true;
+    m.hp = 0;
+    this.kills++;
+    if (m.boss) this.bossKills++;
+    this.shake = Math.max(this.shake, m.boss ? 9 : 2.2);
+    this.pushEvent({
+      type: 'kill', x: m.x, y: m.y, boss: m.boss, chapter: m.chapterBoss,
+      glyph: m.glyph, crit: !!crit, name: m.name, source: source || 'bullet'
+    });
+    var maxHp = m.maxHp;
+    var x = m.x;
+    var y = m.y;
+    var boss = m.boss;
+    var chapter = m.chapterBoss;
+    this.removeMonster(m);
+    if (boss) {
+      this.flash = 0.9;
+      this.shake = 12;
+      if (this.perkStats.bossShield > 0) {
+        this.shieldUntil = Math.max(this.shieldUntil, this.time + this.perkStats.bossShield);
+      }
+      this.onBossKilled(!!chapter);
+    }
+    if (allowExplode !== false && this.perkStats.explodePct > 0) {
+      var radius = this.perkStats.explodeRadius;
+      var pct = this.perkStats.explodePct;
+      for (var i = this.monsters.length - 1; i >= 0; i--) {
+        var other = this.monsters[i];
+        if (other.dead) continue;
+        var dx = other.x - x;
+        var dy = other.y - y;
+        if (dx * dx + dy * dy <= radius * radius) {
+          this.damageMonsterRaw(other, maxHp * pct, false, { allowExplode: false, burn: false });
+        }
+      }
+      this.pushEvent({ type: 'explode', x: x, y: y, radius: radius });
+    }
+  };
+
+  Battle.prototype.onBossKilled = function (chapter) {
+    if (this.level && this.wave >= this.level.waves) return;
+    if (this.wave % this.Config.BATTLE.bossEvery !== 0) return;
+    if (this.autoPerk) {
+      var options = Perks.roll(this);
+      if (options.length) {
+        Perks.apply(this, options[0].id);
+        this.pushEvent({ type: 'perk', id: options[0].id, name: options[0].name, auto: true });
+      }
+      return;
+    }
+    var options = Perks.roll(this);
+    this.pendingPerk = options.length ? options : null;
+    if (this.pendingPerk) {
+      this.pushEvent({ type: 'perks', ids: this.pendingPerk.map(function (p) { return p.id; }) });
+    }
+  };
+
+  Battle.prototype.choosePerk = function (id) {
+    if (!this.pendingPerk) return false;
+    var ok = Perks.apply(this, id);
+    if (ok) {
+      this.pendingPerk = null;
+      this.pushEvent({ type: 'perk', id: id, name: (Perks.byId[id] || {}).name });
+    }
+    return ok;
+  };
+
+  Battle.prototype.updatePerks = function (dt) {
+    if (this.perkStats.healPeriod > 0) {
+      this.healT -= dt;
+      if (this.healT <= 0) {
+        this.healT += this.perkStats.healPeriod;
+        this.shieldUntil = Math.max(this.shieldUntil, this.time + this.perkStats.healShield);
+        this.pushEvent({ type: 'heal', x: this.hero.x, y: L.heroY, shield: this.perkStats.healShield });
+      }
     }
   };
 
@@ -496,12 +726,30 @@
     var idx = this.props.indexOf(p);
     if (idx >= 0) this.props.splice(idx, 1);
     this.propsBroken++;
-    this.shake = Math.max(this.shake, 3.4);
+    this.shake = Math.max(this.shake, 5.2);
     var spec = this.applyBuff(p.buff);
     this.pushEvent({
       type: 'break', x: p.x, y: p.y, side: p.side, id: p.buff,
-      glyph: p.glyph, name: spec ? spec.name : '', from: { x: p.x, y: p.y }
+      glyph: p.glyph, name: spec ? spec.name : '', from: { x: p.x, y: p.y },
+      hitstop: 0.07
     });
+  };
+
+  Battle.prototype.checkVictory = function () {
+    if (this.phase !== 'running') return;
+    if (!this.level) return;
+    if (!this.awaitingVictory && this.wave >= this.level.waves && this.waveT >= this.waveDuration) {
+      this.awaitingVictory = true;
+    }
+    if (this.awaitingVictory && this.monsters.length === 0) this.victory();
+  };
+
+  Battle.prototype.victory = function () {
+    if (this.phase !== 'running') return;
+    this.phase = 'victory';
+    this.victoryReason = 'clear';
+    this.updateScore();
+    this.pushEvent({ type: 'victory', wave: this.wave, x: this.hero.x, y: L.heroY });
   };
 
   Battle.prototype.updateScore = function () {
@@ -521,7 +769,6 @@
     this.shake = 14;
   };
 
-  /** 广告复活：清场 + 4 秒护盾（每局一次，由 App 控制） */
   Battle.prototype.revive = function () {
     if (this.phase !== 'defeat') return false;
     if (this.reviveUsed) return false;
@@ -529,12 +776,16 @@
     this.revived = true;
     this.phase = 'running';
     this.defeatReason = '';
+    for (var i = this.monsters.length - 1; i >= 0; i--) this.monsterPool.release(this.monsters[i]);
     this.monsters.length = 0;
+    for (var j = this.bullets.length - 1; j >= 0; j--) this.bulletPool.release(this.bullets[j]);
     this.bullets.length = 0;
     this.shieldUntil = this.time + this.Config.BATTLE.reviveShield;
-    this.spawnT = 1.4;
+    this.spawnT = 1.6;
+    this.vanguardT = 0;
+    this.vanguardWave = this.wave;
     this.propT = 1.0;
-    this.pushEvent({ type: 'revive', x: this.hero.x, y: this.hero.y || L.heroY });
+    this.pushEvent({ type: 'revive', x: this.hero.x, y: L.heroY });
     return true;
   };
 
@@ -544,7 +795,7 @@
     this.waveT = 0;
     this.waveBannerT = 1.8;
     this.pushEvent({ type: 'wave', wave: this.wave });
-    if (this.wave % this.Config.BATTLE.bossEvery === 0) this.spawnBoss();
+    if (this.wave % this.Config.BATTLE.bossEvery === 0) this.spawnBoss(false);
   };
 
   Battle.prototype.debugSpawnProp = function (side) {
@@ -556,6 +807,7 @@
       var m = this.monsters[i];
       this.kills++;
       this.pushEvent({ type: 'kill', x: m.x, y: m.y, boss: m.boss, glyph: m.glyph, crit: false });
+      this.monsterPool.release(m);
     }
     this.monsters.length = 0;
   };

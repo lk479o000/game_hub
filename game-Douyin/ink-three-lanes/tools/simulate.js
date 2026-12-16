@@ -21,7 +21,7 @@ function nearestMonster(battle) {
 }
 
 function run(bot, seed, limit) {
-  var battle = new Battle({ seed: seed });
+  var battle = new Battle({ seed: seed, autoPerk: true });
   var elapsed = 0;
   var heroic = 0;
   while (!battle.isTerminal() && elapsed < (limit || 900)) {
@@ -46,7 +46,7 @@ var bots = {
   center: function () { /* 永远站中路 */ },
   greedy: function (b) {
     var m = nearestMonster(b);
-    var safe = !m || m.y < 400;
+    var safe = !m || (Layout.defenseY - (m.y + m.r)) > 180;
     if (b.props.length && safe) {
       var target = b.props[0];
       for (var i = 1; i < b.props.length; i++) {

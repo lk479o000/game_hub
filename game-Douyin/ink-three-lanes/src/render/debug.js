@@ -22,13 +22,14 @@
     { id: 'wave', label: '加一波' },
     { id: 'left', label: '左路道具' },
     { id: 'right', label: '右路道具' },
-    { id: 'clear', label: '清场' }
+    { id: 'clear', label: '清场' },
+    { id: 'audio', label: '音效开关' }
   ];
 
   function layout(open) {
     var out = { toggle: rect(480 - 84, 50, 70, 24), panel: null, items: [], close: null };
     if (!open) return out;
-    out.panel = rect(10, 104, 240, 208);
+    out.panel = rect(10, 104, 240, 250);
     out.close = rect(214, 110, 28, 20);
     for (var i = 0; i < ITEMS.length; i++) {
       var col = i % 2;
@@ -72,6 +73,7 @@
       if (item.id === 'slow') active = st.slow;
       if (item.id === 'freeze') active = battle.freeze;
       if (item.id === 'shield') active = battle.shieldUntil > battle.time;
+      if (item.id === 'audio') active = st.audio !== false;
       var r = item.rect;
       Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 6);
       ctx.fillStyle = active ? 'rgba(88,200,164,0.32)' : 'rgba(255,255,255,0.09)';

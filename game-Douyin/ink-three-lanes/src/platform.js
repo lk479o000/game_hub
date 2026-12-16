@@ -55,6 +55,10 @@
         c.width = Math.max(1, Math.round(w || 1));
         c.height = Math.max(1, Math.round(h || 1));
         return c;
+      },
+      createAudioContext: function () {
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        return Ctor ? new Ctor() : null;
       }
     };
 
@@ -178,6 +182,12 @@
         c.width = Math.max(1, Math.round(w || 1));
         c.height = Math.max(1, Math.round(h || 1));
         return c;
+      },
+      createAudioContext: function () {
+        try {
+          if (typeof t.createWebAudioContext === 'function') return t.createWebAudioContext();
+        } catch (e) { /* ignore */ }
+        return null;
       }
     };
 

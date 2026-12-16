@@ -33,22 +33,29 @@
   function stats(state, Config) {
     var B = Config.BATTLE;
     var s = state.stacks;
-    var interval = B.baseInterval * Math.pow(0.86, s.ji || 0);
+    var meta = state.metaBonus || {};
+    var perk = state.perkStats || {};
+    var interval = B.baseInterval * Math.pow(0.86, s.ji || 0) * (perk.intervalMul || 1);
+    var bullets = Math.min(B.maxBullets + 2, B.baseBullets + (s.fen || 0) + (perk.bullets || 0));
+    var crit = Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0) + (meta.crit || 0) + (perk.crit || 0));
+    var doubleActive = (state.doubleUntil && state.time < state.doubleUntil) ||
+      (state.adDoubleUntil && state.time < state.adDoubleUntil);
     return {
-      damage: B.baseDamage,
-      damageMul: (state.doubleUntil && state.time < state.doubleUntil) ? 2 : 1,
+      damage: B.baseDamage + (meta.damage || 0) + (perk.damage || 0),
+      damageMul: doubleActive ? 2 : 1,
       interval: Math.max(B.fireIntervalMin, interval),
-      bullets: Math.min(B.maxBullets, B.baseBullets + (s.fen || 0)),
-      crit: Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0)),
+      bullets: bullets,
+      crit: crit,
       critMult: B.critMult,
-      pierce: Math.min(B.pierceMax, s.po || 0),
+      pierce: Math.min(B.pierceMax + 2, (s.po || 0) + (perk.pierce || 0)),
       slowPct: Math.min(0.55, 0.18 * (s.han || 0)),
       slowDur: 1.4,
+      bossMul: perk.bossMul || 1,
       dps: (function () {
-        var per = B.baseDamage * ((state.doubleUntil && state.time < state.doubleUntil) ? 2 : 1);
-        var critAvg = 1 + Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0)) * (B.critMult - 1);
+        var per = (B.baseDamage + (meta.damage || 0) + (perk.damage || 0)) * (doubleActive ? 2 : 1);
+        var critAvg = 1 + crit * (B.critMult - 1);
         var shotsPerSec = 1 / Math.max(B.fireIntervalMin, interval);
-        return per * Math.min(B.maxBullets, B.baseBullets + (s.fen || 0)) * critAvg * shotsPerSec;
+        return per * bullets * critAvg * shotsPerSec;
       })()
     };
   }

@@ -1,30 +1,52 @@
 /**
  * 场景装配：背景 → 道具/怪物/子弹/英雄 → 特效 → 判定框 → HUD。
- * 负责把逻辑状态转成各皮肤 painter 的调用，不含任何玩法数值。
+ * 另含主界面、关卡选择、修炼、奇遇三选一、结算与广告遮罩。
+ * 不含任何玩法数值。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./draw.js'), require('../core/shapes.js'), require('./hud.js'), require('./debug.js'), require('./assets.js'));
+    module.exports = factory(require('./draw.js'), require('../core/shapes.js'), require('./hud.js'), require('./debug.js'), require('./assets.js'), require('../core/levels.js'), require('../core/config.js'));
   } else {
     root.InkLanes = root.InkLanes || {};
     root.InkLanes.Scene = factory(
-      root.InkLanes.Draw, root.InkLanes.Shapes, root.InkLanes.Hud, root.InkLanes.DebugPanel, root.InkLanes.Assets
+      root.InkLanes.Draw, root.InkLanes.Shapes, root.InkLanes.Hud, root.InkLanes.DebugPanel,
+      root.InkLanes.Assets, root.InkLanes.Levels, root.InkLanes.Config
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw, Shapes, Hud, DebugPanel, Assets) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw, Shapes, Hud, DebugPanel, Assets, Levels, Config) {
   'use strict';
 
   var L = Shapes.LAYOUT;
+  var W = Shapes.W;
 
   function rect(x, y, w, h) {
     return { x: x, y: y, w: w, h: h, cx: x + w / 2, cy: y + h / 2 };
+  }
+
+  function inside(r, x, y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+
+  function coinBadge(ctx, coins, unlocked) {
+    ctx.save();
+    Draw.roundRect(ctx, 338, 14, 128, 42, 9);
+    ctx.fillStyle = 'rgba(18,15,12,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,227,160,0.35)';
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffe3a0';
+    ctx.font = '700 15px ' + Draw.FONT;
+    ctx.fillText('铜钱 ' + (coins || 0), 456, 32);
+    ctx.fillStyle = 'rgba(244,231,207,0.6)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('已解锁 第 ' + (unlocked || 1) + ' 关', 456, 48);
+    ctx.restore();
   }
 
   function drawProp(ctx, skin, p, t) {
     var box = Shapes.boxAt('prop', p.x, p.y + Math.sin(t * 2.2 + p.phase) * 2);
     ctx.save();
     if (p.life < 2.2) ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 8));
-    if (!Assets.draw(ctx, skin.id, 'prop_' + p.side, box)) skin.prop(ctx, box, p, t);
+    if (!Assets.draw(ctx, skin.id, 'prop_' + p.buff, box)) skin.prop(ctx, box, p, t);
     ctx.restore();
     if (Assets.enabled && p.flash > 0) {
       Draw.whiteFlashShape(ctx, box, p.flash, function () {
@@ -33,16 +55,24 @@
         ctx.fill();
       });
     }
-    // 独立血条（所有皮肤同一尺寸与位置）
     var pct = p.hp / p.maxHp;
     Draw.hpBar(ctx, p.x - 23, p.y - 37, 46, 5, pct, pct > 0.4 ? '#d9a441' : '#c3452f', 'rgba(20,16,12,0.55)');
   }
 
   function drawMonster(ctx, skin, m, t) {
-    var key = m.boss ? 'boss' : 'monster';
+    var key = m.boss ? 'boss' : (m.elite ? 'elite' : 'monster');
     var box = Shapes.boxAt(key, m.x, m.y);
+    if (m.elite) {
+      ctx.save();
+      ctx.globalAlpha = 0.28 + 0.12 * Math.sin(t * 4 + m.phase);
+      ctx.fillStyle = '#e0b45a';
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y, box.w * 0.62, box.h * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.save();
-    var bitmapKey = m.boss ? 'boss' : 'monster_' + m.type;
+    var bitmapKey = m.boss ? 'boss' : (m.elite ? 'elite' : 'monster_' + m.type);
     if (!Assets.draw(ctx, skin.id, bitmapKey, box)) {
       if (m.boss) skin.boss(ctx, box, m, t);
       else skin.monster(ctx, box, m, t);
@@ -104,12 +134,35 @@
     if (opts.showHit) DebugPanel.drawHitboxes(ctx, battle);
   }
 
+  function button(ctx, r, label, pal, opts) {
+    opts = opts || {};
+    ctx.save();
+    Draw.roundRect(ctx, r.x, r.y, r.w, r.h, opts.radius || 9);
+    ctx.fillStyle = opts.fill || 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = opts.stroke || 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = opts.lineWidth || 1;
+    ctx.stroke();
+    ctx.fillStyle = opts.color || pal.text;
+    ctx.font = (opts.weight || '700') + ' ' + (opts.size || 14) + 'px ' + Draw.FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, r.cx, r.cy + 0.5);
+    ctx.restore();
+  }
+
+  /* ---------------- 主界面 ---------------- */
+
   function titleLayout() {
-    var cards = [];
-    for (var i = 0; i < 3; i++) cards.push({ index: i, rect: rect(17 + i * 150, 452, 140, 102) });
     return {
-      cards: cards,
-      start: rect(120, 572, 240, 62)
+      start: rect(110, 398, 260, 54),
+      adDouble: rect(120, 462, 240, 38),
+      nav: [rect(24, 512, 132, 40), rect(174, 512, 132, 40), rect(324, 512, 132, 40)],
+      cards: [
+        { index: 0, rect: rect(17, 566, 140, 92) },
+        { index: 1, rect: rect(171, 566, 140, 92) },
+        { index: 2, rect: rect(325, 566, 140, 92) }
+      ]
     };
   }
 
@@ -119,15 +172,13 @@
     if (!opts.skipBackground) skin.drawBackground(ctx, opts.view, null, t);
     var pal = skin.palette;
 
-    // 氛围遮罩，保证文字可读
-    var g = ctx.createLinearGradient(0, 40, 0, 460);
+    var g = ctx.createLinearGradient(0, 40, 0, 420);
     g.addColorStop(0, 'rgba(10,8,6,0.55)');
-    g.addColorStop(0.65, 'rgba(10,8,6,0.12)');
-    g.addColorStop(1, 'rgba(10,8,6,0.32)');
+    g.addColorStop(0.65, 'rgba(10,8,6,0.10)');
+    g.addColorStop(1, 'rgba(10,8,6,0.30)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 40, 480, 420);
+    ctx.fillRect(0, 40, W, 380);
 
-    // 展示：三只小怪 + 英雄 + 弹道
     var demo = [
       { x: 118, y: 292 + Math.sin(t * 1.8) * 5, type: 'bing', glyph: '兵' },
       { x: 240, y: 254 + Math.sin(t * 1.5 + 2) * 5, type: 'yao', glyph: '妖' },
@@ -135,10 +186,8 @@
     ];
     for (var i = 0; i < demo.length; i++) {
       var m = demo[i];
-      var mb = Shapes.boxAt('monster', m.x, m.y);
-      skin.monster(ctx, mb, { type: m.type, glyph: m.glyph, phase: i * 1.7, flash: 0 }, t);
+      skin.monster(ctx, Shapes.boxAt('monster', m.x, m.y), { type: m.type, glyph: m.glyph, phase: i * 1.7, flash: 0 }, t);
     }
-    // 弹道（展示升级形态）
     var defs = [
       { x: 228, y: 336, crit: false, dmg: 5, pierce: 0 },
       { x: 240, y: 312, crit: false, dmg: 10, pierce: 0 },
@@ -150,104 +199,344 @@
         crit: bd.crit, dmg: bd.dmg, pierce: bd.pierce, phase: k
       }, t);
     }
-    var hero = { x: 240, vx: Math.sin(t * 2.2) * 120, recoil: Math.max(0, Math.sin(t * 4.4)), fireFlash: 0.4, flash: 0 };
-    skin.hero(ctx, Shapes.boxAt('hero', 240, 404), hero, t);
+    skin.hero(ctx, Shapes.boxAt('hero', 240, 340), {
+      x: 240, vx: Math.sin(t * 2.2) * 120, recoil: Math.max(0, Math.sin(t * 4.4)), fireFlash: 0.4, flash: 0
+    }, t);
 
-    // 标题
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = pal.text;
     ctx.font = '700 52px ' + Draw.FONT;
-    ctx.fillText('墨守三路', 240, 126);
+    ctx.fillText('墨守三路', 240, 112);
     ctx.fillStyle = pal.accent;
-    ctx.fillRect(150, 162, 180, 2);
+    ctx.fillRect(150, 146, 180, 2);
     ctx.fillStyle = pal.text;
     ctx.globalAlpha = 0.86;
     ctx.font = '500 13px ' + Draw.FONT;
-    ctx.fillText('竖屏三路塔防射击 · 自动开火，只控左右', 240, 186);
+    ctx.fillText('竖屏三路塔防射击 · 自动开火，只控左右', 240, 170);
     ctx.globalAlpha = 1;
-    // 朱砂印
+
     ctx.fillStyle = pal.accent;
-    Draw.roundRect(ctx, 372, 86, 38, 38, 4);
+    Draw.roundRect(ctx, 372, 82, 38, 38, 4);
     ctx.fill();
     ctx.fillStyle = '#f6ead0';
     ctx.font = '700 24px ' + Draw.FONT;
-    ctx.fillText('守', 391, 106);
-    ctx.restore();
+    ctx.fillText('守', 391, 102);
 
-    // 皮肤卡片
-    var input = opts.input;
+    ctx.restore();
+    coinBadge(ctx, opts.coins, opts.unlocked);
+
     var lay = titleLayout();
+    button(ctx, lay.start, '进入 第 ' + (opts.levelId || 1) + ' 关 · ' + (opts.levelName || '竹影小径'), pal, {
+      fill: pal.accent, color: '#fff8e8', size: 19, radius: 12
+    });
+    button(ctx, lay.adDouble, '看广告 · 开局双倍火力 60s', pal, {
+      fill: 'rgba(48,36,22,0.72)', stroke: '#e2b34a', color: '#ffe3a0', size: 12, radius: 8
+    });
+    button(ctx, lay.nav[0], '关卡 · 30', pal, { size: 13 });
+    button(ctx, lay.nav[1], '修炼 · 武器库', pal, { size: 13 });
+    button(ctx, lay.nav[2], '切换皮肤', pal, { size: 13 });
+
     for (var c = 0; c < lay.cards.length; c++) {
       var card = lay.cards[c];
       var sk = opts.skins[c];
       var active = sk.id === skin.id;
       var r = card.rect;
       ctx.save();
-      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 9);
       ctx.fillStyle = active ? 'rgba(255,240,208,0.2)' : 'rgba(16,14,10,0.42)';
       ctx.fill();
       ctx.strokeStyle = active ? pal.accent : 'rgba(255,255,255,0.24)';
       ctx.lineWidth = active ? 2 : 1;
       ctx.stroke();
-      // 迷你英雄
-      sk.hero(ctx, Shapes.boxAt('hero', r.x + 30, r.y + 54, 0.72), {
+      sk.hero(ctx, Shapes.boxAt('hero', r.x + 28, r.y + 48, 0.62), {
         vx: 0, recoil: 0, fireFlash: 0, flash: 0
       }, t);
       ctx.fillStyle = pal.text;
-      ctx.font = '700 13px ' + Draw.FONT;
+      ctx.font = '700 12px ' + Draw.FONT;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sk.name, r.x + 56, r.y + 30);
+      ctx.fillText(sk.name, r.x + 52, r.y + 28);
       ctx.globalAlpha = 0.6;
-      ctx.font = '500 10px ' + Draw.FONT;
-      ctx.fillText(sk.subtitle, r.x + 56, r.y + 48);
+      ctx.font = '500 9px ' + Draw.FONT;
+      ctx.fillText(sk.subtitle, r.x + 52, r.y + 45);
       ctx.globalAlpha = 1;
       if (active) {
         ctx.fillStyle = pal.accent;
-        ctx.font = '700 10px ' + Draw.FONT;
+        ctx.font = '700 9px ' + Draw.FONT;
         ctx.textAlign = 'right';
-        ctx.fillText('使用中', r.x + r.w - 10, r.y + 14);
+        ctx.fillText('使用中', r.x + r.w - 8, r.y + 13);
       }
       ctx.restore();
     }
-
-    // 开始按钮
-    var start = lay.start;
-    var pulse = 0.5 + 0.5 * Math.sin(t * 3);
-    ctx.save();
-    Draw.roundRect(ctx, start.x, start.y, start.w, start.h, 12);
-    ctx.fillStyle = pal.accent;
-    ctx.globalAlpha = 0.86 + pulse * 0.14;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#fff8e8';
-    ctx.font = '700 24px ' + Draw.FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('开始守关', start.cx, start.cy);
-    ctx.restore();
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = pal.text;
     ctx.globalAlpha = 0.72;
     ctx.font = '500 12px ' + Draw.FONT;
-    ctx.fillText('左右滑动 / 拖拽移动 · 自动无冷却开火', 240, 660);
-    ctx.fillText('中路清怪，抓住空档去两侧击碎印章与宝箱', 240, 682);
+    ctx.fillText('左右滑动 / 拖拽移动 · 自动无冷却开火', 240, 690);
+    ctx.fillText('中路清怪，抓住空档去两侧击碎印章与宝箱', 240, 712);
     ctx.globalAlpha = 0.45;
     ctx.font = '500 10px ' + Draw.FONT;
-    ctx.fillText('v1.0 · 三套原创国风皮肤 · ' + (opts.adLabel || '模拟广告'), 240, 832);
+    ctx.fillText('v2.0 · 30 关 / 6 章 · ' + (opts.adLabel || '模拟广告'), 240, 832);
     ctx.restore();
   }
 
-  function resultLayout() {
+  /* ---------------- 关卡选择 ---------------- */
+
+  function levelsLayout() {
+    var cards = [];
+    for (var i = 0; i < Levels.count(); i++) {
+      var ch = Math.floor(i / 5);
+      var idx = i % 5;
+      cards.push({ id: i + 1, rect: rect(18 + idx * 90, 132 + ch * 112, 82, 72) });
+    }
+    return { back: rect(14, 14, 74, 32), cards: cards };
+  }
+
+  function drawLevels(ctx, opts) {
+    var skin = opts.skin;
+    var pal = skin.palette;
+    var meta = opts.meta;
+    var lay = levelsLayout();
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,10,8,0.55)';
+    ctx.fillRect(0, 0, W, 854);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.text;
+    ctx.font = '700 24px ' + Draw.FONT;
+    ctx.fillText('关卡选择 · 30 关 / 6 章', 240, 70);
+    coinBadge(ctx, meta.coins, meta.unlocked);
+    button(ctx, lay.back, '返回', pal, { size: 12 });
+
+    for (var c = 0; c < Levels.CHAPTERS.length; c++) {
+      var chapter = Levels.CHAPTERS[c];
+      var y = 132 + c * 112;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = chapter.theme;
+      ctx.fillRect(14, y - 20, 3, 12);
+      ctx.fillStyle = 'rgba(244,231,207,0.92)';
+      ctx.font = '700 13px ' + Draw.FONT;
+      ctx.fillText('第' + chapter.id + '章 · ' + chapter.name, 22, y - 10);
+      ctx.fillStyle = 'rgba(244,231,207,0.52)';
+      ctx.font = '500 9px ' + Draw.FONT;
+      ctx.textAlign = 'right';
+      ctx.fillText(chapter.desc, 462, y - 10);
+    }
+
+    for (var i = 0; i < lay.cards.length; i++) {
+      var card = lay.cards[i];
+      var level = Levels.get(card.id);
+      var r = card.rect;
+      var unlocked = card.id <= (meta.unlocked || 1);
+      var won = meta.wins && meta.wins[card.id];
+      var boss = card.id % 5 === 0;
+      ctx.save();
+      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 7);
+      ctx.fillStyle = !unlocked ? 'rgba(16,14,12,0.62)' : (won ? 'rgba(226,179,74,0.16)' : 'rgba(255,255,255,0.10)');
+      ctx.fill();
+      ctx.strokeStyle = boss ? '#e2b34a' : (unlocked ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.12)');
+      ctx.lineWidth = boss ? 1.8 : 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = unlocked ? pal.text : 'rgba(244,231,207,0.35)';
+      ctx.font = '700 18px ' + Draw.FONT;
+      ctx.fillText(String(card.id), r.cx, r.y + 24);
+      if (unlocked) {
+        ctx.font = '500 9px ' + Draw.FONT;
+        ctx.fillStyle = 'rgba(244,231,207,0.7)';
+        ctx.fillText(level.name, r.cx, r.y + 39);
+        ctx.fillText('W' + level.waves + (boss ? ' · Boss' : ''), r.cx, r.y + 52);
+        ctx.fillStyle = 'rgba(244,231,207,0.5)';
+        ctx.fillText(Math.round(level.target[0] * 100) + '-' + Math.round(level.target[1] * 100) + '%', r.cx, r.y + 64);
+      } else {
+        ctx.fillStyle = 'rgba(244,231,207,0.55)';
+        ctx.font = '700 11px ' + Draw.FONT;
+        ctx.fillText('未解锁', r.cx, r.y + 48);
+      }
+      if (won) {
+        ctx.fillStyle = '#ffe3a0';
+        ctx.font = '700 9px ' + Draw.FONT;
+        ctx.textAlign = 'right';
+        ctx.fillText('已过', r.x + r.w - 5, r.y + 12);
+      }
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(244,231,207,0.5)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('每 5 关章节 Boss · 目标胜率为设计区间，按右侧修炼与奇遇浮动', 240, 810);
+    ctx.restore();
+  }
+
+  /* ---------------- 修炼 / 武器库 ---------------- */
+
+  function metaLayout() {
+    var rows = [];
+    for (var i = 0; i < 3; i++) {
+      rows.push({
+        index: i,
+        rect: rect(30, 150 + i * 142, 420, 118),
+        buy: rect(340, 178 + i * 142, 94, 40)
+      });
+    }
+    return { back: rect(14, 14, 74, 32), rows: rows };
+  }
+
+  function drawMeta(ctx, opts) {
+    var skin = opts.skin;
+    var pal = skin.palette;
+    var meta = opts.meta;
+    var upgrades = opts.upgrades;
+    var lay = metaLayout();
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,10,8,0.58)';
+    ctx.fillRect(0, 0, W, 854);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.text;
+    ctx.font = '700 24px ' + Draw.FONT;
+    ctx.fillText('修炼 · 武器库', 240, 70);
+    coinBadge(ctx, meta.coins, meta.unlocked);
+    button(ctx, lay.back, '返回', pal, { size: 12 });
+
+    for (var i = 0; i < lay.rows.length; i++) {
+      var row = lay.rows[i];
+      var up = upgrades[i];
+      var lv = meta.upgrades[up.id] || 0;
+      var maxed = lv >= up.max;
+      var cost = maxed ? 0 : up.cost(lv);
+      var can = !maxed && meta.coins >= cost;
+      var r = row.rect;
+      ctx.save();
+      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.stroke();
+      ctx.fillStyle = pal.accent;
+      ctx.font = '700 26px ' + Draw.FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(up.glyph, r.x + 18, r.y + 42);
+      ctx.fillStyle = pal.text;
+      ctx.font = '700 17px ' + Draw.FONT;
+      ctx.fillText(up.name + '  Lv.' + lv + ' / ' + up.max, r.x + 60, r.y + 32);
+      ctx.fillStyle = 'rgba(244,231,207,0.6)';
+      ctx.font = '500 11px ' + Draw.FONT;
+      ctx.fillText(up.desc, r.x + 60, r.y + 56);
+      ctx.fillStyle = '#ffe3a0';
+      ctx.font = '700 13px ' + Draw.FONT;
+      ctx.fillText('当前：' + up.effect(lv), r.x + 60, r.y + 80);
+      ctx.restore();
+      button(ctx, row.buy, maxed ? '已满级' : ('升级 ' + cost), pal, {
+        fill: maxed ? 'rgba(255,255,255,0.06)' : (can ? 'rgba(226,179,74,0.9)' : 'rgba(255,255,255,0.10)'),
+        color: maxed ? 'rgba(244,231,207,0.4)' : (can ? '#2a1d0c' : 'rgba(244,231,207,0.55)'),
+        stroke: can ? '#ffe3a0' : 'rgba(255,255,255,0.25)',
+        size: 12
+      });
+    }
+
+    Draw.roundRect(ctx, 30, 600, 420, 104, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.text;
+    ctx.font = '700 12px ' + Draw.FONT;
+    ctx.fillText('修炼说明', 46, 622);
+    ctx.fillStyle = 'rgba(244,231,207,0.58)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('铜钱来源：每局评分 + 通关奖励；失败也有 40% 关卡奖励。', 46, 642);
+    ctx.fillText('升级永久生效，下一局开局即套用；皮肤与关卡进度已写入本地存档。', 46, 658);
+    ctx.fillText('历史最高 第 ' + (meta.highest || 1) + ' 关 · 已解锁 ' + (meta.unlocked || 1) + ' · 累计 ' + (meta.runs || 0) + ' 局', 46, 678);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(244,231,207,0.45)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('存档 v2 · 旧版皮肤选择自动迁移', 240, 730);
+    ctx.fillStyle = 'rgba(244,231,207,0.4)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.restore();
+  }
+
+  /* ---------------- 三选一奇遇 ---------------- */
+
+  function perkLayout() {
+    var cards = [];
+    for (var i = 0; i < 3; i++) cards.push({ index: i, rect: rect(54, 250 + i * 146, 372, 128) });
+    return { panel: rect(30, 118, 420, 636), cards: cards };
+  }
+
+  function drawPerk(ctx, opts) {
+    var skin = opts.skin;
+    var pal = skin.palette;
+    var options = opts.options || [];
+    var lay = perkLayout();
+    ctx.save();
+    ctx.fillStyle = 'rgba(6,5,4,0.82)';
+    ctx.fillRect(0, 0, W, 854);
+    Draw.roundRect(ctx, lay.panel.x, lay.panel.y, lay.panel.w, lay.panel.h, 16);
+    ctx.fillStyle = 'rgba(28,23,17,0.96)';
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f4e7cf';
+    ctx.font = '700 26px ' + Draw.FONT;
+    ctx.fillText('奇遇 · 三选一', 240, 176);
+    ctx.fillStyle = 'rgba(244,231,207,0.55)';
+    ctx.font = '500 11px ' + Draw.FONT;
+    ctx.fillText('Boss 已破，卷轴展开：选择一条本局词条', 240, 202);
+
+    for (var i = 0; i < lay.cards.length && i < options.length; i++) {
+      var card = lay.cards[i];
+      var p = options[i];
+      var r = card.rect;
+      ctx.save();
+      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226,179,74,0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#e2b34a';
+      ctx.font = '700 34px ' + Draw.FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.glyph, r.x + 30, r.y + 46);
+      ctx.fillStyle = '#f4e7cf';
+      ctx.font = '700 20px ' + Draw.FONT;
+      ctx.fillText(p.name, r.x + 82, r.y + 34);
+      ctx.fillStyle = 'rgba(244,231,207,0.68)';
+      ctx.font = '500 12px ' + Draw.FONT;
+      var words = p.desc;
+      ctx.fillText(words, r.x + 82, r.y + 62);
+      ctx.fillStyle = 'rgba(244,231,207,0.45)';
+      ctx.font = '500 10px ' + Draw.FONT;
+      ctx.fillText('点按选择 · 当前 ' + (opts.battle.perks[p.id] || 0) + ' / ' + p.max, r.x + 82, r.y + 88);
+      ctx.restore();
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(244,231,207,0.4)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('选择后战斗继续 · 词条数值可在单测与模拟器中复核', 240, 722);
+    ctx.restore();
+  }
+
+  /* ---------------- 结算 ---------------- */
+
+  function resultLayout(victory) {
     return {
-      card: rect(34, 168, 412, 520),
-      revive: rect(66, 470, 348, 56),
-      restart: rect(66, 540, 348, 50),
-      skin: rect(150, 604, 180, 34)
+      card: rect(34, 108, 412, 632),
+      revive: rect(66, 540, 348, 50),
+      next: rect(66, 540, 348, 50),
+      retry: rect(66, 600, 348, 44),
+      home: rect(66, 652, 348, 40)
     };
   }
 
@@ -255,38 +544,40 @@
     var battle = opts.battle;
     var skin = opts.skin;
     var pal = skin.palette;
-    var lay = resultLayout();
+    var victory = battle.phase === 'victory';
+    var lay = resultLayout(victory);
     ctx.save();
-    ctx.fillStyle = 'rgba(8,6,5,0.62)';
-    ctx.fillRect(0, 0, 480, 854);
+    ctx.fillStyle = 'rgba(8,6,5,0.78)';
+    ctx.fillRect(0, 0, W, 854);
     var c = lay.card;
     Draw.roundRect(ctx, c.x, c.y, c.w, c.h, 16);
-    ctx.fillStyle = 'rgba(24,22,19,0.94)';
+    ctx.fillStyle = 'rgba(24,22,19,0.95)';
     ctx.fill();
-    ctx.strokeStyle = pal.accent;
+    ctx.strokeStyle = victory ? '#e2b34a' : pal.accent;
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#f4e7cf';
+    ctx.fillStyle = victory ? '#ffe3a0' : '#f4e7cf';
     ctx.font = '700 34px ' + Draw.FONT;
-    ctx.fillText('防线告破', 240, 226);
+    ctx.fillText(victory ? '守关成功' : '防线告破', 240, 172);
     ctx.fillStyle = pal.accent;
     ctx.font = '600 12px ' + Draw.FONT;
-    ctx.fillText('第 ' + battle.wave + ' 波 · ' + Hud.mmss(battle.time), 240, 250);
+    var lv = opts.level;
+    ctx.fillText((lv ? ('第 ' + lv.id + ' 关 · ' + lv.name) : '无尽') + ' · 第 ' + battle.wave + ' 波 · ' + Hud.mmss(battle.time), 240, 198);
 
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(70, 268, 340, 1);
+    ctx.fillRect(70, 216, 340, 1);
 
     var rows = [
-      ['抵达波次', '第 ' + battle.wave + ' 波'],
+      ['抵达波次', '第 ' + battle.wave + (lv ? ' / ' + lv.waves : '') + ' 波'],
       ['存活时间', Hud.mmss(battle.time)],
       ['击破敌人', String(battle.kills)],
       ['击碎道具', String(battle.propsBroken)],
       ['本局评分', String(battle.score)]
     ];
     for (var i = 0; i < rows.length; i++) {
-      var y = 300 + i * 30;
+      var y = 248 + i * 28;
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(244,231,207,0.62)';
       ctx.font = '500 12px ' + Draw.FONT;
@@ -297,70 +588,46 @@
       ctx.fillText(rows[i][1], 402, y);
     }
 
-    // 增益留存
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe3a0';
+    ctx.font = '700 24px ' + Draw.FONT;
+    ctx.fillText('+' + (opts.coins || 0) + ' 铜钱', 240, 430);
     ctx.fillStyle = 'rgba(244,231,207,0.55)';
-    ctx.font = '500 11px ' + Draw.FONT;
-    ctx.fillText('本局成长', 240, 438);
-    var order = ['fen', 'ji', 'han', 'bei', 'bao', 'po'];
-    for (var k = 0; k < order.length; k++) {
-      var n = battle.stacks[order[k]] || 0;
-      var x = 88 + k * 52;
-      ctx.save();
-      Draw.roundRect(ctx, x - 21, 446, 42, 20, 4);
-      ctx.fillStyle = n ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)';
-      ctx.fill();
-      ctx.fillStyle = n ? '#f4e7cf' : 'rgba(244,231,207,0.3)';
-      ctx.font = '600 11px ' + Draw.FONT;
-      ctx.textAlign = 'center';
-      ctx.fillText(order[k] === 'fen' ? '分' + n : order[k] === 'ji' ? '疾' + n : order[k] === 'han' ? '寒' + n
-        : order[k] === 'bei' ? '倍' + n : order[k] === 'bao' ? '暴' + n : '破' + n, x, 456);
-      ctx.restore();
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('结算铜钱可在「修炼 · 武器库」永久提升初始属性', 240, 452);
+
+    if (victory) {
+      var hasNext = lv && lv.id < Levels.count();
+      button(ctx, lay.next, hasNext ? '下一关 · 第 ' + (lv.id + 1) + ' 关' : '全部通关 · 再来一局', pal, {
+        fill: 'rgba(226,179,74,0.9)', color: '#2a1d0c', size: 17
+      });
+    } else {
+      var canRevive = !battle.reviveUsed;
+      button(ctx, lay.revive, canRevive ? '看广告复活（本局 1 次）' : '本局已用过复活', pal, {
+        fill: canRevive ? 'rgba(210,161,60,0.9)' : 'rgba(255,255,255,0.08)',
+        color: canRevive ? '#2a1d0c' : 'rgba(255,255,255,0.35)',
+        stroke: canRevive ? '#ffe3a0' : 'rgba(255,255,255,0.18)', size: 16
+      });
     }
-
-    // 复活按钮
-    var rv = lay.revive;
-    var canRevive = !battle.reviveUsed;
-    Draw.roundRect(ctx, rv.x, rv.y, rv.w, rv.h, 10);
-    ctx.fillStyle = canRevive ? 'rgba(210,161,60,0.9)' : 'rgba(255,255,255,0.08)';
-    ctx.fill();
-    ctx.strokeStyle = canRevive ? '#ffe3a0' : 'rgba(255,255,255,0.18)';
-    ctx.stroke();
-    ctx.fillStyle = canRevive ? '#2a1d0c' : 'rgba(255,255,255,0.35)';
-    ctx.font = '700 17px ' + Draw.FONT;
-    ctx.textAlign = 'center';
-    ctx.fillText(canRevive ? '看广告复活（本局 1 次）' : '本局已用过复活', 240, rv.y + 34);
-
-    var rs = lay.restart;
-    Draw.roundRect(ctx, rs.x, rs.y, rs.w, rs.h, 10);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-    ctx.stroke();
-    ctx.fillStyle = '#f4e7cf';
-    ctx.font = '700 17px ' + Draw.FONT;
-    ctx.fillText('再来一局', 240, rs.y + 30);
-
-    var sk = lay.skin;
-    Draw.roundRect(ctx, sk.x, sk.y, sk.w, sk.h, 8);
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(244,231,207,0.8)';
-    ctx.font = '600 12px ' + Draw.FONT;
-    ctx.fillText('切换皮肤 · ' + skin.short, sk.cx, sk.cy + 1);
+    button(ctx, lay.retry, victory ? '再打一次' : '重试本关', pal, {
+      size: 15, fill: 'rgba(255,255,255,0.14)', color: '#f4e7cf', stroke: 'rgba(255,255,255,0.38)'
+    });
+    button(ctx, lay.home, '返回主界面', pal, {
+      size: 14, fill: 'rgba(255,255,255,0.08)', color: 'rgba(244,231,207,0.8)', stroke: 'rgba(255,255,255,0.25)'
+    });
 
     ctx.fillStyle = 'rgba(244,231,207,0.45)';
-    ctx.font = '500 10px ' + Draw.FONT;
-    ctx.fillText('广告位：' + (opts.adLabel || '模拟广告（adunit-placeholder）'), 240, 664);
+    ctx.font = '500 9px ' + Draw.FONT;
+    ctx.fillText('广告位：' + (opts.adLabel || '模拟广告'), 240, 712);
     ctx.restore();
   }
 
   function drawAdOverlay(ctx, opts) {
     ctx.save();
-    ctx.fillStyle = 'rgba(6,5,4,0.82)';
-    ctx.fillRect(0, 0, 480, 854);
-    Draw.roundRect(ctx, 86, 330, 308, 190, 14);
-    ctx.fillStyle = 'rgba(18,15,12,0.96)';
+    ctx.fillStyle = 'rgba(6,5,4,0.84)';
+    ctx.fillRect(0, 0, W, 854);
+    Draw.roundRect(ctx, 76, 324, 328, 200, 14);
+    ctx.fillStyle = 'rgba(18,15,12,0.97)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,227,160,0.5)';
     ctx.lineWidth = 1;
@@ -368,20 +635,23 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe3a0';
     ctx.font = '700 20px ' + Draw.FONT;
-    ctx.fillText('模拟广告播放中…', 240, 386);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = '500 12px ' + Draw.FONT;
-    ctx.fillText('占位广告位 ' + (opts.adUnitId || 'adunit-placeholder'), 240, 414);
+    ctx.fillText('模拟广告播放中…', 240, 376);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.font = '600 13px ' + Draw.FONT;
+    ctx.fillText(opts.placementLabel || '激励视频', 240, 404);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '500 11px ' + Draw.FONT;
+    ctx.fillText('占位广告位 ' + (opts.adUnitId || 'adunit-placeholder'), 240, 428);
     var dots = Math.floor(opts.time * 3) % 4;
     ctx.fillStyle = '#ffe3a0';
     for (var i = 0; i < dots; i++) {
       ctx.beginPath();
-      ctx.arc(218 + i * 14, 444, 3.2, 0, Math.PI * 2);
+      ctx.arc(218 + i * 14, 456, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = 'rgba(255,255,255,0.4)';
     ctx.font = '500 10px ' + Draw.FONT;
-    ctx.fillText('真实环境会调用 tt.createRewardedVideoAd；看完才发奖励', 240, 486);
+    ctx.fillText('真实环境调用 tt.createRewardedVideoAd；看完才发奖励', 240, 496);
     ctx.restore();
   }
 
@@ -390,8 +660,8 @@
     var a = Math.min(1, time * 3);
     ctx.save();
     ctx.globalAlpha = a;
-    Draw.roundRect(ctx, 118, 132, 244, 34, 8);
-    ctx.fillStyle = 'rgba(20,18,14,0.82)';
+    Draw.roundRect(ctx, 108, 700, 264, 36, 8);
+    ctx.fillStyle = 'rgba(20,18,14,0.88)';
     ctx.fill();
     ctx.strokeStyle = skin.palette.accent;
     ctx.stroke();
@@ -399,17 +669,23 @@
     ctx.font = '600 13px ' + Draw.FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 240, 149);
+    ctx.fillText(text, 240, 718);
     ctx.restore();
   }
 
   return {
     drawWorld: drawWorld,
     drawTitle: drawTitle,
+    drawLevels: drawLevels,
+    drawMeta: drawMeta,
+    drawPerk: drawPerk,
     drawResult: drawResult,
     drawAdOverlay: drawAdOverlay,
     drawToast: drawToast,
     titleLayout: titleLayout,
+    levelsLayout: levelsLayout,
+    metaLayout: metaLayout,
+    perkLayout: perkLayout,
     resultLayout: resultLayout,
     drawProp: drawProp,
     drawMonster: drawMonster

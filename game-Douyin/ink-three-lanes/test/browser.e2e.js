@@ -231,7 +231,9 @@ function connect(url) {
   check('页面无启动异常', pageErrors.length === 0, pageErrors);
   check('停在题名页', await evaluate('__INK_LANES__.app.screen') === 'title');
   check('三套皮肤注册', await evaluate('InkLanes.SkinList.list.length') === 3);
-  check('广告位明确标注 Mock', (await evaluate('__INK_LANES__.app.ads.describe()')).indexOf('模拟广告') >= 0);
+  check('广告位明确标注 Mock', (await evaluate('__INK_LANES__.app.ads.short()')).indexOf('模拟广告') >= 0);
+  await evaluate('(function(){var a=__INK_LANES__.app;a.meta.coins=860;a.meta.unlocked=8;a.meta.highest=7;a.meta.wins={1:2,2:1,3:1,4:1,5:1};a.saveMeta();a.setLevel(8);return true;})()');
+  await sleep(150);
   await shot('01-title');
   var size = pngSize(shots['01-title']);
   check('截图尺寸 = 390×844 @2x', size.w === 780 && size.h === 1688, size);
@@ -246,11 +248,32 @@ function connect(url) {
   await tapLogical(title.cards[0].rect.cx, title.cards[0].rect.cy);
   check('点回水墨皮', await evaluate('__INK_LANES__.app.skin.id') === 'ink');
 
+  console.log('\n[关卡选择 / 修炼]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.toast="";a.toastT=0;return true;})()');
+  await tapLogical(title.nav[0].cx, title.nav[0].cy);
+  check('进入关卡选择', await evaluate('__INK_LANES__.app.screen') === 'levels');
+  await shot('15-levels');
+  var levelsSize = pngSize(shots['15-levels']);
+  check('关卡页截图非空', levelsSize.bytes > 15000, levelsSize);
+  await tapLogical(await evaluate('InkLanes.Scene.levelsLayout().back.cx'), 32);
+  check('返回主界面', await evaluate('__INK_LANES__.app.screen') === 'title');
+  await tapLogical(title.nav[1].cx, title.nav[1].cy);
+  check('进入修炼页', await evaluate('__INK_LANES__.app.screen') === 'meta');
+  await shot('16-meta');
+  var metaLay = await evaluate('InkLanes.Scene.metaLayout()');
+  var coinsBefore = await evaluate('__INK_LANES__.app.meta.coins');
+  await tapLogical(metaLay.rows[0].buy.cx, metaLay.rows[0].buy.cy);
+  check('修炼购买成功', await evaluate('__INK_LANES__.app.meta.upgrades.atk') === 1 &&
+    await evaluate('__INK_LANES__.app.meta.coins') < coinsBefore);
+  await tapLogical(metaLay.back.cx, metaLay.back.cy);
+
   console.log('\n[开始 + 三路]');
   await tapLogical(title.start.cx, title.start.cy);
   check('进入战斗', await evaluate('__INK_LANES__.app.screen') === 'battle');
   await sleep(1400);
   check('自动开火', await evaluate('__INK_LANES__.app.battle.shots') > 3);
+  check('Web Audio 合成音效已触发', await evaluate('(function(){var a=__INK_LANES__.app;return a.audio.played>0 && a.audio.mode!=="silent";})()'),
+    await evaluate('__INK_LANES__.app.audio.stats()'));
   check('中路出怪', await evaluate('__INK_LANES__.app.battle.monsters.length') > 0);
   check('怪物都在中线 ±14', await evaluate('__INK_LANES__.app.battle.monsters.every(function(m){return Math.abs(m.x-240)<=14.5;})'));
   var heroX0 = await evaluate('__INK_LANES__.app.battle.hero.x');
@@ -338,6 +361,26 @@ function connect(url) {
   await evaluate('(function(){var a=__INK_LANES__.app;a.toast="";a.toastT=0;return true;})()');
   await shot('06-crit');
 
+  console.log('\n[Boss 后三选一奇遇]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.setLevel(5);a.startRun(1002);var b=a.battle;b.wave=4;b.debugAddWave();' +
+    'var boss=b.monsters.filter(function(m){return m.boss;})[0];b.killMonster(boss,true,"test");return true;})()');
+  await sleep(500);
+  check('奇遇面板出现', await evaluate('__INK_LANES__.app.battle.pendingPerk && __INK_LANES__.app.battle.pendingPerk.length===3'));
+  await shot('17-perk');
+  var pl = await evaluate('InkLanes.Scene.perkLayout()');
+  await tapLogical(pl.cards[0].rect.cx, pl.cards[0].rect.cy);
+  check('选择奇遇后继续', await evaluate('__INK_LANES__.app.battle.pendingPerk') === null &&
+    await evaluate('Object.keys(__INK_LANES__.app.battle.perks).length') === 1);
+
+  console.log('\n[开局双倍火力广告]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.ads.get("double").mockDelay=600;a.requestDoubleFire();return true;})()');
+  await sleep(80);
+  check('双倍火力广告遮罩', await evaluate('__INK_LANES__.app.adBusy') === true);
+  await shot('18-ad-double');
+  await sleep(1200);
+  check('看完广告后开局并生效', await evaluate('__INK_LANES__.app.screen==="battle" && __INK_LANES__.app.battle.adDoubleUntil>__INK_LANES__.app.battle.time'));
+  check('伤害倍率 = 2', await evaluate('__INK_LANES__.app.battle.stats().damageMul') === 2);
+
   console.log('\n[三皮肤同尺寸定格]');
   await setViewport(480, 854, 1);
   await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(424242);var b=a.battle;b.freeze=true;b.fireT=1e9;b.monsters.length=0;b.props.length=0;b.bullets.length=0;' +
@@ -373,14 +416,14 @@ function connect(url) {
   await waitFor('__INK_LANES__.app.screen==="result"', 3000, 'result');
   check('进入结算页', await evaluate('__INK_LANES__.app.screen') === 'result');
   await shot('11-result');
-  var rl = await evaluate('InkLanes.Scene.resultLayout()');
+  var rl = await evaluate('InkLanes.Scene.resultLayout(false)');
   await tapLogical(rl.revive.cx, rl.revive.cy);
   await sleep(120);
   check('广告遮罩出现（Mock 标注）', await evaluate('__INK_LANES__.app.adBusy') === true);
   await shot('12-ad-mock');
   await sleep(1400);
   check('看完 Mock 广告后复活', await evaluate('__INK_LANES__.app.battle.phase') === 'running');
-  check('复活清场 + 护盾', await evaluate('(function(){var b=__INK_LANES__.app.battle;return b.monsters.length===0 && b.shieldUntil>b.time;})()'));
+  check('复活清场 + 护盾', await evaluate('(function(){var b=__INK_LANES__.app.battle;return b.monsters.length===0 && b.shieldUntil>b.time;})()'), await evaluate('(function(){var b=__INK_LANES__.app.battle;return {monsters:b.monsters.length,shield:+(b.shieldUntil-b.time).toFixed(2),phase:b.phase};})()'));
 
   await evaluate('(function(){var b=__INK_LANES__.app.battle;b.shieldUntil=0;b.spawnMonster("bing",{x:240,y:811});return true;})()');
   await waitFor('__INK_LANES__.app.screen==="result"', 3000, 'result 2');
@@ -388,9 +431,32 @@ function connect(url) {
   await sleep(300);
   check('每局复活只有一次', await evaluate('__INK_LANES__.app.battle.reviveUsed') === true &&
     await evaluate('__INK_LANES__.app.battle.phase') === 'defeat');
-  await tapLogical(rl.restart.cx, rl.restart.cy);
+  await tapLogical(rl.retry.cx, rl.retry.cy);
   await sleep(300);
   check('再来一局重置', await evaluate('(function(){var b=__INK_LANES__.app.battle;return __INK_LANES__.app.screen==="battle"&&b.wave===1&&b.kills===0;})()'));
+
+  console.log('\n[通关结算 + 解锁]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.setLevel(1);a.startRun(1003);var b=a.battle;b.wave=4;b.time=72;b.kills=48;b.propsBroken=9;b.waveT=99;b.debugKillAll();b.updateScore();return true;})()');
+  await waitFor('__INK_LANES__.app.screen==="result"', 3000, 'victory');
+  check('第 1 关通关结算', await evaluate('__INK_LANES__.app.battle.phase') === 'victory' &&
+    await evaluate('__INK_LANES__.app.resultCoins') > 0);
+  check('通关解锁下一关', await evaluate('__INK_LANES__.app.meta.unlocked') >= 2);
+  await shot('19-victory');
+  var rlv = await evaluate('InkLanes.Scene.resultLayout(true)');
+  await tapLogical(rlv.next.cx, rlv.next.cy);
+  check('下一关按钮进入第 2 关', await evaluate('(function(){return __INK_LANES__.app.screen==="battle"&&__INK_LANES__.app.levelId===2;})()'));
+
+  console.log('\n[性能采样]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.setLevel(10);a.startRun(909090);var b=a.battle;' +
+    'for(var i=0;i<3;i++)b.applyBuff("fen");for(var j=0;j<4;j++)b.applyBuff("ji");for(var k=0;k<8;k++)b.applyBuff("bao");b.applyBuff("po");' +
+    'for(var n=0;n<12;n++)b.spawnMonster(["bing","yao","gui"][n%3],{x:120+(n%5)*62,y:180+Math.floor(n/5)*54,hp:800});' +
+    'for(var q=0;q<4;q++)a.effects.burst(120+q*80,300+q*60,["#a5352c","#b98a2e","#e2b34a","#9fe8d8"][q],40,180);' +
+    'a.effects.text(240,300,"性能采样","#ffe3a0",20,1.1);return true;})()');
+  await sleep(2200);
+  var perf = await evaluate('__INK_LANES__.app.perfSummary()');
+  fs.writeFileSync(path.join(SHOTS, 'perf.json'), JSON.stringify(perf, null, 2));
+  check('性能采样包含对象池与帧数据', !!perf && perf.frames > 0 && !!perf.pools && perf.samples.length > 0,
+    perf && { frames: perf.frames, avg: perf.avgMs, pools: perf.pools });
 
   console.log('\n[窄屏 360×640]');
   await setViewport(360, 640, 2);
@@ -428,7 +494,8 @@ function connect(url) {
   console.log('\n[汇总]');
   check('整个流程无 JS 异常', pageErrors.length === 0, pageErrors.slice(0, 5));
   var canon = ['01-title', '02-battle-ink', '03-battle-taoist', '04-battle-shadow',
-    '05-prop-break', '06-crit', '10-debug-panel', '11-result', '12-ad-mock', '13-phone-360x640'];
+    '05-prop-break', '06-crit', '10-debug-panel', '11-result', '12-ad-mock', '13-phone-360x640',
+    '15-levels', '16-meta', '17-perk', '18-ad-double', '19-victory'];
   canon.forEach(function (name) {
     var file = shots[name];
     check('截图存在且非空：' + name, !!file && fs.existsSync(file) && fs.statSync(file).size > 8000,

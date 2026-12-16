@@ -1,0 +1,278 @@
+{
+  "frames": 1315,
+  "avgMs": 16.85,
+  "p95Ms": 16.8,
+  "maxMs": 50,
+  "longFrames": 20,
+  "samples": [
+    {
+      "t": 1.1,
+      "avg": 21.08,
+      "p95": 16.8,
+      "max": 200,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.4
+    },
+    {
+      "t": 2.1,
+      "avg": 21.78,
+      "p95": 33.3,
+      "max": 233.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.3
+    },
+    {
+      "t": 3.1,
+      "avg": 20.59,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.7
+    },
+    {
+      "t": 4.2,
+      "avg": 20.37,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 2,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 2.3
+    },
+    {
+      "t": 5.2,
+      "avg": 17.87,
+      "p95": 16.8,
+      "max": 133.3,
+      "count": 3,
+      "particles": 11,
+      "texts": 0,
+      "heapMB": 1.6
+    },
+    {
+      "t": 6.2,
+      "avg": 17.31,
+      "p95": 16.8,
+      "max": 133.3,
+      "count": 4,
+      "particles": 3,
+      "texts": 0,
+      "heapMB": 2.2
+    },
+    {
+      "t": 7.2,
+      "avg": 17.5,
+      "p95": 16.8,
+      "max": 166.6,
+      "count": 4,
+      "particles": 10,
+      "texts": 0,
+      "heapMB": 1.7
+    },
+    {
+      "t": 8.2,
+      "avg": 17.5,
+      "p95": 16.8,
+      "max": 166.6,
+      "count": 6,
+      "particles": 27,
+      "texts": 1,
+      "heapMB": 1.7
+    },
+    {
+      "t": 9.2,
+      "avg": 18.33,
+      "p95": 16.8,
+      "max": 166.7,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.9
+    },
+    {
+      "t": 10.2,
+      "avg": 19.35,
+      "p95": 16.8,
+      "max": 200,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2
+    },
+    {
+      "t": 11.2,
+      "avg": 19.07,
+      "p95": 16.8,
+      "max": 200,
+      "count": 9,
+      "particles": 20,
+      "texts": 1,
+      "heapMB": 2.1
+    },
+    {
+      "t": 12.3,
+      "avg": 20.55,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 0,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.6
+    },
+    {
+      "t": 13.3,
+      "avg": 18.7,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 2,
+      "particles": 31,
+      "texts": 1,
+      "heapMB": 2.6
+    },
+    {
+      "t": 14.3,
+      "avg": 18.15,
+      "p95": 16.8,
+      "max": 233.3,
+      "count": 2,
+      "particles": 1,
+      "texts": 1,
+      "heapMB": 2.2
+    },
+    {
+      "t": 15.4,
+      "avg": 16.76,
+      "p95": 16.8,
+      "max": 33.3,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2
+    },
+    {
+      "t": 16.4,
+      "avg": 16.85,
+      "p95": 16.8,
+      "max": 33.4,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 1.9
+    },
+    {
+      "t": 17.4,
+      "avg": 17.04,
+      "p95": 16.8,
+      "max": 50,
+      "count": 1,
+      "particles": 24,
+      "texts": 0,
+      "heapMB": 2.3
+    },
+    {
+      "t": 18.4,
+      "avg": 17.22,
+      "p95": 16.8,
+      "max": 50,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2
+    },
+    {
+      "t": 19.4,
+      "avg": 17.13,
+      "p95": 16.8,
+      "max": 50,
+      "count": 9,
+      "particles": 0,
+      "texts": 1,
+      "heapMB": 2.5
+    },
+    {
+      "t": 20.4,
+      "avg": 16.94,
+      "p95": 16.8,
+      "max": 50,
+      "count": 1,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 2.2
+    },
+    {
+      "t": 21.5,
+      "avg": 16.85,
+      "p95": 16.8,
+      "max": 50,
+      "count": 12,
+      "particles": 160,
+      "texts": 1,
+      "heapMB": 2.7
+    },
+    {
+      "t": 22.5,
+      "avg": 16.85,
+      "p95": 16.8,
+      "max": 50,
+      "count": 23,
+      "particles": 248,
+      "texts": 24,
+      "heapMB": 2.6
+    },
+    {
+      "t": 23.5,
+      "avg": 16.85,
+      "p95": 16.8,
+      "max": 50,
+      "count": 26,
+      "particles": 214,
+      "texts": 23,
+      "heapMB": 2.5
+    }
+  ],
+  "maxHeapDeltaMB": -0.63,
+  "objects": {
+    "monsters": 13,
+    "bullets": 13,
+    "props": 0,
+    "particles": 191,
+    "texts": 16,
+    "rings": 8
+  },
+  "pools": {
+    "bullets": {
+      "active": 13,
+      "free": 3,
+      "created": 16,
+      "reused": 40,
+      "peak": 16
+    },
+    "monsters": {
+      "active": 13,
+      "free": 0,
+      "created": 13,
+      "reused": 1,
+      "peak": 13
+    },
+    "particles": {
+      "active": 191,
+      "free": 69,
+      "created": 260,
+      "reused": 1021,
+      "peak": 260
+    },
+    "texts": {
+      "active": 16,
+      "free": 14,
+      "created": 30,
+      "reused": 42,
+      "peak": 30
+    }
+  }
+}

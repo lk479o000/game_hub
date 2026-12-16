@@ -1,40 +1,25 @@
 /**
- * App：屏幕状态机（题名 → 战斗 → 结算）、输入、皮肤切换、广告复活、调试面板、主循环。
- * 战斗数值全部在 core/battle.js；这里只做编排，切皮肤不改动任何战斗字段。
+ * App：主界面 / 关卡 / 修炼 / 战斗 / 奇遇 / 结算 状态机，输入、广告、音频、性能采样。
+ * 战斗数值全部在 core/；这里只编排。切皮肤不改动任何战斗字段。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
-      require('./core/battle.js'),
-      require('./core/ads.js'),
-      require('./core/shapes.js'),
-      require('./core/config.js'),
-      require('./render/skins/index.js'),
-      require('./render/effects.js'),
-      require('./render/scene.js'),
-      require('./render/hud.js'),
-      require('./render/debug.js')
+      require('./core/battle.js'), require('./core/ads.js'), require('./core/shapes.js'),
+      require('./core/config.js'), require('./core/levels.js'), require('./core/meta.js'),
+      require('./render/skins/index.js'), require('./render/effects.js'), require('./render/scene.js'),
+      require('./render/hud.js'), require('./render/debug.js'), require('./audio.js')
     );
   } else {
     root.InkLanes = root.InkLanes || {};
     root.InkLanes.App = factory(
-      root.InkLanes.Battle,
-      root.InkLanes.Ads,
-      root.InkLanes.Shapes,
-      root.InkLanes.Config,
-      root.InkLanes.SkinList,
-      root.InkLanes.Effects,
-      root.InkLanes.Scene,
-      root.InkLanes.Hud,
-      root.InkLanes.DebugPanel
+      root.InkLanes.Battle, root.InkLanes.Ads, root.InkLanes.Shapes, root.InkLanes.Config,
+      root.InkLanes.Levels, root.InkLanes.Meta, root.InkLanes.SkinList, root.InkLanes.Effects,
+      root.InkLanes.Scene, root.InkLanes.Hud, root.InkLanes.DebugPanel, root.InkLanes.Audio
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Battle, Ads, Shapes, Config, SkinList, Effects, Scene, Hud, DebugPanel) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Battle, Ads, Shapes, Config, Levels, Meta, SkinList, Effects, Scene, Hud, DebugPanel, AudioEngine) {
   'use strict';
-
-  var STORAGE_KEY = 'ink-lanes.skin';
-
-  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
   function App(platform, options) {
     options = options || {};
@@ -52,32 +37,47 @@
     this.toast = '';
     this.toastT = 0;
     this.adBusy = false;
+    this.adSlot = 'revive';
     this.skinSwitches = 0;
-    this.debug = { open: false, showHit: false, slow: false };
-    this.acc2 = 0;
+    this.debug = { open: false, showHit: false, slow: false, audio: true };
+    this.hitstop = 0;
+    this.breakFlash = 0;
+    this.runRewarded = false;
+    this.resultCoins = 0;
 
-    var saved = platform.storage.get(STORAGE_KEY);
+    var loaded = Meta.load(platform.storage);
+    this.meta = loaded.state;
+    this.metaMigrated = loaded.migrated;
+    this.levelId = Math.max(1, Math.min(Levels.count(), this.meta.unlocked || 1));
+    this.level = Levels.get(this.levelId);
+
     this.skin = this.skins[0];
     for (var i = 0; i < this.skins.length; i++) {
-      if (this.skins[i].id === saved) this.skin = this.skins[i];
+      if (this.skins[i].id === this.meta.skin) this.skin = this.skins[i];
     }
 
-    this.ads = new Ads(platform, {
-      adUnitId: options.adUnitId === undefined ? Config.ADS.adUnitId : options.adUnitId,
+    this.ads = new Ads.AdManager(platform, {
+      adUnits: options.adUnits,
       mockDelay: options.mockDelay === undefined ? Config.ADS.mockDelay : options.mockDelay
     });
 
     this.effects = new Effects();
     this.effects.setSkin(this.skin);
+    this.audio = new AudioEngine(platform, { enabled: options.audio !== false });
     this.runSeed = options.seed === undefined ? 20261216 : options.seed;
-    this.battle = new Battle({ seed: this.runSeed });
+    this.battle = new Battle({ seed: this.runSeed, level: this.level, metaBonus: Meta.bonus(this.meta) });
     this.battle.setHeroTarget(this.battle.hero.x);
     this.resize(this.cssW, this.cssH);
 
+    this.perf = {
+      start: this.last, frames: 0, frameMs: [], longFrames: 0,
+      samples: [], heapSamples: [], maxHeapDelta: 0, lastSample: 0, lastHeap: null
+    };
     this.bgCache = null;
     this.loop = this.loop.bind(this);
     this.onPointer = this.onPointer.bind(this);
     this.onKey = this.onKey.bind(this);
+    this.saveMeta();
   }
 
   App.prototype.start = function () {
@@ -86,6 +86,11 @@
     this.platform.onKey(this.onKey);
     this.platform.onResize(function (w, h) { self.resize(w, h); });
     this.platform.requestFrame(this.loop);
+  };
+
+  App.prototype.saveMeta = function () {
+    Meta.save(this.platform.storage, this.meta);
+    try { this.platform.storage.set(Meta.LEGACY_SKIN_KEY, this.skin.id); } catch (e) { /* ignore */ }
   };
 
   App.prototype.resize = function (w, h) {
@@ -123,10 +128,11 @@
   App.prototype.setSkin = function (skin) {
     if (!skin) return;
     this.skin = skin;
+    this.meta.skin = skin.id;
     this.bgCache = null;
     this.effects.setSkin(skin);
-    this.platform.storage.set(STORAGE_KEY, skin.id);
     this.skinSwitches++;
+    this.saveMeta();
     this.toast = '皮肤 · ' + skin.name;
     this.toastT = 1.8;
   };
@@ -135,19 +141,36 @@
     this.setSkin(SkinList.next(this.skin.id));
   };
 
-  App.prototype.startRun = function (seed) {
+  App.prototype.startRun = function (seed, opts) {
+    if (seed && typeof seed === 'object') {
+      opts = seed;
+      seed = opts.seed;
+    }
+    opts = opts || {};
+    this.level = Levels.get(this.levelId);
     this.runSeed = seed === undefined ? (Date.now() % 1000000000) : seed;
-    this.battle = new Battle({ seed: this.runSeed });
+    this.battle = new Battle({
+      seed: this.runSeed,
+      level: this.level,
+      metaBonus: Meta.bonus(this.meta),
+      autoPerk: false
+    });
     this.battle.setHeroTarget(this.battle.hero.x);
+    if (opts.doubleFire) this.battle.grantDoubleFire(Config.BATTLE.adDoubleSeconds);
     this.effects.reset();
     this.screen = 'battle';
     this.drag = null;
     this.acc = 0;
+    this.hitstop = 0;
+    this.breakFlash = 0;
+    this.runRewarded = false;
+    this.resultCoins = 0;
     this.toast = '';
     this.toastT = 0;
     this.debug.open = false;
     this.debug.slow = false;
     this.debug.showHit = false;
+    this.audio.unlock();
   };
 
   App.prototype.showToast = function (text, seconds) {
@@ -155,22 +178,69 @@
     this.toastT = seconds === undefined ? 2 : seconds;
   };
 
-  App.prototype.requestRevive = function () {
+  App.prototype.showAd = function (placement) {
     var self = this;
-    if (this.adBusy || !this.battle || this.battle.reviveUsed) return;
+    if (this.adBusy) return;
+    var slot = this.ads.get(placement);
+    if (!slot) return;
     this.adBusy = true;
-    this.ads.show().then(function (res) {
+    this.adSlot = placement;
+    this.audio.unlock();
+    slot.show().then(function (res) {
       self.adBusy = false;
-      if (res.ok && self.battle.revive()) {
-        self.screen = 'battle';
-        self.showToast('复活成功 · 4 秒护盾', 2.4);
-      } else {
-        self.showToast(res.ok ? '复活失败' : '广告未看完，未复活', 2.2);
+      if (!res.ok) {
+        self.showToast(res.label || '广告未看完', 2.2);
+        return;
+      }
+      if (placement === 'double') {
+        self.startRun({ doubleFire: true });
+        self.showToast('开局双倍火力 · 60 秒', 2.4);
+      } else if (placement === 'revive') {
+        if (self.battle.revive()) {
+          self.screen = 'battle';
+          self.runRewarded = true;
+          self.showToast('复活成功 · 4 秒护盾', 2.4);
+        } else {
+          self.showToast('复活失败', 2.2);
+        }
       }
     }).catch(function () {
       self.adBusy = false;
-      self.showToast('广告异常，未复活', 2.2);
+      self.showToast('广告异常', 2.2);
     });
+  };
+
+  App.prototype.requestRevive = function () { this.showAd('revive'); };
+  App.prototype.requestDoubleFire = function () { this.showAd('double'); };
+
+  App.prototype.finishRun = function () {
+    if (this.screen === 'result') return;
+    var victory = this.battle.phase === 'victory';
+    if (!this.runRewarded) {
+      this.resultCoins = Meta.rewardFor(this.battle, victory, this.level);
+      this.battle.coinsEarned = this.resultCoins;
+      Meta.recordResult(this.meta, {
+        victory: victory, levelId: this.level.id, coins: this.resultCoins, score: this.battle.score
+      });
+      this.saveMeta();
+      this.runRewarded = true;
+    }
+    this.screen = 'result';
+    this.audio.play(victory ? 'perk' : 'coin');
+    if (victory) this.platform.vibrate();
+  };
+
+  App.prototype.buyUpgrade = function (id) {
+    var res = Meta.buy(this.meta, id);
+    if (res.ok) {
+      this.saveMeta();
+      this.audio.play('coin');
+      this.showToast('修炼成功 · Lv.' + res.level, 1.8);
+    } else if (res.reason === 'coins') {
+      this.showToast('铜钱不足（需要 ' + res.cost + '）', 1.8);
+    } else if (res.reason === 'max') {
+      this.showToast('已经满级', 1.6);
+    }
   };
 
   App.prototype.debugAction = function (id) {
@@ -183,12 +253,19 @@
     else if (id === 'left') b.debugSpawnProp('left');
     else if (id === 'right') b.debugSpawnProp('right');
     else if (id === 'clear') b.debugKillAll();
+    else if (id === 'audio') {
+      this.debug.audio = !this.debug.audio;
+      this.audio.enabled = this.debug.audio;
+      if (!this.audio.enabled) this.showToast('音效已关闭', 1.4);
+      else { this.audio.unlock(); this.audio.play('perk'); this.showToast('音效已开启', 1.4); }
+    }
   };
 
   App.prototype.onPointer = function (p) {
     var pt = this.toLogical(p.x, p.y);
     var x = pt.x;
     var y = pt.y;
+    this.audio.unlock();
     if (this.adBusy) return;
 
     if (p.type === 'down') {
@@ -200,50 +277,97 @@
             return;
           }
         }
-        if (this.hit(tl.start, x, y, 0)) this.startRun();
+        if (this.hit(tl.start, x, y, 0)) { this.startRun(); return; }
+        if (this.hit(tl.adDouble, x, y, 0)) { this.requestDoubleFire(); return; }
+        if (this.hit(tl.nav[0], x, y, 0)) { this.screen = 'levels'; return; }
+        if (this.hit(tl.nav[1], x, y, 0)) { this.screen = 'meta'; return; }
+        if (this.hit(tl.nav[2], x, y, 0)) { this.switchSkin(); return; }
+        return;
+      }
+      if (this.screen === 'levels') {
+        var ll = Scene.levelsLayout();
+        if (this.hit(ll.back, x, y, 4)) { this.screen = 'title'; return; }
+        for (var j = 0; j < ll.cards.length; j++) {
+          if (this.hit(ll.cards[j].rect, x, y, 2)) {
+            if (ll.cards[j].id <= (this.meta.unlocked || 1)) {
+              this.levelId = ll.cards[j].id;
+              this.level = Levels.get(this.levelId);
+              this.startRun();
+            } else {
+              this.showToast('先通关上一关', 1.5);
+            }
+            return;
+          }
+        }
+        return;
+      }
+      if (this.screen === 'meta') {
+        var ml = Scene.metaLayout();
+        if (this.hit(ml.back, x, y, 4)) { this.screen = 'title'; return; }
+        for (var k = 0; k < ml.rows.length; k++) {
+          if (this.hit(ml.rows[k].buy, x, y, 2)) {
+            this.buyUpgrade(Meta.UPGRADES[ml.rows[k].index].id);
+            return;
+          }
+        }
         return;
       }
       if (this.screen === 'battle') {
+        if (this.battle.pendingPerk) {
+          var pl = Scene.perkLayout();
+          for (var q = 0; q < pl.cards.length && q < this.battle.pendingPerk.length; q++) {
+            if (this.hit(pl.cards[q].rect, x, y, 0)) {
+              var id = this.battle.pendingPerk[q].id;
+              if (this.battle.choosePerk(id)) this.audio.play('perk');
+              return;
+            }
+          }
+          return;
+        }
         var lay = Hud.layout();
         var dlay = DebugPanel.layout(this.debug.open);
         if (this.debug.open) {
-          if (this.hit(dlay.close, x, y, 6)) {
-            this.debug.open = false;
-            return;
-          }
-          for (var k = 0; k < dlay.items.length; k++) {
-            if (this.hit(dlay.items[k].rect, x, y, 2)) {
-              this.debugAction(dlay.items[k].id);
+          if (this.hit(dlay.close, x, y, 6)) { this.debug.open = false; return; }
+          for (var d = 0; d < dlay.items.length; d++) {
+            if (this.hit(dlay.items[d].rect, x, y, 2)) {
+              this.debugAction(dlay.items[d].id);
               return;
             }
           }
           if (dlay.panel && x >= dlay.panel.x && x <= dlay.panel.x + dlay.panel.w &&
             y >= dlay.panel.y && y <= dlay.panel.y + dlay.panel.h) return;
         }
-        if (this.hit(lay.skinButton, x, y, 4)) {
-          this.switchSkin();
-          return;
-        }
-        if (this.hit(lay.debugButton, x, y, 4)) {
-          this.debug.open = !this.debug.open;
-          return;
-        }
-        this.drag = { offset: this.battle.hero.x - x };
-        this.battle.setHeroTarget(x + this.drag.offset);
+        if (this.hit(lay.skinButton, x, y, 4)) { this.switchSkin(); return; }
+        if (this.hit(lay.debugButton, x, y, 4)) { this.debug.open = !this.debug.open; return; }
+        this.drag = { active: true };
+        this.battle.dragHeroTo(x);
         return;
       }
       if (this.screen === 'result') {
-        var rl = Scene.resultLayout();
-        if (this.hit(rl.revive, x, y, 0) && !this.battle.reviveUsed) this.requestRevive();
-        else if (this.hit(rl.restart, x, y, 0)) this.startRun();
-        else if (this.hit(rl.skin, x, y, 2)) this.switchSkin();
+        var rl = Scene.resultLayout(this.battle.phase === 'victory');
+        if (this.battle.phase === 'victory') {
+          if (this.hit(rl.next, x, y, 0)) {
+            if (this.levelId < Levels.count()) this.levelId++;
+            this.level = Levels.get(this.levelId);
+            this.startRun();
+            return;
+          }
+        } else if (this.hit(rl.revive, x, y, 0) && !this.battle.reviveUsed) {
+          this.requestRevive();
+          return;
+        }
+        if (this.hit(rl.retry, x, y, 0)) { this.startRun(); return; }
+        if (this.hit(rl.home, x, y, 0)) { this.screen = 'title'; return; }
         return;
       }
     }
     if (p.type === 'move' && this.drag && this.screen === 'battle') {
-      this.battle.setHeroTarget(x + this.drag.offset);
+      this.battle.dragHeroTo(x);
     }
-    if (p.type === 'up') this.drag = null;
+    if (p.type === 'up') {
+      this.drag = null;
+      if (this.screen === 'battle') this.battle.setHeroTarget(this.battle.hero.targetX);
+    }
   };
 
   App.prototype.onKey = function (e) {
@@ -254,6 +378,8 @@
     else if (e.type === 'down' && (e.key === 'Enter' || e.key === ' ')) {
       if (this.screen === 'title') this.startRun();
       else if (this.screen === 'result') this.startRun();
+    } else if (e.type === 'down' && e.key === 'Escape') {
+      if (this.screen === 'levels' || this.screen === 'meta') this.screen = 'title';
     }
   };
 
@@ -263,31 +389,56 @@
       this.toastT -= dt;
       if (this.toastT <= 0) this.toast = '';
     }
-    if (this.screen === 'battle') {
-      if (this.keys.left) this.battle.moveHeroBy(-Shapes.W * dt);
-      if (this.keys.right) this.battle.moveHeroBy(Shapes.W * dt);
-      var scale = this.debug.slow ? 0.35 : 1;
-      this.acc += dt * scale;
-      var step = 1 / 60;
-      var guard = 0;
-      while (this.acc >= step && guard < 6) {
-        this.acc -= step;
-        guard++;
-        this.battle.update(step);
-        var events = this.battle.drainEvents();
-        for (var i = 0; i < events.length; i++) this.effects.handleEvent(events[i], this.battle);
-        if (this.battle.phase !== 'running') {
-          this.screen = 'result';
-          break;
+    this.breakFlash = Math.max(0, this.breakFlash - dt * 5);
+    if (this.screen !== 'battle') {
+      if (this.screen === 'result') this.effects.update(dt);
+      return;
+    }
+    if (this.adBusy) return;
+    if (this.battle.pendingPerk) {
+      this.effects.update(dt * 0.2);
+      return;
+    }
+    if (this.keys.left) this.battle.moveHeroBy(-Shapes.W * dt);
+    if (this.keys.right) this.battle.moveHeroBy(Shapes.W * dt);
+
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      this.effects.update(dt * 0.12);
+      return;
+    }
+
+    var scale = this.debug.slow ? 0.35 : 1;
+    this.acc += dt * scale;
+    var step = 1 / 60;
+    var guard = 0;
+    while (this.acc >= step && guard < 6) {
+      this.acc -= step;
+      guard++;
+      this.battle.update(step);
+      var events = this.battle.drainEvents();
+      for (var i = 0; i < events.length; i++) {
+        var ev = events[i];
+        this.effects.handleEvent(ev, this.battle);
+        this.audio.playEvent(ev);
+        if (ev.type === 'break') {
+          this.hitstop = Math.max(this.hitstop, ev.hitstop || 0.07);
+          this.breakFlash = Math.max(this.breakFlash, 0.18);
+          this.platform.vibrate();
+        } else if (ev.type === 'kill' && ev.boss) {
+          this.platform.vibrate();
+        } else if (ev.type === 'hit' && ev.crit) {
+          this.breakFlash = Math.max(this.breakFlash, 0.05);
         }
       }
-      this.effects.update(dt);
-    } else if (this.screen === 'result') {
-      this.effects.update(dt);
+      if (this.battle.phase !== 'running') {
+        this.finishRun();
+        break;
+      }
     }
+    this.effects.update(dt);
   };
 
-  /** 背景是静态的：按皮肤缓存到离屏画布，避免每帧重画砖石/纸纹/幕布 */
   App.prototype.ensureBackground = function () {
     var margin = 140;
     var cacheScale = 2;
@@ -322,8 +473,14 @@
     if (this.screen === 'title') {
       Scene.drawTitle(ctx, {
         skin: this.skin, skins: this.skins, view: view, time: this.time,
-        adLabel: this.ads.describe(), input: this, skipBackground: true
+        adLabel: this.ads.short(), skipBackground: true,
+        coins: this.meta.coins, unlocked: this.meta.unlocked,
+        levelId: this.level.id, levelName: this.level.name
       });
+    } else if (this.screen === 'levels') {
+      Scene.drawLevels(ctx, { skin: this.skin, meta: this.meta });
+    } else if (this.screen === 'meta') {
+      Scene.drawMeta(ctx, { skin: this.skin, meta: this.meta, upgrades: Meta.UPGRADES });
     } else {
       var shake = this.battle.shake;
       ctx.save();
@@ -331,42 +488,119 @@
         ctx.translate(Math.sin(this.time * 90) * shake * 0.5, Math.cos(this.time * 77) * shake * 0.35);
       }
       Scene.drawWorld(ctx, {
-        skin: this.skin,
-        battle: this.battle,
-        effects: this.effects,
-        view: view,
-        time: this.time,
-        showHit: this.debug.showHit,
-        skipBackground: true
+        skin: this.skin, battle: this.battle, effects: this.effects, view: view,
+        time: this.time, showHit: this.debug.showHit, skipBackground: true
       });
       ctx.restore();
 
       Hud.draw(ctx, this.battle, this.skin, {
-        time: this.time,
-        debugOpen: this.debug.open
+        time: this.time, debugOpen: this.debug.open, level: this.level
       });
       DebugPanel.draw(ctx, this.debug, this.battle, this.skin, this.debug.open);
+      if (this.battle.pendingPerk) {
+        Scene.drawPerk(ctx, { skin: this.skin, battle: this.battle, options: this.battle.pendingPerk });
+      }
       if (this.screen === 'result') {
         Scene.drawResult(ctx, {
-          battle: this.battle, skin: this.skin, adLabel: this.ads.describe()
+          battle: this.battle, skin: this.skin, level: this.level,
+          coins: this.resultCoins, adLabel: this.ads.short()
         });
       }
     }
+    if (this.breakFlash > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.32, this.breakFlash * 1.6);
+      ctx.fillStyle = '#fff6e0';
+      ctx.fillRect(view.x0, view.y0, view.w, view.h);
+      ctx.restore();
+    }
     if (this.adBusy) {
-      Scene.drawAdOverlay(ctx, { time: this.time, adUnitId: this.ads.adUnitId });
+      var slot = this.ads.get(this.adSlot);
+      Scene.drawAdOverlay(ctx, {
+        time: this.time,
+        adUnitId: slot ? slot.adUnitId : 'adunit-placeholder',
+        placementLabel: Config.ADS.placements[this.adSlot] ? Config.ADS.placements[this.adSlot].label : this.adSlot
+      });
     }
     if (this.toast) Scene.drawToast(ctx, this.toast, 1 - this.toastT / 2, this.skin);
 
     ctx.restore();
   };
 
+  App.prototype.recordFrame = function (dt) {
+    var p = this.perf;
+    var ms = dt * 1000;
+    p.frames++;
+    p.frameMs.push(ms);
+    if (p.frameMs.length > 180) p.frameMs.shift();
+    if (ms > 20) p.longFrames++;
+    if (this.time - p.lastSample >= 1) {
+      p.lastSample = this.time;
+      var arr = p.frameMs.slice().sort(function (a, b) { return a - b; });
+      var sum = 0;
+      for (var i = 0; i < arr.length; i++) sum += arr[i];
+      var p95 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))] || 0;
+      var heap = 0;
+      try {
+        if (typeof performance !== 'undefined' && performance.memory) heap = performance.memory.usedJSHeapSize;
+      } catch (e) { /* ignore */ }
+      if (heap && p.lastHeap) {
+        var delta = heap - p.lastHeap;
+        if (Math.abs(delta) > Math.abs(p.maxHeapDelta)) p.maxHeapDelta = delta;
+      }
+      if (heap) p.lastHeap = heap;
+      p.samples.push({
+        t: +this.time.toFixed(1),
+        avg: +(sum / Math.max(1, arr.length)).toFixed(2),
+        p95: +p95.toFixed(2),
+        max: +arr[arr.length - 1].toFixed(2),
+        count: this.battle.monsters.length + this.battle.bullets.length + this.battle.props.length,
+        particles: this.effects.particles.length,
+        texts: this.effects.texts.length,
+        heapMB: heap ? +(heap / 1048576).toFixed(1) : 0
+      });
+      if (p.samples.length > 120) p.samples.shift();
+    }
+  };
+
   App.prototype.loop = function (now) {
     var dt = (now - this.last) / 1000;
     this.last = now;
     if (!(dt > 0) || dt > 0.25) dt = 1 / 60;
+    this.recordFrame(dt);
     this.update(dt);
     this.render();
     this.platform.requestFrame(this.loop);
+  };
+
+  App.prototype.perfSummary = function () {
+    var p = this.perf;
+    var arr = p.frameMs.slice().sort(function (a, b) { return a - b; });
+    var sum = 0;
+    for (var i = 0; i < arr.length; i++) sum += arr[i];
+    return {
+      frames: p.frames,
+      avgMs: +(sum / Math.max(1, arr.length)).toFixed(2),
+      p95Ms: +(arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))] || 0).toFixed(2),
+      maxMs: +(arr[arr.length - 1] || 0).toFixed(2),
+      longFrames: p.longFrames,
+      samples: p.samples.slice(),
+      maxHeapDeltaMB: +(p.maxHeapDelta / 1048576).toFixed(2),
+      objects: {
+        monsters: this.battle.monsters.length,
+        bullets: this.battle.bullets.length,
+        props: this.battle.props.length,
+        particles: this.effects.particles.length,
+        texts: this.effects.texts.length,
+        rings: this.effects.rings.length
+      },
+      pools: {
+        bullets: this.battle.bulletPool.stats(),
+        monsters: this.battle.monsterPool.stats(),
+        particles: this.effects.particlePool.stats(),
+        texts: this.effects.textPool.stats()
+      }
+    };
   };
 
   App.prototype.snapshot = function () {
@@ -375,9 +609,16 @@
     snap.skin = this.skin.id;
     snap.skinName = this.skin.name;
     snap.skinSwitches = this.skinSwitches;
-    snap.adMode = this.ads.mode;
-    snap.adLabel = this.ads.describe();
-    snap.adReason = this.ads.reason;
+    snap.levelId = this.levelId;
+    snap.levelName = this.level.name;
+    snap.meta = {
+      coins: this.meta.coins, unlocked: this.meta.unlocked, highest: this.meta.highest,
+      upgrades: Object.assign({}, this.meta.upgrades), runs: this.meta.runs
+    };
+    snap.audio = this.audio.stats();
+    snap.adModes = this.ads.modes();
+    snap.adLabel = this.ads.describeAll();
+    snap.resultCoins = this.resultCoins;
     snap.view = { scale: +this.view.scale.toFixed(4), ox: +this.view.ox.toFixed(2), oy: +this.view.oy.toFixed(2) };
     return snap;
   };
@@ -390,6 +631,12 @@
       }
     }
     return false;
+  };
+
+  App.prototype.setLevel = function (id) {
+    this.levelId = Math.max(1, Math.min(Levels.count(), Number(id) || 1));
+    this.level = Levels.get(this.levelId);
+    return this.level;
   };
 
   return App;

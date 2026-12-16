@@ -542,7 +542,7 @@
       Draw.halo(ctx, box, tier === 'thunder' ? C.gold : (tier === 'sword' ? '#b07a46' : '#d8bd58'), 0.24);
       ctx.save();
       ctx.translate(box.x, box.y);
-      ctx.rotate(Math.sin(t * 14 + b.phase) * 0.08);
+      ctx.rotate(Math.sin(t * 14 + b.phase) * 0.05);
       if (tier === 'talisman') {
         ctx.fillStyle = '#e8c85c';
         ctx.fillRect(-4.5, -8, 9, 16);
@@ -558,17 +558,17 @@
       } else if (tier === 'sword') {
         ctx.fillStyle = '#c79a63';
         ctx.beginPath();
-        ctx.moveTo(0, -10);
+        ctx.moveTo(0, -9.5);
         ctx.lineTo(3, -4);
-        ctx.lineTo(2, 6);
-        ctx.lineTo(-2, 6);
+        ctx.lineTo(2, 5.5);
+        ctx.lineTo(-2, 5.5);
         ctx.lineTo(-3, -4);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = C.red;
-        ctx.fillRect(-1.5, 6, 3, 4);
+        ctx.fillRect(-1.5, 5.5, 3, 3.5);
         ctx.fillStyle = '#5d3a22';
-        ctx.fillRect(-3.5, 4, 7, 2);
+        ctx.fillRect(-3.5, 3.6, 7, 2);
       } else {
         var glow = 0.6 + 0.4 * Math.sin(t * 20 + b.phase);
         ctx.fillStyle = 'rgba(255,223,130,' + glow + ')';

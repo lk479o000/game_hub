@@ -23,9 +23,14 @@
     critMult: 2.2,
     critMax: 0.65,
     pierceMax: 4,
-    heroFollow: 14,
-    heroMaxSpeed: 980,
+    heroFollow: 30,
+    heroMaxSpeed: 1600,
+    dragMaxSpeed: 3200,
     waveDuration: 20,
+    levelWaveDuration: 16,
+    adDoubleSeconds: 60,
+    vanguardY: 260,
+    vanguardDelay: 0.9,
     bossEvery: 5,
     reviveShield: 4,
     runTimeCap: 1800
@@ -33,13 +38,13 @@
 
   var WAVE = {
     hpBase: 14,
-    hpGrowth: 1.34,
-    spawnBase: 2.10,
-    spawnDecay: 0.90,
-    spawnMin: 0.50,
-    speedBase: 20,
-    speedPerWave: 1.0,
-    speedMax: 36,
+    hpGrowth: 1.50,
+    spawnBase: 1.70,
+    spawnDecay: 0.88,
+    spawnMin: 0.40,
+    speedBase: 34,
+    speedPerWave: 1.5,
+    speedMax: 52,
     bossHpBase: 260,
     bossHpGrowth: 1.55,
     bossSpeed: 13,
@@ -62,19 +67,24 @@
       id: 'gui', glyph: '鬼', name: '墨鬼',
       hpMul: 1.5, speedMul: 0.76,
       weight: function (wave) { return wave < 3 ? 0 : (wave < 5 ? 18 : 28); }
+    },
+    {
+      id: 'elite', glyph: '煞', name: '墨煞', elite: true,
+      hpMul: 3.0, speedMul: 0.82,
+      weight: function (wave) { return wave < 6 ? 0 : (wave < 10 ? 6 : 10); }
     }
   ];
 
   var PROP = {
-    firstDelay: 2.6,
-    spawnEvery: 7.4,
-    spawnEveryMin: 5.0,
+    firstDelay: 2.4,
+    spawnEvery: 5.5,
+    spawnEveryMin: 4.2,
     spawnDecayPerWave: 0.16,
-    life: 12,
-    hpBase: 24,
-    hpPerWave: 6,
-    hpMax: 150,
-    maxActive: 3
+    life: 3.6,
+    hpBase: 26,
+    hpPerWave: 5,
+    hpMax: 170,
+    maxActive: 1
   };
 
   /**
@@ -95,7 +105,15 @@
   var ADS = {
     // 占位广告位：未配置真实 adUnitId 时走 Mock，并在界面上明确标注
     adUnitId: 'adunit-placeholder',
-    mockDelay: 1200,
+    adUnits: {
+      revive: 'adunit-placeholder-revive',
+      double: 'adunit-placeholder-double'
+    },
+    placements: {
+      revive: { label: '复活', reward: '清场 + 4 秒护盾' },
+      double: { label: '开局双倍火力', reward: '本局前 60 秒伤害 ×2' }
+    },
+    mockDelay: 1000,
     rewardText: '看广告复活（每局 1 次）'
   };
 

@@ -3,12 +3,12 @@
  * 只消费 Battle 抛出的事件，不反向改逻辑。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./draw.js'));
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./draw.js'), require('../core/pool.js'));
   else {
     root.InkLanes = root.InkLanes || {};
-    root.InkLanes.Effects = factory(root.InkLanes.Draw);
+    root.InkLanes.Effects = factory(root.InkLanes.Draw, root.InkLanes.Pool);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw, Pool) {
   'use strict';
 
   var MAX_PARTICLES = 260;
@@ -19,24 +19,53 @@
     this.particles = [];
     this.rings = [];
     this.texts = [];
+    this.particlePool = new Pool(function () { return {}; }, function (o) { o.life = 0; }, 300);
+    this.textPool = new Pool(function () { return {}; }, function (o) { o.life = 0; }, 40);
   }
 
   Effects.prototype.setSkin = function (skin) { this.skin = skin; };
 
   Effects.prototype.reset = function () {
     this.t = 0;
-    this.particles.length = 0;
+    while (this.particles.length) this.particlePool.release(this.particles.pop());
     this.rings.length = 0;
-    this.texts.length = 0;
+    while (this.texts.length) this.textPool.release(this.texts.pop());
   };
 
   Effects.prototype.style = function () {
     return (this.skin && this.skin.particle) || { ink: true, crit: '#b98a2e', break: '#a5352c', absorb: '#8a7a5c', kill: '#2b2722' };
   };
 
-  Effects.prototype.push = function (p) {
-    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+  Effects.prototype.push = function (data) {
+    if (this.particles.length >= MAX_PARTICLES) {
+      var old = this.particles.shift();
+      this.particlePool.release(old);
+    }
+    var p = this.particlePool.acquire();
+    for (var k in data) p[k] = data[k];
     this.particles.push(p);
+  };
+
+  Effects.prototype.removeParticle = function (i) {
+    var p = this.particles[i];
+    var last = this.particles.pop();
+    if (i < this.particles.length) this.particles[i] = last;
+    this.particlePool.release(p);
+  };
+
+  Effects.prototype.removeText = function (i) {
+    var t = this.texts[i];
+    var last = this.texts.pop();
+    if (i < this.texts.length) this.texts[i] = last;
+    this.textPool.release(t);
+  };
+
+  Effects.prototype.stats = function () {
+    return {
+      particles: this.particles.length, particlePool: this.particlePool.stats(),
+      texts: this.texts.length, textPool: this.textPool.stats(),
+      rings: this.rings.length
+    };
   };
 
   Effects.prototype.burst = function (x, y, color, count, power) {
@@ -69,10 +98,14 @@
   };
 
   Effects.prototype.text = function (x, y, str, color, size, pop) {
-    this.texts.push({
-      x: x, y: y, text: str, color: color, size: size || 18,
-      life: 0.8, maxLife: 0.8, pop: pop === undefined ? 1 : pop
-    });
+    if (this.texts.length >= 30) {
+      var old = this.texts.shift();
+      this.textPool.release(old);
+    }
+    var t = this.textPool.acquire();
+    t.x = x; t.y = y; t.text = str; t.color = color; t.size = size || 18;
+    t.life = 0.8; t.maxLife = 0.8; t.pop = pop === undefined ? 1 : pop;
+    this.texts.push(t);
   };
 
   Effects.prototype.handleEvent = function (ev, battle) {
@@ -122,6 +155,17 @@
     } else if (ev.type === 'revive') {
       this.ring(battle.hero.x, 760, '#ffe3a0', 140, 0.9);
       this.text(battle.hero.x, 720, '再守一阵', '#ffe3a0', 22, 1.25);
+    } else if (ev.type === 'explode') {
+      this.ring(ev.x, ev.y, st.crit, ev.radius || 58, 0.34);
+      this.burst(ev.x, ev.y, st.break, 12, 120);
+    } else if (ev.type === 'heal') {
+      this.ring(battle.hero.x, 760, '#9fe8d8', 90, 0.55);
+      this.text(battle.hero.x, 724, '回春 · 护盾', '#9fe8d8', 16, 1.15);
+    } else if (ev.type === 'doubleFire') {
+      this.ring(battle.hero.x, 760, '#ffd66e', 120, 0.7);
+      this.text(battle.hero.x, 714, '双倍火力', '#ffd66e', 22, 1.25);
+    } else if (ev.type === 'perk') {
+      this.ring(battle.hero.x, 760, '#ffe3a0', 100, 0.6);
     }
   };
 
@@ -140,7 +184,7 @@
         var dy = p.ty - p.y;
         var d = Math.sqrt(dx * dx + dy * dy);
         if (d < 9) {
-          this.particles.splice(i, 1);
+          this.removeParticle(i);
           continue;
         }
         var k = Math.min(1, dt * 6);
@@ -152,7 +196,7 @@
         p.y += p.vy * dt;
         p.rot += p.vr * dt;
       }
-      if (p.life <= 0) this.particles.splice(i, 1);
+      if (p.life <= 0) this.removeParticle(i);
     }
     for (i = this.rings.length - 1; i >= 0; i--) {
       var r = this.rings[i];
@@ -164,7 +208,7 @@
       var t = this.texts[i];
       t.life -= dt;
       t.y -= dt * 34;
-      if (t.life <= 0) this.texts.splice(i, 1);
+      if (t.life <= 0) this.removeText(i);
     }
   };
 

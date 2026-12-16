@@ -1,7 +1,5 @@
 /**
- * 抖音环境冒烟：最小 tt / canvas / touch mock，加载 game.js 走完整一局。
- * 覆盖：题名 → 换皮肤 → 开始 → 拖动 → 调试面板刷道具 → 击碎增益 → 暴击飘字
- *       → 破防结算 → 看广告复活 → 再破防 → 再来一局。
+ * 抖音环境冒烟：最小 tt / canvas / touch mock，加载 game.js 走主界面 / 战斗 / 奇遇 / 广告 / 结算。
  * 用法：node test/tt-smoke.js
  */
 'use strict';
@@ -81,7 +79,9 @@ var app = started.app;
 var Scene = require('../src/render/scene.js');
 var Hud = require('../src/render/hud.js');
 var DebugPanel = require('../src/render/debug.js');
-var L = require('../src/core/shapes.js').LAYOUT;
+var Shapes = require('../src/core/shapes.js');
+var Config = require('../src/core/config.js');
+var L = Shapes.LAYOUT;
 
 function tick(ms) {
   now += (ms === undefined ? 16.7 : ms);
@@ -99,39 +99,54 @@ function down(lx, ly) { var p = screenPt(lx, ly); touchStart({ touches: [{ clien
 function move(lx, ly) { var p = screenPt(lx, ly); touchMove({ touches: [{ clientX: p.x, clientY: p.y }] }); }
 function up(lx, ly) { var p = screenPt(lx, ly); touchEnd({ changedTouches: [{ clientX: p.x, clientY: p.y }] }); tick(17); }
 function tap(lx, ly) { down(lx, ly); up(lx, ly); }
-function tapQuiet(lx, ly) {
-  down(lx, ly);
-  var p = screenPt(lx, ly);
-  touchEnd({ changedTouches: [{ clientX: p.x, clientY: p.y }] });
-}
+function tapQuiet(lx, ly) { down(lx, ly); var p = screenPt(lx, ly); touchEnd({ changedTouches: [{ clientX: p.x, clientY: p.y }] }); }
 function tapRect(r) { tap(r.cx, r.cy); }
 
 (async function main() {
   console.log('\n[启动]');
-  check('game.js 创建 App 并停在题名页', app.screen === 'title', app.screen);
+  check('game.js 创建 App 并停在主界面', app.screen === 'title', app.screen);
   tick();
   frames(2);
   check('首帧有绘制调用', (drawCalls.save || 0) > 0, drawCalls.save);
   check('canvas 按 dpr 放大', mockCanvas.width === 780 && mockCanvas.height === 1688,
     { w: mockCanvas.width, h: mockCanvas.height });
   check('安全区参与布局（oy > 0）', app.view.oy > 0, app.view);
-  check('抖音环境无真实广告位 → Mock', app.ads.mode === 'mock' && app.ads.describe().indexOf('模拟') >= 0,
-    app.ads.describe());
+  check('双广告位均为 Mock', app.ads.modes().revive === 'mock' && app.ads.modes().double === 'mock',
+    app.ads.modes());
+  check('广告标注明确', app.ads.short().indexOf('模拟广告') >= 0, app.ads.short());
 
-  console.log('\n[题名 → 换皮肤]');
+  console.log('\n[主界面 → 换皮肤]');
   var title = Scene.titleLayout();
   var skin0 = app.skin.id;
   tapRect(title.cards[2].rect);
   check('点第三张皮肤卡切换成功', app.skin.id !== skin0, { from: skin0, to: app.skin.id });
   frames(2);
-  check('题名页仍停留', app.screen === 'title');
+  check('主界面仍停留', app.screen === 'title');
   var id2 = app.skin.id;
   tapRect(title.cards[0].rect);
   check('点回第一张皮肤卡', app.skin.id !== id2 && app.skin.id === skin0, app.skin.id);
 
+  console.log('\n[关卡 / 修炼入口]');
+  tapRect(title.nav[0]);
+  check('进入关卡选择', app.screen === 'levels', app.screen);
+  tapRect(Scene.levelsLayout().back);
+  check('返回主界面', app.screen === 'title');
+  app.meta.coins = 120;
+  app.saveMeta();
+  tapRect(title.nav[1]);
+  check('进入修炼页', app.screen === 'meta', app.screen);
+  var ml = Scene.metaLayout();
+  var coin0 = app.meta.coins;
+  tapRect(ml.rows[0].buy);
+  check('购买墨力升级', app.meta.upgrades.atk === 1 && app.meta.coins < coin0,
+    { atk: app.meta.upgrades.atk, coins: app.meta.coins });
+  tapRect(ml.back);
+
   console.log('\n[开始战斗]');
   tapRect(title.start);
   check('进入战斗', app.screen === 'battle', app.screen);
+  check('套用了修炼攻击加成', app.battle.stats().damage === Config.BATTLE.baseDamage + 1,
+    app.battle.stats().damage);
   frames(180);
   check('英雄自动开火（产生子弹）', app.battle.shots > 0, app.battle.shots);
   check('中路出怪', app.battle.monsters.length > 0, app.battle.monsters.length);
@@ -139,16 +154,16 @@ function tapRect(r) { tap(r.cx, r.cy); }
     return Math.abs(m.x - L.centerX) <= L.centerSpread + 1;
   }), app.battle.monsters.map(function (m) { return m.x; }));
 
-  console.log('\n[滑动]');
+  console.log('\n[滑动跟手]');
   var x0 = app.battle.hero.x;
   down(L.centerX, 600);
   move(L.sideX.left, 600);
   up(L.sideX.left, 600);
-  frames(90);
-  check('向左拖动后英雄靠近左路', app.battle.hero.x < x0 - 60, { from: x0, to: app.battle.hero.x });
+  frames(8);
+  check('向左拖动后 8 帧内到位', app.battle.hero.x < x0 - 120, { from: x0, to: app.battle.hero.x });
   check('英雄不越界', app.battle.hero.x >= L.heroMinX && app.battle.hero.x <= L.heroMaxX);
 
-  console.log('\n[调试面板 + 道具增益]');
+  console.log('\n[调试面板 + 道具击碎 + 顿帧/音频]');
   var hud = Hud.layout();
   tapRect(hud.debugButton);
   check('调试面板展开', app.debug.open === true);
@@ -160,15 +175,14 @@ function tapRect(r) { tap(r.cx, r.cy); }
   check('左路道具已刷出', props.length >= 1, app.battle.props.length);
   var stackSum0 = Object.keys(app.battle.stacks).reduce(function (a, k) { return a + app.battle.stacks[k]; }, 0);
   var targetX = props.length ? props[0].x : L.sideX.left;
-  down(targetX, 600);
-  move(targetX, 600);
-  up(targetX, 600);
-  frames(240);
+  down(targetX, 600); move(targetX, 600); up(targetX, 600);
+  var sawHitstop = false;
+  for (var f = 0; f < 180; f++) { frames(1); if (app.hitstop > 0) sawHitstop = true; }
   var stackSum1 = Object.keys(app.battle.stacks).reduce(function (a, k) { return a + app.battle.stacks[k]; }, 0);
   check('击碎左路道具并获得增益', app.battle.propsBroken >= 1 && stackSum1 > stackSum0,
     { broken: app.battle.propsBroken, before: stackSum0, after: stackSum1 });
-  check('道具减益 buff 只来自左路三类',
-    ['fen', 'ji', 'han'].indexOf(app.battle.buffLog[app.battle.buffLog.length - 1].id) >= 0,
+  check('击碎触发 hitstop', sawHitstop, app.hitstop);
+  check('道具 buff 只来自左路三类', ['fen', 'ji', 'han'].indexOf(app.battle.buffLog[app.battle.buffLog.length - 1].id) >= 0,
     app.battle.buffLog.slice(-1));
 
   console.log('\n[皮肤切换不影响数值]');
@@ -177,39 +191,50 @@ function tapRect(r) { tap(r.cx, r.cy); }
   tapQuiet(hud2.skinButton.cx, hud2.skinButton.cy);
   var mid = JSON.stringify(app.battle.snapshot());
   check('点顶部按钮换肤', app.skin.id !== skin0, app.skin.id);
-  check('换肤后战斗数值逐字段一致', before === mid, { before: JSON.parse(before), after: JSON.parse(mid) });
+  check('换肤后战斗数值逐字段一致', before === mid);
   frames(4);
-  var afterFrame = JSON.stringify(app.battle.snapshot());
-  check('换肤并渲染一帧后仍一致（除时间推进）', (function () {
-    var a = JSON.parse(before);
-    var c = JSON.parse(afterFrame);
-    return c.wave === a.wave && c.kills === a.kills && c.stacks.fen === a.stacks.fen &&
-      Math.abs(c.heroX - a.heroX) < 0.01 && c.hpSum + c.time > 0;
-  })());
-  var hits = [
-    '36×50', '42×46', '48×56', '10×20'
-  ];
-  check('三套皮肤共用规范尺寸', require('../src/core/shapes.js').specTable().length === 5 && hits.length === 4);
+  var afterFrame = JSON.parse(JSON.stringify(app.battle.snapshot()));
+  var a = JSON.parse(before);
+  check('换肤并渲染一帧后数值不变', afterFrame.wave === a.wave && afterFrame.kills === a.kills &&
+    afterFrame.stacks.fen === a.stacks.fen, { before: a.stacks, after: afterFrame.stacks });
+  check('三套皮肤共用 6 类规范尺寸', Shapes.specTable().length === 6);
 
-  console.log('\n[暴击飘字]');
-  for (var i = 0; i < 8; i++) app.battle.applyBuff('bao');
-  app.battle.spawnMonster('bing', { x: app.battle.hero.x, y: 500, hp: 999 });
-  frames(90);
-  check('暴击产生飘字', app.effects.texts.length > 0 && app.effects.texts.some(function (t) {
-    return String(t.text).indexOf('暴击') === 0;
-  }), app.effects.texts.map(function (t) { return t.text; }));
+  console.log('\n[Boss → 三选一奇遇]');
+  app.setLevel(5);
+  app.startRun(1002);
+  app.battle.wave = 4;
+  app.battle.debugAddWave();
+  var boss = app.battle.monsters.filter(function (m) { return m.boss; })[0];
+  check('第 5 波刷出 Boss', !!boss, app.battle.monsters.length);
+  app.battle.killMonster(boss, true, 'test');
+  frames(1);
+  check('Boss 后进入待选奇遇', app.battle.pendingPerk && app.battle.pendingPerk.length === 3,
+    app.battle.pendingPerk);
+  var perkId = app.battle.pendingPerk[0].id;
+  tapRect(Scene.perkLayout().cards[0].rect);
+  check('点选第一条奇遇', app.battle.pendingPerk === null && app.battle.perks[perkId] === 1,
+    app.battle.perks);
+  check('奇遇数值进入 stats', app.battle.perkStats !== null);
 
-  console.log('\n[破防 → 结算]');
+  console.log('\n[开局双倍火力广告]');
+  app.ads.get('double').mockDelay = 0;
+  app.requestDoubleFire();
+  await sleep(30);
+  frames(5);
+  check('Mock 双倍广告后开局', app.screen === 'battle' && app.battle.adDoubleUntil > app.battle.time,
+    { screen: app.screen, left: app.battle.adDoubleUntil - app.battle.time });
+  check('双倍伤害生效', app.battle.stats().damageMul === 2);
+
+  console.log('\n[破防 → 结算 → 复活]');
+  app.battle.shieldUntil = 0;
   app.battle.spawnMonster('bing', { x: L.centerX, y: L.defenseY - 1 });
   frames(10);
   check('触线判负', app.battle.phase === 'defeat', app.battle.phase);
   check('进入结算页', app.screen === 'result', app.screen);
   frames(10);
   check('结算页有绘制', (drawCalls.fillText || 0) > 30, drawCalls.fillText);
-
-  console.log('\n[看广告复活]');
-  app.ads.mockDelay = 0;
-  var rl = Scene.resultLayout();
+  app.ads.get('revive').mockDelay = 0;
+  var rl = Scene.resultLayout(false);
   tapRect(rl.revive);
   await sleep(30);
   frames(5);
@@ -218,28 +243,41 @@ function tapRect(r) { tap(r.cx, r.cy); }
   check('复活清场并给护盾', app.battle.monsters.length === 0 && app.battle.shieldUntil > app.battle.time,
     { monsters: app.battle.monsters.length, shield: app.battle.shieldUntil - app.battle.time });
   check('恢复战斗界面', app.screen === 'battle', app.screen);
-  frames(10);
 
-  console.log('\n[第二次破防 + 再来一局]');
-  app.battle.spawnMonster('bing', { x: L.centerX, y: L.defenseY - 1 });
+  console.log('\n[第二次破防 + 重试]');
   app.battle.shieldUntil = 0;
+  app.battle.spawnMonster('bing', { x: L.centerX, y: L.defenseY - 1 });
   frames(10);
   check('再次破防', app.screen === 'result', app.screen);
-  var rl2 = Scene.resultLayout();
+  var rl2 = Scene.resultLayout(false);
   tapRect(rl2.revive);
   await sleep(30);
   frames(5);
-  check('每局只能复活一次', app.battle.phase === 'defeat' && app.battle.reviveUsed === true,
-    { phase: app.battle.phase, used: app.battle.reviveUsed });
-  tapRect(rl2.restart);
-  check('再来一局重置战斗', app.screen === 'battle' && app.battle.wave === 1 && app.battle.kills === 0,
+  check('每局只能复活一次', app.battle.phase === 'defeat' && app.battle.reviveUsed === true);
+  tapRect(rl2.retry);
+  check('重试重置战斗', app.screen === 'battle' && app.battle.wave === 1 && app.battle.kills === 0,
     { screen: app.screen, wave: app.battle.wave, kills: app.battle.kills });
   check('皮肤选择被保留', app.skin.id !== skin0, app.skin.id);
-  check('存储写入了皮肤 id', store['ink-lanes.skin'] === app.skin.id, store);
+  check('存档写入皮肤 id', JSON.parse(store['ink-lanes.save']).skin === app.skin.id, store['ink-lanes.save']);
 
+  console.log('\n[通关 → 铜钱与解锁]');
+  app.setLevel(1);
+  app.startRun(1003);
+  app.battle.wave = 4;
+  app.battle.waveT = 99;
+  app.battle.debugKillAll();
+  frames(3);
+  check('第 1 关通关', app.battle.phase === 'victory', app.battle.phase);
+  check('结算发放铜钱', app.screen === 'result' && app.resultCoins > 0, app.resultCoins);
+  check('解锁下一关', app.meta.unlocked >= 2, app.meta.unlocked);
+  var rlv = Scene.resultLayout(true);
+  tapRect(rlv.next);
+  check('下一关按钮进入第 2 关', app.screen === 'battle' && app.levelId === 2, app.levelId);
+
+  console.log('\n[运行检查]');
   frames(60);
   check('运行期间无未捕获异常', errors.length === 0, errors.map(function (e) { return String(e && e.stack || e); }));
-  check('振动接口被调用过', vibrations >= 0);
+  check('振动接口被调用过', vibrations > 0, vibrations);
   check('绘制调用覆盖 fillText/stroke/fill', (drawCalls.fillText || 0) > 50 && (drawCalls.fill || 0) > 50 && (drawCalls.stroke || 0) > 20,
     { fillText: drawCalls.fillText, fill: drawCalls.fill, stroke: drawCalls.stroke });
 

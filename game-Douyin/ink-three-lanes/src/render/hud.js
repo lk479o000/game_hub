@@ -88,12 +88,14 @@
     ctx.fillStyle = pal.text;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.font = '700 24px ' + Draw.FONT;
-    ctx.fillText('第 ' + battle.wave + ' 波', 14, 34);
+    ctx.font = '700 21px ' + Draw.FONT;
+    var head = opts.level ? ('第 ' + opts.level.id + ' 关 · ' + opts.level.name) : ('第 ' + battle.wave + ' 波');
+    ctx.fillText(head, 14, 34);
 
     ctx.globalAlpha = 0.72;
     ctx.font = '500 11px ' + Draw.FONT;
-    ctx.fillText('压力 ' + Config.pressure(battle.wave).toFixed(1) + ' HP/s · 存活 ' + mmss(battle.time), 14, 53);
+    var extra = battle.adDoubleUntil > battle.time ? ' · 双倍火力 ' + Math.ceil(battle.adDoubleUntil - battle.time) + 's' : '';
+    ctx.fillText('第 ' + battle.wave + (opts.level ? '/' + opts.level.waves : '') + ' 波 · 压力 ' + Config.pressure(battle.wave).toFixed(1) + ' HP/s · 存活 ' + mmss(battle.time) + extra, 14, 53);
     ctx.globalAlpha = 0.92;
     ctx.font = '600 12px ' + Draw.FONT;
     ctx.fillText('击破 ' + battle.kills + ' · 道具 ' + battle.propsBroken + ' · 评分 ' + battle.score + ' · DPS ' + st.dps.toFixed(1), 14, 68);
@@ -139,12 +141,22 @@
       ctx.fillText('魔将 ' + Math.ceil(boss.hp) + ' / ' + Math.ceil(boss.maxHp), W / 2, L.bossBar.y + 25);
     }
 
-    // 护盾
+    // 护盾 / 双倍火力
     if (battle.shieldUntil > battle.time) {
-      ctx.fillStyle = '#9fe8d8';
       ctx.font = '700 12px ' + Draw.FONT;
       ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20,16,12,0.65)';
+      ctx.strokeText('护盾 ' + (battle.shieldUntil - battle.time).toFixed(1) + 's', battle.hero.x, 716);
+      ctx.fillStyle = '#9fe8d8';
       ctx.fillText('护盾 ' + (battle.shieldUntil - battle.time).toFixed(1) + 's', battle.hero.x, 716);
+    }
+    var perkIds = Object.keys(battle.perks || {});
+    if (perkIds.length) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,227,160,0.85)';
+      ctx.font = '700 11px ' + Draw.FONT;
+      ctx.fillText('奇遇 ×' + perkIds.length, W - 14, 104);
     }
 
     // 防线告急
@@ -181,7 +193,9 @@
       if (battle.wave % Config.BATTLE.bossEvery === 0) {
         ctx.fillStyle = '#e2b34a';
         ctx.font = '700 15px ' + Draw.FONT;
-        ctx.fillText('魔 将 降 临', W / 2, 322);
+        var bossLabel = (opts.level && battle.wave >= opts.level.waves && opts.level.bossName)
+          ? (opts.level.bossName + ' 降 临') : '魔 将 降 临';
+        ctx.fillText(bossLabel, W / 2, 322);
       }
       ctx.restore();
     }
