@@ -152,6 +152,17 @@
       ctx.stroke();
       ctx.restore();
     }
+    // 鼓动巫：脚下一圈治疗波纹
+    if (m.healer) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.16 * Math.sin(t * 3.2 + (m.phase || 0));
+      ctx.strokeStyle = '#8fd8a8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y + 10, 14 + Math.sin(t * 3.2) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** 三列分割：两侧道淡墨底纹 + 竖线刻度，让左右道具道与中路一眼可分 */

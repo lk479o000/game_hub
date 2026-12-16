@@ -325,6 +325,8 @@
     monster.shield = monster.shieldMax;
     monster.split = !!type.split;
     monster.immuneSlow = !!type.immuneSlow;
+    monster.healer = !!type.healer;
+    monster.healT = 2.0;
     this.monsters.push(monster);
     if (this.spawnCounts[type.id] === undefined) this.spawnCounts[type.id] = 0;
     this.spawnCounts[type.id]++;
@@ -783,6 +785,24 @@
       var speed = m.speed * (1 - (m.slowT > 0 ? m.slowPct : 0));
       // 减速场：全场持续减速，与命中减速取更强者
       if (this.time < this.slowFieldUntil) speed *= (1 - this.slowFieldPct);
+      // 鼓动巫：周期性治疗周围怪（不回自己），压线越久越难啃
+      if (m.healer) {
+        m.healT -= dt;
+        if (m.healT <= 0) {
+          m.healT = 2.6;
+          var healed = 0;
+          for (var j = 0; j < this.monsters.length; j++) {
+            var ally = this.monsters[j];
+            if (!ally || ally.dead || ally === m) continue;
+            if (Math.abs(ally.x - m.x) > 130 || Math.abs(ally.y - m.y) > 150) continue;
+            if (ally.hp >= ally.maxHp) continue;
+            ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.06);
+            ally.flash = Math.max(ally.flash, 0.25);
+            healed++;
+          }
+          if (healed) this.pushEvent({ type: 'heal', x: m.x, y: m.y, n: healed });
+        }
+      }
       m.y += speed * dt;
       if (m.y + m.r >= L.defenseY) {
         if (this.shielded()) {

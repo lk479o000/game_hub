@@ -87,6 +87,16 @@
       id: 'shield', glyph: '盾', name: '铁盾鬼', shield: 1.2,
       hpMul: 1.7, speedMul: 0.80,
       weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 12 : 18); }
+    },
+    {
+      id: 'healer', glyph: '巫', name: '鼓动巫', healer: true,
+      hpMul: 1.25, speedMul: 0.86,
+      weight: function (wave) { return wave < 5 ? 0 : (wave < 8 ? 8 : 14); }
+    },
+    {
+      id: 'frost', glyph: '霜', name: '霜魄', immuneSlow: true,
+      hpMul: 1.45, speedMul: 1.05,
+      weight: function (wave) { return wave < 4 ? 0 : (wave < 8 ? 10 : 16); }
     }
   ];
 

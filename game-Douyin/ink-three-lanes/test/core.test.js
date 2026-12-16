@@ -400,6 +400,66 @@ test('死亡逐笔飞散：方向按绑定部位分组（左臂左上 / 右臂�
   });
 });
 
+/* --------------------- 第 7 章起的新怪机制 --------------------- */
+group('新怪机制');
+
+function rawHit(b, m, dmg) {
+  b.damageMonster(m, { dmg: dmg, crit: false, critMult: b.Config.BATTLE.critMult, bossMul: 1, pierce: 0 });
+}
+
+test('护盾怪：盾破前不掉血，盾破后正常掉血', function () {
+  var b = fresh(931);
+  b.clearProps();
+  var m = b.spawnMonster('shield', { x: 240, y: 400, hp: 100 });
+  assert(m.shield > 0, '盾量 ' + m.shield);
+  var shield0 = m.shield;
+  var hp0 = m.hp;
+  rawHit(b, m, 30);
+  equal(m.hp, hp0, '盾未破不掉血');
+  assert(m.shield < shield0, '盾被扣');
+  rawHit(b, m, 999);
+  assert(m.shield === 0 || m.dead, '盾被打穿');
+  assert(m.dead || m.hp < hp0, '盾破后本体掉血');
+});
+
+test('分裂怪：死亡裂成两只，且只裂一层', function () {
+  var b = fresh(932);
+  b.clearProps();
+  var m = b.spawnMonster('split', { x: 240, y: 400, hp: 5 });
+  b.killMonster(m, false, 'test');
+  equal(b.monsters.length, 2, '裂成两只');
+  b.monsters.forEach(function (x) {
+    equal(x.type, 'yao', '分裂体是墨妖');
+    equal(x.split, false, '分裂体不再分裂');
+  });
+  var events = b.drainEvents().map(function (e) { return e.type; });
+  assert(events.indexOf('split') >= 0, '有 split 事件');
+});
+
+test('鼓动巫：周期性治疗周围残血怪', function () {
+  var b = fresh(933);
+  b.clearProps();
+  var w = b.spawnMonster('healer', { x: 240, y: 300, hp: 200 });
+  var ally = b.spawnMonster('bing', { x: 250, y: 320, hp: 200 });
+  ally.hp = 50;
+  w.healT = 0;
+  b.update(DT);
+  assert(ally.hp > 50, '同伴被治疗到 ' + ally.hp);
+  assert(ally.hp <= ally.maxHp, '不超过上限');
+});
+
+test('霜魄：免疫减速，寒墨对它无效', function () {
+  var b = fresh(934);
+  b.clearProps();
+  b.applyBuff('han');
+  var frost = b.spawnMonster('frost', { x: 240, y: 400, hp: 999 });
+  var bing = b.spawnMonster('bing', { x: 220, y: 400, hp: 999 });
+  rawHit(b, frost, 1);
+  rawHit(b, bing, 1);
+  equal(frost.slowT, 0, '霜魄不被减速');
+  assert(bing.slowT > 0, '普通怪被减速');
+});
+
 /* --------------------- 道具纵深队列（4 层） --------------------- */
 group('道具纵深队列 4 层');
 

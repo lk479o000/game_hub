@@ -133,7 +133,17 @@
     '盾墙道上，铁片相击，穿透与重击开始值钱。',
     '铁脊关前，盾后藏刀，别把子弹全喂给盾。',
     '千盾阵中，层层叠叠，破甲层数是硬门槛。',
-    '铁脊山君台，山君压阵，破它便得断脊山印。'
+    '铁脊山君台，山君压阵，破它便得断脊山印。',
+    '忘川药庐，药气蒸腾，鼓动巫开始给同伴续命。',
+    '药庐外径，草灰迷眼，先杀巫再谈清怪。',
+    '忘川渡口，药人成排，治疗链一断就好打。',
+    '药人坑深，旧方新骨，别让残血怪被奶回来。',
+    '药尸翁庐，药炉最旺，破它便算走出忘川。',
+    '霜狱门开，寒气锁墨，霜魄不吃减速。',
+    '霜狱长廊，冰棱垂顶，寒墨在这里失去作用。',
+    '冰牢深处，霜魄成队，只能靠射速硬压。',
+    '霜狱祭台，冷光刺骨，重击比减速更实在。',
+    '霜狱判官台，判官落笔，破它便得霜狱赦令。'
   ];
   // 第 7 章起：新章节按「机制 + 新怪」推进，每 2~3 章引入一种新机制
   var EXTRA_CHAPTERS = [
@@ -159,6 +169,30 @@
         { name: '铁脊关', waves: 9, hpMul: 5.000, spawnMul: 2.500, speedMul: 1.240, propMul: 1.04, target: [0.38, 0.39] },
         { name: '千盾阵', waves: 10, hpMul: 5.500, spawnMul: 1.900, speedMul: 1.210, propMul: 1.06, target: [0.40, 0.41] },
         { name: '铁脊山君台', waves: 13, hpMul: 3.900, spawnMul: 1.060, speedMul: 1.175, propMul: 1.08, target: [0.42, 0.43], bossName: '铁脊山君', bossMul: 1.95 }
+      ]
+    },
+    {
+      id: 9, name: '忘川药庐', short: '药庐', theme: '#6f8a6a', band: [0.33, 0.43],
+      desc: '药气不散，死者复起',
+      types: ['bing', 'yao', 'healer', 'gui', 'elite'],
+      levels: [
+        { name: '药庐外径', waves: 6, hpMul: 7.200, spawnMul: 3.200, speedMul: 1.300, propMul: 1.00, target: [0.35, 0.36] },
+        { name: '忘川渡口', waves: 7, hpMul: 7.400, spawnMul: 2.800, speedMul: 1.280, propMul: 1.02, target: [0.36, 0.37] },
+        { name: '药人坑', waves: 8, hpMul: 7.800, spawnMul: 2.400, speedMul: 1.260, propMul: 1.04, target: [0.38, 0.39] },
+        { name: '鼓动坛', waves: 9, hpMul: 8.600, spawnMul: 1.850, speedMul: 1.240, propMul: 1.06, target: [0.39, 0.40] },
+        { name: '药尸翁庐', waves: 13, hpMul: 7.600, spawnMul: 0.880, speedMul: 1.200, propMul: 1.08, target: [0.41, 0.42], bossName: '药尸翁', bossMul: 2.10 }
+      ]
+    },
+    {
+      id: 10, name: '霜狱', short: '霜狱', theme: '#7f9fb4', band: [0.31, 0.41],
+      desc: '霜锁墨骨，减速无用',
+      types: ['frost', 'yao', 'bing', 'elite'],
+      levels: [
+        { name: '霜狱门', waves: 7, hpMul: 7.600, spawnMul: 3.100, speedMul: 1.340, propMul: 1.00, target: [0.33, 0.34] },
+        { name: '冰牢长廊', waves: 8, hpMul: 7.700, spawnMul: 2.700, speedMul: 1.320, propMul: 1.02, target: [0.34, 0.35] },
+        { name: '冰牢深处', waves: 9, hpMul: 7.600, spawnMul: 2.300, speedMul: 1.300, propMul: 1.04, target: [0.36, 0.37] },
+        { name: '霜狱祭台', waves: 10, hpMul: 7.400, spawnMul: 1.800, speedMul: 1.280, propMul: 1.06, target: [0.37, 0.38] },
+        { name: '霜狱判官台', waves: 12, hpMul: 8.600, spawnMul: 0.880, speedMul: 1.240, propMul: 1.08, target: [0.39, 0.40], bossName: '霜狱判官', bossMul: 2.30 }
       ]
     }
   ];
