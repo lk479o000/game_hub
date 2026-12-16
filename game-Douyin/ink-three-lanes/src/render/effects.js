@@ -13,6 +13,12 @@
 
   var MAX_PARTICLES = 260;
 
+  /** 道具施放特效键：Config.BUFFS[*].fx 必须落在这里，审计单测会逐个校验 */
+  var SUPPORTED_FX = [
+    'buffBurst', 'critRing', 'slowField', 'freezeField', 'clearWave',
+    'shieldRing', 'summonRing', 'boltStrike', 'coinBurst'
+  ];
+
   function Effects() {
     this.skin = null;
     this.t = 0;
@@ -131,6 +137,54 @@
     }
   };
 
+  /** 道具施放动画：每个 fx 键一套，飘字带上真实数值描述 */
+  Effects.prototype.buffFx = function (ev, battle) {
+    var hero = battle.hero;
+    var st = this.style();
+    var fx = ev.fx || 'buffBurst';
+    var color = ev.color || st.crit;
+    if (fx === 'buffBurst') {
+      this.burst(hero.x, hero.y - 26, color, 10, 120);
+      this.ring(hero.x, hero.y - 26, color, 34, 0.4);
+    } else if (fx === 'critRing') {
+      this.ring(hero.x, hero.y - 20, '#ffd66e', 56, 0.5);
+      this.burst(hero.x, hero.y - 20, '#ffd66e', 12, 150);
+    } else if (fx === 'slowField') {
+      this.ring(240, 430, '#8fd8e8', 150, 0.7);
+      this.ring(240, 430, '#8fd8e8', 96, 0.9);
+    } else if (fx === 'freezeField') {
+      this.ring(240, 300, '#dfe8ea', 180, 0.8);
+      this.burst(240, 300, '#dfe8ea', 16, 100);
+    } else if (fx === 'clearWave') {
+      this.ring(240, 420, '#a5522c', 260, 0.85);
+      this.ring(240, 420, '#ffd66e', 180, 0.6);
+      this.burst(240, 420, '#a5352c', 26, 220);
+      if (st.strokes) this.strokeBurst(240, 420, '#a5352c', 12, 200);
+    } else if (fx === 'shieldRing') {
+      this.ring(hero.x, hero.y - 16, '#9fe8d8', 70, 0.6);
+      this.burst(hero.x, hero.y - 16, '#9fe8d8', 8, 80);
+    } else if (fx === 'summonRing') {
+      this.ring(hero.x, hero.y - 42, color, 80, 0.6);
+      this.burst(hero.x, hero.y - 42, color, 14, 130);
+    } else if (fx === 'boltStrike') {
+      this.push({
+        kind: 'bolt', x: 240, y: 250, vx: 0, vy: 0, g: 0,
+        life: 0.34, maxLife: 0.34, size: 3, rot: 0, vr: 0, color: '#cfe6ff'
+      });
+      this.ring(240, 400, '#cfe6ff', 200, 0.5);
+    } else if (fx === 'coinBurst') {
+      this.burst(hero.x, hero.y - 30, '#ffd66e', 12, 110);
+      this.ring(hero.x, hero.y - 30, '#ffd66e', 44, 0.45);
+    }
+    this.text(hero.x, 730, ev.name + ' · ' + (ev.desc || ''), color, 15, 1.15);
+  };
+
+  function Config_BuffColor(id) {
+    var C = (typeof root !== 'undefined' && root.InkLanes && root.InkLanes.Config) || null;
+    if (C && C.BUFFS && C.BUFFS[id]) return C.BUFFS[id].color;
+    return null;
+  }
+
   Effects.prototype.handleEvent = function (ev, battle) {
     var st = this.style();
     if (!ev) return;
@@ -191,6 +245,24 @@
       this.text(battle.hero.x, 714, '双倍火力', '#ffd66e', 22, 1.25);
     } else if (ev.type === 'perk') {
       this.ring(battle.hero.x, 760, '#ffe3a0', 100, 0.6);
+    } else if (ev.type === 'buff') {
+      this.buffFx(ev, battle);
+    } else if (ev.type === 'summon') {
+      this.ring(ev.x, ev.y, '#e2b34a', 56, 0.5);
+      this.text(ev.x, ev.y - 26, ev.name + ' 入场', '#ffe3a0', 15, 1.2);
+    } else if (ev.type === 'summonFire') {
+      this.push({
+        kind: 'muzzle', x: ev.x, y: ev.y,
+        vx: (Math.random() - 0.5) * 30, vy: -50 - Math.random() * 40,
+        g: 0, life: 0.14, maxLife: 0.14, size: 1.8, rot: 0, vr: 0, color: '#e2b34a'
+      });
+    } else if (ev.type === 'summonEnd') {
+      this.burst(ev.x, ev.y, '#e2b34a', 6, 70);
+    } else if (ev.type === 'clear') {
+      this.ring(ev.x, ev.y, '#ffd66e', 240, 0.7);
+      this.text(240, 470, '清墨 · 清屏 ' + (ev.killed || 0), '#ffd66e', 22, 1.25);
+    } else if (ev.type === 'bolt') {
+      this.text(240, 360, '雷罚 ' + ev.dmg + ' × ' + (ev.hit || 0), '#cfe6ff', 18, 1.2);
     }
   };
 
@@ -316,6 +388,18 @@
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
+      } else if (p.kind === 'bolt') {
+        ctx.save();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size;
+        ctx.globalAlpha = Math.min(1, alpha * 1.2);
+        ctx.beginPath();
+        ctx.moveTo(p.x, 120);
+        for (var yy = 120; yy < 580; yy += 34) {
+          ctx.lineTo(p.x + Math.sin(yy * 0.07 + p.life * 30) * 16, yy);
+        }
+        ctx.stroke();
+        ctx.restore();
       }
     }
     ctx.globalAlpha = 1;
@@ -340,5 +424,6 @@
     ctx.restore();
   };
 
+  Effects.SUPPORTED_FX = SUPPORTED_FX;
   return Effects;
 }));

@@ -182,8 +182,9 @@ function tapRect(r) { tap(r.cx, r.cy); }
   check('击碎左路道具并获得增益', app.battle.propsBroken >= 1 && stackSum1 > stackSum0,
     { broken: app.battle.propsBroken, before: stackSum0, after: stackSum1 });
   check('击碎触发 hitstop', sawHitstop, app.hitstop);
-  check('道具 buff 只来自左路三类', ['fen', 'ji', 'han'].indexOf(app.battle.buffLog[app.battle.buffLog.length - 1].id) >= 0,
-    app.battle.buffLog.slice(-1));
+  var lastBuff = app.battle.buffLog[app.battle.buffLog.length - 1];
+  check('道具 buff 只来自左路池', !!lastBuff && Config.BUFFS[lastBuff.id].side === 'left',
+    lastBuff);
 
   console.log('\n[皮肤切换不影响数值]');
   var before = JSON.stringify(app.battle.snapshot());

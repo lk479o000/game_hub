@@ -20,6 +20,12 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  /** 已实现的音效名：Config.BUFFS[*].sfx 必须落在这里，审计单测逐个校验 */
+  var SUPPORTED = [
+    'shot', 'hit', 'crit', 'break', 'boss', 'defeat', 'coin', 'perk',
+    'buff', 'summon', 'freeze', 'slowfield', 'clear', 'shield', 'bolt', 'heavy'
+  ];
+
   function AudioEngine(platform, options) {
     options = options || {};
     this.platform = platform || {};
@@ -137,6 +143,30 @@
     } else if (name === 'perk') {
       this.tone(520, 0.18, 'triangle', 0.07, 780);
       this.tone(780, 0.24, 'sine', 0.05, 1040);
+    } else if (name === 'buff') {
+      this.tone(640, 0.11, 'triangle', 0.05, 920);
+      this.tone(960, 0.14, 'sine', 0.04, 1240);
+    } else if (name === 'summon') {
+      this.tone(220, 0.3, 'sawtooth', 0.06, 520);
+      this.noise(0.22, 0.05, 1200);
+    } else if (name === 'freeze') {
+      this.tone(1760, 0.22, 'sine', 0.045, 620);
+      this.noise(0.2, 0.05, 4200);
+    } else if (name === 'slowfield') {
+      this.tone(320, 0.32, 'sine', 0.05, 160);
+      this.tone(460, 0.26, 'triangle', 0.035, 220);
+    } else if (name === 'clear') {
+      this.noise(0.3, 0.13, 700);
+      this.tone(140, 0.34, 'sine', 0.17, 48);
+    } else if (name === 'shield') {
+      this.tone(520, 0.18, 'sine', 0.06, 800);
+      this.tone(780, 0.12, 'triangle', 0.04, 960);
+    } else if (name === 'bolt') {
+      this.tone(1500, 0.16, 'square', 0.06, 260);
+      this.noise(0.12, 0.07, 3200);
+    } else if (name === 'heavy') {
+      this.tone(180, 0.16, 'square', 0.06, 90);
+      this.noise(0.08, 0.05, 1400);
     }
     this.played++;
     this.byName[name] = (this.byName[name] || 0) + 1;
@@ -153,11 +183,16 @@
     else if (ev.type === 'victory') this.play('perk');
     else if (ev.type === 'perk') this.play('perk');
     else if (ev.type === 'revive') this.play('perk');
+    else if (ev.type === 'buff') this.play(ev.sfx || 'buff');
+    else if (ev.type === 'summon') this.play('summon');
+    else if (ev.type === 'clear') this.play('clear');
+    else if (ev.type === 'bolt') this.play('bolt');
   };
 
   AudioEngine.prototype.stats = function () {
     return { played: this.played, byName: Object.assign({}, this.byName), mode: this.ctx ? 'real' : (this.failed ? 'silent' : 'idle') };
   };
 
+  AudioEngine.SUPPORTED = SUPPORTED;
   return AudioEngine;
 }));

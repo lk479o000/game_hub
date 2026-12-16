@@ -24,7 +24,8 @@
       var until = state.time + 8;
       state.doubleUntil = Math.max(state.doubleUntil || 0, until);
     }
-    state.buffLog.push({ id: id, at: state.time });
+    // 计时器类：由 Battle.applyBuff 统一消费 spec 上的字段，这里只记日志
+    state.buffLog.push({ id: id, at: state.time, cat: spec.cat || 'num' });
     if (state.buffLog.length > 60) state.buffLog.shift();
     return spec;
   }
@@ -35,25 +36,29 @@
     var s = state.stacks;
     var meta = state.metaBonus || {};
     var perk = state.perkStats || {};
-    var interval = B.baseInterval * Math.pow(0.86, s.ji || 0) * (perk.intervalMul || 1);
-    var bullets = Math.min(B.maxBullets + 2, B.baseBullets + (s.fen || 0) + (perk.bullets || 0));
-    var crit = Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0) + (meta.crit || 0) + (perk.crit || 0));
+    var interval = B.baseInterval *
+      Math.pow(0.86, s.ji || 0) * Math.pow(0.90, s.lian || 0) * (perk.intervalMul || 1);
+    var bullets = Math.min(B.maxBullets + 2, B.baseBullets + (s.fen || 0) + (s.yuan || 0) + (perk.bullets || 0));
+    var crit = Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0) + 0.03 * (s.yuan || 0) + (meta.crit || 0) + (perk.crit || 0));
+    var critMult = B.critMult + 0.5 * (s.zhong || 0);
     var doubleActive = (state.doubleUntil && state.time < state.doubleUntil) ||
       (state.adDoubleUntil && state.time < state.adDoubleUntil);
+    var damage = B.baseDamage + (meta.damage || 0) + (perk.damage || 0) + 2 * (s.ju || 0);
     return {
-      damage: B.baseDamage + (meta.damage || 0) + (perk.damage || 0),
+      damage: damage,
       damageMul: doubleActive ? 2 : 1,
       interval: Math.max(B.fireIntervalMin, interval),
       bullets: bullets,
       crit: crit,
-      critMult: B.critMult,
+      critMult: critMult,
       pierce: Math.min(B.pierceMax + 2, (s.po || 0) + (perk.pierce || 0)),
+      bulletSpeedMul: 1 + 0.25 * (s.su || 0) + 0.10 * (s.lian || 0),
       slowPct: Math.min(0.55, 0.18 * (s.han || 0)),
       slowDur: 1.4,
-      bossMul: perk.bossMul || 1,
+      bossMul: (1 + 0.20 * (s.pofang || 0)) * (perk.bossMul || 1),
       dps: (function () {
-        var per = (B.baseDamage + (meta.damage || 0) + (perk.damage || 0)) * (doubleActive ? 2 : 1);
-        var critAvg = 1 + crit * (B.critMult - 1);
+        var per = damage * (doubleActive ? 2 : 1);
+        var critAvg = 1 + crit * (critMult - 1);
         var shotsPerSec = 1 / Math.max(B.fireIntervalMin, interval);
         return per * bullets * critAvg * shotsPerSec;
       })()

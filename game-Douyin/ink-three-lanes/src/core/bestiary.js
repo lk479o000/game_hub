@@ -1,0 +1,157 @@
+/**
+ * 怪物图鉴：名称 / 简介 / 风格差异（外形·动作·克制关系）。
+ *
+ * 覆盖现有全部种类：5 类小怪（含 2 类精英）+ 常规 Boss + 6 个章节 Boss。
+ * 数值不在这里重复，直接引用 Config.MONSTER_TYPES / WAVE；图鉴只负责“读得懂”。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./config.js'));
+  else {
+    root.InkLanes = root.InkLanes || {};
+    root.InkLanes.Bestiary = factory(root.InkLanes.Config);
+  }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Config) {
+  'use strict';
+
+  var LIST = [
+    {
+      id: 'bing', glyph: '兵', name: '墨兵', tier: '小怪', chapter: 0,
+      intro: '最常见的墨点成形，走直线、不绕路，靠数量压防线。',
+      shape: '矮壮人形，肩宽、笔画粗，京剧靠旗一根。',
+      action: '匀速前推，双臂小幅摆动；受击时整块墨色抖一下。',
+      counter: '弹道宽度足够就能一路扫过去，怕裂帛与连珠。'
+    },
+    {
+      id: 'yao', glyph: '妖', name: '墨妖', tier: '小怪', chapter: 0,
+      intro: '笔画未干的野墨，跑得快、血薄，专挑换弹空档钻。',
+      shape: '细长身形，长袖拖尾，脚下有一缕未干的墨迹。',
+      action: '小而快的碎步，身体前倾，速度约是墨兵的 1.3 倍。',
+      counter: '射速与弹速优先；寒墨命中减速后最好处理。'
+    },
+    {
+      id: 'gui', glyph: '鬼', name: '墨鬼', tier: '小怪', chapter: 2,
+      intro: '沉墨凝成的厚壳，走得慢，但一颗子弹打不穿。',
+      shape: '披风式轮廓，边缘滴墨，脸部留白。',
+      action: '缓慢平移，披风随步伐鼓起；被击时表面出现裂纹。',
+      counter: '聚气、倍击这类纯伤害道具收益最高；别用单发硬磨。'
+    },
+    {
+      id: 'elite', glyph: '煞', name: '墨煞', tier: '精英', chapter: 2,
+      intro: '第一档精英，血量约为同波墨兵的三倍，自带金色墨晕。',
+      shape: '比小怪高一头，肩甲呈折角，背后两笔交叉。',
+      action: '步伐沉重、有停顿；入场时墨晕脉冲一次。',
+      counter: '破防 / 重击有效；血量厚，适合用穿透串后排。'
+    },
+    {
+      id: 'brute', glyph: '魃', name: '墨魃', tier: '大精英', chapter: 3,
+      intro: '第二档精英，血量为小怪的 8.5 倍，速度只有 0.62 倍。',
+      shape: '宽体、方肩、双足重墨，头顶一抹焦色。',
+      action: '一步一顿地推进，落地有震屏；死亡时整块墨炸开。',
+      counter: '需要外援与倍击叠加；单靠基础弹幕会被它拖到贴脸。'
+    },
+    {
+      id: 'boss', glyph: '魔', name: '魔将', tier: 'Boss', chapter: 0,
+      intro: '每 5 波固定出现的常规 Boss，血量按 1.55 的指数上涨。',
+      shape: '巨大立像，肩宽接近屏幕中线，头上有角。',
+      action: '缓慢压迫防线，受击金光；死亡后进入三选一奇遇。',
+      counter: '破阵 / 破防对 Boss 增伤；奇遇优先级决定后半程强度。'
+    },
+    {
+      id: 'boss-shanxiao', glyph: '魈', name: '山魈', tier: '章节 Boss', chapter: 1,
+      intro: '第 1 章末的竹林之主，速度不快但血厚，是第一次真正的瓶颈。',
+      shape: '长臂山魈，面部赤红，肩背覆竹叶纹。',
+      action: '抡臂前压，每走三步停一拍。',
+      counter: '本章道具以广度为主，先把弹道铺开再谈输出。'
+    },
+    {
+      id: 'boss-shijiang', glyph: '尸', name: '铜甲尸将', tier: '章节 Boss', chapter: 2,
+      intro: '寒潭古刹里的不腐之躯，铜甲反光，血量高于同章魔将。',
+      shape: '重甲立姿，甲片边缘泛铜绿，头盔只露一线眼白。',
+      action: '持戟缓行，甲片随步伐开合，受击有金属回响。',
+      counter: '破防 + 重击；穿透对身后的随行小怪同样有效。'
+    },
+    {
+      id: 'boss-huoxiao', glyph: '魈', name: '火魈王', tier: '章节 Boss', chapter: 3,
+      intro: '赤壁焦土上的火焰之魈，移动带火星，压线极快。',
+      shape: '赤红剪影，肩上有两簇火舌，脚下焦痕。',
+      action: '跳跃式推进，落点有火星爆开。',
+      counter: '减速场与寒墨能把跳跃节奏打乱，是最优解。'
+    },
+    {
+      id: 'boss-guimu', glyph: '母', name: '鬼母', tier: '章节 Boss', chapter: 4,
+      intro: '黄泉渡口的万鬼之母，血量与速度都上了一档。',
+      shape: '宽袖长裙，怀中抱一盏无火之灯，边缘不断滴墨。',
+      action: '飘行而非步行，裙摆拖出残影。',
+      counter: '清屏留给她的随行小怪；Boss 本体靠破防叠伤。'
+    },
+    {
+      id: 'boss-tianjiang', glyph: '将', name: '天将', tier: '章节 Boss', chapter: 5,
+      intro: '天阙云阶的守门者，全军种混编后登场，是全游戏第一个硬门槛。',
+      shape: '银甲高冠，背后四面令旗，站立时几乎顶到 HUD。',
+      action: '踏步震云，落步时全场小怪提速。',
+      counter: '外援三选一是关键：墨鸦补射速、石狮破厚甲、狼骑赌暴击。'
+    },
+    {
+      id: 'boss-tianmo', glyph: '魔', name: '无字天魔', tier: '章节 Boss', chapter: 6,
+      intro: '碑林尽头的无字之影，最终 Boss，14 波压力全部压在它身上。',
+      shape: '无面巨影，身上浮着残碑文字，边缘不断崩落。',
+      action: '缓慢升起、整屏压暗，受击时碑文剥落。',
+      counter: '满层修炼 + 奇遇 + 外援同时到位才有稳定胜率。'
+    }
+  ];
+
+  var BY_ID = {};
+  LIST.forEach(function (m) { BY_ID[m.id] = m; });
+
+  /** 数值侧摘要：与 Config 同源，避免图鉴写死数字 */
+  function statsOf(id) {
+    var out = null;
+    Config.MONSTER_TYPES.forEach(function (t) {
+      if (t.id === id) out = t;
+    });
+    if (out) {
+      return { hpMul: out.hpMul, speedMul: out.speedMul, elite: !!out.elite, big: !!out.big };
+    }
+    if (id === 'boss' || id.indexOf('boss-') === 0) {
+      return { hpMul: null, speedMul: null, elite: false, big: true, boss: true };
+    }
+    return null;
+  }
+
+  function get(id) { return BY_ID[id] || null; }
+  function list() { return LIST.slice(); }
+
+  /** 覆盖现有全部种类：5 个小怪类型 + 常规 Boss + 全部章节 Boss */
+  function coverage() {
+    var ids = Config.MONSTER_TYPES.map(function (t) { return t.id; });
+    ids.push('boss');
+    var chapters = requireLevels();
+    chapters.forEach(function (ch) {
+      ch.levels.forEach(function (lv) {
+        if (lv.bossName) ids.push('boss-' + bossKey(lv.bossName));
+      });
+    });
+    var missing = [];
+    ids.forEach(function (id) {
+      if (!BY_ID[id]) missing.push(id);
+    });
+    return { ids: ids, missing: missing };
+  }
+
+  function bossKey(name) {
+    var map = {
+      '山魈': 'shanxiao', '铜甲尸将': 'shijiang', '火魈王': 'huoxiao',
+      '鬼母': 'guimu', '天将': 'tianjiang', '无字天魔': 'tianmo'
+    };
+    return map[name] || name;
+  }
+
+  // 延迟读取关卡表，避免 UMD 循环依赖
+  function requireLevels() {
+    if (typeof module === 'object' && module.exports) return require('./levels.js').CHAPTERS;
+    return (typeof root !== 'undefined' && root.InkLanes && root.InkLanes.Levels)
+      ? root.InkLanes.Levels.CHAPTERS : [];
+  }
+
+  return { LIST: LIST, byId: BY_ID, get: get, list: list, statsOf: statsOf, coverage: coverage, bossKey: bossKey };
+}));

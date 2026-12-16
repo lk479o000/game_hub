@@ -5,15 +5,15 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./draw.js'), require('../core/shapes.js'), require('./hud.js'), require('./debug.js'), require('./assets.js'), require('../core/levels.js'), require('../core/config.js'));
+    module.exports = factory(require('./draw.js'), require('../core/shapes.js'), require('./hud.js'), require('./debug.js'), require('./assets.js'), require('../core/levels.js'), require('../core/config.js'), require('../core/bestiary.js'));
   } else {
     root.InkLanes = root.InkLanes || {};
     root.InkLanes.Scene = factory(
       root.InkLanes.Draw, root.InkLanes.Shapes, root.InkLanes.Hud, root.InkLanes.DebugPanel,
-      root.InkLanes.Assets, root.InkLanes.Levels, root.InkLanes.Config
+      root.InkLanes.Assets, root.InkLanes.Levels, root.InkLanes.Config, root.InkLanes.Bestiary
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw, Shapes, Hud, DebugPanel, Assets, Levels, Config) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Draw, Shapes, Hud, DebugPanel, Assets, Levels, Config, Bestiary) {
   'use strict';
 
   var L = Shapes.LAYOUT;
@@ -175,6 +175,73 @@
     ctx.restore();
   }
 
+  /** 外援：三种形态各自的外观与攻击方式都不同（墨鸦 / 石狮 / 狼骑） */
+  function drawSummons(ctx, skin, battle, t) {
+    var list = battle.summons || [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      var spec = (Config.SUMMONS && Config.SUMMONS[s.kind]) || { color: '#e2b34a' };
+      var bob = Math.sin(t * 3 + (s.phase || 0)) * 3;
+      ctx.save();
+      ctx.translate(s.x, s.y + bob);
+      // 存活时间环
+      var left = Math.max(0, s.until - battle.time) / (s.duration || 1);
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = spec.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = spec.color;
+      if (s.form === 'bird') {
+        // 墨鸦：双翼三角 + 细长身
+        ctx.beginPath();
+        ctx.moveTo(-20, -2); ctx.lineTo(0, -12); ctx.lineTo(20, -2);
+        ctx.lineTo(0, 4); ctx.closePath();
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 5, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f6ead0';
+        ctx.font = '700 9px ' + Draw.FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.glyph, 0, 6);
+      } else if (s.form === 'lion') {
+        // 石狮：方座 + 鬃毛 + 重击
+        ctx.fillRect(-13, -8, 26, 20);
+        ctx.beginPath();
+        ctx.arc(0, -14, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(20,16,12,0.75)';
+        ctx.font = '700 11px ' + Draw.FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.glyph, 0, -14);
+      } else {
+        // 狼骑：菱形披风 + 长枪
+        ctx.beginPath();
+        ctx.moveTo(0, -20); ctx.lineTo(15, 0); ctx.lineTo(0, 18); ctx.lineTo(-15, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f6ead0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -6); ctx.lineTo(0, 16);
+        ctx.stroke();
+        ctx.fillStyle = '#f6ead0';
+        ctx.font = '700 10px ' + Draw.FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.glyph, 0, 0);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawWorld(ctx, opts) {
     var skin = opts.skin;
     var battle = opts.battle;
@@ -200,6 +267,7 @@
 
     var hb = Shapes.boxAt('hero', battle.hero.x, L.heroY);
     if (!Assets.draw(ctx, skin.id, 'hero', hb)) skin.hero(ctx, hb, battle.hero, t);
+    drawSummons(ctx, skin, battle, t);
     if (battle.hero.fireFlash > 0.05) {
       ctx.save();
       ctx.globalAlpha = battle.hero.fireFlash * 0.5;
@@ -236,8 +304,9 @@
   function titleLayout() {
     return {
       start: rect(110, 398, 260, 54),
-      adDouble: rect(120, 462, 240, 38),
-      nav: [rect(24, 512, 132, 40), rect(174, 512, 132, 40), rect(324, 512, 132, 40)],
+      adDouble: rect(120, 462, 236, 38),
+      endless: rect(364, 462, 100, 38),
+      nav: [rect(16, 512, 104, 40), rect(132, 512, 104, 40), rect(248, 512, 104, 40), rect(364, 512, 104, 40)],
       cards: [
         { index: 0, rect: rect(17, 566, 140, 92) },
         { index: 1, rect: rect(171, 566, 140, 92) },
@@ -314,9 +383,15 @@
     button(ctx, lay.adDouble, '看广告 · 开局双倍火力 60s', pal, {
       fill: 'rgba(48,36,22,0.72)', stroke: '#e2b34a', color: '#ffe3a0', size: 12, radius: 8
     });
+    button(ctx, lay.endless, opts.endlessUnlocked ? '无尽 · 最高 ' + (opts.endlessBest || 0) + ' 波' : '无尽 · 锁', pal, {
+      fill: opts.endlessUnlocked ? 'rgba(48,36,22,0.72)' : 'rgba(20,18,14,0.5)',
+      stroke: opts.endlessUnlocked ? '#e2b34a' : 'rgba(255,255,255,0.2)',
+      color: opts.endlessUnlocked ? '#ffe3a0' : 'rgba(244,231,207,0.42)', size: 11, radius: 8
+    });
     button(ctx, lay.nav[0], '关卡 · 30', pal, { size: 13 });
-    button(ctx, lay.nav[1], '修炼 · 武器库', pal, { size: 13 });
-    button(ctx, lay.nav[2], '切换皮肤', pal, { size: 13 });
+    button(ctx, lay.nav[1], '修炼 · 武器库', pal, { size: 12 });
+    button(ctx, lay.nav[2], '怪物图鉴', pal, { size: 12 });
+    button(ctx, lay.nav[3], '切换皮肤', pal, { size: 12 });
 
     for (var c = 0; c < lay.cards.length; c++) {
       var card = lay.cards[c];
@@ -450,6 +525,81 @@
     ctx.font = '500 10px ' + Draw.FONT;
     ctx.fillText('每 5 关章节 Boss · 目标胜率为设计区间，按右侧修炼与奇遇浮动', 240, 810);
     ctx.restore();
+  }
+
+  /* ---------------- 怪物图鉴 ---------------- */
+
+  function codexLayout() {
+    var cards = [];
+    var list = Bestiary.list();
+    for (var i = 0; i < list.length; i++) {
+      var col = i % 2;
+      var row = Math.floor(i / 2);
+      cards.push({ index: i, id: list[i].id, rect: rect(14 + col * 230, 96 + row * 104, 222, 96) });
+    }
+    return { back: rect(14, 14, 74, 32), cards: cards };
+  }
+
+  function drawCodex(ctx, opts) {
+    var skin = opts.skin;
+    var pal = skin.palette;
+    var lay = codexLayout();
+    var list = Bestiary.list();
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,8,6,0.82)';
+    ctx.fillRect(0, 0, W, 854);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.text;
+    ctx.font = '700 24px ' + Draw.FONT;
+    ctx.fillText('怪物图鉴 · ' + list.length + ' 种', 240, 64);
+    ctx.fillStyle = 'rgba(244,231,207,0.55)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('名称 / 简介 / 外形与动作 / 克制关系 · 数值与 Config 同源', 240, 82);
+    button(ctx, lay.back, '返回', pal, { size: 12 });
+
+    for (var i = 0; i < lay.cards.length; i++) {
+      var card = lay.cards[i];
+      var m = list[card.index];
+      var r = card.rect;
+      ctx.save();
+      Draw.roundRect(ctx, r.x, r.y, r.w, r.h, 8);
+      ctx.fillStyle = m.tier === '章节 Boss' ? 'rgba(226,179,74,0.16)'
+        : (m.tier === 'Boss' || m.tier === '大精英' ? 'rgba(165,53,44,0.16)' : 'rgba(255,255,255,0.08)');
+      ctx.fill();
+      ctx.strokeStyle = m.tier.indexOf('Boss') >= 0 ? '#e2b34a' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = pal.accent;
+      ctx.font = '700 26px ' + Draw.FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(m.glyph, r.x + 12, r.y + 28);
+      ctx.fillStyle = pal.text;
+      ctx.font = '700 14px ' + Draw.FONT;
+      ctx.fillText(m.name, r.x + 46, r.y + 20);
+      ctx.fillStyle = 'rgba(244,231,207,0.5)';
+      ctx.font = '500 9px ' + Draw.FONT;
+      ctx.fillText(m.tier + (m.chapter ? ' · 第 ' + m.chapter + ' 章' : ''), r.x + 46, r.y + 34);
+      ctx.fillStyle = 'rgba(244,231,207,0.72)';
+      ctx.font = '500 9px ' + Draw.FONT;
+      ctx.fillText(clip(m.intro, 21), r.x + 12, r.y + 54);
+      ctx.fillStyle = 'rgba(244,231,207,0.5)';
+      ctx.fillText(clip('外形：' + m.shape, 23), r.x + 12, r.y + 70);
+      ctx.fillStyle = 'rgba(226,179,74,0.8)';
+      ctx.fillText(clip('克制：' + m.counter, 23), r.x + 12, r.y + 86);
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(244,231,207,0.42)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('图鉴随关卡推进自动解锁阅读 · 13 种含常规 Boss 与 6 个章节 Boss', 240, 826);
+    ctx.restore();
+  }
+
+  function clip(text, max) {
+    if (!text) return '';
+    return text.length > max ? text.slice(0, max - 1) + '…' : text;
   }
 
   /* ---------------- 修炼 / 武器库 ---------------- */
@@ -611,12 +761,25 @@
   /* ---------------- 结算 ---------------- */
 
   function resultLayout(victory) {
+    if (victory) {
+      return {
+        card: rect(34, 96, 412, 600),
+        next: rect(66, 540, 348, 50),
+        retry: rect(66, 598, 348, 42),
+        home: rect(66, 648, 348, 38)
+      };
+    }
     return {
-      card: rect(34, 108, 412, 632),
-      revive: rect(66, 540, 348, 50),
-      next: rect(66, 540, 348, 50),
-      retry: rect(66, 600, 348, 44),
-      home: rect(66, 652, 348, 40)
+      card: rect(28, 80, 424, 700),
+      growth: [
+        { id: 'ad', rect: rect(52, 438, 376, 38), btn: rect(302, 441, 118, 32) },
+        { id: 'member', rect: rect(52, 482, 376, 38), btn: rect(302, 485, 118, 32) },
+        { id: 'daily', rect: rect(52, 526, 376, 38), btn: rect(302, 529, 118, 32) }
+      ],
+      revive: rect(52, 578, 232, 44),
+      shard: rect(290, 578, 138, 44),
+      retry: rect(52, 630, 376, 38),
+      home: rect(52, 676, 376, 36)
     };
   }
 
@@ -626,6 +789,8 @@
     var pal = skin.palette;
     var victory = battle.phase === 'victory';
     var lay = resultLayout(victory);
+    var gain = opts.gain || { coins: opts.coins || 0, gems: 0, shards: 0 };
+    var meta = opts.meta || { coins: 0, gems: 0, shards: 0, member: false };
     ctx.save();
     ctx.fillStyle = 'rgba(8,6,5,0.78)';
     ctx.fillRect(0, 0, W, 854);
@@ -639,15 +804,21 @@
 
     ctx.textAlign = 'center';
     ctx.fillStyle = victory ? '#ffe3a0' : '#f4e7cf';
-    ctx.font = '700 34px ' + Draw.FONT;
-    ctx.fillText(victory ? '守关成功' : '防线告破', 240, 172);
+    ctx.font = '700 32px ' + Draw.FONT;
+    ctx.fillText(victory ? '守关成功' : '防线告破', 240, 150);
     ctx.fillStyle = pal.accent;
     ctx.font = '600 12px ' + Draw.FONT;
     var lv = opts.level;
-    ctx.fillText((lv ? ('第 ' + lv.id + ' 关 · ' + lv.name) : '无尽') + ' · 第 ' + battle.wave + ' 波 · ' + Hud.mmss(battle.time), 240, 198);
+    ctx.fillText((lv ? ('第 ' + lv.id + ' 关 · ' + lv.name) : ('无尽 · 最高 ' + (opts.endlessBest || 0) + ' 波')) +
+      ' · 第 ' + battle.wave + ' 波 · ' + Hud.mmss(battle.time), 240, 176);
+    if (lv && lv.line) {
+      ctx.fillStyle = 'rgba(244,231,207,0.52)';
+      ctx.font = '500 10px ' + Draw.FONT;
+      ctx.fillText(lv.line, 240, 192);
+    }
 
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(70, 216, 340, 1);
+    ctx.fillRect(70, 204, 340, 1);
 
     var rows = [
       ['抵达波次', '第 ' + battle.wave + (lv ? ' / ' + lv.waves : '') + ' 波'],
@@ -657,7 +828,7 @@
       ['本局评分', String(battle.score)]
     ];
     for (var i = 0; i < rows.length; i++) {
-      var y = 248 + i * 28;
+      var y = 228 + i * 26;
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(244,231,207,0.62)';
       ctx.font = '500 12px ' + Draw.FONT;
@@ -670,35 +841,91 @@
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe3a0';
-    ctx.font = '700 24px ' + Draw.FONT;
-    ctx.fillText('+' + (opts.coins || 0) + ' 铜钱', 240, 430);
-    ctx.fillStyle = 'rgba(244,231,207,0.55)';
-    ctx.font = '500 10px ' + Draw.FONT;
-    ctx.fillText('结算铜钱可在「修炼 · 武器库」永久提升初始属性', 240, 452);
+    ctx.font = '700 22px ' + Draw.FONT;
+    ctx.fillText('+铜钱 ' + (gain.coins || 0), 240, 366);
+    ctx.font = '600 12px ' + Draw.FONT;
+    ctx.fillStyle = 'rgba(244,231,207,0.72)';
+    ctx.fillText('+钻石 ' + (gain.gems || 0) + ' · +碎片 ' + (gain.shards || 0) +
+      (gain.memberBonus ? ' · 会员加成 +' + gain.memberBonus : ''), 240, 386);
+    if (gain.bossFirst) {
+      ctx.fillStyle = '#ffd66e';
+      ctx.font = '700 11px ' + Draw.FONT;
+      ctx.fillText('瓶颈关首通奖赏已入账（铜钱 / 钻石 / 碎片）', 240, 404);
+    }
 
     if (victory) {
       var hasNext = lv && lv.id < Levels.count();
-      button(ctx, lay.next, hasNext ? '下一关 · 第 ' + (lv.id + 1) + ' 关' : '全部通关 · 再来一局', pal, {
+      var nextLabel = hasNext ? ('下一关 · 第 ' + (lv.id + 1) + ' 关') : '全部通关 · 进入无尽';
+      button(ctx, lay.next, nextLabel, pal, {
         fill: 'rgba(226,179,74,0.9)', color: '#2a1d0c', size: 17
       });
+      button(ctx, lay.retry, '再打一次', pal, {
+        size: 14, fill: 'rgba(255,255,255,0.14)', color: '#f4e7cf', stroke: 'rgba(255,255,255,0.38)'
+      });
+      button(ctx, lay.home, '返回主界面', pal, {
+        size: 13, fill: 'rgba(255,255,255,0.08)', color: 'rgba(244,231,207,0.8)', stroke: 'rgba(255,255,255,0.25)'
+      });
     } else {
+      // 失败后引导成长：铜钱 / 钻石 / 碎片三条来源，按钮全部真实改存档
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(244,231,207,0.6)';
+      ctx.font = '700 11px ' + Draw.FONT;
+      ctx.fillText('失败后成长 · 三条来源（存档会立刻写入）', 52, 426);
+      var growthRows = [
+        { id: 'ad', label: '铜钱 · 看广告 +' + Config.ECONOMY.adCoins, text: opts.adUsed ? '已领取' : '看广告', on: !opts.adUsed },
+        { id: 'member', label: '钻石 · 开通会员 +' + Config.ECONOMY.memberCoins + '（结算 +40%）', text: meta.member ? '已开通' : '开通会员', on: !meta.member },
+        { id: 'daily', label: '碎片 · 每日免费 +' + Config.ECONOMY.dailyShards + '（含铜钱/钻石）', text: opts.dailyClaimed ? '明日再来' : '免费领取', on: !opts.dailyClaimed }
+      ];
+      for (var g = 0; g < lay.growth.length; g++) {
+        var row = lay.growth[g];
+        var info = growthRows[g];
+        var rr = row.rect;
+        ctx.save();
+        Draw.roundRect(ctx, rr.x, rr.y, rr.w, rr.h, 7);
+        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(244,231,207,0.78)';
+        ctx.font = '500 11px ' + Draw.FONT;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(info.label, rr.x + 12, rr.y + rr.h / 2);
+        ctx.restore();
+        button(ctx, row.btn, info.text, pal, {
+          size: 11,
+          fill: info.on ? 'rgba(226,179,74,0.85)' : 'rgba(255,255,255,0.08)',
+          color: info.on ? '#2a1d0c' : 'rgba(244,231,207,0.45)',
+          stroke: info.on ? '#ffe3a0' : 'rgba(255,255,255,0.2)'
+        });
+      }
       var canRevive = !battle.reviveUsed;
       button(ctx, lay.revive, canRevive ? '看广告复活（本局 1 次）' : '本局已用过复活', pal, {
         fill: canRevive ? 'rgba(210,161,60,0.9)' : 'rgba(255,255,255,0.08)',
         color: canRevive ? '#2a1d0c' : 'rgba(255,255,255,0.35)',
-        stroke: canRevive ? '#ffe3a0' : 'rgba(255,255,255,0.18)', size: 16
+        stroke: canRevive ? '#ffe3a0' : 'rgba(255,255,255,0.18)', size: 14
+      });
+      button(ctx, lay.shard, canRevive ? ('碎片复活 ' + Config.ECONOMY.shardReviveCost) : '已复活', pal, {
+        fill: canRevive ? 'rgba(127,156,116,0.85)' : 'rgba(255,255,255,0.08)',
+        color: canRevive ? '#12200f' : 'rgba(255,255,255,0.35)',
+        stroke: canRevive ? '#cfe8c2' : 'rgba(255,255,255,0.18)', size: 12
+      });
+      button(ctx, lay.retry, '重试本关', pal, {
+        size: 14, fill: 'rgba(255,255,255,0.14)', color: '#f4e7cf', stroke: 'rgba(255,255,255,0.38)'
+      });
+      button(ctx, lay.home, '返回主界面', pal, {
+        size: 13, fill: 'rgba(255,255,255,0.08)', color: 'rgba(244,231,207,0.8)', stroke: 'rgba(255,255,255,0.25)'
       });
     }
-    button(ctx, lay.retry, victory ? '再打一次' : '重试本关', pal, {
-      size: 15, fill: 'rgba(255,255,255,0.14)', color: '#f4e7cf', stroke: 'rgba(255,255,255,0.38)'
-    });
-    button(ctx, lay.home, '返回主界面', pal, {
-      size: 14, fill: 'rgba(255,255,255,0.08)', color: 'rgba(244,231,207,0.8)', stroke: 'rgba(255,255,255,0.25)'
-    });
 
-    ctx.fillStyle = 'rgba(244,231,207,0.45)';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(244,231,207,0.5)';
+    ctx.font = '500 10px ' + Draw.FONT;
+    ctx.fillText('余额：铜钱 ' + (meta.coins || 0) + ' · 钻石 ' + (meta.gems || 0) + ' · 碎片 ' + (meta.shards || 0) +
+      (meta.member ? ' · 会员' : ''), 240, victory ? 690 : 742);
+    ctx.fillStyle = 'rgba(244,231,207,0.4)';
     ctx.font = '500 9px ' + Draw.FONT;
-    ctx.fillText('广告位：' + (opts.adLabel || '模拟广告'), 240, 712);
+    ctx.fillText('广告位：' + (opts.adLabel || '模拟广告'), 240, victory ? 708 : 760);
     ctx.restore();
   }
 
@@ -758,6 +985,7 @@
     drawTitle: drawTitle,
     drawLevels: drawLevels,
     drawMeta: drawMeta,
+    drawCodex: drawCodex,
     drawPerk: drawPerk,
     drawResult: drawResult,
     drawAdOverlay: drawAdOverlay,
@@ -765,9 +993,11 @@
     titleLayout: titleLayout,
     levelsLayout: levelsLayout,
     metaLayout: metaLayout,
+    codexLayout: codexLayout,
     perkLayout: perkLayout,
     resultLayout: resultLayout,
     drawProp: drawProp,
+    drawSummons: drawSummons,
     drawMonster: drawMonster
   };
 }));

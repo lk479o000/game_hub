@@ -7,6 +7,7 @@
     module.exports = factory(
       require('./core/battle.js'), require('./core/ads.js'), require('./core/shapes.js'),
       require('./core/config.js'), require('./core/levels.js'), require('./core/meta.js'),
+      require('./core/bestiary.js'),
       require('./render/skins/index.js'), require('./render/effects.js'), require('./render/scene.js'),
       require('./render/hud.js'), require('./render/debug.js'), require('./audio.js')
     );
@@ -14,11 +15,12 @@
     root.InkLanes = root.InkLanes || {};
     root.InkLanes.App = factory(
       root.InkLanes.Battle, root.InkLanes.Ads, root.InkLanes.Shapes, root.InkLanes.Config,
-      root.InkLanes.Levels, root.InkLanes.Meta, root.InkLanes.SkinList, root.InkLanes.Effects,
-      root.InkLanes.Scene, root.InkLanes.Hud, root.InkLanes.DebugPanel, root.InkLanes.Audio
+      root.InkLanes.Levels, root.InkLanes.Meta, root.InkLanes.Bestiary, root.InkLanes.SkinList,
+      root.InkLanes.Effects, root.InkLanes.Scene, root.InkLanes.Hud, root.InkLanes.DebugPanel,
+      root.InkLanes.Audio
     );
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Battle, Ads, Shapes, Config, Levels, Meta, SkinList, Effects, Scene, Hud, DebugPanel, AudioEngine) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Battle, Ads, Shapes, Config, Levels, Meta, Bestiary, SkinList, Effects, Scene, Hud, DebugPanel, AudioEngine) {
   'use strict';
 
   function App(platform, options) {
@@ -147,13 +149,15 @@
       seed = opts.seed;
     }
     opts = opts || {};
+    this.endless = false;
     this.level = Levels.get(this.levelId);
     this.runSeed = seed === undefined ? (Date.now() % 1000000000) : seed;
     this.battle = new Battle({
       seed: this.runSeed,
       level: this.level,
       metaBonus: Meta.bonus(this.meta),
-      autoPerk: false
+      autoPerk: false,
+      mercy: this.mercyLevel()
     });
     this.battle.setHeroTarget(this.battle.hero.x);
     if (opts.doubleFire) this.battle.grantDoubleFire(Config.BATTLE.adDoubleSeconds);
@@ -164,6 +168,8 @@
     this.hitstop = 0;
     this.breakFlash = 0;
     this.runRewarded = false;
+    this.runGain = null;
+    this.adUsed = false;
     this.resultCoins = 0;
     this.toast = '';
     this.toastT = 0;
@@ -171,6 +177,55 @@
     this.debug.slow = false;
     this.debug.showHit = false;
     this.audio.unlock();
+  };
+
+  /** 无尽模式：第 30 关通关后解锁，永久记录最高到达波数 */
+  App.prototype.startEndless = function (seed) {
+    if (!Meta.endlessUnlocked(this.meta)) {
+      this.showToast('通关第 30 关后解锁无尽', 2);
+      return;
+    }
+    this.endless = true;
+    this.level = null;
+    this.runSeed = seed === undefined ? (Date.now() % 1000000000) : seed;
+    this.battle = new Battle({
+      seed: this.runSeed,
+      endless: true,
+      metaBonus: Meta.bonus(this.meta),
+      autoPerk: false,
+      mercy: this.mercyLevel()
+    });
+    this.battle.setHeroTarget(this.battle.hero.x);
+    this.effects.reset();
+    this.screen = 'battle';
+    this.drag = null;
+    this.acc = 0;
+    this.hitstop = 0;
+    this.breakFlash = 0;
+    this.runRewarded = false;
+    this.runGain = null;
+    this.adUsed = false;
+    this.resultCoins = 0;
+    this.toast = '';
+    this.toastT = 0;
+    this.debug.open = false;
+    this.audio.unlock();
+  };
+
+  /** 动态难度（温和修正）：连续失败最多降 3 档，不改种子 */
+  App.prototype.mercyLevel = function () {
+    var key = this.endless ? 'endless' : String(this.levelId);
+    var streak = (this.meta.streak && this.meta.streak[key]) || 0;
+    return Math.min(3, Math.max(0, streak));
+  };
+
+  App.prototype.todayKey = function () {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  };
+
+  App.prototype.dailyClaimed = function () {
+    return this.meta.dailyKey === this.todayKey();
   };
 
   App.prototype.showToast = function (text, seconds) {
@@ -203,6 +258,17 @@
         } else {
           self.showToast('复活失败', 2.2);
         }
+      } else if (placement === 'grow') {
+        if (self.adUsed) {
+          self.showToast('本局已领过成长补给', 2);
+          return;
+        }
+        var gain = Meta.grantAdCoins(self.meta);
+        self.adUsed = true;
+        self.saveMeta();
+        if (self.runGain) self.runGain.coins += gain.coins;
+        self.resultCoins += gain.coins;
+        self.showToast('成长补给 · 铜钱 +' + gain.coins, 2.2);
       }
     }).catch(function () {
       self.adBusy = false;
@@ -212,22 +278,99 @@
 
   App.prototype.requestRevive = function () { this.showAd('revive'); };
   App.prototype.requestDoubleFire = function () { this.showAd('double'); };
+  App.prototype.requestAdCoins = function () { this.showAd('grow'); };
+
+  /** 连续失败计数：只用于温和动态难度，不参与随机 */
+  App.prototype.updateStreak = function (victory) {
+    if (!this.meta.streak) this.meta.streak = {};
+    var key = this.endless ? 'endless' : String(this.levelId);
+    if (victory) delete this.meta.streak[key];
+    else this.meta.streak[key] = Math.min(5, (this.meta.streak[key] || 0) + 1);
+  };
 
   App.prototype.finishRun = function () {
     if (this.screen === 'result') return;
-    var victory = this.battle.phase === 'victory';
+    var battle = this.battle;
     if (!this.runRewarded) {
-      this.resultCoins = Meta.rewardFor(this.battle, victory, this.level);
-      this.battle.coinsEarned = this.resultCoins;
-      Meta.recordResult(this.meta, {
-        victory: victory, levelId: this.level.id, coins: this.resultCoins, score: this.battle.score
-      });
+      if (this.endless) {
+        this.runGain = Meta.recordEndless(this.meta, { wave: battle.wave, kills: battle.kills, time: battle.time });
+        this.updateStreak(false);
+      } else {
+        var victory = battle.phase === 'victory';
+        this.runGain = Meta.grantRun(this.meta, {
+          battle: battle, victory: victory, level: this.level, kills: battle.kills
+        });
+        this.updateStreak(victory);
+      }
+      this.resultCoins = this.runGain.coins;
+      this.battle.coinsEarned = this.runGain.coins;
       this.saveMeta();
       this.runRewarded = true;
     }
     this.screen = 'result';
-    this.audio.play(victory ? 'perk' : 'coin');
-    if (victory) this.platform.vibrate();
+    this.audio.play(battle.phase === 'victory' ? 'perk' : 'coin');
+    if (battle.phase === 'victory') this.platform.vibrate();
+  };
+
+  /* -------- 失败后成长：三条来源按钮 -------- */
+  App.prototype.claimDaily = function () {
+    var res = Meta.claimDaily(this.meta, this.todayKey());
+    if (!res.ok) {
+      this.showToast(res.reason === 'claimed' ? '今日已领取，明日再来' : '领取失败', 2);
+      return false;
+    }
+    this.saveMeta();
+    this.audio.play('coin');
+    if (this.runGain) {
+      this.runGain.coins += res.coins;
+      this.runGain.gems += res.gems;
+      this.runGain.shards += res.shards;
+    }
+    this.resultCoins += res.coins;
+    this.showToast('每日免费 · 铜钱 +' + res.coins + ' 钻石 +' + res.gems + ' 碎片 +' + res.shards, 2.4);
+    return true;
+  };
+
+  App.prototype.openMember = function () {
+    var res = Meta.buyMember(this.meta);
+    if (!res.ok) {
+      this.showToast('会员已开通', 1.8);
+      return false;
+    }
+    this.saveMeta();
+    this.audio.play('perk');
+    if (this.runGain) this.runGain.gems += res.gems;
+    this.showToast('会员开通 · 钻石 +' + res.gems + ' · 结算铜钱 +40%', 2.6);
+    return true;
+  };
+
+  App.prototype.exchangeGems = function () {
+    var res = Meta.gemToCoins(this.meta, 10);
+    if (!res.ok) {
+      this.showToast('钻石不足（需要 10）', 1.8);
+      return false;
+    }
+    this.saveMeta();
+    this.audio.play('coin');
+    this.showToast('钻石 10 → 铜钱 +' + res.coins, 2);
+    return true;
+  };
+
+  App.prototype.shardRevive = function () {
+    var res = Meta.useShardRevive(this.meta);
+    if (!res.ok) {
+      this.showToast('碎片不足（需要 ' + res.cost + '）', 2);
+      return false;
+    }
+    if (!this.battle.revive()) {
+      this.showToast('本局已用过复活', 1.8);
+      return false;
+    }
+    this.saveMeta();
+    this.screen = 'battle';
+    this.runRewarded = true;
+    this.showToast('碎片复活 · 4 秒护盾', 2.2);
+    return true;
   };
 
   App.prototype.buyUpgrade = function (id) {
@@ -279,9 +422,24 @@
         }
         if (this.hit(tl.start, x, y, 0)) { this.startRun(); return; }
         if (this.hit(tl.adDouble, x, y, 0)) { this.requestDoubleFire(); return; }
+        if (this.hit(tl.endless, x, y, 0)) { this.startEndless(); return; }
         if (this.hit(tl.nav[0], x, y, 0)) { this.screen = 'levels'; return; }
         if (this.hit(tl.nav[1], x, y, 0)) { this.screen = 'meta'; return; }
-        if (this.hit(tl.nav[2], x, y, 0)) { this.switchSkin(); return; }
+        if (this.hit(tl.nav[2], x, y, 0)) { this.screen = 'codex'; return; }
+        if (this.hit(tl.nav[3], x, y, 0)) { this.switchSkin(); return; }
+        return;
+      }
+      if (this.screen === 'codex') {
+        var cl = Scene.codexLayout();
+        if (this.hit(cl.back, x, y, 4)) { this.screen = 'title'; return; }
+        var list = Bestiary.list();
+        for (var ci = 0; ci < cl.cards.length; ci++) {
+          if (this.hit(cl.cards[ci].rect, x, y, 2) && list[cl.cards[ci].index]) {
+            var entry = list[cl.cards[ci].index];
+            this.showToast(entry.name + ' · ' + entry.counter, 3.2);
+            return;
+          }
+        }
         return;
       }
       if (this.screen === 'levels') {
@@ -347,17 +505,35 @@
         var rl = Scene.resultLayout(this.battle.phase === 'victory');
         if (this.battle.phase === 'victory') {
           if (this.hit(rl.next, x, y, 0)) {
-            if (this.levelId < Levels.count()) this.levelId++;
-            this.level = Levels.get(this.levelId);
-            this.startRun();
+            if (this.endless) { this.startEndless(); return; }
+            if (this.levelId < Levels.count()) {
+              this.levelId++;
+              this.level = Levels.get(this.levelId);
+              this.startRun();
+            } else {
+              this.startEndless();
+            }
             return;
           }
-        } else if (this.hit(rl.revive, x, y, 0) && !this.battle.reviveUsed) {
-          this.requestRevive();
+        } else {
+          for (var gi = 0; gi < rl.growth.length; gi++) {
+            if (this.hit(rl.growth[gi].btn, x, y, 0)) {
+              if (rl.growth[gi].id === 'ad') this.requestAdCoins();
+              else if (rl.growth[gi].id === 'member') this.openMember();
+              else this.claimDaily();
+              return;
+            }
+          }
+          if (this.hit(rl.revive, x, y, 0) && !this.battle.reviveUsed) { this.requestRevive(); return; }
+          if (this.hit(rl.shard, x, y, 0) && !this.battle.reviveUsed) { this.shardRevive(); return; }
+        }
+        if (this.hit(rl.retry, x, y, 0)) { this.endless ? this.startEndless() : this.startRun(); return; }
+        if (this.hit(rl.home, x, y, 0)) {
+          this.endless = false;
+          this.level = Levels.get(this.levelId);
+          this.screen = 'title';
           return;
         }
-        if (this.hit(rl.retry, x, y, 0)) { this.startRun(); return; }
-        if (this.hit(rl.home, x, y, 0)) { this.screen = 'title'; return; }
         return;
       }
     }
@@ -379,7 +555,7 @@
       if (this.screen === 'title') this.startRun();
       else if (this.screen === 'result') this.startRun();
     } else if (e.type === 'down' && e.key === 'Escape') {
-      if (this.screen === 'levels' || this.screen === 'meta') this.screen = 'title';
+      if (this.screen === 'levels' || this.screen === 'meta' || this.screen === 'codex') this.screen = 'title';
     }
   };
 
@@ -475,12 +651,16 @@
         skin: this.skin, skins: this.skins, view: view, time: this.time,
         adLabel: this.ads.short(), skipBackground: true,
         coins: this.meta.coins, unlocked: this.meta.unlocked,
-        levelId: this.level.id, levelName: this.level.name
+        levelId: this.level ? this.level.id : 0, levelName: this.level ? this.level.name : '无尽',
+        endlessUnlocked: Meta.endlessUnlocked(this.meta),
+        endlessBest: this.meta.endless ? this.meta.endless.bestWave : 0
       });
     } else if (this.screen === 'levels') {
       Scene.drawLevels(ctx, { skin: this.skin, meta: this.meta });
     } else if (this.screen === 'meta') {
       Scene.drawMeta(ctx, { skin: this.skin, meta: this.meta, upgrades: Meta.UPGRADES });
+    } else if (this.screen === 'codex') {
+      Scene.drawCodex(ctx, { skin: this.skin });
     } else {
       var shake = this.battle.shake;
       ctx.save();
@@ -494,7 +674,8 @@
       ctx.restore();
 
       Hud.draw(ctx, this.battle, this.skin, {
-        time: this.time, debugOpen: this.debug.open, level: this.level
+        time: this.time, debugOpen: this.debug.open, level: this.level,
+        endlessBest: this.meta.endless ? this.meta.endless.bestWave : 0
       });
       DebugPanel.draw(ctx, this.debug, this.battle, this.skin, this.debug.open);
       if (this.battle.pendingPerk) {
@@ -503,7 +684,10 @@
       if (this.screen === 'result') {
         Scene.drawResult(ctx, {
           battle: this.battle, skin: this.skin, level: this.level,
-          coins: this.resultCoins, adLabel: this.ads.short()
+          coins: this.resultCoins, gain: this.runGain, meta: this.meta,
+          adUsed: this.adUsed, dailyClaimed: this.dailyClaimed(),
+          endlessBest: this.meta.endless ? this.meta.endless.bestWave : 0,
+          adLabel: this.ads.short()
         });
       }
     }
@@ -609,11 +793,17 @@
     snap.skin = this.skin.id;
     snap.skinName = this.skin.name;
     snap.skinSwitches = this.skinSwitches;
-    snap.levelId = this.levelId;
-    snap.levelName = this.level.name;
+    snap.levelId = this.endless ? 0 : this.levelId;
+    snap.levelName = this.level ? this.level.name : '无尽';
+    snap.endless = !!this.endless;
+    snap.runGain = this.runGain;
     snap.meta = {
       coins: this.meta.coins, unlocked: this.meta.unlocked, highest: this.meta.highest,
-      upgrades: Object.assign({}, this.meta.upgrades), runs: this.meta.runs
+      upgrades: Object.assign({}, this.meta.upgrades), runs: this.meta.runs,
+      gems: this.meta.gems, shards: this.meta.shards, member: this.meta.member,
+      dailyKey: this.meta.dailyKey, streak: Object.assign({}, this.meta.streak),
+      endless: Object.assign({}, this.meta.endless),
+      endlessUnlocked: Meta.endlessUnlocked(this.meta)
     };
     snap.audio = this.audio.stats();
     snap.adModes = this.ads.modes();

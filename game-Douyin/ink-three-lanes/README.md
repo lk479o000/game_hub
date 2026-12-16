@@ -1,6 +1,6 @@
 # 墨守三路 · Ink Three Lanes
 
-竖屏 9:16 三路塔防射击，原生 JavaScript + Canvas，**无构建步骤、无第三方依赖**。英雄固定在底部一条线上左右滑动，自动向上无限开火；中路守怪，两侧抢增益。v2 加入 30 关 / 6 章、Boss 后三选一奇遇、局外修炼、铜钱存档、双广告位、Web Audio 合成音效与对象池。
+竖屏 9:16 三路塔防射击，原生 JavaScript + Canvas，**无构建步骤、无第三方依赖**。英雄固定在底部一条线上左右滑动，自动向上无限开火；中路守怪，两侧抢增益。v2 加入 30 关 / 6 章、Boss 后三选一奇遇、局外修炼、铜钱存档、双广告位、Web Audio 合成音效与对象池；v2.1 把道具扩到 **22 种**（数值 / 3 种外援 / 控制 / 其他），新增**无尽模式、怪物图鉴、失败后成长（铜钱·钻石·碎片）与温和动态难度**。
 
 | 入口 | 文件 | 说明 |
 |---|---|---|
@@ -78,12 +78,33 @@ Boss 死亡后战斗暂停，弹卷轴三选一；词条有实际数值并进入
 | 金钟 | Boss 死亡后 5s 护盾 | 1 |
 | 灼墨 | 命中附加 3s 灼烧，2 伤害/秒 | 2 |
 
+## 道具体系（22 种）
+
+两侧道具池各 11 种，全部真实生效、有施放动画与飘字，完整表见 [道具体系](docs/道具体系.md)。
+
+| 类别 | 数量 | 代表 |
+|---|---:|---|
+| 数值 | 11 | 裂帛（弹道）、疾风 / 连珠（射速）、迅羽（弹速）、暴击、重击（暴击倍率）、破甲（穿透）、破防（Boss/精英增伤）、聚气、远略 |
+| 召唤 | 3 | 墨鸦（快射单发）、石狮（慢速重击穿透）、狼骑（三向散射高暴击），各有独立射速/弹速/弹道/暴击/重击与外观 |
+| 控制 | 5 | 寒墨（命中减速）、缓阵（减速场）、止戈（停出怪）、清墨（清屏）、雷罚（全场雷击） |
+| 其他 | 3 | 墨盾 / 回墨（护盾）、金铢（结算铜钱） |
+
+审计单测遍历 22 条定义：每条应用后「属性 / 场上实体 / 计时器 / 结算」至少一项必须变化，并断言 `fx`（9 种）与 `sfx`（16 种）都已实现 —— 目前 22/22 通过。外援与召唤子弹在 `snapshot().summons` / `bullets[].owner='summon'` 可查，E2E 有同屏三外援截图。
+
+## 无尽 / 图鉴 / 失败后成长
+
+- **无尽模式**：通关第 30 关解锁；`level = null`、无胜利条件，第 10 波后再叠 `1.08^w` 血量与出怪加码，记录最高波（`meta.endless.bestWave`）。
+- **怪物图鉴**：12 条（5 小怪/精英 + 常规 Boss + 6 章节 Boss），含简介、外形、动作、克制关系；`Bestiary.coverage()` 与关卡表、怪物表对齐，缺失即测试失败。
+- **失败后成长**：结算页三行按钮 —— 看广告（`ads.grow`）、开通会员（+30 钻，结算 +40%）、每日免费（+60 铜钱 / +2 钻 / +3 碎片）；碎片 30 个可替代广告复活。存档升到 **version 3**，v2 存档自动迁移补齐新字段。
+- **动态难度**：连续失败最多降 3 档（血 −12% / 速 −6% / 出怪间隔 +15%），不改种子，胜利清零。
+- 细节：[无尽与成长](docs/无尽与成长.md)。
+
 ## 局外循环
 
-- 结算按 `评分/10 + 通关奖励×2（失败 40%）` 发铜钱。
+- 结算按 `评分/10 + 通关奖励×2（失败 40%）` 发铜钱，会员再 +40%；Boss 关首通另发铜钱 / 钻石 / 碎片。
 - 修炼 / 武器库：墨力（攻击 +1/级，20 级）、轻身（移速 +4%/级，10 级）、锐目（暴击 +1.5%/级，10 级）。
-- 存档键 `ink-lanes.save`（version 2），含铜钱、升级、皮肤、解锁、胜场；旧版 `ink-lanes.skin` 自动迁移。
-- 关卡选择显示波数、Boss、目标胜率；通关自动解锁下一关。
+- 存档键 `ink-lanes.save`（version 3），含铜钱、钻石、碎片、会员、每日领取、升级、皮肤、解锁、胜场、Boss 首通、无尽最高、连败计数；v2 与 v1 自动迁移。
+- 关卡选择显示波数、Boss、目标胜率；通关自动解锁下一关，30 关后进入无尽。
 
 ## 输入、打击感与音效
 
@@ -93,12 +114,13 @@ Boss 死亡后战斗暂停，弹卷轴三选一；词条有实际数值并进入
 
 ## 广告位（真实 tt + Mock）
 
-两个独立广告位，均调用 `tt.createRewardedVideoAd`，按 adUnitId 分别创建：
+两个独立广告位 + 一个成长位，均调用 `tt.createRewardedVideoAd`，按 adUnitId 分别创建：
 
 | 位置 | 奖励 | 占位 adUnitId | 真实接入 |
 |---|---|---|---|
 | 复活 | 清场 + 4s 护盾，每局 1 次 | `adunit-placeholder-revive` | 改 `Config.ADS.adUnits.revive` |
 | 开局双倍火力 | 本局前 60s 伤害 ×2 | `adunit-placeholder-double` | 改 `Config.ADS.adUnits.double` |
+| 成长补给 | 失败结算 +40 铜钱，每局 1 次 | `adunit-placeholder-grow` | 改 `Config.ADS.adUnits.grow` |
 
 未配置真实广告位、无 `tt`、创建/播放失败均自动回退 **Mock**，界面明确显示「模拟广告（占位广告位）」，不伪装成真实广告。
 
@@ -124,14 +146,14 @@ Boss 死亡后战斗暂停，弹卷轴三选一；词条有实际数值并进入
 
 ```
 src/
-├── core/        shapes / config / rng / battle / buffs / perks / levels / meta / ads / pool
+├── core/        shapes / config / rng / battle / buffs / perks / levels / bestiary / meta / ads / pool
 ├── render/      skins/{ink,taoist,shadow} / effects / hud / debug / scene / assets / measure / draw
 ├── platform.js  tt / 浏览器适配（canvas、触摸、键盘、音频、存储、rAF）
 ├── audio.js     Web Audio 合成音效
-└── app.js       主界面 / 关卡 / 修炼 / 战斗 / 奇遇 / 结算 / 广告 / 性能采样
-test/            core 47 · tt 53 · e2e 90
+└── app.js       主界面 / 关卡 / 修炼 / 图鉴 / 无尽 / 战斗 / 奇遇 / 结算 / 广告 / 性能采样
+test/            core 59 · tt 53 · e2e 115
 tools/           simulate / rhythm / levels-report / composition / measure-skins / spec-sheet.html
-docs/            素材规格 / 节奏报告 / 难度曲线 / 性能报告
+docs/            素材规格 / 节奏报告 / 难度曲线 / 出怪构成 / 道具体系 / 无尽与成长 / 性能报告
 screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 ```
 
@@ -139,12 +161,12 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 
 | 套件 | 数量 | 覆盖 |
 |---|---:|---|
-| `test/core.test.js` | **47** | 三路、增益、碰撞、波次、奇遇数值、30 关表、存档迁移、双广告位、对象池、拖拽跟手、皮肤外接框、道具纵深队列与破损分档 |
-| `test/tt-smoke.js` | **53** | mock tt + canvas + touch：主界面/关卡/修炼/战斗/奇遇/结算/双广告/复活/重试/通关/存档 |
-| `test/browser.e2e.js` | **91** | Chromium + CDP：全部界面截图、道具队列/补位/分档、三皮肤数值一致、击碎顿帧、双倍火力、Mock 复活、窄屏、三套皮肤 GIF、性能采样 |
+| `test/core.test.js` | **59** | 三路、22 种道具审计、外援独立开火、控制类效果、碰撞、波次、奇遇数值、30 关表、无尽、图鉴覆盖、存档 v2→v3 迁移、成长货币、瓶颈奖赏、动态难度、心流通道、双/三广告位、对象池、拖拽跟手、皮肤外接框、道具纵深队列与破损分档 |
+| `test/tt-smoke.js` | **53** | mock tt + canvas + touch：主界面/关卡/修炼/战斗/奇遇/结算/广告/复活/重试/通关/存档 |
+| `test/browser.e2e.js` | **115** | Chromium + CDP：全部界面截图（含图鉴、三外援、成长、无尽）、道具队列/补位/分档、三皮肤数值一致、击碎顿帧、双倍火力、Mock 复活、窄屏、三套皮肤 GIF、性能采样 |
 | `tools/measure-skins.js` | **45** | 3 皮肤 × 15 变体绘制外接框 = 规范 box |
 
-最近一次：`npm test` 通过（47 + 53 + 测量）；`npm run test:e2e` **91/91**；`npm run rhythm` / `npm run levels` 通过。
+最近一次：`npm test` 通过（59 + 53 + 测量 45）；`npm run test:e2e` **115/115**；`npm run rhythm` / `npm run levels` 通过。
 
 ## 截图
 
@@ -160,6 +182,9 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 | `15-levels.png` / `16-meta.png` / `17-perk.png` | 关卡 / 修炼 / 三选一 |
 | `20-lanes.png` | 三列分割（淡墨竖线 + 两侧道底纹） |
 | `21-prop-queue.png` / `22-prop-wear.png` | 道具纵深队列 / 三档破损对照 |
+| `23-codex.png` / `24-summons.png` | 怪物图鉴 / 三种外援同屏 |
+| `25-growth.png` / `26-growth-choices.png` | 成长广告 / 铜钱·钻石·碎片三条来源 |
+| `27-title-endless.png` / `28-endless.png` / `29-endless-result.png` | 无尽解锁 / 无尽战斗 / 无尽结算 |
 | `13-phone-360x640.png` | 窄屏适配 |
 | `skin-ink.gif` / `skin-taoist.gif` / `skin-shadow.gif` | 三套皮肤动态图（含走路、出手、击碎） |
 | `battle-clip.gif` | 水墨测试动态图 |
@@ -175,7 +200,7 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 
 ## 已知边界
 
-- 未在真机抖音安装包验证；真实广告需配置两个 `adUnitId` 并上传。
+- 未在真机抖音安装包验证；真实广告需配置三个 `adUnitId` 并上传。
 - 无外部图片/音频；书法字依赖系统 CJK 字体，设备缺衬线字体时回退宋体，不影响布局与判定。
 - 难度目标胜率是中位玩家设计值，机器人上界会更高，仍需真人校准。
 - GIF 依赖本机 `ffmpeg`；无 ffmpeg 时其余测试仍可执行。

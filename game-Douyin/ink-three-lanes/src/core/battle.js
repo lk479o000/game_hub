@@ -35,9 +35,12 @@
     this.Config = options.config || Config;
     this.options = options;
     this.seed = options.seed === undefined ? 20261216 : options.seed;
-    this.level = options.level || null;
+    this.endless = !!options.endless;
+    this.level = this.endless ? null : (options.level || null);
     this.metaBonus = options.metaBonus || { damage: 0, moveMul: 1, crit: 0 };
     this.autoPerk = !!options.autoPerk;
+    // 温和动态难度：0–3 档，只改倍率，不碰种子
+    this.mercy = Math.max(0, Math.min(3, Math.floor(Number(options.mercy) || 0)));
     this.reset(this.seed);
   }
 
@@ -95,6 +98,12 @@
     this.pendingPerk = null;
     this.healT = 0;
     this.doubleFireSeconds = 0;
+    // 外援 / 控制计时器 / 结算铜钱：全部由道具写入，snapshot 可查
+    this.summons = [];
+    this.slowFieldUntil = 0;
+    this.slowFieldPct = 0;
+    this.spawnFreezeUntil = 0;
+    this.bonusCoins = 0;
 
     this.levelCfg = this.level;
     this.waveDuration = this.level ? (this.level.waveDuration || B.levelWaveDuration) : B.waveDuration;
@@ -102,6 +111,12 @@
     this.spawnMul = this.level ? this.level.spawnMul : 1;
     this.speedMul = this.level ? this.level.speedMul : 1;
     this.propMul = this.level ? this.level.propMul : 1;
+    // 连续失败修正：血 −4%/档、出怪间隔 +5%/档、速度 −2%/档，最多 3 档
+    if (this.mercy) {
+      this.hpMul *= (1 - 0.04 * this.mercy);
+      this.spawnMul /= (1 + 0.05 * this.mercy);
+      this.speedMul *= (1 - 0.02 * this.mercy);
+    }
 
     this.bulletPool = new Pool(function () { return {}; }, function (o) { o.dead = true; o.hit = null; }, 90);
     this.monsterPool = new Pool(function () { return {}; }, function (o) { o.dead = true; }, 80);
@@ -110,7 +125,26 @@
 
   Battle.prototype.applyBuff = function (id) {
     var spec = Buffs.apply(this, id, this.Config);
-    if (spec) this.pushEvent({ type: 'buff', id: id, name: spec.name, side: spec.side });
+    if (!spec) return null;
+    // 道具的“真实生效”分支：计时器 / 场上实体 / 属性，三类都可在快照里查到
+    if (spec.freezeSeconds) {
+      this.spawnFreezeUntil = Math.max(this.spawnFreezeUntil, this.time + spec.freezeSeconds);
+    }
+    if (spec.slowFieldSeconds) {
+      this.slowFieldUntil = Math.max(this.slowFieldUntil, this.time + spec.slowFieldSeconds);
+      this.slowFieldPct = Math.max(this.slowFieldPct, spec.slowFieldPct || 0.35);
+    }
+    if (spec.shieldSeconds) {
+      this.shieldUntil = Math.max(this.shieldUntil, this.time + spec.shieldSeconds);
+    }
+    if (spec.clearScreen) this.clearScreen();
+    if (spec.novaDamage) this.damageAll(spec.novaDamage);
+    if (spec.coins) this.bonusCoins += spec.coins;
+    if (spec.summon) this.spawnSummon(spec.summon);
+    this.pushEvent({
+      type: 'buff', id: id, name: spec.name, side: spec.side, cat: spec.cat || 'num',
+      fx: spec.fx, sfx: spec.sfx, desc: spec.desc, color: spec.color
+    });
     return spec;
   };
 
@@ -120,6 +154,7 @@
 
   Battle.prototype.snapshot = function () {
     var hpSum = 0;
+    var nowT = this.time;
     for (var i = 0; i < this.monsters.length; i++) hpSum += this.monsters[i].hp;
     var st = this.stats();
     return {
@@ -166,6 +201,17 @@
       pools: {
         bullet: this.bulletPool.stats(),
         monster: this.monsterPool.stats()
+      },
+      endless: !!this.endless,
+      mercy: this.mercy,
+      bonusCoins: this.bonusCoins,
+      summons: this.summons.map(function (s) {
+        return { kind: s.kind, x: +s.x.toFixed(1), y: +s.y.toFixed(1), left: +Math.max(0, s.until - nowT).toFixed(2) };
+      }),
+      control: {
+        spawnFreezeLeft: +Math.max(0, this.spawnFreezeUntil - this.time).toFixed(2),
+        slowFieldLeft: +Math.max(0, this.slowFieldUntil - this.time).toFixed(2),
+        slowFieldPct: this.slowFieldPct
       }
     };
   };
@@ -205,16 +251,27 @@
     return this.time < this.shieldUntil;
   };
 
+  /** 无尽模式：第 10 波后持续加码（不碰种子，纯倍率） */
+  Battle.prototype.endlessMods = function () {
+    if (!this.endless) return { hp: 1, speed: 1, spawn: 1 };
+    var w = Math.max(0, this.wave - 10);
+    return {
+      hp: Math.pow(1.08, w),
+      speed: 1 + 0.006 * w,
+      spawn: 1 + 0.012 * w
+    };
+  };
+
   Battle.prototype.waveHp = function () {
-    return Config.waveHp(this.wave) * this.hpMul;
+    return Config.waveHp(this.wave) * this.hpMul * this.endlessMods().hp;
   };
 
   Battle.prototype.waveInterval = function () {
-    return Math.max(0.30, Config.waveInterval(this.wave) / this.spawnMul);
+    return Math.max(0.30, Config.waveInterval(this.wave) / (this.spawnMul * this.endlessMods().spawn));
   };
 
   Battle.prototype.waveSpeed = function () {
-    return Config.waveSpeed(this.wave) * this.speedMul;
+    return Config.waveSpeed(this.wave) * this.speedMul * this.endlessMods().speed;
   };
 
   Battle.prototype.propHp = function () {
@@ -427,6 +484,7 @@
     var n = st.bullets;
     var dmg = st.damage * st.damageMul;
     var crit = this.rng() < st.crit;
+    var speed = this.Config.BATTLE.bulletSpeed * st.bulletSpeedMul;
     var offsets = [];
     var i;
     if (n === 1) offsets.push(0);
@@ -438,12 +496,14 @@
       b.id = this.idSeq++;
       b.x = this.hero.x + offsets[i];
       b.y = L.muzzleY;
-      b.vy = -this.Config.BATTLE.bulletSpeed;
+      b.vy = -speed;
       b.r = Shapes.hitOf('bullet');
       b.dmg = dmg;
       b.crit = crit;
+      b.critMult = st.critMult;
       b.pierce = st.pierce;
       b.bossMul = st.bossMul;
+      b.owner = 'hero';
       b.hit = {};
       b.dead = false;
       b.phase = this.rng.range(0, Math.PI * 2);
@@ -453,6 +513,108 @@
     this.hero.recoil = 1;
     this.hero.fireFlash = 1;
     this.pushEvent({ type: 'fire', x: this.hero.x, y: L.muzzleY, crit: crit, bullets: n });
+  };
+
+  /** 外援入场：独立外观 / 射速 / 弹速 / 弹道 / 暴击 / 重击，持续 N 秒 */
+  Battle.prototype.spawnSummon = function (kind) {
+    var spec = this.Config.SUMMONS && this.Config.SUMMONS[kind];
+    if (!spec) return null;
+    if (this.summons.length >= 3) this.summons.shift();
+    var off = [-46, 46, 0][this.summons.length % 3];
+    var summon = {
+      kind: kind,
+      name: spec.name,
+      glyph: spec.glyph,
+      form: spec.form,
+      color: spec.color,
+      x: Shapes.clamp(this.hero.x + off, L.heroMinX, L.heroMaxX),
+      y: L.heroY - 42,
+      fireT: 0.15,
+      until: this.time + spec.duration,
+      duration: spec.duration,
+      shots: 0,
+      phase: this.rng.range(0, Math.PI * 2)
+    };
+    this.summons.push(summon);
+    this.pushEvent({ type: 'summon', kind: kind, name: spec.name, x: summon.x, y: summon.y });
+    return summon;
+  };
+
+  Battle.prototype.updateSummons = function (dt) {
+    if (!this.summons.length) return;
+    var st = this.stats();
+    for (var i = this.summons.length - 1; i >= 0; i--) {
+      var s = this.summons[i];
+      if (this.time >= s.until) {
+        this.pushEvent({ type: 'summonEnd', kind: s.kind, x: s.x, y: s.y });
+        this.summons.splice(i, 1);
+        continue;
+      }
+      var spec = this.Config.SUMMONS[s.kind];
+      // 跟随英雄，但带一点滞后，看起来像各自在找位置
+      var off = [-46, 46, 0][i % 3];
+      var dx = (this.hero.x + off) - s.x;
+      var step = spec.moveSpeed * dt;
+      if (Math.abs(dx) <= step) s.x += dx;
+      else s.x += dx > 0 ? step : -step;
+      s.fireT -= dt;
+      var guard = 0;
+      while (s.fireT <= 0 && guard < 4) {
+        guard++;
+        s.shots++;
+        var n = spec.bullets;
+        for (var k = 0; k < n; k++) {
+          var b = this.bulletPool.acquire();
+          b.id = this.idSeq++;
+          b.x = s.x + (k - (n - 1) / 2) * (spec.spread || 12);
+          b.y = s.y - 18;
+          b.vy = -spec.bulletSpeed;
+          b.r = Shapes.hitOf('bullet');
+          b.dmg = st.damage * spec.dmgMul;
+          b.crit = this.rng() < spec.crit;
+          b.critMult = spec.critMult;
+          b.pierce = spec.pierce;
+          b.bossMul = 1;
+          b.owner = 'summon';
+          b.summonKind = s.kind;
+          b.hit = {};
+          b.dead = false;
+          b.phase = this.rng.range(0, Math.PI * 2);
+          this.bullets.push(b);
+          this.shots++;
+        }
+        this.pushEvent({ type: 'summonFire', kind: s.kind, x: s.x, y: s.y - 18 });
+        s.fireT += spec.interval;
+      }
+      if (s.fireT < 0) s.fireT = 0;
+    }
+  };
+
+  /** 清屏：小怪即死，精英 / Boss 受 35% 最大生命 */
+  Battle.prototype.clearScreen = function () {
+    var killed = 0;
+    var total = this.monsters.length;
+    for (var i = this.monsters.length - 1; i >= 0; i--) {
+      var m = this.monsters[i];
+      if (m.dead) continue;
+      if (m.boss || m.elite) this.damageMonsterRaw(m, m.maxHp * 0.35, false, { allowExplode: false });
+      else { this.killMonster(m, false, 'clear', false); killed++; }
+    }
+    this.pushEvent({ type: 'clear', x: L.centerX, y: 420, killed: killed, total: total });
+    return killed;
+  };
+
+  /** 全场伤害（雷罚） */
+  Battle.prototype.damageAll = function (dmg) {
+    var hit = 0;
+    for (var i = this.monsters.length - 1; i >= 0; i--) {
+      var m = this.monsters[i];
+      if (m.dead) continue;
+      this.damageMonsterRaw(m, dmg, false, { allowExplode: false });
+      hit++;
+    }
+    this.pushEvent({ type: 'bolt', x: L.centerX, y: 400, hit: hit, dmg: dmg });
+    return hit;
   };
 
   Battle.prototype.grantDoubleFire = function (seconds) {
@@ -480,6 +642,7 @@
     this.updateHero(dt);
     this.updateWave(dt);
     this.updateFiring(dt);
+    this.updateSummons(dt);
     this.updateSpawn(dt);
     this.updateProps(dt);
     this.updateMonsters(dt);
@@ -551,6 +714,7 @@
   Battle.prototype.updateSpawn = function (dt) {
     if (this.freeze) return;
     if (this.awaitingVictory) return;
+    if (this.time < this.spawnFreezeUntil) return;
     if (this.vanguardT > 0) {
       this.vanguardT -= dt;
       if (this.vanguardT <= 0 && this.vanguardWave !== this.wave) {
@@ -611,6 +775,8 @@
         if (m.slowT <= 0) m.slowPct = 0;
       }
       var speed = m.speed * (1 - (m.slowT > 0 ? m.slowPct : 0));
+      // 减速场：全场持续减速，与命中减速取更强者
+      if (this.time < this.slowFieldUntil) speed *= (1 - this.slowFieldPct);
       m.y += speed * dt;
       if (m.y + m.r >= L.defenseY) {
         if (this.shielded()) {
@@ -687,7 +853,9 @@
   Battle.prototype.damageMonster = function (m, b) {
     if (m.dead) return;
     this.hits++;
-    var dmg = b.dmg * (m.boss ? (b.bossMul || 1) : 1);
+    var dmg = b.dmg * (b.crit ? (b.critMult || this.Config.BATTLE.critMult) : 1);
+    if (m.boss) dmg *= (b.bossMul || 1);
+    else if (m.elite) dmg *= (b.bossMul || 1);
     m.flash = 1;
     var st = this.stats();
     if (st.slowPct > 0) {
@@ -879,6 +1047,7 @@
     this.monsters.length = 0;
     for (var j = this.bullets.length - 1; j >= 0; j--) this.bulletPool.release(this.bullets[j]);
     this.bullets.length = 0;
+    this.summons.length = 0;
     this.shieldUntil = this.time + this.Config.BATTLE.reviveShield;
     this.spawnT = 1.6;
     this.vanguardT = 0;

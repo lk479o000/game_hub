@@ -89,33 +89,54 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.font = '700 21px ' + Draw.FONT;
-    var head = opts.level ? ('第 ' + opts.level.id + ' 关 · ' + opts.level.name) : ('第 ' + battle.wave + ' 波');
+    var head = opts.level ? ('第 ' + opts.level.id + ' 关 · ' + opts.level.name)
+      : (battle.endless ? '无尽 · 第 ' + battle.wave + ' 波' : ('第 ' + battle.wave + ' 波'));
     ctx.fillText(head, 14, 34);
 
     ctx.globalAlpha = 0.72;
     ctx.font = '500 11px ' + Draw.FONT;
     var extra = battle.adDoubleUntil > battle.time ? ' · 双倍火力 ' + Math.ceil(battle.adDoubleUntil - battle.time) + 's' : '';
-    ctx.fillText('第 ' + battle.wave + (opts.level ? '/' + opts.level.waves : '') + ' 波 · 压力 ' + Config.pressure(battle.wave).toFixed(1) + ' HP/s · 存活 ' + mmss(battle.time) + extra, 14, 53);
+    var best = battle.endless && opts.endlessBest ? (' · 最高 ' + opts.endlessBest + ' 波') : '';
+    ctx.fillText('第 ' + battle.wave + (opts.level ? '/' + opts.level.waves : '') + ' 波 · 压力 ' + Config.pressure(battle.wave).toFixed(1) + ' HP/s · 存活 ' + mmss(battle.time) + extra + best, 14, 53);
     ctx.globalAlpha = 0.92;
     ctx.font = '600 12px ' + Draw.FONT;
     ctx.fillText('击破 ' + battle.kills + ' · 道具 ' + battle.propsBroken + ' · 评分 ' + battle.score + ' · DPS ' + st.dps.toFixed(1), 14, 68);
 
-    // 六种增益
-    var order = Config.BUFF_ORDER;
-    var i;
-    for (i = 0; i < 3; i++) {
-      var id = order[i];
-      var n = battle.stacks[id] || 0;
-      chip(ctx, 14 + i * 45, 78, id, n, n ? '×' + n : '0', n === 0);
+    // 生效中的增益：左右各最多 4 个，只显示真的拿到过的
+    var leftIds = [];
+    var rightIds = [];
+    for (var oi = 0; oi < Config.BUFF_ORDER.length; oi++) {
+      var oid = Config.BUFF_ORDER[oi];
+      if ((battle.stacks[oid] || 0) <= 0) continue;
+      if (Config.BUFFS[oid].side === 'left') leftIds.push(oid);
+      else rightIds.push(oid);
     }
-    for (i = 3; i < 6; i++) {
-      var id2 = order[i];
-      var n2 = battle.stacks[id2] || 0;
-      var extra = '×' + n2;
-      if (id2 === 'bei' && battle.doubleUntil > battle.time) {
-        extra = Math.ceil(battle.doubleUntil - battle.time) + 's';
-      }
-      chip(ctx, W - 14 - 130 + (i - 3) * 45, 78, id2, n2, n2 ? extra : '0', n2 === 0);
+    var i;
+    for (i = 0; i < leftIds.length && i < 4; i++) {
+      var lid = leftIds[i];
+      chip(ctx, 14 + i * 45, 78, lid, battle.stacks[lid], '×' + battle.stacks[lid], false);
+    }
+    if (!leftIds.length) chip(ctx, 14, 78, 'fen', 0, '0', true);
+    for (i = 0; i < rightIds.length && i < 4; i++) {
+      var rid = rightIds[i];
+      var reel = battle.stacks[rid];
+      if (rid === 'bei' && battle.doubleUntil > battle.time) reel = Math.ceil(battle.doubleUntil - battle.time) + 's';
+      chip(ctx, W - 54 - i * 45, 78, rid, battle.stacks[rid], String(reel), false);
+    }
+    if (!rightIds.length) chip(ctx, W - 54, 78, 'bei', 0, '0', true);
+
+    // 控制类计时器 / 外援存活：直接读 battle 的计时器字段
+    var controls = [];
+    if (battle.spawnFreezeUntil > battle.time) controls.push('止戈 ' + (battle.spawnFreezeUntil - battle.time).toFixed(1) + 's');
+    if (battle.slowFieldUntil > battle.time) controls.push('缓阵 ' + (battle.slowFieldUntil - battle.time).toFixed(1) + 's');
+    if (battle.summons && battle.summons.length) controls.push('外援 ×' + battle.summons.length);
+    if (controls.length) {
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = '#ffe3a0';
+      ctx.font = '600 11px ' + Draw.FONT;
+      ctx.textAlign = 'left';
+      ctx.fillText(controls.join(' · '), 14, 116);
+      ctx.globalAlpha = 1;
     }
 
     button(ctx, L.skinButton, '切换皮肤 · ' + skin.short, {

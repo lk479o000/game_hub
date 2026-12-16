@@ -783,7 +783,7 @@ test('存档：旧版皮肤迁移、购买升级、结算解锁', function () {
   var loaded = Meta.load(storage);
   equal(loaded.migrated, true);
   equal(loaded.state.skin, 'taoist');
-  equal(loaded.state.version, 2);
+  equal(loaded.state.version, Meta.VERSION);
   loaded.state.coins = 200;
   var r1 = Meta.buy(loaded.state, 'atk');
   equal(r1.ok, true);
@@ -863,6 +863,256 @@ test('拖拽跟手：目标立即生效，4 帧内到位且无指数拖尾', fun
   b.setHeroTarget(L.sideX.left);
   b.update(DT);
   assert(b.hero.x < L.centerX && b.hero.x > L.sideX.left, '键盘目标有加速度，不瞬移');
+});
+
+/* ------------------------------ 第 3 轮：道具 / 无尽 / 图鉴 / 成长 ------------------------------ */
+group('道具体系（22 种）与审计');
+
+function stateSig(b) {
+  var st = b.stats();
+  return JSON.stringify([
+    st.damage, st.interval, st.bullets, st.crit, st.critMult, st.pierce,
+    st.bulletSpeedMul, st.bossMul, st.slowPct,
+    b.monsters.map(function (m) { return +m.hp.toFixed(2); }),
+    b.summons.map(function (s) { return s.kind; }),
+    b.slowFieldUntil, b.spawnFreezeUntil, b.shieldUntil, b.doubleUntil, b.bonusCoins
+  ]);
+}
+
+test('审计：遍历全部道具定义，逐个应用后状态必变，且 fx 与音效齐全', function () {
+  var Effects = require(path.join(__dirname, '../src/render/effects.js'));
+  var Audio = require(path.join(__dirname, '../src/audio.js'));
+  var ids = Object.keys(Config.BUFFS);
+  console.log('  证据：道具 ' + ids.length + ' 种 · fx ' + Effects.SUPPORTED_FX.length +
+    ' 种 · 音效 ' + Audio.SUPPORTED.length + ' 种');
+  assert(ids.length >= 20, '道具数量不足：' + ids.length);
+  ids.forEach(function (id) {
+    var b = new Battle({ seed: 400 + ids.indexOf(id) });
+    b.spawnMonster('bing', { x: 240, y: 400, hp: 999 });
+    var before = stateSig(b);
+    var spec = b.applyBuff(id);
+    var after = stateSig(b);
+    assert(!!spec, id + ' 应用失败');
+    assert(before !== after, id + ' 应用后状态没有变化（属性/实体/计时器都未变）');
+    assert(Effects.SUPPORTED_FX.indexOf(spec.fx) >= 0, id + ' 的 fx 未实现：' + spec.fx);
+    assert(Audio.SUPPORTED.indexOf(spec.sfx) >= 0, id + ' 的 sfx 未实现：' + spec.sfx);
+  });
+});
+
+test('道具覆盖四类：数值 / 召唤 / 控制 / 其他，且外援至少 3 种', function () {
+  var cats = { num: 0, summon: 0, control: 0, other: 0 };
+  var summons = {};
+  Object.keys(Config.BUFFS).forEach(function (id) {
+    var spec = Config.BUFFS[id];
+    cats[spec.cat] = (cats[spec.cat] || 0) + 1;
+    if (spec.summon) summons[spec.summon] = 1;
+  });
+  console.log('  证据：数值 ' + cats.num + ' / 召唤 ' + cats.summon + ' / 控制 ' + cats.control + ' / 其他 ' + cats.other +
+    ' · 外援 ' + Object.keys(summons).length + ' 种');
+  assert(cats.num >= 6 && cats.summon >= 3 && cats.control >= 4 && cats.other >= 2, JSON.stringify(cats));
+  assert(Object.keys(Config.SUMMONS).length >= 3, '外援种类不足');
+  equal(Object.keys(summons).length, Object.keys(Config.SUMMONS).length, '外援都被道具引用');
+});
+
+test('外援：射速/弹速/弹道/暴击/重击各自独立，持续 N 秒后离场', function () {
+  var st = Config.SUMMONS;
+  assert(st.ya.interval < st.shi.interval, '墨鸦射速快于石狮');
+  assert(st.shi.dmgMul > st.ya.dmgMul && st.shi.pierce > 0, '石狮重击带穿透');
+  assert(st.lang.bullets > st.ya.bullets && st.lang.crit > st.ya.crit, '狼骑多弹道高暴击');
+  var b = fresh(521);
+  b.applyBuff('ya');
+  equal(b.summons.length, 1);
+  equal(b.summons[0].kind, 'ya');
+  advance(b, 1.2);
+  var summonBullets = b.bullets.filter(function (x) { return x.owner === 'summon'; });
+  assert(summonBullets.length > 0, '外援真的在开火');
+  b.spawnMonster('bing', { x: 240, y: 320, hp: 9999 });
+  advance(b, st.ya.duration + 0.5);
+  equal(b.summons.length, 0, '到期离场');
+});
+
+test('控制道具：止戈停出怪、缓阵全场减速、清墨清屏', function () {
+  var b = fresh(531);
+  b.spawnT = 0;
+  b.update(DT);
+  var count0 = b.monsters.length;
+  b.applyBuff('ting');
+  assert(b.spawnFreezeUntil > b.time, '止戈计时器');
+  advance(b, 2.5);
+  equal(b.monsters.length, count0, '止戈期间不出怪');
+
+  var c = fresh(532);
+  c.spawnMonster('bing', { x: 240, y: 300, hp: 9999 });
+  c.applyBuff('zhen');
+  assert(c.slowFieldUntil > c.time, '缓阵计时器');
+  var m = c.monsters[0];
+  var y0 = m.y;
+  c.update(DT);
+  var slowStep = m.y - y0;
+  equal(c.monsters.length, 1);
+  assert(slowStep <= m.speed * DT * 0.7, '减速场生效，推进明显变慢');
+
+  var d = fresh(533);
+  d.spawnMonster('bing', { x: 200, y: 300, hp: 999 });
+  d.spawnMonster('yao', { x: 260, y: 340, hp: 999 });
+  d.spawnMonster('elite', { x: 240, y: 380, hp: 999 });
+  var eliteBefore = d.monsters.filter(function (x) { return x.elite; })[0].hp;
+  d.applyBuff('qing');
+  equal(d.monsters.length, 1, '小怪被清掉');
+  assert(d.monsters[0].hp < eliteBefore, '精英受 35% 最大生命');
+
+  var e = fresh(534);
+  e.spawnMonster('bing', { x: 240, y: 300, hp: 999 });
+  e.applyBuff('lei');
+  assert(e.monsters[0].hp < 999, '雷罚造成全场伤害');
+});
+
+test('数值道具：重击 / 破防 / 聚气 / 弹速 都进入 stats', function () {
+  var b = fresh(541);
+  var base = b.stats();
+  b.applyBuff('zhong');
+  assert(b.stats().critMult > base.critMult, '重击提高暴击倍率');
+  b.applyBuff('pofang');
+  assert(b.stats().bossMul > base.bossMul, '破防提高 Boss/精英伤害');
+  b.applyBuff('ju');
+  equal(b.stats().damage, base.damage + 2, '聚气 +2 伤害');
+  b.applyBuff('su');
+  assert(b.stats().bulletSpeedMul > base.bulletSpeedMul, '迅羽提高弹速');
+  var b2 = fresh(542);
+  b2.applyBuff('bao');
+  var heavy = b2.fire();
+  var bullet = b2.bullets[b2.bullets.length - 1];
+  assert(bullet.critMult >= Config.BATTLE.critMult, '子弹携带暴击倍率');
+});
+
+group('无尽 / 图鉴 / 成长');
+
+test('无尽模式：无胜利条件、第 10 波后持续加码、最高波写入存档', function () {
+  var b = new Battle({ seed: 601, endless: true });
+  equal(b.level, null);
+  b.wave = 10;
+  var m10 = b.endlessMods();
+  b.wave = 20;
+  var m20 = b.endlessMods();
+  assert(m20.hp > m10.hp && m20.speed > m10.speed && m20.spawn > m10.spawn, '难度持续上升');
+  b.wave = 5;
+  advance(b, 22);
+  equal(b.phase, 'running', '无尽没有 victory');
+  assert(b.wave >= 2, '波次继续推进');
+  var state = Meta.defaults();
+  var r1 = Meta.recordEndless(state, { wave: 17, kills: 240, time: 310 });
+  equal(r1.newBest, true);
+  equal(state.endless.bestWave, 17);
+  var r2 = Meta.recordEndless(state, { wave: 9, kills: 90, time: 120 });
+  equal(r2.newBest, false);
+  equal(state.endless.bestWave, 17, '只记录更高');
+});
+
+test('图鉴：覆盖现有全部怪物种类与章节 Boss，字段完整', function () {
+  var Bestiary = require(path.join(__dirname, '../src/core/bestiary.js'));
+  var cov = Bestiary.coverage();
+  console.log('  证据：图鉴 ' + Bestiary.list().length + ' 条，覆盖 ' + cov.ids.length + ' 个 id，缺失 ' + cov.missing.length);
+  equal(cov.missing.length, 0, '缺失：' + cov.missing.join(','));
+  Bestiary.list().forEach(function (m) {
+    ['name', 'intro', 'shape', 'action', 'counter', 'tier'].forEach(function (f) {
+      assert(typeof m[f] === 'string' && m[f].length > 0, m.id + ' 缺字段 ' + f);
+    });
+  });
+  assert(Bestiary.list().filter(function (m) { return m.tier === '章节 Boss'; }).length === 6, '6 个章节 Boss');
+});
+
+test('成长：v2 存档迁移到 v3、会员加成、每日一次、钻石/碎片真实可用', function () {
+  var v2 = {
+    version: 2, coins: 500, upgrades: { atk: 3, speed: 1, crit: 0 },
+    skin: 'shadow', unlocked: 9, highest: 8, wins: { 1: 1, 5: 1 }, runs: 12
+  };
+  var map = { 'ink-lanes.save': JSON.stringify(v2) };
+  var storage = { get: function (k) { return map[k]; }, set: function (k, v) { map[k] = v; } };
+  var loaded = Meta.load(storage);
+  equal(loaded.migrated, true);
+  equal(loaded.state.version, Meta.VERSION);
+  equal(loaded.state.coins, 500, '铜钱原样保留');
+  equal(loaded.state.upgrades.atk, 3, '修炼原样保留');
+  equal(loaded.state.skin, 'shadow', '皮肤原样保留');
+  equal(loaded.state.gems, 0);
+  equal(loaded.state.shards, 0);
+
+  var s = loaded.state;
+  var r1 = Meta.claimDaily(s, '2026-12-16');
+  equal(r1.ok, true);
+  var r2 = Meta.claimDaily(s, '2026-12-16');
+  equal(r2.ok, false, '同一天只能领一次');
+  equal(r2.reason, 'claimed');
+  var coinsBefore = s.coins;
+  assert(Meta.claimDaily(s, '2026-12-17').ok, '次日可再领');
+  assert(s.coins > coinsBefore);
+
+  var member = Meta.buyMember(s);
+  equal(member.ok, true);
+  equal(s.gems, Config.ECONOMY.memberCoins + Config.ECONOMY.dailyGems * 2);
+  var runNo = Meta.grantRun(s, { victory: false, level: Levels.get(3), kills: 40, battle: { score: 300 } });
+  assert(runNo.memberBonus > 0, '会员结算加成');
+
+  var g0 = s.gems;
+  var ex = Meta.gemToCoins(s, 5);
+  equal(ex.ok, true);
+  equal(s.gems, g0 - 5, '钻石扣除');
+  s.shards = Config.ECONOMY.shardReviveCost;
+  var sh = Meta.useShardRevive(s);
+  equal(sh.ok, true);
+  equal(s.shards, 0, '碎片消耗');
+  equal(Meta.useShardRevive(s).ok, false, '碎片不足时失败');
+});
+
+test('瓶颈关首通：Boss 关给明确奖赏，只发一次', function () {
+  var s = Meta.defaults();
+  s.unlocked = 5;
+  var lv = Levels.get(5);
+  assert(!!lv.bossBonus, 'Boss 关有奖赏配置');
+  var first = Meta.grantRun(s, { victory: true, level: lv, kills: 80, battle: { score: 800 } });
+  equal(first.bossFirst, true, '首通标记');
+  assert(first.gems >= lv.bossBonus.gems, '钻石奖赏');
+  assert(first.shards >= lv.bossBonus.shards, '碎片奖赏');
+  var second = Meta.grantRun(s, { victory: true, level: lv, kills: 80, battle: { score: 800 } });
+  equal(second.bossFirst, false, '重复通关不再发首通奖');
+});
+
+test('每关都有名称与一句文案；30 关/6 章/每 5 关 Boss', function () {
+  equal(Levels.count(), 30);
+  equal(Levels.CHAPTERS.length, 6);
+  Levels.list().forEach(function (lv) {
+    assert(lv.name && lv.name.length > 0, 'L' + lv.id + ' 缺名称');
+    assert(lv.line && lv.line.length >= 6, 'L' + lv.id + ' 缺文案');
+    equal(lv.id % 5 === 0, !!lv.bossBonus, 'L' + lv.id + ' Boss 关奖赏');
+  });
+});
+
+test('动态难度：连续失败只降血/降速/拉长间隔，种子不变且封顶 3 档', function () {
+  var base = new Battle({ seed: 777, level: Levels.get(10) });
+  var mercy = new Battle({ seed: 777, level: Levels.get(10), mercy: 3 });
+  var over = new Battle({ seed: 777, level: Levels.get(10), mercy: 9 });
+  equal(base.seed, mercy.seed, '种子未被改动');
+  equal(over.mercy, 3, '封顶 3 档');
+  assert(mercy.waveHp() < base.waveHp(), '血量下调');
+  assert(mercy.waveSpeed() < base.waveSpeed(), '速度下调');
+  assert(mercy.waveInterval() > base.waveInterval(), '出怪间隔拉长');
+  var drop = 1 - mercy.waveHp() / base.waveHp();
+  console.log('  证据：3 档修正 → 血量 -' + (drop * 100).toFixed(0) + '% · 速度 -6% · 间隔 +15%');
+  assert(drop <= 0.15, '幅度温和');
+});
+
+test('心流通道：章内单步胜率下降不超过 8 个百分点', function () {
+  var worst = { step: 0, at: '' };
+  Levels.CHAPTERS.forEach(function (ch) {
+    var mids = ch.levels.map(function (l) { return (l.target[0] + l.target[1]) / 2; });
+    for (var i = 1; i < mids.length; i++) {
+      var step = mids[i - 1] - mids[i];
+      if (step > worst.step) worst = { step: +(step * 100).toFixed(1), at: '第' + ch.id + '章第' + (i + 1) + '关' };
+    }
+    assert(mids[4] === Math.max.apply(null, mids), '第' + ch.id + '章 Boss 关仍为章内最高');
+  });
+  console.log('  证据：章内最大单步回落 ' + worst.step + 'pp（' + (worst.at || '无回落') + '）');
+  assert(worst.step <= 8, '单步回落超过 8pp：' + worst.at + ' ' + worst.step);
 });
 
 /* ------------------------------ 运行 ------------------------------ */

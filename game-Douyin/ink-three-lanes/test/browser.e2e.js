@@ -267,6 +267,16 @@ function connect(url) {
     await evaluate('__INK_LANES__.app.meta.coins') < coinsBefore);
   await tapLogical(metaLay.back.cx, metaLay.back.cy);
 
+  console.log('\n[怪物图鉴]');
+  await tapLogical(title.nav[2].cx, title.nav[2].cy);
+  check('进入怪物图鉴', await evaluate('__INK_LANES__.app.screen') === 'codex');
+  await sleep(200);
+  await shot('23-codex');
+  var codex = await evaluate('(function(){var l=InkLanes.Bestiary.list();return {count:l.length,cards:InkLanes.Scene.codexLayout().cards.length};})()');
+  check('图鉴覆盖全部种类（≥12 条）', codex.count >= 12 && codex.cards === codex.count, codex);
+  await tapLogical(await evaluate('InkLanes.Scene.codexLayout().back.cx'), 32);
+  check('图鉴返回主界面', await evaluate('__INK_LANES__.app.screen') === 'title');
+
   console.log('\n[开始 + 三路]');
   await tapLogical(title.start.cx, title.start.cy);
   check('进入战斗', await evaluate('__INK_LANES__.app.screen') === 'battle');
@@ -304,8 +314,13 @@ function connect(url) {
     var broke = await waitFor('__INK_LANES__.app.battle.propsBroken>0', 4500, 'prop break');
     check('滑到左路击碎道具', broke);
     var stacks = await evaluate('__INK_LANES__.app.battle.stacks');
-    check('只获得左侧增益', stacks.fen + stacks.ji + stacks.han > 0 &&
-      stacks.bei + stacks.bao + stacks.po === 0, stacks);
+    var leftSum = 0;
+    var rightSum = 0;
+    await evaluate('(function(){return true;})()');
+    var sides = await evaluate('(function(){var out={left:[],right:[]};Object.keys(InkLanes.Config.BUFFS).forEach(function(id){out[InkLanes.Config.BUFFS[id].side].push(id);});return out;})()');
+    sides.left.forEach(function (id) { leftSum += stacks[id] || 0; });
+    sides.right.forEach(function (id) { rightSum += stacks[id] || 0; });
+    check('只获得左侧增益', leftSum > 0 && rightSum === 0, stacks);
   }
   // 关掉调试面板，再补一次道具击碎，拍干净的吸收特效
   await evaluate('(function(){var a=__INK_LANES__.app;a.debug.open=false;var b=a.battle;b.clearProps();' +
@@ -360,6 +375,28 @@ function connect(url) {
     'var m=b.spawnMonster("bing",{x:240,y:430,hp:1});b.killMonster(m,true,"test");return true;})()');
   var strokes = await waitFor('__INK_LANES__.app.effects.particles.some(function(p){return p.kind==="stroke";})', 1200, 'stroke burst');
   check('水墨死亡笔画逐笔飞散', strokes);
+
+  console.log('\n[道具扩充：外援 / 控制 / 数值]');
+  await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.clearProps();b.propT=1e9;b.monsters.length=0;' +
+    'b.applyBuff("ya");b.applyBuff("shi");b.applyBuff("lang");b.applyBuff("zhen");b.applyBuff("ting");b.applyBuff("zhong");b.applyBuff("pofang");' +
+    'b.spawnMonster("bing",{x:200,y:300,hp:9999});b.spawnMonster("yao",{x:240,y:260,hp:9999});b.spawnMonster("gui",{x:280,y:320,hp:9999});' +
+    'a.toast="";a.toastT=0;return true;})()');
+  await sleep(900);
+  var sumState = await evaluate('(function(){var b=__INK_LANES__.app.battle;var s=b.snapshot();' +
+    'return {summons:s.summons.map(function(x){return x.kind;}),control:s.control,critMult:b.stats().critMult,bossMul:b.stats().bossMul,' +
+    'summonBullets:b.bullets.filter(function(x){return x.owner==="summon";}).length};})()');
+  check('三种外援同时在场', sumState.summons.length === 3 &&
+    ['ya', 'shi', 'lang'].every(function (k) { return sumState.summons.indexOf(k) >= 0; }), sumState.summons);
+  check('外援真的开火（独立子弹）', sumState.summonBullets > 0, sumState.summonBullets);
+  check('减速场 / 止戈计时器生效', sumState.control.slowFieldLeft > 0 && sumState.control.spawnFreezeLeft > 0, sumState.control);
+  check('重击 / 破防进入数值', sumState.critMult > 2.2 && sumState.bossMul > 1, { critMult: sumState.critMult, bossMul: sumState.bossMul });
+  await shot('24-summons');
+  // 清屏：小怪即死，精英/Boss 掉 35%
+  var cleared = await evaluate('(function(){var b=__INK_LANES__.app.battle;b.clearProps();b.monsters.length=0;' +
+    'b.spawnMonster("bing",{x:220,y:300,hp:999});b.spawnMonster("yao",{x:260,y:340,hp:999});' +
+    'var e=b.spawnMonster("elite",{x:240,y:380,hp:999});var before=e.hp;b.applyBuff("qing");' +
+    'return {left:b.monsters.length,eliteLost:before-e.hp};})()');
+  check('清墨清屏：小怪清空、精英掉 35%', cleared.left === 1 && cleared.eliteLost > 300, cleared);
 
   console.log('\n[皮肤切换数值不变 + 三皮肤同场景]');
   // 定格同一战斗场景（同一批怪/道具/子弹/增益），只切皮肤，逐字段比对数值
@@ -467,6 +504,24 @@ function connect(url) {
   await waitFor('__INK_LANES__.app.screen==="result"', 3000, 'result');
   check('进入结算页', await evaluate('__INK_LANES__.app.screen') === 'result');
   await shot('11-result');
+  console.log('\n[失败后成长：铜钱 / 钻石 / 碎片]');
+  var rl0 = await evaluate('InkLanes.Scene.resultLayout(false)');
+  check('结算页有三条成长来源按钮', rl0.growth.length === 3 && !!rl0.growth[0].btn && !!rl0.growth[1].btn && !!rl0.growth[2].btn, rl0.growth);
+  var beforeGrow = await evaluate('(function(){var m=__INK_LANES__.app.meta;return {coins:m.coins,gems:m.gems,shards:m.shards,daily:m.dailyKey};})()');
+  await tapLogical(rl0.growth[2].btn.cx, rl0.growth[2].btn.cy);
+  var afterDaily = await evaluate('(function(){var m=__INK_LANES__.app.meta;return {coins:m.coins,gems:m.gems,shards:m.shards,daily:m.dailyKey};})()');
+  check('每日免费领取写进存档（铜钱/钻石/碎片）',
+    afterDaily.coins > beforeGrow.coins && afterDaily.gems > beforeGrow.gems &&
+    afterDaily.shards > beforeGrow.shards && !!afterDaily.daily, { before: beforeGrow, after: afterDaily });
+  await tapLogical(rl0.growth[0].btn.cx, rl0.growth[0].btn.cy);
+  await sleep(120);
+  check('成长广告遮罩出现（Mock）', await evaluate('__INK_LANES__.app.adBusy') === true);
+  await shot('25-growth');
+  await sleep(1300);
+  check('看完广告铜钱到账且每局一次', await evaluate('(function(){var a=__INK_LANES__.app;return a.adUsed===true && a.meta.coins>' + afterDaily.coins + ';})()'));
+  await tapLogical(rl0.growth[1].btn.cx, rl0.growth[1].btn.cy);
+  check('开通会员写入存档', await evaluate('__INK_LANES__.app.meta.member') === true);
+  await shot('26-growth-choices');
   var rl = await evaluate('InkLanes.Scene.resultLayout(false)');
   await tapLogical(rl.revive.cx, rl.revive.cy);
   await sleep(120);
@@ -496,6 +551,26 @@ function connect(url) {
   var rlv = await evaluate('InkLanes.Scene.resultLayout(true)');
   await tapLogical(rlv.next.cx, rlv.next.cy);
   check('下一关按钮进入第 2 关', await evaluate('(function(){return __INK_LANES__.app.screen==="battle"&&__INK_LANES__.app.levelId===2;})()'));
+
+  console.log('\n[无尽模式：第 30 关后解锁]');
+  await evaluate('(function(){var a=__INK_LANES__.app;a.meta.wins[30]=1;a.meta.endless.bestWave=0;a.saveMeta();a.screen="title";a.toast="";a.toastT=0;return true;})()');
+  await sleep(200);
+  check('无尽入口已解锁', await evaluate('InkLanes.Meta.endlessUnlocked(__INK_LANES__.app.meta)') === true);
+  await shot('27-title-endless');
+  var tl2 = await evaluate('InkLanes.Scene.titleLayout()');
+  await tapLogical(tl2.endless.cx, tl2.endless.cy);
+  check('进入无尽战斗', await evaluate('(function(){return __INK_LANES__.app.screen==="battle"&&__INK_LANES__.app.battle.endless===true&&__INK_LANES__.app.level===null;})()'));
+  await evaluate('(function(){var b=__INK_LANES__.app.battle;b.wave=12;b.kills=180;b.updateScore();return true;})()');
+  await sleep(500);
+  await shot('28-endless');
+  await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.shieldUntil=0;b.spawnMonster("bing",{x:240,y:811});return true;})()');
+  await waitFor('__INK_LANES__.app.screen==="result"', 3000, 'endless result');
+  check('无尽失败结算并记录最高波', await evaluate('(function(){var a=__INK_LANES__.app;return a.meta.endless.bestWave>=12 && a.runGain.coins>0;})()'),
+    await evaluate('__INK_LANES__.app.meta.endless'));
+  await shot('29-endless-result');
+  var rle = await evaluate('InkLanes.Scene.resultLayout(false)');
+  await tapLogical(rle.home.cx, rle.home.cy);
+  check('从无尽返回主界面', await evaluate('__INK_LANES__.app.screen') === 'title');
 
   console.log('\n[性能采样]');
   await evaluate('(function(){var a=__INK_LANES__.app;a.setLevel(10);a.startRun(909090);var b=a.battle;' +
@@ -571,7 +646,9 @@ function connect(url) {
   check('整个流程无 JS 异常', pageErrors.length === 0, pageErrors.slice(0, 5));
   var canon = ['01-title', '02-battle-ink', '03-battle-taoist', '04-battle-shadow',
     '05-prop-break', '06-crit', '10-debug-panel', '11-result', '12-ad-mock', '13-phone-360x640',
-    '15-levels', '16-meta', '17-perk', '18-ad-double', '19-victory', '21-prop-queue', '22-prop-wear'];
+    '15-levels', '16-meta', '17-perk', '18-ad-double', '19-victory', '21-prop-queue', '22-prop-wear',
+    '23-codex', '24-summons', '25-growth', '26-growth-choices', '27-title-endless', '28-endless',
+    '29-endless-result'];
   canon.forEach(function (name) {
     var file = shots[name];
     check('截图存在且非空：' + name, !!file && fs.existsSync(file) && fs.statSync(file).size > 8000,

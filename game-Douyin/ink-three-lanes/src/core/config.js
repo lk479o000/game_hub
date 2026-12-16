@@ -104,30 +104,94 @@
   };
 
   /**
-   * 左侧「广度与控场」：弹道 / 射速 / 减速
-   * 右侧「深度与爆发」：倍击 / 暴击 / 穿透
+   * 道具（增益）全表 —— 唯一事实来源，22 种。
+   *
+   * 每条必须写清：side 侧别 / cat 类别（num 数值 / summon 召唤 / control 控制 / other 其他）
+   * / fx 施放特效键 / sfx 音效键；可选项由 Battle.applyBuff 统一消费：
+   *   freezeSeconds 停出怪、slowFieldSeconds+slowFieldPct 减速场、clearScreen 清屏、
+   *   novaDamage 全场伤害、shieldSeconds 护盾、summon 外援 id、coins 结算铜钱。
+   * 审计单测会遍历本表，逐个 apply 后断言状态必变，并校验 fx/sfx 都已被渲染与音频实现。
+   *
+   * 左侧「广度 / 控场 / 召唤」，右侧「深度 / 爆发 / 数值」。
    */
   var BUFFS = {
-    fen: { side: 'left', glyph: '分', name: '裂帛', desc: '弹道 +1', color: '#8f2f26', max: 4 },
-    ji: { side: 'left', glyph: '疾', name: '疾风', desc: '射速 +14%', color: '#2f6f5e', max: 8 },
-    han: { side: 'left', glyph: '寒', name: '寒墨', desc: '命中减速 18%', color: '#2f5f8f', max: 3 },
-    bei: { side: 'right', glyph: '倍', name: '倍击', desc: '8 秒伤害 ×2', color: '#a86b1f', max: 3 },
-    bao: { side: 'right', glyph: '暴', name: '暴击', desc: '暴击率 +8%', color: '#9c3226', max: 8 },
-    po: { side: 'right', glyph: '破', name: '破甲', desc: '穿透 +1', color: '#4a4a52', max: 4 }
+    // ---- 左：广度与控场 ----
+    fen: { side: 'left', cat: 'num', glyph: '分', name: '裂帛', desc: '弹道 +1', color: '#8f2f26', max: 4, fx: 'buffBurst', sfx: 'buff' },
+    ji: { side: 'left', cat: 'num', glyph: '疾', name: '疾风', desc: '射速 +14%', color: '#2f6f5e', max: 8, fx: 'buffBurst', sfx: 'buff' },
+    su: { side: 'left', cat: 'num', glyph: '迅', name: '迅羽', desc: '弹速 +25%', color: '#3f6f8f', max: 3, fx: 'buffBurst', sfx: 'buff' },
+    han: { side: 'left', cat: 'control', glyph: '寒', name: '寒墨', desc: '命中减速 18%', color: '#2f5f8f', max: 3, fx: 'slowField', sfx: 'slowfield' },
+    zhen: { side: 'left', cat: 'control', glyph: '缓', name: '缓阵', desc: '减速场 6 秒（全场 35%）', color: '#4f7f8f', max: 2, fx: 'slowField', sfx: 'slowfield', slowFieldSeconds: 6, slowFieldPct: 0.35 },
+    ting: { side: 'left', cat: 'control', glyph: '止', name: '止戈', desc: '停止出怪 4 秒', color: '#7a6a3a', max: 2, fx: 'freezeField', sfx: 'freeze', freezeSeconds: 4 },
+    qing: { side: 'left', cat: 'control', glyph: '清', name: '清墨', desc: '清屏一次（小怪即死，精英/Boss 受 35%）', color: '#a5522c', max: 2, fx: 'clearWave', sfx: 'clear', clearScreen: true },
+    dun: { side: 'left', cat: 'other', glyph: '盾', name: '墨盾', desc: '护盾 3.5 秒', color: '#7f9c74', max: 3, fx: 'shieldRing', sfx: 'shield', shieldSeconds: 3.5 },
+    ya: { side: 'left', cat: 'summon', glyph: '鸦', name: '外援·墨鸦', desc: '墨鸦入场 8 秒：快射单发', color: '#4a4a52', max: 2, fx: 'summonRing', sfx: 'summon', summon: 'ya' },
+    shi: { side: 'left', cat: 'summon', glyph: '狮', name: '外援·石狮', desc: '石狮入场 10 秒：慢速重击穿透 2', color: '#8a7a5c', max: 2, fx: 'summonRing', sfx: 'summon', summon: 'shi' },
+    lang: { side: 'left', cat: 'summon', glyph: '狼', name: '外援·狼骑', desc: '狼骑入场 7 秒：三向散射暴击 45%', color: '#6b5f8a', max: 2, fx: 'summonRing', sfx: 'summon', summon: 'lang' },
+    // ---- 右：深度与爆发 ----
+    bei: { side: 'right', cat: 'num', glyph: '倍', name: '倍击', desc: '8 秒伤害 ×2', color: '#a86b1f', max: 3, fx: 'buffBurst', sfx: 'buff' },
+    bao: { side: 'right', cat: 'num', glyph: '暴', name: '暴击', desc: '暴击率 +8%', color: '#9c3226', max: 8, fx: 'buffBurst', sfx: 'heavy' },
+    zhong: { side: 'right', cat: 'num', glyph: '重', name: '重击', desc: '暴击倍率 +0.5', color: '#8f2f26', max: 3, fx: 'critRing', sfx: 'heavy' },
+    po: { side: 'right', cat: 'num', glyph: '破', name: '破甲', desc: '穿透 +1', color: '#4a4a52', max: 4, fx: 'buffBurst', sfx: 'buff' },
+    pofang: { side: 'right', cat: 'num', glyph: '防', name: '破防', desc: '对 Boss / 精英伤害 +20%', color: '#6b4a3a', max: 3, fx: 'buffBurst', sfx: 'heavy' },
+    lian: { side: 'right', cat: 'num', glyph: '连', name: '连珠', desc: '射速 +10%、弹速 +10%', color: '#2f6f5e', max: 4, fx: 'buffBurst', sfx: 'buff' },
+    ju: { side: 'right', cat: 'num', glyph: '聚', name: '聚气', desc: '伤害 +2', color: '#a5522c', max: 5, fx: 'buffBurst', sfx: 'buff' },
+    yuan: { side: 'right', cat: 'num', glyph: '远', name: '远略', desc: '弹道 +1、暴击 +3%', color: '#5f7f8f', max: 3, fx: 'buffBurst', sfx: 'buff' },
+    lei: { side: 'right', cat: 'control', glyph: '雷', name: '雷罚', desc: '全场雷击 25 伤害', color: '#7a8fa8', max: 3, fx: 'boltStrike', sfx: 'bolt', novaDamage: 25 },
+    hui: { side: 'right', cat: 'other', glyph: '回', name: '回墨', desc: '立即护盾 1.5 秒', color: '#9fe8d8', max: 3, fx: 'shieldRing', sfx: 'shield', shieldSeconds: 1.5 },
+    jin: { side: 'right', cat: 'other', glyph: '金', name: '金铢', desc: '本局结算铜钱 +15', color: '#e2b34a', max: 3, fx: 'coinBurst', sfx: 'coin', coins: 15 }
   };
 
-  var BUFF_ORDER = ['fen', 'ji', 'han', 'bei', 'bao', 'po'];
+  /** 外援（召唤物）：各自独立的射速 / 弹速 / 弹道 / 暴击 / 重击与外观 */
+  var SUMMONS = {
+    ya: {
+      name: '墨鸦', glyph: '鸦', form: 'bird', color: '#4a4a52',
+      duration: 8, interval: 0.22, bulletSpeed: 1180, bullets: 1, spread: 0,
+      crit: 0.25, critMult: 2.0, dmgMul: 0.55, pierce: 0, moveSpeed: 1500
+    },
+    shi: {
+      name: '石狮', glyph: '狮', form: 'lion', color: '#8a7a5c',
+      duration: 10, interval: 0.85, bulletSpeed: 720, bullets: 2, spread: 22,
+      crit: 0.10, critMult: 2.0, dmgMul: 2.6, pierce: 2, moveSpeed: 1050
+    },
+    lang: {
+      name: '狼骑', glyph: '狼', form: 'wolf', color: '#6b5f8a',
+      duration: 7, interval: 0.34, bulletSpeed: 1010, bullets: 3, spread: 26,
+      crit: 0.45, critMult: 2.4, dmgMul: 0.85, pierce: 0, moveSpeed: 1600
+    }
+  };
+
+  var BUFF_ORDER = [
+    'fen', 'ji', 'su', 'han', 'zhen', 'ting', 'qing', 'dun', 'ya', 'shi', 'lang',
+    'bei', 'bao', 'zhong', 'po', 'pofang', 'lian', 'ju', 'yuan', 'lei', 'hui', 'jin'
+  ];
+
+  /** 局外经济：铜钱 / 钻石 / 碎片三来源与会员加成 */
+  var ECONOMY = {
+    adCoins: 40,
+    memberCoins: 30,
+    memberCoinBonus: 0.4,
+    dailyCoins: 60,
+    dailyGems: 2,
+    dailyShards: 3,
+    shardReviveCost: 30,
+    gemToCoins: 25,
+    bossFirstGems: 3,
+    winGems: 1,
+    shardPerKills: 25
+  };
 
   var ADS = {
     // 占位广告位：未配置真实 adUnitId 时走 Mock，并在界面上明确标注
     adUnitId: 'adunit-placeholder',
     adUnits: {
       revive: 'adunit-placeholder-revive',
-      double: 'adunit-placeholder-double'
+      double: 'adunit-placeholder-double',
+      grow: 'adunit-placeholder-grow'
     },
     placements: {
       revive: { label: '复活', reward: '清场 + 4 秒护盾' },
-      double: { label: '开局双倍火力', reward: '本局前 60 秒伤害 ×2' }
+      double: { label: '开局双倍火力', reward: '本局前 60 秒伤害 ×2' },
+      grow: { label: '成长补给', reward: '失败后看广告 +40 铜钱' }
     },
     mockDelay: 1000,
     rewardText: '看广告复活（每局 1 次）'
@@ -178,6 +242,8 @@
     PROP: PROP,
     BUFFS: BUFFS,
     BUFF_ORDER: BUFF_ORDER,
+    SUMMONS: SUMMONS,
+    ECONOMY: ECONOMY,
     ADS: ADS,
     waveHp: waveHp,
     waveInterval: waveInterval,
