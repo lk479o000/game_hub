@@ -1,14 +1,1 @@
-{
-  "appid": "tt0000000000000000",
-  "projectname": "zi-bing-lin-cheng",
-  "compileType": "game",
-  "libVersion": "3.5.0",
-  "setting": {
-    "urlCheck": false,
-    "es6": true,
-    "minified": false,
-    "postcss": false
-  },
-  "condition": {},
-  "description": "字兵临城 —— 水墨字兵推进小游戏（原生 Canvas，无构建；广告/支付均未接入）"
-}
+{"appid":"testAppId","projectname":"zi-bing-lin-cheng","compileType":"game","libVersion":"3.5.0","setting":{"urlCheck":false,"es6":true,"minified":false,"postcss":false},"condition":{},"description":"字兵临城 —— 水墨字兵推进小游戏（原生 Canvas，无构建；广告/支付均未接入）"}
