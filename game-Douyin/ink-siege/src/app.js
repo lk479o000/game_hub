@@ -228,8 +228,15 @@
     this.selectedIds = [];
     this.selectedIndex = -1;
     this.box = null;
+    this.pan = null;
+    this.cam = null;
+    this._hudCache = null;
+    this.toast = null;
     this.goto('battle');
     this.hudLay();
+    if (this.hudLay().field.cam && this.hudLay().field.cam.pannable) {
+      this.setToast('密图视野已放大 · 拖空地移视野');
+    }
     var hint = lv.tutorial || '点自己的兵圈选，再点地面下令占城';
     void hint;
     this.guide = (lv.guide && !this.save.data.guideDone) ? Guide.create(this.levelId, this.battle) : null;
@@ -467,10 +474,28 @@
       }
       if (hit.type === 'field') {
         var w = FieldMod.toWorld(lay.field, x, y);
+        var cam = lay.field.cam;
+        // 放大过的密图：拖「空地」平移视野，靠近自家部队才走框选
+        if (cam && cam.pannable && !this.nearOwnUnit(w.x, w.y, 46 / lay.field.scale)) {
+          this.pan = { sx: x, sy: y, cx: cam.cx, cy: cam.cy, moved: false };
+          return;
+        }
         this.box = { x0: w.x, y0: w.y, x1: w.x, y1: w.y, sx: x, sy: y, moved: false };
       }
       return;
     }
+  };
+
+  /** 落点附近有没有自家部队（决定这一拖是「框选」还是「移视野」）。 */
+  App.prototype.nearOwnUnit = function (wx, wy, r) {
+    if (!this.battle) return false;
+    for (var i = 0; i < this.battle.units.length; i++) {
+      var u = this.battle.units[i];
+      if (u.dead || u.faction !== 0) continue;
+      var dx = u.x - wx, dy = u.y - wy;
+      if (dx * dx + dy * dy <= r * r) return true;
+    }
+    return false;
   };
 
   App.prototype.onMove = function (x, y) {
@@ -480,6 +505,17 @@
       this.drag.y = y;
       if (Math.abs(x - this.drag.startX) + Math.abs(y - this.drag.startY) > 8) this.drag.moved = true;
       this.drag.overField = FieldMod.inField(this.hudLay().field, x, y);
+    }
+    if (this.pan) {
+      var pl = this.hudLay().field;
+      this.pan.moved = this.pan.moved || Math.abs(x - this.pan.sx) + Math.abs(y - this.pan.sy) > 6;
+      this.cam = {
+        cx: this.pan.cx - (x - this.pan.sx) / pl.scale,
+        cy: this.pan.cy - (y - this.pan.sy) / pl.scale
+      };
+      var rel = this.hudLay().field.cam;
+      // 把布局钳制后的中心写回，避免拖到边界后继续累积
+      this.cam = { cx: rel.cx, cy: rel.cy };
     }
     if (this.box) {
       var lay = this.hudLay();
@@ -493,6 +529,12 @@
   App.prototype.onUp = function (x, y) {
     if (this.screen !== 'battle' || !this.battle) return;
     var lay = this.hudLay();
+    if (this.pan) {
+      var pan = this.pan;
+      this.pan = null;
+      if (!pan.moved) this.pickAt(x, y, lay);
+      return;
+    }
     if (this.drag) {
       var drag = this.drag;
       this.drag = null;
@@ -517,19 +559,24 @@
         return;
       }
       // 单击：有选中部队就下令移动，否则点选最近的一小队
-      var world = FieldMod.toWorld(lay.field, x, y);
-      if (this.selectedIds.length) {
-        var moved = this.battle.orderMove(0, this.selectedIds, world.x, world.y);
-        if (moved) {
-          this.audio.play('tap');
-          this.platform.vibrate(8);
-        }
-      } else {
-        var near = this.battle.selectUnits(world.x - 42, world.y - 42, world.x + 42, world.y + 42, 0);
-        this.selectedIds = near;
-        if (near.length) this.audio.play('tap');
-      }
+      this.pickAt(x, y, lay);
     }
+  };
+
+  /** 战场单击（未拖动）：有选中部队就下令，否则点选最近的一小队 / 最近一座城。 */
+  App.prototype.pickAt = function (x, y, lay) {
+    var world = FieldMod.toWorld(lay.field, x, y);
+    if (this.selectedIds.length) {
+      var moved = this.battle.orderMove(0, this.selectedIds, world.x, world.y);
+      if (moved) {
+        this.audio.play('tap');
+        this.platform.vibrate(8);
+      }
+      return;
+    }
+    var near = this.battle.selectUnits(world.x - 42, world.y - 42, world.x + 42, world.y + 42, 0);
+    this.selectedIds = near;
+    if (near.length) this.audio.play('tap');
   };
 
   App.prototype.deployAt = function (index, x, y) {
@@ -919,11 +966,22 @@
   };
 
   App.prototype.hudLay = function () {
-    if (!this._hudCache || this._hudW !== this.w || this._hudH !== this.h || this._hudLevel !== this.levelId) {
-      this._hudCache = Hud.buildLayout(this.w, this.h, this.platform.safeTop, this.platform.safeBottom, Config.levelById(this.levelId));
+    var sim = this.battle;
+    var mapId = sim && sim.map ? sim.map.id : '';
+    var cam = this.cam;
+    var cx = cam ? cam.cx : 0;
+    var cy = cam ? cam.cy : 0;
+    if (!this._hudCache || this._hudW !== this.w || this._hudH !== this.h ||
+      this._hudLevel !== this.levelId || this._hudMap !== mapId ||
+      this._hudCx !== cx || this._hudCy !== cy) {
+      this._hudCache = Hud.buildLayout(this.w, this.h, this.platform.safeTop, this.platform.safeBottom,
+        Config.levelById(this.levelId), sim ? sim.map : null, this.cam);
       this._hudW = this.w;
       this._hudH = this.h;
       this._hudLevel = this.levelId;
+      this._hudMap = mapId;
+      this._hudCx = cx;
+      this._hudCy = cy;
     }
     return this._hudCache;
   };

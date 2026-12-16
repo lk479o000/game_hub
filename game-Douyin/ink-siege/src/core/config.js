@@ -35,12 +35,20 @@
      */
     production: [0, 1, 2, 3, 4].map(function (t) { return Dataset.productionOf(t); }),
     garrisonCap: [4, 6, 8, 12, 16],
-    cityHp: [420, 620, 880, 1200, 1560],
+    /**
+     * 城 HP 下调到改前的 0.7：配合出兵加速，让 150 秒的单局真的能破城定胜负
+     * （改前 73% 的对局打到时间到还没人被打光，见 tools/sim-levels.js）。
+     */
+    cityHp: [300, 440, 620, 840, 1090],
     citySiege: 3.4,
     popNeed: [3, 4, 6, 9, 13],
     neutralBase: 3,
-    finalSeconds: 30,
-    finalBoost: 1.5,
+    finalSeconds: 40,
+    finalBoost: 1.8,
+    /** 城池视觉半径占最近城间距的比例（0.26 → 两城连层级环之间仍留 2 成空隙）。 */
+    cityGapRatio: 0.26,
+    /** 城池点选热区目标（屏幕 px，直径）；密图靠整图放大保证，放大后视野可拖动。 */
+    cityHotPx: 36,
     towerLife: 30,
     queueMax: 3,
     deckSize: 8,
@@ -48,13 +56,13 @@
     startUnits: 3
   };
 
-  /** 五兵种：墨量=血量；克制环 + 剑侠的特性抗性。 */
+  /** 五兵种：墨量=血量；克制环 + 剑侠的特性抗性。speed 已按 ×1.15 校准行军节奏。 */
   var CLASSES = {
-    spear: { id: 'spear', name: '枪', full: '枪兵', ink: 3.2, speed: 62, range: 26, art: 'spear' },
-    cav: { id: 'cav', name: '骑', full: '骑兵', ink: 4.3, speed: 96, range: 24, art: 'cav' },
-    shield: { id: 'shield', name: '盾', full: '盾兵', ink: 5.3, speed: 50, range: 24, art: 'shield' },
-    bow: { id: 'bow', name: '弓', full: '弓兵', ink: 2.7, speed: 58, range: 94, art: 'bow' },
-    sword: { id: 'sword', name: '剑', full: '剑侠', ink: 3.4, speed: 114, range: 24, art: 'sword' }
+    spear: { id: 'spear', name: '枪', full: '枪兵', ink: 3.2, speed: 71, range: 26, art: 'spear' },
+    cav: { id: 'cav', name: '骑', full: '骑兵', ink: 4.3, speed: 110, range: 24, art: 'cav' },
+    shield: { id: 'shield', name: '盾', full: '盾兵', ink: 5.3, speed: 58, range: 24, art: 'shield' },
+    bow: { id: 'bow', name: '弓', full: '弓兵', ink: 2.7, speed: 67, range: 94, art: 'bow' },
+    sword: { id: 'sword', name: '剑', full: '剑侠', ink: 3.4, speed: 131, range: 24, art: 'sword' }
   };
 
   /** 枪克骑、骑克盾、盾克弓、弓克枪；剑侠克弓、怕枪（高机动近战的特化）。 */
@@ -97,9 +105,9 @@
   };
 
   /** 额外兵种：野怪/鬼兵/野猪（只在卡牌里出现，不参与常规克制环）。 */
-  CLASSES.boar = { id: 'boar', name: '猪', full: '野猪', ink: 4.6, speed: 86, range: 26, art: 'boar' };
-  CLASSES.ghost = { id: 'ghost', name: '鬼', full: '鬼兵', ink: 2.0, speed: 122, range: 24, art: 'ghost' };
-  CLASSES.beast = { id: 'beast', name: '兽', full: '野怪', ink: 3.0, speed: 70, range: 26, art: 'beast' };
+  CLASSES.boar = { id: 'boar', name: '猪', full: '野猪', ink: 4.6, speed: 99, range: 26, art: 'boar' };
+  CLASSES.ghost = { id: 'ghost', name: '鬼', full: '鬼兵', ink: 2.0, speed: 140, range: 24, art: 'ghost' };
+  CLASSES.beast = { id: 'beast', name: '兽', full: '野怪', ink: 3.0, speed: 80, range: 26, art: 'beast' };
 
   /**
    * 卡牌：按参照包《墨战》的卡池还原为 10 塔 / 9 兵 / 15 技（共 34 家族）。

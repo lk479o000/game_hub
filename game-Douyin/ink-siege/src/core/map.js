@@ -56,7 +56,11 @@
       cities: cities,
       gears: gears,
       owners: !!map.owners,
-      startPool: (map.startPool || []).slice()
+      startPool: (map.startPool || []).slice(),
+      /** 城域包围盒 / 最近间距：渲染层据此整图缩放，战斗层据此推导城池半径。 */
+      bbox: map.bbox || null,
+      minGap: map.minGap || 0,
+      cityCount: cities.length
     };
   }
 

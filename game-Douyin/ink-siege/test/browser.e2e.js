@@ -404,7 +404,7 @@ function pixelStats() {
   shot = await screenshot('06-battle');
   check('战斗截图有内容（> 25KB）', shot.length > 25600, shot.length);
   px = await pixelStats();
-  check('战场有墨色兵与城池（暗像素 3%~70%）', px.dark > 0.03 && px.dark < 0.7, px);
+  check('战场有墨色兵与城池（暗像素 2%~70%）', px.dark > 0.02 && px.dark < 0.7, px);
   check('战场有朱色敌军（红色像素 > 0.1%）', px.red > 0.001, px);
 
   console.log('\n[圈选 / 下令移动]');
@@ -566,6 +566,71 @@ function pixelStats() {
   check('结算可回主页', (await evaluate('__IS_APP__.screen')) === 'home');
   await sleep(350);
   await screenshot('11-home-after');
+
+  console.log('\n[四尺寸：城池间距 / 手牌高度]');
+  var SIZES = [
+    { w: 360, h: 640, name: '小屏安卓' },
+    { w: 390, h: 844, name: 'iPhone 14' },
+    { w: 412, h: 915, name: 'Pixel 7' },
+    { w: 430, h: 932, name: 'Pro Max' }
+  ];
+  var MAPS_TO_CHECK = ['m305', 'm1304'];
+  for (var si = 0; si < SIZES.length; si++) {
+    var S = SIZES[si];
+    await cdp('Emulation.setDeviceMetricsOverride', { width: S.w, height: S.h, deviceScaleFactor: 2, mobile: true });
+    await sleep(200);
+    for (var mj = 0; mj < MAPS_TO_CHECK.length; mj++) {
+      var mapId = MAPS_TO_CHECK[mj];
+      await evaluate('(function(){var a=window.__IS_APP__;a.platform.resize();a.buildLayouts();a.levelId=6;a.mapId="' + mapId + '";a.beginBattle();return true;})()');
+      await sleep(260);
+      var mm = await evaluate('(function(){var a=window.__IS_APP__;var lay=a.hudLay();var f=lay.field;var sim=a.battle;' +
+        'var spacing=sim.minGap*f.scale;var visual=2*1.52*sim.cityR*f.scale;' +
+        'return {w:a.w,h:a.h,map:sim.map.id,cities:sim.cities.length,scale:f.scale,zoom:f.cam.zoom,pannable:f.cam.pannable,' +
+        'spacing:spacing,visual:visual,barRatio:lay.bar.h/a.h,cardRatio:lay.cards[0].h/a.h,' +
+        'cardW:lay.cards[0].w,cardH:lay.cards[0].h,cardCount:lay.cards.length,cityR:sim.cityR};})()');
+      check('[' + S.name + ' ' + mapId + '] 城池不重叠（视觉直径 < 城间距）',
+        mm.visual < mm.spacing, mm);
+      check('[' + S.name + ' ' + mapId + '] 城间距 ≥ 30px（' + mm.spacing.toFixed(1) + 'px）',
+        mm.spacing >= 30, mm);
+      check('[' + S.name + ' ' + mapId + '] 手牌栏 ≤ 15% 屏高，卡片 ≤ 18%',
+        mm.barRatio <= 0.15 && mm.cardRatio <= 0.18 && mm.cardCount === 3, mm);
+      if (mapId === 'm1304') {
+        check('[' + S.name + '] 密图按城域整图缩放（不是固定盘面），间距仍达标',
+          mm.map === 'm1304' && mm.scale > 0.6 && mm.spacing >= 30, mm);
+      }
+      if (si === 0 || si === SIZES.length - 1) {
+        await screenshot('12-size-' + S.w + 'x' + S.h + '-' + mapId);
+      }
+    }
+  }
+  // 320×568 这类超小屏上，最密的图才会触发「整图放大 + 拖视野」
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 2, mobile: true });
+  await sleep(200);
+  await evaluate('(function(){var a=window.__IS_APP__;a.platform.resize();a.buildLayouts();a.levelId=6;a.mapId="m1304";a.beginBattle();return true;})()');
+  await sleep(260);
+  var small = await evaluate('(function(){var a=window.__IS_APP__;var f=a.hudLay().field;var sim=a.battle;' +
+    'return {zoom:f.cam.zoom,pannable:f.cam.pannable,spacing:sim.minGap*f.scale,visual:2*1.52*sim.cityR*f.scale,' +
+    'viewW:f.cam.viewW,bboxW:f.cam.bbox.x1-f.cam.bbox.x0};})()');
+  check('[320×568] 超小屏密图整图放大并给出可拖视野',
+    small.zoom > 1.02 && small.pannable === true && small.viewW < small.bboxW + 40, small);
+  check('[320×568] 放大后城池仍不重叠',
+    small.visual < small.spacing, small);
+  await screenshot('12-size-320x568-m1304');
+
+  console.log('\n[决战前：结算规则预告]');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(180);
+  await evaluate('(function(){var a=window.__IS_APP__;a.platform.resize();a.buildLayouts();a.levelId=6;a.mapId="";a.beginBattle();' +
+    'a.battle.t=a.battle.duration-45;a.battle.finalPhase=true;return true;})()');
+  await sleep(260);
+  var finalState = await evaluate('(function(){var a=window.__IS_APP__;return {left:a.battle.duration-a.battle.t,final:a.battle.finalPhase,status:a.battle.status};})()');
+  check('最后 45 秒进入决战并显示结算规则', finalState.final === true && finalState.left < 60, finalState);
+  await screenshot('13-final-verdict');
+  // 恢复默认视口，后面的稳定性与存档检查仍在同一套布局下跑
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(150);
+  await evaluate('(function(){var a=window.__IS_APP__;a.platform.resize();a.buildLayouts();a.mapId="";a.quitToHome();return true;})()');
+  await sleep(150);
 
   console.log('\n[截图比对]');
   var names = Object.keys(shots);

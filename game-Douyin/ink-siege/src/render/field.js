@@ -17,9 +17,22 @@
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function factionColor(fid) { return Config.FACTION_COLORS[fid] || '#1e1a17'; }
 
-  function layout(w, h, safeTop, safeBottom) {
+  /**
+   * 战场布局 + 视野（相机）。
+   *
+   * 旧做法：所有图都塞进同一块 600×980 盘面，城池半径写死 15~34px。
+   * 结果 1419 座城按同一尺寸画，密图相邻城直接叠在一起（参照判读：格宽 25、城径 50、
+   * 实际最近两城间距 75 单位起）。
+   *
+   * 新做法：
+   * 1) 每张图按自己的城域包围盒整图缩放（密图不再被盘面尺寸稀释）；
+   * 2) 若整图缩放后最近两城间距仍小于点选热区，则对整图再放大（zoom ≤ 1.9），
+   *    让城池跟着一起变大，而不是把城缩成点；
+   * 3) 放大后视野会超出屏幕，由 cam 记录中心点，玩家拖空地平移。
+   */
+  function layout(w, h, safeTop, safeBottom, map, cam) {
     var top = Math.max(28, safeTop || 0) + 54;
-    var barH = clamp(h * 0.17, 112, 158);
+    var barH = clamp(h * 0.125, 84, 108);
     var bottomPad = Math.max(6, safeBottom || 0);
     var barY = h - bottomPad - barH;
     var fx = w * 0.025;
@@ -27,15 +40,52 @@
     var fw = w - fx * 2;
     var fh = barY - 8 - fy;
     if (fh < 240) fh = 240;
+
     var scale = Math.min(fw / WORLD.w, fh / WORLD.h);
+    var ox = fx + (fw - WORLD.w * scale) / 2;
+    var oy = fy + (fh - WORLD.h * scale) / 2;
+    var view = { zoom: 1, cx: WORLD.w / 2, cy: WORLD.h / 2, viewW: WORLD.w, viewH: WORLD.h, bbox: null, pannable: false };
+
+    if (map && map.bbox && map.minGap) {
+      var b = map.bbox;
+      var pad = Math.max(map.minGap * 0.5, 14);
+      var spanX = Math.max(1, (b.x1 - b.x0) + pad * 2);
+      var spanY = Math.max(1, (b.y1 - b.y0) + pad * 2);
+      var fit = Math.min(fw / spanX, fh / spanY, 1.15);
+      var gapPx = Math.max(1, map.minGap * fit);
+      var zoom = clamp((Config.RULE.cityHotPx * 1.1) / gapPx, 1, 2);
+      var s = fit * zoom;
+      var viewW = fw / s;
+      var viewH = fh / s;
+      var cx = cam && typeof cam.cx === 'number' ? cam.cx : (b.x0 + b.x1) / 2;
+      var cy = cam && typeof cam.cy === 'number' ? cam.cy : (b.y0 + b.y1) / 2;
+      var slackX = (b.x1 - b.x0) * 0.06 + 6;
+      var slackY = (b.y1 - b.y0) * 0.06 + 6;
+      if (viewW < (b.x1 - b.x0) + slackX * 2) cx = clamp(cx, b.x0 + viewW / 2 - slackX, b.x1 - viewW / 2 + slackX);
+      else cx = (b.x0 + b.x1) / 2;
+      if (viewH < (b.y1 - b.y0) + slackY * 2) cy = clamp(cy, b.y0 + viewH / 2 - slackY, b.y1 - viewH / 2 + slackY);
+      else cy = (b.y0 + b.y1) / 2;
+      scale = s;
+      ox = fx + fw / 2 - cx * scale;
+      oy = fy + fh / 2 - cy * scale;
+      view.zoom = zoom;
+      view.cx = cx;
+      view.cy = cy;
+      view.viewW = viewW;
+      view.viewH = viewH;
+      view.bbox = b;
+      view.pannable = zoom > 1.02;
+    }
+
     return {
       w: w, h: h,
       top: top,
       field: { x: fx, y: fy, w: fw, h: fh },
       scale: scale,
-      ox: fx + (fw - WORLD.w * scale) / 2,
-      oy: fy + (fh - WORLD.h * scale) / 2,
+      ox: ox,
+      oy: oy,
       bar: { x: 0, y: barY, w: w, h: barH },
+      cam: view,
       safeTop: safeTop || 0,
       safeBottom: bottomPad
     };
@@ -321,6 +371,7 @@
     ctx.clip();
 
     // 城池
+    var cityRx = (sim.cityR || 20) * lay.scale;
     for (var i = 0; i < sim.cities.length; i++) {
       var c = sim.cities[i];
       var p = toScreen(lay, c.x, c.y);
@@ -334,9 +385,9 @@
           pop: c.pop, need: need, type: c.type, hp: c.hp, maxHp: c.maxHp,
           garrison: c.owner >= 0 ? sim.garrisonOf(c) : 0, cap: cap, pulse: c.pulse
         },
-        r: clamp((sim.cities.length > 12 ? 21 : 26) * lay.scale * 1.5, 15, 34),
+        r: Math.max(4.5, cityRx),
         scale: lay.scale * 1.2,
-        dense: sim.cities.length > 12,
+        dense: cityRx < 13,
         t: this.time
       });
     }

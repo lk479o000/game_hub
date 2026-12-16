@@ -51,6 +51,12 @@
       ? MapMod.create(opts.map)
       : (level.mapId && Config.MAPS[level.mapId] ? MapMod.create(level.mapId) : MapMod.pick(this.players, this.rng));
     if (this.map.capacity) this.players = clamp(this.map.capacity, 2, 6);
+    /**
+     * 城池视觉半径：由「本图最近两城间距」推导，永远小于间距的一半（含层级环 1.52r），
+     * 所以再怎么密的图也不会重叠。渲染层再乘屏幕缩放，并用整图缩放保证点选热区。
+     */
+    this.minGap = this.map.minGap || 40;
+    this.cityR = clamp(this.minGap * RULE.cityGapRatio, 5.5, 26);
     this.cardLevels = opts.cardLevels || {};
     this.nextId = 1;
     this.units = [];
@@ -121,6 +127,8 @@
       kills: 0,
       losses: 0,
       captures: 0,
+      /** 破城数：打掉「本来有主」的城池次数（时间到的第二顺位比较项）。 */
+      broken: 0,
       deployed: 0,
       spent: 0,
       alive: true,
@@ -839,7 +847,10 @@
     city.popSide = -1;
     city.pulse = 1;
     this.stats.broken++;
-    if (this.factions[byFaction]) this.factions[byFaction].captures++;
+    if (this.factions[byFaction]) {
+      this.factions[byFaction].captures++;
+      if (old >= 0 && old !== byFaction) this.factions[byFaction].broken++;
+    }
     this.pushFx({ t: 'broken', city: city.id, name: city.name, x: city.x, y: city.y, faction: byFaction, from: old });
     this.recount();
     this.recomputeBuffs();
@@ -1316,6 +1327,34 @@
     return fac.cityCount * 1000 + fac.popCount * 40 + fac.unitCount * 12 + hpSum * 0.05;
   };
 
+  /**
+   * 时间到的结算键：城数 → 人口 → 破城数，逐级比较，三项全同才算平局。
+   * 不再用加权总分凑「差 0.5 算平」，避免玩家明明多一座城却被判和。
+   */
+  Battle.prototype.verdictOf = function (f) {
+    var fac = this.factions[f];
+    return [fac.cityCount, fac.popCount, fac.broken];
+  };
+
+  Battle.prototype.compareVerdict = function (a, b) {
+    for (var i = 0; i < 3; i++) {
+      if (a[i] !== b[i]) return a[i] > b[i] ? -1 : 1;
+    }
+    return 0;
+  };
+
+  /** 当前名次快照（HUD 的结算预告与结算页共用）。 */
+  Battle.prototype.standings = function () {
+    var rows = [];
+    for (var f = 0; f < this.factions.length; f++) {
+      var key = this.verdictOf(f);
+      rows.push({ id: f, cities: key[0], pop: key[1], broken: key[2], alive: this.factions[f].alive, score: this.scoreOf(f) });
+    }
+    var self = this;
+    rows.sort(function (a, b) { return self.compareVerdict([a.cities, a.pop, a.broken], [b.cities, b.pop, b.broken]); });
+    return rows;
+  };
+
   /** 败后「继续观战」：恢复模拟但不判胜负、不改成绩（参照包的继续观战）。 */
   Battle.prototype.spectate = function () {
     if (this.status === 'running') return false;
@@ -1352,28 +1391,50 @@
       return;
     }
     if (this.t >= this.duration) {
+      var self = this;
       var rows = [];
       for (f = 0; f < this.factions.length; f++) {
-        rows.push({ id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 });
+        if (!this.factions[f].alive) continue;
+        var key = this.verdictOf(f);
+        rows.push({ id: f, score: this.scoreOf(f), cities: key[0], pop: key[1], broken: key[2] });
       }
-      rows.sort(function (a, b) { return b.score - a.score; });
-      if (rows.length > 1 && Math.abs(rows[0].score - rows[1].score) < 0.5) {
-        this.status = rows[0].id === 0 || rows[1].id === 0 ? 'draw' : 'lose';
+      rows.sort(function (a, b) {
+        return self.compareVerdict([a.cities, a.pop, a.broken], [b.cities, b.pop, b.broken]) ||
+          (b.score - a.score);
+      });
+      var tied = rows.length > 1 &&
+        this.compareVerdict(
+          [rows[0].cities, rows[0].pop, rows[0].broken],
+          [rows[1].cities, rows[1].pop, rows[1].broken]) === 0;
+      if (tied) {
+        this.status = 'draw';
+        this.endReason = '势均力敌';
       } else {
         this.status = rows[0].id === 0 ? 'win' : 'lose';
+        this.endReason = rows[0].id === 0
+          ? '城数压阵（' + rows[0].cities + ' 城 / ' + rows[0].pop + ' 人 / 破 ' + rows[0].broken + ' 城）'
+          : '城数落败（' + rows[0].cities + ' 城）';
       }
-      this.endReason = this.status === 'draw' ? '势均力敌' : '鏖战到底';
       this.finishRanking(rows);
     }
   };
 
   Battle.prototype.finishRanking = function (rows) {
+    var self = this;
     if (!rows) {
       rows = [];
       for (var f = 0; f < this.factions.length; f++) {
-        rows.push({ id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 - f });
+        var key = this.verdictOf(f);
+        rows.push({
+          id: f, score: this.factions[f].alive ? this.scoreOf(f) : -1 - f,
+          cities: key[0], pop: key[1], broken: key[2]
+        });
       }
-      rows.sort(function (a, b) { return b.score - a.score; });
+      // 淘汰结束也按「城数 → 人口 → 破城」排，分数只做最后打平用
+      rows.sort(function (a, b) {
+        return self.compareVerdict([a.cities, a.pop, a.broken], [b.cities, b.pop, b.broken]) ||
+          (b.score - a.score);
+      });
     }
     this.ranking = rows;
     for (var i = 0; i < rows.length; i++) {

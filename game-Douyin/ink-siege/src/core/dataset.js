@@ -22,8 +22,13 @@
   var WORLD = { w: 600, h: 980 };
   /** 参照盘面：950 x 1825，格宽 25，城池直径 50。 */
   var BOARD = { w: 950, h: 1825, cell: 25, citySize: 50 };
-  /** createTime -> 我们 180 秒对局的出兵间隔拉伸系数（与上一轮 tables 派生一致）。 */
-  var PACE = 4.5;
+  /**
+   * createTime -> 我们单局的出兵间隔拉伸系数。
+   * 参照 createTime 是 2/1.6/1.28/1.024/0.8192 秒（5 级城），直接照搬会让 150 秒的单局
+   * 只出十几兵、打到时间到还分不出胜负；4.5 又太慢（见 tools/sim-levels.js 体检），
+   * 取 2.2 让 1 级城 4.4 秒一兵、5 级城 1.8 秒一兵，全 AI 镜像对局从 73% 到时降到 4 成。
+   */
+  var PACE = 2.2;
   /** 盘面等比缩到世界坐标后的缩放与留白。 */
   var FIT = Math.min(WORLD.w / BOARD.w, WORLD.h / BOARD.h);
   var PAD_X = (WORLD.w - BOARD.w * FIT) / 2;
@@ -204,6 +209,33 @@
     }
     var counts = [];
     for (var f = 0; f < 6; f++) counts.push(owned[f] || 0);
+
+    /**
+     * 城域包围盒与最近城间距（世界坐标）。
+     * 参照盘面 950×1825、格宽 25、城池视觉直径 50：不同图的城池疏密差别很大，
+     * 如果所有图都按整块盘面缩放到同一条比例，密图的城会连成一片。
+     * 这里按每张图自身的城域算包围盒与最近间距，渲染层据此整图缩放 + 推导城半径。
+     */
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    var wi, wj, wa, wb, wd, minGap = Infinity;
+    for (wi = 0; wi < cities.length; wi++) {
+      wa = cities[wi];
+      wa.wx = wa.nx * WORLD.w;
+      wa.wy = wa.ny * WORLD.h;
+      if (wa.wx < x0) x0 = wa.wx;
+      if (wa.wx > x1) x1 = wa.wx;
+      if (wa.wy < y0) y0 = wa.wy;
+      if (wa.wy > y1) y1 = wa.wy;
+      for (wj = wi + 1; wj < cities.length; wj++) {
+        wb = cities[wj];
+        wd = Math.sqrt((wa.nx - wb.nx) * (wa.nx - wb.nx) * WORLD.w * WORLD.w +
+          (wa.ny - wb.ny) * (wa.ny - wb.ny) * WORLD.h * WORLD.h);
+        if (wd < minGap) minGap = wd;
+      }
+    }
+    if (!isFinite(x0)) { x0 = WORLD.w / 2; x1 = WORLD.w / 2; y0 = WORLD.h / 2; y1 = WORLD.h / 2; }
+    if (!isFinite(minGap)) minGap = 40;
+
     return {
       id: 'm' + raw.id,
       refId: raw.id,
@@ -223,7 +255,10 @@
       gearCount: gears.length,
       playerCities: counts[0],
       aiCities: counts.slice(1, Math.max(1, factions.length)).reduce(function (a, b) { return a + b; }, 0),
-      ownerCounts: counts
+      ownerCounts: counts,
+      bbox: { x0: x0, y0: y0, x1: x1, y1: y1 },
+      minGap: minGap,
+      minGapRef: minGap / FIT
     };
   }
 

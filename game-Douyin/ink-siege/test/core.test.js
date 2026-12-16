@@ -745,18 +745,18 @@ check('城数人口持平时判平', (function () {
 check('决战阶段回墨加成生效', (function () {
   var sim = makeBattle({ level: 2, seed: 'final' });
   quiet(sim);
-  sim.duration = 60;
+  sim.duration = 120;
   sim.t = 20;
   sim.factions[0].ink = 0;
   var before = sim.factions[0].ink;
   sim.update(1 / 60);
   var normal = sim.factions[0].ink - before;
   sim.finalPhase = false;
-  sim.t = 55;
+  sim.t = 100;
   sim.factions[0].ink = 0;
   sim.update(1 / 60);
   var boosted = sim.factions[0].ink;
-  return boosted > normal * 1.3;
+  return boosted > normal * 1.3 && sim.finalPhase === true;
 })());
 check('势力覆灭后标记 alive=false', (function () {
   var sim = makeBattle({ level: 5, seed: 'elim', map: flatMap() });
@@ -957,10 +957,14 @@ check('城池等级：造兵速度每级 ×0.8，驻军与轨道层数递增', (
   }
   return Math.abs(lv[0].createTime - 2) < 1e-9 && lv[4].mp === 80;
 })());
-check('我方产兵间隔等于参照推演值（级差 0.8）', (function () {
-  var prod = RefTables.derived.cityLocal.production;
+check('我方产兵间隔 = 参照 createTime × 节奏系数（级差 0.8）', (function () {
+  // 参照 createTime 是 2/1.6/1.28/1.024/0.8192；直接照搬会让单局只出十几兵、打不完，
+  // 所以乘一个节奏系数 PACE（见 dataset.js）。这里锁住「缩放不破坏 0.8 级差」与取值区间。
+  var lv = RefTables.tables.cityLevel;
+  var pace = Config.RULE.production[0] / lv[0].createTime;
+  if (!(pace >= 2 && pace <= 3)) return false;
   for (var i = 0; i < Config.RULE.production.length; i++) {
-    if (Math.abs(Config.RULE.production[i] - prod[i]) > 1e-9) return false;
+    if (Math.abs(Config.RULE.production[i] - lv[i].createTime * pace) > 1e-9) return false;
     if (i > 0 && Math.abs(Config.RULE.production[i] / Config.RULE.production[i - 1] - 0.8) > 1e-9) return false;
   }
   return Config.RULE.production.length === 5;
@@ -1144,6 +1148,144 @@ check('kind>=100 成片块按 [id,kind,rows,cols] 展开（id+100*行+列）', (
 })());
 check('手牌是单区（没有 holdHighCards / holdTowerCards 两区逻辑）',
   Config.RULE.handSize === 3 && Config.CARDS.hal === undefined && Config.CARDS.klu === undefined);
+
+/* ---------------- 城池间距 / 节奏 / 时间到结算 ---------------- */
+
+group('城池间距：半径由最近间距推导，任何图都不重叠');
+check('115 张图的最近城间距与半径关系（2r < 间距，含层级环）', (function () {
+  var worst = 1e9, tight = null;
+  for (var i = 0; i < Config.MAP_IDS.length; i++) {
+    var m = Config.MAPS[Config.MAP_IDS[i]];
+    if (!(m.minGap > 0)) return false;
+    var sim = Battle.create({ level: Config.levelById(4), seed: 'gap' + i, map: m.id, ai: false });
+    // 城池视觉外圈是 1.52r，两级环最外到 r*1.52；两城半径相加必须小于最近间距
+    var visual = sim.cityR * 1.52 * 2;
+    var slack = m.minGap - visual;
+    if (slack < worst) { worst = slack; tight = m.refId; }
+    if (sim.cityR > 26 || sim.cityR < 5.5) return false;
+  }
+  void tight;
+  return worst > 0;
+})());
+check('密图（图 1304，27 城）半径自动变小、疏图（图 106）半径更大', (function () {
+  var dense = Battle.create({ level: Config.levelById(4), seed: 'd', map: 'm1304', ai: false });
+  var loose = Battle.create({ level: Config.levelById(4), seed: 'l', map: 'm106', ai: false });
+  return dense.cityR < loose.cityR && dense.cities.length === 27 && loose.cities.length === 8;
+})());
+check('围盒与最近间距逐图不同（不是所有图同一块盘面）', (function () {
+  var seen = {};
+  var minGaps = {};
+  for (var i = 0; i < Config.MAP_IDS.length; i++) {
+    var m = Config.MAPS[Config.MAP_IDS[i]];
+    seen[Math.round(m.bbox.x0) + ',' + Math.round(m.bbox.y0) + ',' + Math.round(m.bbox.x1) + ',' + Math.round(m.bbox.y1)] = 1;
+    minGaps[Math.round(m.minGap)] = 1;
+  }
+  // 115 张图至少几十种不同的城域与间距档位
+  return Object.keys(seen).length > 60 && Object.keys(minGaps).length > 5;
+})());
+
+group('节奏：出兵更快、城更脆，单局能在倒计时内决出胜负');
+check('产兵间隔进入 1.8~4.4 秒区间（旧值 3.7~9 秒）', (function () {
+  var p = Config.RULE.production;
+  return p[0] > 3 && p[0] < 5 && p[4] > 1.5 && p[4] < 2.2;
+})());
+check('全 AI 镜像对局 3 关都能在倒计时内结束，且不出平局', (function () {
+  // 全 AI 镜像（玩家势力也交给同档 AI），跑 3 个多人关，检查终局一定有明确赢家
+  var Ai = require('../src/core/ai.js');
+  var ids = [5, 7, 10];
+  for (var k = 0; k < ids.length; k++) {
+    var lv = Config.levelById(ids[k]);
+    var sim = Battle.create({ level: lv, seed: 'rhythm-' + ids[k] });
+    sim.ais.push(Ai.create(sim, 0, lv.aiSkill));
+    var guard = 0;
+    while (sim.status === 'running' && guard < 60 * 260) { sim.update(1 / 60); guard++; }
+    if (sim.status === 'running' || sim.status === 'draw') return false;
+    var rows = sim.ranking;
+    if (!rows || rows.length < 2) return false;
+    // 排名第一的赢家城数不低于任何其他势力
+    for (var r = 1; r < rows.length; r++) {
+      if ((rows[0].cities || 0) < (rows[r].cities || 0)) return false;
+    }
+  }
+  return true;
+})());
+
+group('时间到结算：城数 → 人口 → 破城，逐级比较');
+check('城数多者胜（即使人口少）', (function () {
+  var sim = makeFlat('verdict-city');
+  quiet(sim);
+  sim.cityById('a').owner = 0;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = 0;
+  sim.recount();
+  sim.factions[1].popCount = 99;
+  sim.t = sim.duration;
+  sim.checkEnd();
+  return sim.status === 'win' && sim.ranking[0].id === 0 && sim.ranking[0].cities === 2;
+})());
+check('城数相同比人口', (function () {
+  var sim = makeFlat('verdict-pop');
+  quiet(sim);
+  sim.cityById('a').owner = 0;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = -1;
+  sim.cityById('a').pop = 5;
+  sim.cityById('b').pop = 9;
+  sim.recount();
+  sim.t = sim.duration;
+  sim.checkEnd();
+  return sim.status === 'lose' && sim.ranking[0].id === 1;
+})());
+check('城数与人口都相同比破城数', (function () {
+  var sim = makeFlat('verdict-broken');
+  quiet(sim);
+  sim.cityById('a').owner = 0;
+  sim.cityById('b').owner = 1;
+  sim.cityById('a').pop = 6;
+  sim.cityById('b').pop = 6;
+  sim.recount();
+  sim.factions[0].broken = 3;
+  sim.factions[1].broken = 1;
+  sim.t = sim.duration;
+  sim.checkEnd();
+  return sim.status === 'win' && sim.ranking[0].id === 0 && sim.ranking[0].broken === 3;
+})());
+check('三项全同才判平', (function () {
+  var sim = makeFlat('verdict-draw');
+  quiet(sim);
+  sim.cityById('a').owner = 0;
+  sim.cityById('b').owner = 1;
+  sim.cityById('a').pop = 5;
+  sim.cityById('b').pop = 5;
+  sim.recount();
+  sim.factions[0].broken = 2;
+  sim.factions[1].broken = 2;
+  sim.t = sim.duration;
+  sim.checkEnd();
+  return sim.status === 'draw' && sim.endReason === '势均力敌';
+})());
+check('破城数只统计「打掉有主城」，中立城占领不计', (function () {
+  var sim = makeFlat('verdict-nuetral');
+  quiet(sim);
+  sim.cityById('m').owner = -1;
+  sim.recount();
+  sim.damageCity(sim.cityById('m'), 9999, 0);
+  var afterNeutral = sim.factions[0].broken;
+  sim.cityById('b').owner = 1;
+  sim.recount();
+  sim.damageCity(sim.cityById('b'), 9999, 0);
+  return afterNeutral === 0 && sim.factions[0].broken === 1;
+})());
+check('HUD 用的 standings 与结算同序（给「时间到按什么判」用）', (function () {
+  var sim = makeFlat('standings');
+  quiet(sim);
+  sim.cityById('a').owner = 0;
+  sim.cityById('b').owner = 1;
+  sim.cityById('m').owner = 0;
+  sim.recount();
+  var rows = sim.standings();
+  return rows.length === 2 && rows[0].id === 0 && rows[0].cities === 2 && rows[1].cities === 1;
+})());
 
 /* ---------------- 汇总 ---------------- */
 

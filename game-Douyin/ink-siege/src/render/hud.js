@@ -16,20 +16,22 @@
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function fcolor(fid) { return Config.FACTION_COLORS[fid] || '#1e1a17'; }
 
-  function buildLayout(w, h, safeTop, safeBottom, level) {
-    var lay = Field.layout(w, h, safeTop, safeBottom);
+  function buildLayout(w, h, safeTop, safeBottom, level, map, cam) {
+    var lay = Field.layout(w, h, safeTop, safeBottom, map, cam);
     var bar = lay.bar;
     var topY = Math.max(26, safeTop || 0) + 27;
-    var pauseR = clamp(bar.h * 0.19, 17, 24);
+    var pauseR = clamp(bar.h * 0.2, 15, 20);
     var refreshR = pauseR + 2;
-    var pause = { x: 30, y: bar.y + bar.h * 0.55, r: pauseR };
-    var refresh = { x: w - 34, y: bar.y + bar.h * 0.52, r: refreshR };
-    var areaX = pause.x + pauseR + 14;
-    var areaR = refresh.x - refreshR - 14;
-    var gap = Math.max(6, (areaR - areaX) * 0.03);
-    var cardW = Math.min(96, (areaR - areaX - gap * 2) / 3);
-    var cardH = Math.min(bar.h - 30, cardW * 1.4);
-    var cardsY = bar.y + bar.h - cardH - 8;
+    var pause = { x: 28, y: bar.y + bar.h * 0.56, r: pauseR };
+    var refresh = { x: w - 30, y: bar.y + bar.h * 0.54, r: refreshR };
+    var areaX = pause.x + pauseR + 12;
+    var areaR = refresh.x - refreshR - 12;
+    var gap = Math.max(5, (areaR - areaX) * 0.035);
+    // 手牌：卡片高度按屏高 15% 封顶（旧版底部纸带占 17% 屏高，压缩到 12.5%）
+    var cardH = Math.min(bar.h - 22, h * 0.15);
+    var cardW = clamp(cardH * 0.84, 50, 96);
+    cardW = Math.min(cardW, (areaR - areaX - gap * 2) / 3);
+    var cardsY = bar.y + bar.h - cardH - 5;
     var cards = [];
     for (var i = 0; i < 3; i++) {
       cards.push({ x: areaX + (cardW + gap) * i, y: cardsY, w: cardW, h: cardH });
@@ -46,9 +48,9 @@
       cards: cards,
       pause: pause,
       refresh: refresh,
-      ink: { x: areaX, y: bar.y + 9, w: Math.max(60, areaR - areaX), h: 8 },
-      queue: { x: pause.x, y: bar.y + 8, r: 3.4, gap: 11 },
-      selectText: { x: w / 2, y: bar.y - 20 },
+      ink: { x: areaX, y: bar.y + 6, w: Math.max(60, areaR - areaX), h: 7 },
+      queue: { x: pause.x, y: bar.y + 8, r: 3.2, gap: 10 },
+      selectText: { x: w / 2, y: bar.y - 18 },
       tutorial: { x: 8, y: lay.field.y + 6, w: 104, h: 24 },
       level: level
     };
@@ -269,9 +271,44 @@
     Pen.text(ctx, mm + ':' + (ss < 10 ? '0' + ss : ss), lay.timer.x, lay.timer.y, 20, '#2b2620', 'center', 'middle', 'bold', true);
     Pen.text(ctx, sim.map.name + ' · ' + sim.players + ' 人', lay.score.x, lay.score.y, 10, '#4a4238', 'center', 'middle', 'bold', true);
 
-    // 决战提示
+    // 决战提示 + 结算规则预告（最后 60 秒起明确写出时间到按什么判）
     if (sim.finalPhase) {
       Pen.text(ctx, '决战', lay.timer.x, lay.timer.y - 20, 9, '#a5352c', 'center', 'middle', 'bold', true);
+    }
+    if (left <= 60) {
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      var rw = Math.min(lay.w * 0.62, 214);
+      Pen.inkBanner(ctx, lay.w / 2 - rw / 2, lay.score.y + 7, rw, 15, 'verdict', 0.72);
+      Pen.text(ctx, '时间到：城数 → 人口 → 破城', lay.w / 2, lay.score.y + 14.5, 9, '#f3e9d6', 'center', 'middle', 'bold', true);
+      ctx.restore();
+    }
+
+    // 视野缩略图：放大过的密图才有，提示「拖空地移视野」
+    var view = lay.field.cam;
+    if (view && view.pannable && view.bbox) {
+      var bb = view.bbox;
+      var mw = 46, mh = 46 * ((bb.y1 - bb.y0 + 20) / Math.max(1, bb.x1 - bb.x0 + 20));
+      mh = clamp(mh, 26, 58);
+      var mx = lay.field.field.x + lay.field.field.w - mw - 8;
+      var my = lay.field.field.y + 8;
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = '#efe7d6';
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeStyle = '#2b2620';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+      var kx = mw / Math.max(1, bb.x1 - bb.x0 + 20);
+      var ky = mh / Math.max(1, bb.y1 - bb.y0 + 20);
+      var vx = mx + 10 * kx + (view.cx - view.viewW / 2 - (bb.x0 - 10)) * kx;
+      var vy = my + 10 * ky + (view.cy - view.viewH / 2 - (bb.y0 - 10)) * ky;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#a5352c';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(vx, vy, clamp(view.viewW * kx, 6, mw), clamp(view.viewH * ky, 6, mh));
+      ctx.restore();
+      Pen.text(ctx, '拖空地移视野', mx + mw / 2, my + mh + 9, 8, 'rgba(74,66,56,0.8)', 'center', 'middle', 'bold', true);
     }
 
     // 选中提示
