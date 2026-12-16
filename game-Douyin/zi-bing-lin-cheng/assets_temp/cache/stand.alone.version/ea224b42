@@ -1,0 +1,48 @@
+<html>
+<head>
+    <title>墨战</title>
+    <meta charset="utf-8" />
+    <meta name="renderer" content="webkit" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no"
+    />
+</head>
+<body bgcolor="#bbb">
+</body>
+</html>
+<script type="text/javascript">
+    function start(){
+        if(window.innerWidth>window.innerHeight){
+            document.body.bgColor="#444";
+        }
+        if(navigator.userAgent.indexOf("Electron")>-1){
+            loadLib("../.vscode/compile.js");
+        }
+        else{
+            loadLib("index.js");
+        }
+    }
+    function loadLib(url){
+        let begin=()=>{
+            if(!window.libs) window.libs=[];
+            window.libs.push(url);
+            if(window.libs.length==1) load();
+        }
+        let load=()=>{
+            let url=window.libs[0];
+            if(window.isCompile){
+                if(url=="js/code.js") url="../.vscode/code.js";
+            }
+            let script=document.createElement("script");
+            document.body.appendChild(script);
+            let ver=window.baseVer||parseInt(new Date().valueOf()/1000);
+            script.src=url+"?"+ver;
+            script.onload=onLoad;
+        }
+        let onLoad=()=>{
+            window.libs.shift();
+            if(window.libs.length>0) load();
+        }
+        begin();
+    }
+    start();
+    </script>

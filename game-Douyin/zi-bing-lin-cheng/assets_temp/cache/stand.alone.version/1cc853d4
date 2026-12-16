@@ -1,0 +1,1 @@
+{"frames":{"1.png":{"frame":{"h":84,"idx":0,"w":84,"x":0,"y":0},"sourceSize":{"h":85,"w":85},"spriteSourceSize":{"x":1,"y":1}},"2.png":{"frame":{"h":84,"idx":0,"w":84,"x":85,"y":0},"sourceSize":{"h":85,"w":85},"spriteSourceSize":{"x":1,"y":1}}},"meta":{"image":"hero-light.png","prefix":"scene/hero-light/"}}

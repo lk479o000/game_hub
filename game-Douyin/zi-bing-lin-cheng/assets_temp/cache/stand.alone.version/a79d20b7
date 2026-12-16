@@ -1,0 +1,5 @@
+window.screenOrientation="portrait";
+window.bgColor="#bbb";
+loadLib("js/laya.core.js");
+loadLib("js/laya.ani.js");
+loadLib("js/code.js");
