@@ -310,6 +310,16 @@
     this.screen = 'result';
     this.audio.play(battle.phase === 'victory' ? 'perk' : 'coin');
     if (battle.phase === 'victory') this.platform.vibrate();
+    // 第 100 关通关演出：墨雨 + 结局题字
+    if (battle.phase === 'victory' && this.level && this.level.id === Levels.count()) {
+      this.finaleT = 2.4;
+      this.effects.text(240, 300, '墨守成章', '#ffe3a0', 28, 1);
+      for (var fi = 0; fi < 8; fi++) {
+        this.effects.burst(90 + fi * 40, 190 + (fi % 4) * 40, '#ffe3a0', 6, 1.6);
+      }
+    } else {
+      this.finaleT = 0;
+    }
   };
 
   /* -------- 失败后成长：三条来源按钮 -------- */
@@ -687,7 +697,8 @@
           coins: this.resultCoins, gain: this.runGain, meta: this.meta,
           adUsed: this.adUsed, dailyClaimed: this.dailyClaimed(),
           endlessBest: this.meta.endless ? this.meta.endless.bestWave : 0,
-          adLabel: this.ads.short()
+          adLabel: this.ads.short(),
+          ending: (this.level && this.level.id === Levels.count()) ? Levels.ENDING : null
         });
       }
     }

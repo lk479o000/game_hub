@@ -1332,6 +1332,59 @@ test('心流通道：章内单步胜率下降不超过 8 个百分点', function
   assert(worst.step <= 8, '单步回落超过 8pp：' + worst.at + ' ' + worst.step);
 });
 
+test('100 关 / 20 章 / 每 5 关一个 Boss，且每关都有名称与文案', function () {
+  equal(Levels.count(), 100, '关卡总数');
+  equal(Levels.chapters().length, 20, '章节数');
+  var names = {}, lines = {}, bosses = 0;
+  Levels.list().forEach(function (lv) {
+    assert(!!lv.name && !!lv.line, '第 ' + lv.id + ' 关缺名称或文案');
+    assert(!names[lv.name], '关名重复：' + lv.name);
+    names[lv.name] = 1;
+    assert(!lines[lv.line], '文案重复：' + lv.line);
+    lines[lv.line] = 1;
+    if (lv.id % 5 === 0) {
+      bosses++;
+      assert(!!lv.bossName, '第 ' + lv.id + ' 关是瓶颈关却没有 Boss 名');
+      assert(lv.bossMul > 1, 'Boss 倍率无效');
+    } else {
+      equal(lv.bossName, '', '非瓶颈关不该有章节 Boss');
+    }
+  });
+  equal(bosses, 20, 'Boss 关数量');
+});
+
+test('第 7 章起胜率带不低于 25%，且新机制分布在第 7 章之后', function () {
+  Levels.list().forEach(function (lv) {
+    if (lv.chapter >= 7) assert(lv.band[0] >= 0.25, '第 ' + lv.id + ' 关带下界低于 25%');
+  });
+  var seen = {};
+  Levels.chapters().forEach(function (ch) {
+    if (ch.id >= 7) ch.types.forEach(function (t) { seen[t] = (seen[t] || 0) + 1; });
+  });
+  ['shield', 'split', 'healer', 'frost', 'archer', 'twin'].forEach(function (id) {
+    assert(seen[id] > 0, '第 7 章后没有投放 ' + id);
+  });
+});
+
+test('第 100 关有结局文案与水火演出入口，通关后解锁无尽', function () {
+  var ending = Levels.ENDING;
+  assert(!!ending && !!ending.title && ending.lines.length >= 2, '结局文案缺失');
+  assert(/无尽/.test(ending.hint), '结局提示应说明解锁无尽');
+  var state = Meta.defaults();
+  state.wins[100] = 1;
+  state.unlocked = 100;
+  assert(Meta.endlessUnlocked(state), '通关第 100 关应解锁无尽');
+  assert(!Meta.endlessUnlocked(Meta.defaults()), '未通关不解锁');
+});
+
+test('图鉴覆盖全部 100 关的出怪与 Boss（missing = 0）', function () {
+  var cov = require('../src/core/bestiary.js').coverage;
+  var missing = cov().missing;
+  equal(missing.length, 0, '图鉴缺条目：' + missing.join(','));
+  var bosses = Levels.list().filter(function (lv) { return lv.bossName; });
+  equal(bosses.length, 20, 'Boss 数');
+});
+
 /* ------------------------------ 运行 ------------------------------ */
 (async function main() {
   for (var i = 0; i < cases.length; i++) {

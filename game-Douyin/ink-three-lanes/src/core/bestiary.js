@@ -181,7 +181,63 @@
       shape: '一体两面的魈母，左半白骨右半墨黑，中间以骨铃相连。',
       action: '左右半身交替前压，每次换边都会再召一对双生魈。',
       counter: '清屏 + 多弹道覆盖两侧；别只打一边。'
-    }
+    },
+    {
+      id: 'boss-xuanjia', glyph: '玄', name: '玄甲狱主', tier: '章节 Boss', chapter: 13,
+      intro: '重甲狱主，进场自带两层玄甲盾，盾不破就不掉血。',
+      shape: '层叠玄色甲片，肩甲高过人头，盾面刻满狱纹。',
+      action: '每破一层甲会短暂停顿，破完两层才进入正常血条。',
+      counter: '破甲/重击先拆盾，穿透会在盾上浪费子弹。'
+    },
+    {
+      id: 'boss-liegu', glyph: '裂', name: '裂骨母', tier: '章节 Boss', chapter: 14,
+      intro: '骨原母体，受伤到一半会裂出两只小骨魈。',
+      shape: '半身骨架半身肉，肋下挂着未成形的骨胎。',
+      action: '血量跌破 50% 时裂体并后退半步。',
+      counter: '留清屏给裂体瞬间，别让两只小骨魈合围。'
+    },
+    {
+      id: 'boss-hunbian', glyph: '统', name: '混编都统', tier: '章节 Boss', chapter: 15,
+      intro: '盾、裂、弩三军混编的都统，会轮换阵型。',
+      shape: '三色令旗插在背后，甲片一半铁一半骨。',
+      action: '每 8 秒换阵：盾阵 → 裂阵 → 弩阵。',
+      counter: '按当前阵型换打法，弩阵时先走位再输出。'
+    },
+    {
+      id: 'boss-liuhe', glyph: '合', name: '六合魈王', tier: '章节 Boss', chapter: 16,
+      intro: '六合阵的魈王，双生魈与弩鬼归它调遣。',
+      shape: '六臂魈形，每只手臂握一支短弩。',
+      action: '六臂轮流锁定不同列，红线交错。',
+      counter: '多弹道 + 清屏，别在交错的红线里硬拼。'
+    },
+    {
+      id: 'boss-tianfa', glyph: '罚', name: '天罚判官', tier: '章节 Boss', chapter: 17,
+      intro: '天罚阶的执刑者，雷罰落点会先亮一圈。',
+      shape: '雷纹长袍，手中判笔缠着电光。',
+      action: '落雷前 0.8 秒亮圈，落点固定不追踪。',
+      counter: '看圈走位；走后立刻回中路补输出。'
+    },
+    {
+      id: 'boss-wangu', glyph: '佛', name: '万骨佛', tier: '章节 Boss', chapter: 18,
+      intro: '万骨堆成的佛像，会把死去的骨怪重新拼回。',
+      shape: '骨佛端坐，胸腔里塞满未超度的骨片。',
+      action: '每 10 秒复活一只已死的小怪。',
+      counter: '清屏打断复活节奏，优先打刚复活的。'
+    },
+    {
+      id: 'boss-zhongmo', glyph: '末', name: '终末笔', tier: '章节 Boss', chapter: 19,
+      intro: '终末廊的最后一笔，六机制同时压上。',
+      shape: '断笔化形，笔锋滴墨不断。',
+      action: '每波开场召一批混编怪。',
+      counter: '外援 + 清屏 + 破防全部留到这场。'
+    },
+    {
+      id: 'boss-tianbei', glyph: '碑', name: '天碑墨主', tier: '章节 Boss', chapter: 20,
+      intro: '天碑尽头的墨主，第 100 关的最终对手。',
+      shape: '无字碑化人，碑面裂纹就是它的血管。',
+      action: '三阶段：召怪 → 封列 → 亲自压线。',
+      counter: '撑过前两阶段，把爆发全留给第三阶段。'
+    },
   ];
 
   var BY_ID = {};
@@ -227,7 +283,9 @@
       '山魈': 'shanxiao', '铜甲尸将': 'shijiang', '火魈王': 'huoxiao',
       '鬼母': 'guimu', '天将': 'tianjiang', '无字天魔': 'tianmo',
       '狐火娘娘': 'huhuo', '铁脊山君': 'tieji', '药尸翁': 'yaoshi', '霜狱判官': 'shuangyu',
-      '箭楼都尉': 'jianlou', '双生魈母': 'shuangsheng'
+      '箭楼都尉': 'jianlou', '双生魈母': 'shuangsheng',
+      '玄甲狱主': 'xuanjia', '裂骨母': 'liegu', '混编都统': 'hunbian', '六合魈王': 'liuhe',
+      '天罚判官': 'tianfa', '万骨佛': 'wangu', '终末笔': 'zhongmo', '天碑墨主': 'tianbei'
     };
     return map[name] || name;
   }

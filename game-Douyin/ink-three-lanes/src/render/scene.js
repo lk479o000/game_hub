@@ -867,7 +867,8 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = victory ? '#ffe3a0' : '#f4e7cf';
     ctx.font = '700 32px ' + Draw.FONT;
-    ctx.fillText(victory ? '守关成功' : '防线告破', 240, 150);
+    var ending = victory ? opts.ending : null;
+    ctx.fillText(ending ? ending.title : (victory ? '守关成功' : '防线告破'), 240, 150);
     ctx.fillStyle = pal.accent;
     ctx.font = '600 12px ' + Draw.FONT;
     var lv = opts.level;
@@ -913,6 +914,17 @@
       ctx.fillStyle = '#ffd66e';
       ctx.font = '700 11px ' + Draw.FONT;
       ctx.fillText('瓶颈关首通奖赏已入账（铜钱 / 钻石 / 碎片）', 240, 404);
+    }
+
+    if (ending) {
+      ctx.fillStyle = 'rgba(255,227,160,0.88)';
+      ctx.font = '500 11px ' + Draw.FONT;
+      for (var ei = 0; ei < ending.lines.length; ei++) {
+        ctx.fillText(ending.lines[ei], 240, 424 + ei * 16);
+      }
+      ctx.fillStyle = '#ffd66e';
+      ctx.font = '700 12px ' + Draw.FONT;
+      ctx.fillText(ending.hint, 240, 424 + ending.lines.length * 16 + 6);
     }
 
     if (victory) {

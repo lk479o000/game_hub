@@ -84,8 +84,8 @@
       weight: function (wave) { return wave < 4 ? 0 : (wave < 7 ? 12 : 20); }
     },
     {
-      id: 'shield', glyph: '盾', name: '铁盾鬼', shield: 1.2,
-      hpMul: 1.7, speedMul: 0.80,
+      id: 'shield', glyph: '盾', name: '铁盾鬼', shield: 0.35,
+      hpMul: 1.3, speedMul: 0.80,
       weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 12 : 18); }
     },
     {
@@ -100,8 +100,8 @@
     },
     {
       id: 'archer', glyph: '弩', name: '弩鬼', archer: true, holdY: 280,
-      hpMul: 1.35, speedMul: 0.95,
-      weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 10 : 15); }
+      hpMul: 1.10, speedMul: 0.95,
+      weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 8 : 12); }
     },
     {
       id: 'twin', glyph: '双', name: '双生魈', dual: true,

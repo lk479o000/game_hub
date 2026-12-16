@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="560" viewBox="0 0 1180 560">
+<rect width="1180" height="560" fill="#f7f1e3"/>
+<text x="62" y="30" font-family="serif" font-size="20" fill="#2b2722">墨守三路 · 100 关胜率曲线（机器人满操作口径）</text>
+<text x="62" y="48" font-family="serif" font-size="11" fill="#6b6257">菱形 = 20 个瓶颈关（章节 Boss）· 底色 = 章节目标带 · 深线 = 正常成长 · 蓝线 = 裸装</text>
+<rect x="62.0" y="56.0" width="43.4" height="22.0" fill="#7f9c74" opacity="0.16"/>
+<text x="83.7" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#7f9c74">1·竹影</text>
+<rect x="105.4" y="78.0" width="43.4" height="44.0" fill="#5f7f8f" opacity="0.16"/>
+<text x="127.1" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#5f7f8f">2·寒潭</text>
+<rect x="148.8" y="108.8" width="43.4" height="57.2" fill="#a8553c" opacity="0.16"/>
+<text x="170.5" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#a8553c">3·赤壁</text>
+<rect x="192.2" y="152.8" width="43.4" height="79.2" fill="#6b5f8a" opacity="0.16"/>
+<text x="213.9" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#6b5f8a">4·黄泉</text>
+<rect x="235.6" y="210.0" width="43.4" height="88.0" fill="#7a8fa8" opacity="0.16"/>
+<text x="257.3" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#7a8fa8">5·天阙</text>
+<rect x="279.0" y="276.0" width="43.4" height="88.0" fill="#4a4a52" opacity="0.16"/>
+<text x="300.7" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#4a4a52">6·碑林</text>
+<rect x="322.4" y="293.6" width="43.4" height="44.0" fill="#6b8f7f" opacity="0.16"/>
+<text x="344.1" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#6b8f7f">7·青丘</text>
+<rect x="365.8" y="302.4" width="43.4" height="44.0" fill="#b08968" opacity="0.16"/>
+<text x="387.5" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#b08968">8·断脊</text>
+<rect x="409.2" y="306.8" width="43.4" height="44.0" fill="#8a6b8f" opacity="0.16"/>
+<text x="430.9" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#8a6b8f">9·药庐</text>
+<rect x="452.6" y="315.6" width="43.4" height="44.0" fill="#5f8a8f" opacity="0.16"/>
+<text x="474.3" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#5f8a8f">10·霜狱</text>
+<rect x="496.0" y="320.0" width="43.4" height="44.0" fill="#8f7f5f" opacity="0.16"/>
+<text x="517.7" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#8f7f5f">11·箭楼</text>
+<rect x="539.4" y="328.8" width="43.4" height="44.0" fill="#7f5f5f" opacity="0.16"/>
+<text x="561.1" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#7f5f5f">12·双生</text>
+<rect x="582.8" y="328.8" width="43.4" height="48.4" fill="#5c6b72" opacity="0.16"/>
+<text x="604.5" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#5c6b72">13·玄甲</text>
+<rect x="626.2" y="337.6" width="43.4" height="48.4" fill="#8a6b5a" opacity="0.16"/>
+<text x="647.9" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#8a6b5a">14·裂骨</text>
+<rect x="669.6" y="342.0" width="43.4" height="44.0" fill="#6a7f5c" opacity="0.16"/>
+<text x="691.3" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#6a7f5c">15·混编</text>
+<rect x="713.0" y="346.4" width="43.4" height="39.6" fill="#7a5f8a" opacity="0.16"/>
+<text x="734.7" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#7a5f8a">16·六合</text>
+<rect x="756.4" y="350.8" width="43.4" height="35.2" fill="#8a7a4a" opacity="0.16"/>
+<text x="778.1" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#8a7a4a">17·天罚</text>
+<rect x="799.8" y="350.8" width="43.4" height="35.2" fill="#6b6257" opacity="0.16"/>
+<text x="821.5" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#6b6257">18·万骨</text>
+<rect x="843.2" y="350.8" width="43.4" height="35.2" fill="#5a4a52" opacity="0.16"/>
+<text x="864.9" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#5a4a52">19·终末</text>
+<rect x="886.6" y="350.8" width="43.4" height="35.2" fill="#3f3f46" opacity="0.16"/>
+<text x="908.3" y="520" text-anchor="middle" font-family="serif" font-size="10" fill="#3f3f46">20·天碑</text>
+<line x1="62" y1="496" x2="930" y2="496" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="500" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">0%</text>
+<line x1="62" y1="386" x2="930" y2="386" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="390" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">25%</text>
+<line x1="62" y1="276" x2="930" y2="276" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="280" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">50%</text>
+<line x1="62" y1="166" x2="930" y2="166" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="170" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">75%</text>
+<line x1="62" y1="56" x2="930" y2="56" stroke="#2b2722" opacity="0.12"/>
+<text x="52" y="60" text-anchor="end" font-family="serif" font-size="11" fill="#6b6257">100%</text>
+<polyline points="66.3,85.5 75.0,70.5 83.7,56.0 92.4,56.0 101.1,56.0 109.7,144.0 118.4,114.5 127.1,129.5 135.8,114.5 144.5,129.5 153.1,202.5 161.8,261.5 170.5,232.0 179.2,217.5 187.9,114.5 196.5,364.0 205.2,261.5 213.9,334.5 222.6,334.5 231.3,334.5 239.9,437.5 248.6,466.5 257.3,466.5 266.0,466.5 274.7,422.5 283.3,481.5 292.0,481.5 300.7,496.0 309.4,496.0 318.1,481.5 326.7,496.0 335.4,496.0 344.1,496.0 352.8,496.0 361.5,496.0 370.1,496.0 378.8,496.0 387.5,496.0 396.2,496.0 404.9,452.0 413.5,496.0 422.2,496.0 430.9,496.0 439.6,496.0 448.3,496.0 456.9,496.0 465.6,496.0 474.3,496.0 483.0,496.0 491.7,496.0 500.3,496.0 509.0,496.0 517.7,496.0 526.4,496.0 535.1,496.0 543.7,496.0 552.4,496.0 561.1,496.0 569.8,496.0 578.5,496.0 587.1,496.0 595.8,496.0 604.5,496.0 613.2,496.0 621.9,496.0 630.5,496.0 639.2,496.0 647.9,496.0 656.6,496.0 665.3,496.0 673.9,496.0 682.6,496.0 691.3,496.0 700.0,496.0 708.7,496.0 717.3,496.0 726.0,496.0 734.7,496.0 743.4,496.0 752.1,496.0 760.7,496.0 769.4,496.0 778.1,496.0 786.8,496.0 795.5,496.0 804.1,496.0 812.8,496.0 821.5,496.0 830.2,496.0 838.9,496.0 847.5,496.0 856.2,496.0 864.9,496.0 873.6,496.0 882.3,496.0 890.9,496.0 899.6,496.0 908.3,496.0 917.0,496.0 925.7,496.0" fill="none" stroke="#2f5f8f" stroke-width="2" opacity="0.85"/>
+<polyline points="66.3,70.5 75.0,70.5 83.7,63.5 92.4,56.0 101.1,63.5 109.7,92.5 118.4,85.5 127.1,92.5 135.8,100.0 144.5,78.0 153.1,107.5 161.8,136.5 170.5,195.5 179.2,122.0 187.9,92.5 196.5,180.5 205.2,180.5 213.9,188.0 222.6,188.0 231.3,158.5 239.9,224.5 248.6,210.0 257.3,210.0 266.0,239.5 274.7,217.5 283.3,334.5 292.0,276.0 300.7,312.5 309.4,290.5 318.1,334.5 326.7,290.5 335.4,312.5 344.1,378.5 352.8,356.5 361.5,342.0 370.1,327.5 378.8,320.0 387.5,290.5 396.2,261.5 404.9,254.0 413.5,305.5 422.2,356.5 430.9,342.0 439.6,356.5 448.3,342.0 456.9,356.5 465.6,356.5 474.3,334.5 483.0,283.5 491.7,254.0 500.3,342.0 509.0,334.5 517.7,371.5 526.4,327.5 535.1,320.0 543.7,364.0 552.4,356.5 561.1,334.5 569.8,342.0 578.5,364.0 587.1,283.5 595.8,356.5 604.5,283.5 613.2,305.5 621.9,415.5 630.5,371.5 639.2,342.0 647.9,378.5 656.6,364.0 665.3,393.5 673.9,334.5 682.6,371.5 691.3,356.5 700.0,334.5 708.7,342.0 717.3,349.5 726.0,371.5 734.7,378.5 743.4,334.5 752.1,386.0 760.7,364.0 769.4,371.5 778.1,371.5 786.8,371.5 795.5,386.0 804.1,371.5 812.8,371.5 821.5,386.0 830.2,393.5 838.9,305.5 847.5,320.0 856.2,364.0 864.9,378.5 873.6,386.0 882.3,334.5 890.9,364.0 899.6,364.0 908.3,371.5 917.0,342.0 925.7,327.5" fill="none" stroke="#2b2722" stroke-width="2.2"/>
+<circle cx="66.34" cy="70.52000000000001" r="2.4" fill="#2b2722"/>
+<circle cx="75.02" cy="70.52000000000001" r="2.4" fill="#2b2722"/>
+<circle cx="83.7" cy="63.480000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="92.38" cy="56" r="2.4" fill="#2b2722"/>
+<path d="M101.06 56.480000000000004 L108.06 63.480000000000004 L101.06 70.48 L94.06 63.480000000000004 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="101.06" y="52.480000000000004" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">98</text>
+<circle cx="109.74000000000001" cy="92.51999999999998" r="2.4" fill="#2b2722"/>
+<circle cx="118.42" cy="85.47999999999998" r="2.4" fill="#2b2722"/>
+<circle cx="127.1" cy="92.51999999999998" r="2.4" fill="#2b2722"/>
+<circle cx="135.78" cy="100" r="2.4" fill="#2b2722"/>
+<path d="M144.46 71.00000000000003 L151.46 78.00000000000003 L144.46 85.00000000000003 L137.46 78.00000000000003 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="144.46" y="67.00000000000003" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">95</text>
+<circle cx="153.14" cy="107.47999999999999" r="2.4" fill="#2b2722"/>
+<circle cx="161.82" cy="136.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="170.5" cy="195.48" r="2.4" fill="#2b2722"/>
+<circle cx="179.18" cy="122.00000000000001" r="2.4" fill="#2b2722"/>
+<path d="M187.85999999999999 85.51999999999998 L194.85999999999999 92.51999999999998 L187.85999999999999 99.51999999999998 L180.85999999999999 92.51999999999998 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="187.85999999999999" y="81.51999999999998" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">92</text>
+<circle cx="196.54" cy="180.52" r="2.4" fill="#2b2722"/>
+<circle cx="205.22" cy="180.52" r="2.4" fill="#2b2722"/>
+<circle cx="213.89999999999998" cy="188.00000000000003" r="2.4" fill="#2b2722"/>
+<circle cx="222.57999999999998" cy="188.00000000000003" r="2.4" fill="#2b2722"/>
+<path d="M231.26000000000002 151.51999999999998 L238.26000000000002 158.51999999999998 L231.26000000000002 165.51999999999998 L224.26000000000002 158.51999999999998 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="231.26000000000002" y="147.51999999999998" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">77</text>
+<circle cx="239.94" cy="224.52" r="2.4" fill="#2b2722"/>
+<circle cx="248.62" cy="210" r="2.4" fill="#2b2722"/>
+<circle cx="257.3" cy="210" r="2.4" fill="#2b2722"/>
+<circle cx="265.98" cy="239.48000000000002" r="2.4" fill="#2b2722"/>
+<path d="M274.65999999999997 210.48 L281.65999999999997 217.48 L274.65999999999997 224.48 L267.65999999999997 217.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="274.65999999999997" y="206.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">63</text>
+<circle cx="283.34000000000003" cy="334.52" r="2.4" fill="#2b2722"/>
+<circle cx="292.02" cy="276" r="2.4" fill="#2b2722"/>
+<circle cx="300.70000000000005" cy="312.52" r="2.4" fill="#2b2722"/>
+<circle cx="309.38" cy="290.52" r="2.4" fill="#2b2722"/>
+<path d="M318.06 327.52 L325.06 334.52 L318.06 341.52 L311.06 334.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="318.06" y="323.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">37</text>
+<circle cx="326.74" cy="290.52" r="2.4" fill="#2b2722"/>
+<circle cx="335.42" cy="312.52" r="2.4" fill="#2b2722"/>
+<circle cx="344.1" cy="378.52" r="2.4" fill="#2b2722"/>
+<circle cx="352.78000000000003" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<path d="M361.46 335 L368.46 342 L361.46 349 L354.46 342 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="361.46" y="331" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<circle cx="370.14" cy="327.48" r="2.4" fill="#2b2722"/>
+<circle cx="378.82" cy="320" r="2.4" fill="#2b2722"/>
+<circle cx="387.5" cy="290.52" r="2.4" fill="#2b2722"/>
+<circle cx="396.18" cy="261.48" r="2.4" fill="#2b2722"/>
+<path d="M404.86 246.99999999999997 L411.86 253.99999999999997 L404.86 261 L397.86 253.99999999999997 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="404.86" y="242.99999999999997" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">55</text>
+<circle cx="413.54" cy="305.48" r="2.4" fill="#2b2722"/>
+<circle cx="422.21999999999997" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="430.9" cy="342" r="2.4" fill="#2b2722"/>
+<circle cx="439.58" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<path d="M448.26 335 L455.26 342 L448.26 349 L441.26 342 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="448.26" y="331" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<circle cx="456.94" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="465.62" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="474.29999999999995" cy="334.52" r="2.4" fill="#2b2722"/>
+<circle cx="482.97999999999996" cy="283.48" r="2.4" fill="#2b2722"/>
+<path d="M491.65999999999997 246.99999999999997 L498.65999999999997 253.99999999999997 L491.65999999999997 261 L484.65999999999997 253.99999999999997 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="491.65999999999997" y="242.99999999999997" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">55</text>
+<circle cx="500.34000000000003" cy="342" r="2.4" fill="#2b2722"/>
+<circle cx="509.02000000000004" cy="334.52" r="2.4" fill="#2b2722"/>
+<circle cx="517.7" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="526.3800000000001" cy="327.48" r="2.4" fill="#2b2722"/>
+<path d="M535.0600000000001 313 L542.0600000000001 320 L535.0600000000001 327 L528.0600000000001 320 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="535.0600000000001" y="309" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">40</text>
+<circle cx="543.74" cy="364" r="2.4" fill="#2b2722"/>
+<circle cx="552.42" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="561.0999999999999" cy="334.52" r="2.4" fill="#2b2722"/>
+<circle cx="569.78" cy="342" r="2.4" fill="#2b2722"/>
+<path d="M578.4599999999999 357 L585.4599999999999 364 L578.4599999999999 371 L571.4599999999999 364 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="578.4599999999999" y="353" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">30</text>
+<circle cx="587.14" cy="283.48" r="2.4" fill="#2b2722"/>
+<circle cx="595.8199999999999" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="604.5" cy="283.48" r="2.4" fill="#2b2722"/>
+<circle cx="613.1800000000001" cy="305.48" r="2.4" fill="#2b2722"/>
+<path d="M621.86 408.47999999999996 L628.86 415.47999999999996 L621.86 422.47999999999996 L614.86 415.47999999999996 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="621.86" y="404.47999999999996" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">18</text>
+<circle cx="630.5400000000001" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="639.22" cy="342" r="2.4" fill="#2b2722"/>
+<circle cx="647.9000000000001" cy="378.52" r="2.4" fill="#2b2722"/>
+<circle cx="656.58" cy="364" r="2.4" fill="#2b2722"/>
+<path d="M665.26 386.48 L672.26 393.48 L665.26 400.48 L658.26 393.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="665.26" y="382.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">23</text>
+<circle cx="673.9399999999999" cy="334.52" r="2.4" fill="#2b2722"/>
+<circle cx="682.62" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="691.3" cy="356.52000000000004" r="2.4" fill="#2b2722"/>
+<circle cx="699.98" cy="334.52" r="2.4" fill="#2b2722"/>
+<path d="M708.66 335 L715.66 342 L708.66 349 L701.66 342 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="708.66" y="331" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">35</text>
+<circle cx="717.34" cy="349.48" r="2.4" fill="#2b2722"/>
+<circle cx="726.02" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="734.7" cy="378.52" r="2.4" fill="#2b2722"/>
+<circle cx="743.38" cy="334.52" r="2.4" fill="#2b2722"/>
+<path d="M752.0600000000001 379 L759.0600000000001 386 L752.0600000000001 393 L745.0600000000001 386 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="752.0600000000001" y="375" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">25</text>
+<circle cx="760.74" cy="364" r="2.4" fill="#2b2722"/>
+<circle cx="769.42" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="778.0999999999999" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="786.78" cy="371.48" r="2.4" fill="#2b2722"/>
+<path d="M795.4599999999999 379 L802.4599999999999 386 L795.4599999999999 393 L788.4599999999999 386 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="795.4599999999999" y="375" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">25</text>
+<circle cx="804.14" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="812.8199999999999" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="821.5" cy="386" r="2.4" fill="#2b2722"/>
+<circle cx="830.1800000000001" cy="393.48" r="2.4" fill="#2b2722"/>
+<path d="M838.86 298.48 L845.86 305.48 L838.86 312.48 L831.86 305.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="838.86" y="294.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">43</text>
+<circle cx="847.5400000000001" cy="320" r="2.4" fill="#2b2722"/>
+<circle cx="856.22" cy="364" r="2.4" fill="#2b2722"/>
+<circle cx="864.9000000000001" cy="378.52" r="2.4" fill="#2b2722"/>
+<circle cx="873.58" cy="386" r="2.4" fill="#2b2722"/>
+<path d="M882.26 327.52 L889.26 334.52 L882.26 341.52 L875.26 334.52 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="882.26" y="323.52" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">37</text>
+<circle cx="890.9399999999999" cy="364" r="2.4" fill="#2b2722"/>
+<circle cx="899.62" cy="364" r="2.4" fill="#2b2722"/>
+<circle cx="908.3" cy="371.48" r="2.4" fill="#2b2722"/>
+<circle cx="916.98" cy="342" r="2.4" fill="#2b2722"/>
+<path d="M925.66 320.48 L932.66 327.48 L925.66 334.48 L918.66 327.48 Z" fill="#b5892a" stroke="#2b2722" stroke-width="1"/>
+<text x="925.66" y="316.48" text-anchor="middle" font-family="serif" font-size="9" fill="#2b2722">38</text>
+<text x="946" y="68" font-family="serif" font-size="12" fill="#2b2722">20 个瓶颈关（Boss）</text>
+<text x="946" y="86" font-family="serif" font-size="9" fill="#6b6257">L5 山魈祭坛 98%</text>
+<text x="946" y="101" font-family="serif" font-size="9" fill="#6b6257">L10 尸将殿 95%</text>
+<text x="946" y="116" font-family="serif" font-size="9" fill="#6b6257">L15 火魈王座 92%</text>
+<text x="946" y="131" font-family="serif" font-size="9" fill="#6b6257">L20 鬼母池 77%</text>
+<text x="946" y="146" font-family="serif" font-size="9" fill="#6b6257">L25 天将台 63%</text>
+<text x="946" y="161" font-family="serif" font-size="9" fill="#6b6257">L30 天魔碑 37%</text>
+<text x="946" y="176" font-family="serif" font-size="9" fill="#6b6257">L35 狐火娘娘祠 35%</text>
+<text x="946" y="191" font-family="serif" font-size="9" fill="#6b6257">L40 铁脊山君台 55%</text>
+<text x="946" y="206" font-family="serif" font-size="9" fill="#6b6257">L45 药尸翁庐 35%</text>
+<text x="946" y="221" font-family="serif" font-size="9" fill="#6b6257">L50 霜狱判官台 55%</text>
+<text x="1042" y="86" font-family="serif" font-size="9" fill="#6b6257">L55 箭楼都尉台 40%</text>
+<text x="1042" y="101" font-family="serif" font-size="9" fill="#6b6257">L60 双生魈母窟 30%</text>
+<text x="1042" y="116" font-family="serif" font-size="9" fill="#6b6257">L65 玄甲狱主台 18%</text>
+<text x="1042" y="131" font-family="serif" font-size="9" fill="#6b6257">L70 裂骨母巢 23%</text>
+<text x="1042" y="146" font-family="serif" font-size="9" fill="#6b6257">L75 混编都统台 35%</text>
+<text x="1042" y="161" font-family="serif" font-size="9" fill="#6b6257">L80 六合魈王台 25%</text>
+<text x="1042" y="176" font-family="serif" font-size="9" fill="#6b6257">L85 天罚判官阶 25%</text>
+<text x="1042" y="191" font-family="serif" font-size="9" fill="#6b6257">L90 万骨佛龛 43%</text>
+<text x="1042" y="206" font-family="serif" font-size="9" fill="#6b6257">L95 终末笔冢 37%</text>
+<text x="1042" y="221" font-family="serif" font-size="9" fill="#6b6257">L100 无字天碑 38%</text>
+<text x="946" y="256" font-family="serif" font-size="10" fill="#2b2722">最高 L4 100.0%</text>
+<text x="946" y="272" font-family="serif" font-size="10" fill="#2b2722">最低 L65 18.3%</text>
+<text x="946" y="294" font-family="serif" font-size="10" fill="#2f5f8f">裸装最低 L28 0.0%</text>
+<text x="62" y="546" font-family="serif" font-size="10" fill="#6b6257">数据：正常成长每关 ? 局，裸装每关 ? 局，60Hz 固定步长，种子哈希散布 · tools/difficulty-chart.js</text>
+</svg>

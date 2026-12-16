@@ -731,7 +731,7 @@
     var st = this.stats();
     this.fireT -= dt;
     var guard = 0;
-    var suppressMul = (this.hero.suppressT || 0) > 0 ? 1.7 : 1;
+    var suppressMul = (this.hero.suppressT || 0) > 0 ? 1.35 : 1;
     while (this.fireT <= 0 && guard < 6) {
       guard++;
       this.fire();
@@ -768,7 +768,7 @@
       b.y += (b.vy || 300) * dt;
       if (b.y >= L.heroY - 8) {
         if (Math.abs(this.hero.x - b.x) < 22) {
-          this.hero.suppressT = Math.max(this.hero.suppressT || 0, 1.4);
+          this.hero.suppressT = Math.max(this.hero.suppressT || 0, 1.0);
           this.shake = Math.max(this.shake || 0, 4);
           this.pushEvent({ type: 'suppress', x: b.x, y: L.heroY });
         }
@@ -1015,13 +1015,15 @@
     var y = m.y;
     var boss = m.boss;
     var chapter = m.chapterBoss;
-    var canSplit = m.split && !m.boss;
+    var canSplit = m.split && !m.boss && m.y < L.defenseY - 120;
     this.removeMonster(m);
     // 分裂怪：死亡裂成两只轻量墨妖（只裂一层，避免无限增殖）
     if (canSplit && this.monsters.length < 60) {
       this.pushEvent({ type: 'split', x: x, y: y });
-      this.spawnMonster('yao', { x: x - 11, y: y, hp: maxHp * 0.35 });
-      this.spawnMonster('yao', { x: x + 11, y: y, hp: maxHp * 0.35 });
+      // 裂体从尸体位置往后退一段，避免生成在防线以内直接判负
+      var cy = Math.min(y, L.defenseY - 30);
+      this.spawnMonster('yao', { x: x - 4, y: cy, hp: maxHp * 0.35 });
+      this.spawnMonster('yao', { x: x + 4, y: cy, hp: maxHp * 0.35 });
     }
     if (boss) {
       this.flash = 0.9;
