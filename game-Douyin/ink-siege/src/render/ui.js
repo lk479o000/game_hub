@@ -414,7 +414,7 @@
     var rows = [
       { label: '塔卡', ids: Config.cardsOfCat('tower') },
       { label: '兵卡', ids: Config.cardsOfCat('unit') },
-      { label: '技卡', ids: Config.cardsOfCat('skill') }
+      { label: '技卡', ids: Config.cardsOfCat('spell') }
     ];
     var cy = lay.collectionY;
     for (var i = 0; i < rows.length; i++) {
@@ -608,10 +608,12 @@
     var px = (w - pw) / 2, py = (h - ph) / 2 - 8;
     return {
       w: w, h: h, panel: { x: px, y: py, w: pw, h: ph },
-      ad: { x: px + 26, y: py + ph - 138, w: pw - 52, h: 38 },
+      ad: { x: px + 26, y: py + ph - 138, w: (pw - 64) / 2, h: 38 },
+      ad3: { x: px + pw / 2 + 6, y: py + ph - 138, w: (pw - 64) / 2, h: 38 },
       again: { x: px + 26, y: py + ph - 90, w: (pw - 64) / 2, h: 42 },
       next: { x: px + pw / 2 + 6, y: py + ph - 90, w: (pw - 64) / 2, h: 42 },
-      home: { x: px + 26, y: py + ph - 40, w: pw - 52, h: 28 }
+      home: { x: px + 26, y: py + ph - 40, w: (pw - 64) / 2, h: 28 },
+      spectate: { x: px + pw / 2 + 6, y: py + ph - 40, w: (pw - 64) / 2, h: 28 }
     };
   }
 
@@ -666,13 +668,17 @@
     }
 
     button(ctx, lay.ad, info.adClaimed ? '已领额外卡牌' : '看视频 · 再得一张', {
-      disabled: !!info.adClaimed, size: 13, primary: !info.adClaimed
+      disabled: !!info.adClaimed, size: 11, primary: !info.adClaimed
+    });
+    button(ctx, lay.ad3, info.tripleClaimed ? '已领三倍军饷' : '看视频 · 三倍军饷', {
+      disabled: !!info.tripleClaimed, size: 11
     });
 
     if (info.hasNext) button(ctx, lay.next, '下一关', { primary: true, size: 15 });
     else Pen.text(ctx, '已至最后一关', lay.next.x + lay.next.w / 2, lay.next.y + lay.next.h / 2, 11, 'rgba(45,38,30,0.5)', 'center', 'middle', 'normal', true);
     button(ctx, lay.again, '再战', { primary: !info.hasNext, size: 15 });
-    Pen.text(ctx, '返回主页', p.x + p.w / 2, lay.home.y + lay.home.h / 2, 12, '#5a5145', 'center', 'middle', 'bold', true);
+    button(ctx, lay.home, '返回主页', { size: 12 });
+    button(ctx, lay.spectate, info.spectating ? '观战中' : '继续观战', { size: 12, disabled: !!info.spectating });
   }
 
   /* ---------------- 每日奖励 ---------------- */
@@ -699,7 +705,7 @@
     Pen.text(ctx, '每日奖励', lay.w / 2, p.y + 36, 22, '#241f1b', 'center', 'middle', 'bold');
     Pen.text(ctx, '×', lay.close.x + 14, lay.close.y + 14, 18, '#5a5145', 'center', 'middle', 'bold');
 
-    var cardDef = Config.cardTier(state.dailyCardId || 'spear_camp', state.save.cardLevel(state.dailyCardId || 'spear_camp'));
+    var cardDef = Config.cardTier(state.dailyCardId || 'levy', state.save.cardLevel(state.dailyCardId || 'levy'));
     var cw = 82, ch = 112;
     var cx = lay.w / 2 - cw / 2, cy = p.y + 96;
     ctx.save();

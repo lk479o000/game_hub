@@ -186,6 +186,57 @@
         ctx.lineTo(17, -19);
         ctx.stroke();
       }
+    } else if (cls === 'boar') {
+      // 野猪：矮壮身 + 獠牙
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 13, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(13, -13, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = BONE;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(17, -13); ctx.lineTo(21, -18);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -3); ctx.lineTo(-9, -1);
+      ctx.moveTo(4, -3); ctx.lineTo(5, -1);
+      ctx.stroke();
+    } else if (cls === 'ghost') {
+      // 鬼兵：半透明的浮影
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.beginPath();
+      ctx.arc(0, -18, 7, Math.PI, 0);
+      ctx.lineTo(7, -3);
+      ctx.quadraticCurveTo(3, -8, 0, -3);
+      ctx.quadraticCurveTo(-3, -8, -7, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(-2.4, -19, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(2.4, -19, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (cls === 'beast') {
+      // 野怪：四足兽
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 12, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -7); ctx.lineTo(-10, -1);
+      ctx.moveTo(-2, -7); ctx.lineTo(-3, -1);
+      ctx.moveTo(4, -7); ctx.lineTo(5, -1);
+      ctx.moveTo(9, -7); ctx.lineTo(11, -1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(13, -17, 4.6, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // 枪兵
       ctx.lineWidth = 1.9;
@@ -617,6 +668,176 @@
       ctx.lineTo(-16, -8);
       ctx.moveTo(12, 0);
       ctx.lineTo(16, -8);
+      ctx.stroke();
+    } else if (TOWER_ART[art]) {
+      tower(ctx, { x: 0, y: 16, size: 1.02, color: color || INK, t: 0, ratio: 1, side: 'blue' });
+      emblem(ctx, TOWER_ART[art], color || INK);
+    } else if (EMBLEM_ART[art]) {
+      emblem(ctx, EMBLEM_ART[art], color || INK);
+    } else {
+      // 兜底：一枚墨印，保证任何新卡都有图标
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** 塔卡徽记：10 种塔各一个小记号（全部自绘线条）。 */
+  var TOWER_ART = {
+    arrowTower: 'arrow', crossbow: 'crossbow', dart: 'dart', catapult: 'cannon',
+    claw: 'claw', bowup: 'bowup', fire: 'flame', bolt: 'bolt',
+    musketTower: 'musket', repeater: 'repeater'
+  };
+
+  /** 技卡徽记。 */
+  var EMBLEM_ART = {
+    convert: 'convert', reorg: 'reorg', chain: 'chain', ward: 'ward',
+    charge: 'charge', reinforce: 'reinforce', vanguard: 'vanguard',
+    boar: 'boar', ghost: 'ghost', firepit: 'firepit'
+  };
+
+  /** 徽记线稿：x/y 为卡面中心。 */
+  function emblem(ctx, code, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2;
+    if (code === 'arrow') {
+      ctx.beginPath();
+      ctx.moveTo(-9, 8); ctx.lineTo(9, -8);
+      ctx.moveTo(9, -8); ctx.lineTo(2, -7);
+      ctx.moveTo(9, -8); ctx.lineTo(8, -1);
+      ctx.stroke();
+    } else if (code === 'crossbow') {
+      ctx.beginPath();
+      ctx.arc(0, -2, 11, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-11, 6); ctx.lineTo(11, 6);
+      ctx.moveTo(0, -12); ctx.lineTo(0, 12);
+      ctx.stroke();
+    } else if (code === 'dart') {
+      ctx.beginPath();
+      ctx.moveTo(0, -11); ctx.lineTo(7, 0); ctx.lineTo(0, 11); ctx.lineTo(-7, 0);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 4); ctx.stroke();
+    } else if (code === 'cannon') {
+      ctx.beginPath(); ctx.arc(-2, 2, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(3, -3); ctx.lineTo(12, -12); ctx.stroke();
+      ctx.beginPath(); ctx.arc(12, -12, 3, 0, Math.PI * 2); ctx.fill();
+    } else if (code === 'claw') {
+      for (var c = -1; c <= 1; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * 8, 11);
+        ctx.quadraticCurveTo(c * 11, -2, c * 4, -11);
+        ctx.stroke();
+      }
+    } else if (code === 'bowup') {
+      ctx.beginPath(); ctx.arc(0, 0, 10, -Math.PI * 0.7, Math.PI * 0.7); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, -11); ctx.lineTo(-7, 11);
+      ctx.moveTo(-2, 0); ctx.lineTo(12, 0);
+      ctx.stroke();
+    } else if (code === 'flame') {
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.quadraticCurveTo(-12, 2, -2, -12);
+      ctx.quadraticCurveTo(1, -2, 5, -8);
+      ctx.quadraticCurveTo(13, 3, 0, 12);
+      ctx.stroke();
+    } else if (code === 'bolt') {
+      ctx.beginPath();
+      ctx.moveTo(1, -12); ctx.lineTo(-7, 1); ctx.lineTo(0, 1);
+      ctx.lineTo(-2, 12); ctx.lineTo(8, -2); ctx.lineTo(1, -2);
+      ctx.closePath(); ctx.stroke();
+    } else if (code === 'musket') {
+      ctx.beginPath();
+      ctx.moveTo(-10, 8); ctx.lineTo(8, -6);
+      ctx.lineTo(11, -2); ctx.lineTo(-7, 12);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(12, -10); ctx.lineTo(6, -11); ctx.stroke();
+    } else if (code === 'repeater') {
+      for (var d = 0; d < 3; d++) {
+        ctx.beginPath();
+        ctx.arc(-8 + d * 8, 0, 3.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(-11, 8); ctx.lineTo(11, 8); ctx.stroke();
+    } else if (code === 'convert') {
+      ctx.beginPath();
+      ctx.moveTo(-11, -5); ctx.lineTo(9, -5);
+      ctx.moveTo(5, -9); ctx.lineTo(9, -5); ctx.lineTo(5, -1);
+      ctx.moveTo(11, 6); ctx.lineTo(-9, 6);
+      ctx.moveTo(-5, 2); ctx.lineTo(-9, 6); ctx.lineTo(-5, 10);
+      ctx.stroke();
+    } else if (code === 'reorg') {
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, Math.PI * 0.25, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(8, -10); ctx.lineTo(12, -3); ctx.lineTo(4, -3);
+      ctx.closePath(); ctx.fill();
+    } else if (code === 'chain') {
+      ctx.beginPath(); ctx.arc(-6, 0, 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(6, 0, 6, 0, Math.PI * 2); ctx.stroke();
+    } else if (code === 'ward') {
+      ctx.beginPath();
+      ctx.moveTo(0, -12); ctx.lineTo(10, -7); ctx.lineTo(10, 4);
+      ctx.quadraticCurveTo(0, 13, -10, 4);
+      ctx.lineTo(-10, -7); ctx.closePath(); ctx.stroke();
+    } else if (code === 'charge') {
+      ctx.beginPath();
+      ctx.moveTo(-12, 8); ctx.lineTo(6, 8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-12, 2); ctx.lineTo(2, 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-12, -4); ctx.lineTo(12, -4);
+      ctx.moveTo(7, -9); ctx.lineTo(12, -4); ctx.lineTo(7, 1);
+      ctx.stroke();
+    } else if (code === 'reinforce') {
+      for (var r2 = -1; r2 <= 1; r2++) {
+        ctx.beginPath(); ctx.arc(r2 * 8, 6, 3.4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, 2); ctx.lineTo(0, -11);
+      ctx.moveTo(-5, -6); ctx.lineTo(0, -11); ctx.lineTo(5, -6);
+      ctx.stroke();
+    } else if (code === 'vanguard') {
+      ctx.beginPath(); ctx.moveTo(-8, 12); ctx.lineTo(-8, -12); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-8, -12); ctx.lineTo(10, -7); ctx.lineTo(-8, -1);
+      ctx.closePath(); ctx.fill();
+    } else if (code === 'boar') {
+      ctx.beginPath(); ctx.arc(0, 2, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-4, 2, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4, 2, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-9, -6); ctx.lineTo(-13, -12);
+      ctx.moveTo(9, -6); ctx.lineTo(13, -12);
+      ctx.stroke();
+    } else if (code === 'ghost') {
+      ctx.beginPath();
+      ctx.arc(0, -2, 8, Math.PI, Math.PI * 2);
+      ctx.lineTo(8, 10);
+      ctx.quadraticCurveTo(4, 6, 0, 10);
+      ctx.quadraticCurveTo(-4, 6, -8, 10);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-3, -3, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(3, -3, 1.4, 0, Math.PI * 2); ctx.fill();
+    } else if (code === 'firepit') {
+      ctx.beginPath(); ctx.arc(0, 2, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 10);
+      ctx.quadraticCurveTo(-8, 2, -1, -9);
+      ctx.quadraticCurveTo(1, -1, 4, -6);
+      ctx.quadraticCurveTo(10, 4, 0, 10);
       ctx.stroke();
     }
     ctx.restore();

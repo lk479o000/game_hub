@@ -245,30 +245,30 @@
           return;
         }
       }
-      var heal = this.cardById('heal', aff);
+      var heal = this.cardById('ward', aff);
       if (heal && mine.length >= 2) {
         var mc = this.centroid(mine);
-        b.deployCard(this.side, 'heal', mc.x / WORLD.w, mc.y / WORLD.h);
+        b.deployCard(this.side, 'ward', mc.x / WORLD.w, mc.y / WORLD.h);
         return;
       }
     }
 
     // 3) 练兵加速：给前线城
-    var train = this.cardById('train', aff);
+    var train = this.cardById('drill', aff);
     if (train && this.skill >= 4 && b.rng.chance(0.4)) {
       var front = this.frontCity();
       if (front) {
-        b.deployCard(this.side, 'train', front.x / WORLD.w, front.y / WORLD.h);
+        b.deployCard(this.side, 'drill', front.x / WORLD.w, front.y / WORLD.h);
         return;
       }
     }
 
-    // 4) 强征壮丁：前线城直接补兵
-    var conscript = this.cardById('conscript', aff);
+    // 4) 援军：前线城直接补兵
+    var conscript = this.cardById('reinforce', aff);
     if (conscript) {
       var fc = this.frontCity();
       if (fc && (threat || b.rng.chance(0.35))) {
-        b.deployCard(this.side, 'conscript', fc.x / WORLD.w, fc.y / WORLD.h);
+        b.deployCard(this.side, 'reinforce', fc.x / WORLD.w, fc.y / WORLD.h);
         return;
       }
     }

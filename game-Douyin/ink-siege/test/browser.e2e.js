@@ -270,7 +270,7 @@ function pixelStats() {
     });
     return out;
   });
-  check('卡池是 12 张分级卡', (await evaluate('__IS_APP__.layouts.deck.cards.length')) === 12);
+  check('卡池是 34 张分级卡', (await evaluate('__IS_APP__.layouts.deck.cards.length')) === 34);
   await tap(picks.remove.x + picks.remove.w / 2, picks.remove.y + picks.remove.h / 2);
   check('点卡下阵（8 → 7）', (await evaluate('__IS_APP__.deckDraft.length')) === 7);
   await tap(picks.add.x + picks.add.w / 2, picks.add.y + picks.add.h / 2);
@@ -477,7 +477,7 @@ function pixelStats() {
   check('没有出现白屏（画面仍有宣纸底与墨色）', px.dark > 0.02 && px.cream > 0.2, px);
   var finalState = await evaluate('({screen: __IS_APP__.screen, save: __IS_APP__.save.data})');
   check('存档记录了胜利与解锁', finalState.save.wins >= 1 && finalState.save.unlocked >= 2, finalState.save);
-  check('卡牌收藏含 12 张', Object.keys(finalState.save.collection || {}).length === 12);
+  check('卡牌收藏含 34 张', Object.keys(finalState.save.collection || {}).length === 34);
 
   console.log('\n────────────────────────');
   console.log('通过 ' + passed + ' 项，失败 ' + failed + ' 项');

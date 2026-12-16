@@ -89,6 +89,107 @@
     return canvas;
   }
 
+  /**
+   * 四套地图主题的地貌线稿（参照包 ground/11、21、31、41 四张底图归纳：
+   * 山水、关隘、河洛、荒原），全部用 Canvas 线条自绘，不引用任何外部素材。
+   */
+  function drawTheme(ctx, lay, theme) {
+    var f = lay.field;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(f.x, f.y, f.w, f.h);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(58,52,44,0.16)';
+    ctx.fillStyle = 'rgba(58,52,44,0.10)';
+    ctx.lineWidth = 1;
+    var i, x, y;
+    if (theme === 0) {
+      // 山水：远山两叠 + 底部水纹
+      for (var m = 0; m < 2; m++) {
+        ctx.globalAlpha = m ? 0.5 : 0.9;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y + f.h * (0.30 + m * 0.05));
+        for (i = 0; i <= 8; i++) {
+          x = f.x + f.w * (i / 8);
+          y = f.y + f.h * (0.30 + m * 0.05) - 34 * Pen.rnd(i, m) - 8 * m;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(f.x + f.w, f.y + f.h * 0.5);
+        ctx.lineTo(f.x, f.y + f.h * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (i = 0; i < 7; i++) {
+        y = f.y + f.h * (0.84 + i * 0.02);
+        ctx.beginPath();
+        ctx.moveTo(f.x + f.w * 0.06 + i * 6, y);
+        ctx.lineTo(f.x + f.w * (0.94 - i * 0.03), y);
+        ctx.stroke();
+      }
+    } else if (theme === 1) {
+      // 关隘：两侧山墙 + 中间隘口
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y + f.h * 0.1);
+      ctx.lineTo(f.x + f.w * 0.3, f.y + f.h * 0.38);
+      ctx.lineTo(f.x + f.w * 0.22, f.y + f.h);
+      ctx.lineTo(f.x, f.y + f.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(f.x + f.w, f.y + f.h * 0.1);
+      ctx.lineTo(f.x + f.w * 0.7, f.y + f.h * 0.38);
+      ctx.lineTo(f.x + f.w * 0.78, f.y + f.h);
+      ctx.lineTo(f.x + f.w, f.y + f.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.moveTo(f.x + f.w * 0.5, f.y + f.h * 0.12);
+      ctx.lineTo(f.x + f.w * 0.5, f.y + f.h * 0.88);
+      ctx.setLineDash([2, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (theme === 2) {
+      // 河洛：斜贯的河道与两岸
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y + f.h * 0.62);
+      ctx.quadraticCurveTo(f.x + f.w * 0.5, f.y + f.h * 0.44, f.x + f.w, f.y + f.h * 0.6);
+      ctx.lineTo(f.x + f.w, f.y + f.h * 0.74);
+      ctx.quadraticCurveTo(f.x + f.w * 0.5, f.y + f.h * 0.56, f.x, f.y + f.h * 0.74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      for (i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(f.x + f.w * 0.1, f.y + f.h * (0.66 + i * 0.012));
+        ctx.quadraticCurveTo(f.x + f.w * 0.5, f.y + f.h * (0.5 + i * 0.012), f.x + f.w * 0.9, f.y + f.h * (0.64 + i * 0.012));
+        ctx.stroke();
+      }
+    } else {
+      // 荒原：碎石与裂纹
+      for (i = 0; i < 18; i++) {
+        x = f.x + f.w * Pen.rnd(i, 11);
+        y = f.y + f.h * Pen.rnd(i, 23);
+        ctx.globalAlpha = 0.4 + Pen.rnd(i, 7) * 0.4;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 3 + Pen.rnd(i, 5) * 9, 1.6 + Pen.rnd(i, 9) * 4, Pen.rnd(i, 3) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.7;
+      for (i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(f.x + f.w * (0.1 + i * 0.22), f.y + f.h * 0.1);
+        ctx.lineTo(f.x + f.w * (0.2 + i * 0.22), f.y + f.h * 0.55);
+        ctx.lineTo(f.x + f.w * (0.14 + i * 0.22), f.y + f.h * 0.92);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function Field() {
     this.particles = [];
     this.texts = [];
@@ -211,6 +312,7 @@
     var sh = this.shake;
     if (sh > 0.2) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     ctx.drawImage(bg, 0, 0, lay.w, lay.h);
+    if (sim.map) drawTheme(ctx, lay, sim.map.theme || 0);
 
     var f = lay.field;
     ctx.save();
@@ -246,6 +348,40 @@
         color: factionColor(tw.faction),
         t: this.time, ratio: tw.ink / tw.maxInk, flash: tw.flash, side: tw.faction
       });
+    }
+
+    // 地雷与火坑（参考包里的地雷/防护火坑，全部自绘）
+    var mi, mp;
+    for (mi = 0; mi < (sim.mines || []).length; mi++) {
+      mp = toScreen(lay, sim.mines[mi].x, sim.mines[mi].y);
+      ctx.save();
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#2a2521';
+      ctx.beginPath();
+      ctx.arc(mp.x, mp.y, clamp(5 * lay.scale, 3, 7), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c8a45c';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(mp.x, mp.y, clamp(8 * lay.scale, 5, 11), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    var zi, zp;
+    for (zi = 0; zi < (sim.zones || []).length; zi++) {
+      var zn = sim.zones[zi];
+      zp = toScreen(lay, zn.x, zn.y);
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.1 * Math.sin(this.time * 6 + zi);
+      ctx.fillStyle = '#a5352c';
+      ctx.beginPath();
+      ctx.arc(zp.x, zp.y, zn.radius * lay.scale * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = '#7a2a22';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 兵（按 y 排序）

@@ -92,21 +92,43 @@ group('配置 / 卡牌分级');
 check('10 关人数曲线 2/2/2/2/3/3/4/4/5/5',
   Config.LEVELS.map(function (l) { return l.players; }).join(',') === '2,2,2,2,3,3,4,4,5,5');
 check('手牌 3 张', Config.RULE.handSize === 3, Config.RULE.handSize);
-check('卡池 12 张', Config.CARD_IDS.length === 12, Config.CARD_IDS.length);
+check('卡池 34 家族（10 塔 / 9 兵 / 15 技）', Config.CARD_IDS.length === 34, Config.CARD_IDS.length);
+check('三类卡数量 10/9/15', (function () {
+  return Config.cardsOfCat('tower').length === 10 &&
+    Config.cardsOfCat('unit').length === 9 &&
+    Config.cardsOfCat('spell').length === 15;
+})(), [Config.cardsOfCat('tower').length, Config.cardsOfCat('unit').length, Config.cardsOfCat('spell').length]);
+check('卡面张数 57（参照包 photo/card 58 张，1 张家族名不可考）', (function () {
+  // 塔卡/兵卡各 1 张卡面；技卡按 tierNames 逐级出卡面（10 + 9 + 38 = 57）
+  var n = 0;
+  for (var i = 0; i < Config.CARD_IDS.length; i++) {
+    var c = Config.CARDS[Config.CARD_IDS[i]];
+    n += c.tierNames ? c.tierNames.length : 1;
+  }
+  return n === 57;
+})());
 check('默认卡组 8 张且合法', Config.validateDeck(Config.DEFAULT_DECK));
 check('卡组不足 8 张不合法', !Config.validateDeck(Config.DEFAULT_DECK.slice(0, 7)));
 check('卡组要求至少 2 张兵卡',
-  !Config.validateDeck(['arrow_tower', 'gun_tower', 'catapult_tower', 'rocket', 'train', 'conscript', 'heal', 'march']));
+  !Config.validateDeck(['arrow', 'crossbow', 'dart', 'cannon', 'claw', 'rocket', 'drill', 'reinforce']));
 check('卡牌 1/2/3 级参数递进', (function () {
-  var a = Config.cardTier('spear_camp', 1), b = Config.cardTier('spear_camp', 2), c = Config.cardTier('spear_camp', 3);
-  return a.count === 4 && b.count === 5 && c.count === 6;
-})(), [Config.cardTier('spear_camp', 1), Config.cardTier('spear_camp', 3)]);
+  var a = Config.cardTier('levy', 1), b = Config.cardTier('levy', 2), c = Config.cardTier('levy', 3);
+  return a.count === 3 && b.count === 4 && c.count === 5;
+})(), [Config.cardTier('levy', 1), Config.cardTier('levy', 3)]);
+check('单级卡在任意级别取同一档', (function () {
+  return Config.cardTier('ghost', 1).count === Config.cardTier('ghost', 3).count;
+})());
+check('技卡分级改名（火箭/火箭烈/火箭狂轰）', (function () {
+  return Config.cardTier('rocket', 1).fullName === '火箭' &&
+    Config.cardTier('rocket', 2).fullName === '火箭烈' &&
+    Config.cardTier('rocket', 3).fullName === '火箭狂轰';
+})());
 check('法术分级：火箭伤害 I<II<III', (function () {
   return Config.cardTier('rocket', 1).damage < Config.cardTier('rocket', 2).damage &&
     Config.cardTier('rocket', 2).damage < Config.cardTier('rocket', 3).damage;
 })());
 check('塔卡分级：箭塔射速 I>II>III', (function () {
-  return Config.cardTier('arrow_tower', 1).interval > Config.cardTier('arrow_tower', 3).interval;
+  return Config.cardTier('arrow', 1).interval > Config.cardTier('arrow', 3).interval;
 })());
 check('卡面图标齐全', Config.CARD_IDS.every(function (id) {
   var d = Config.cardTier(id, 1);
@@ -433,36 +455,36 @@ check('兵卡在己方城池生成对应兵种', (function () {
   var sim = makeBattle({ level: 2, seed: 'unitcard' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['spear_camp', 'cav_camp', 'sword_camp'];
-  f.deck = ['rocket', 'train'];
+  f.hand = ['levy', 'rider', 'elite'];
+  f.deck = ['rocket', 'drill'];
   f.ink = 10; f.deployCd = 0;
   var before = sim.units.length;
   var city = sim.ownCities(0)[0];
-  var res = sim.deployCard(0, 'spear_camp', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
-  return res.ok && res.n === 4 && sim.units.length === before + 4;
+  var res = sim.deployCard(0, 'levy', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  return res.ok && res.n === 3 && sim.units.length === before + 3;
 })());
-check('卡牌级别越高生成越多（剑侠营 III = 5 名）', (function () {
+check('卡牌级别越高生成越多（雄兵卡 III = 4 名）', (function () {
   var sim = makeBattle({ level: 2, seed: 'tier' });
   quiet(sim);
-  sim.cardLevels.sword_camp = 3;
+  sim.cardLevels.elite = 3;
   var f = sim.factions[0];
-  f.hand = ['sword_camp', 'spear_camp', 'rocket'];
+  f.hand = ['elite', 'levy', 'rocket'];
   f.ink = 10; f.deployCd = 0;
   var city = sim.ownCities(0)[0];
-  var res = sim.deployCard(0, 'sword_camp', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
-  return res.ok && res.n === 5;
+  var res = sim.deployCard(0, 'elite', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  return res.ok && res.n === 4;
 })());
 check('塔卡必须建在己方城池', (function () {
   var sim = makeBattle({ level: 2, seed: 'tower' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['arrow_tower', 'gun_tower', 'catapult_tower'];
+  f.hand = ['arrow', 'cannon', 'dart'];
   f.ink = 10; f.deployCd = 0;
   var neutral = sim.cities.filter(function (c) { return c.owner < 0; })[0];
-  var bad = sim.deployCard(0, 'arrow_tower', neutral.x / Config.WORLD.w, neutral.y / Config.WORLD.h);
+  var bad = sim.deployCard(0, 'arrow', neutral.x / Config.WORLD.w, neutral.y / Config.WORLD.h);
   f.deployCd = 0;
   var city = sim.ownCities(0)[0];
-  var good = sim.deployCard(0, 'arrow_tower', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  var good = sim.deployCard(0, 'arrow', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
   return bad.ok === false && bad.reason === 'city' && good.ok === true && sim.towers.length === 1;
 })());
 check('火箭对范围内敌军造成伤害且等级越高越痛', (function () {
@@ -471,7 +493,7 @@ check('火箭对范围内敌军造成伤害且等级越高越痛', (function () 
     quiet(sim);
     sim.cardLevels.rocket = level;
     var f = sim.factions[0];
-    f.hand = ['rocket', 'spear_camp', 'heal'];
+    f.hand = ['rocket', 'levy', 'ward'];
     f.ink = 10; f.deployCd = 0;
     var e = unitAt(sim, 1, 'shield', 300, 500, 20);
     sim.deployCard(0, 'rocket', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
@@ -484,50 +506,95 @@ check('火箭对敌城有攻城伤害', (function () {
   var sim = makeFlat('rocketsiege');
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['rocket', 'spear_camp', 'heal'];
+  f.hand = ['rocket', 'levy', 'ward'];
   f.ink = 10; f.deployCd = 0;
   var c = sim.cityById('b');
   var hp0 = c.hp;
   sim.deployCard(0, 'rocket', c.x / Config.WORLD.w, c.y / Config.WORLD.h);
   return c.hp < hp0;
 })());
-check('练兵加速缩短该城出兵间隔', (function () {
-  var sim = makeBattle({ level: 2, seed: 'train' });
+check('练兵卡缩短该城出兵间隔', (function () {
+  var sim = makeBattle({ level: 2, seed: 'drill' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['train', 'spear_camp', 'heal'];
+  f.hand = ['drill', 'levy', 'ward'];
   f.ink = 10; f.deployCd = 0;
   var city = sim.ownCities(0)[0];
-  var res = sim.deployCard(0, 'train', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  var res = sim.deployCard(0, 'drill', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
   return res.ok && city.trainT > 0 && city.trainMul > 0;
 })());
-check('强征壮丁立刻补兵', (function () {
-  var sim = makeBattle({ level: 2, seed: 'conscript' });
+check('援军立刻给该城补兵', (function () {
+  var sim = makeBattle({ level: 2, seed: 'reinforce' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['conscript', 'spear_camp', 'heal'];
+  f.hand = ['reinforce', 'levy', 'ward'];
   f.ink = 10; f.deployCd = 0;
   var city = sim.ownCities(0)[0];
   var before = sim.units.length;
-  var res = sim.deployCard(0, 'conscript', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
-  return res.ok && res.n === 3 && sim.units.length === before + 3;
+  var res = sim.deployCard(0, 'reinforce', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  return res.ok && res.n === 4 && sim.units.length === before + 4;
 })());
-check('医疗恢复友军墨量', (function () {
-  var sim = makeFlat('heal');
+check('卫兵卡回城血并出盾兵', (function () {
+  var sim = makeBattle({ level: 2, seed: 'ward' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['heal', 'spear_camp', 'rocket'];
+  f.hand = ['ward', 'levy', 'rocket'];
   f.ink = 10; f.deployCd = 0;
-  var u = unitAt(sim, 0, 'spear', 300, 500);
-  u.ink = 1;
-  sim.deployCard(0, 'heal', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
-  return u.ink > 1;
+  var city = sim.ownCities(0)[0];
+  city.hp = city.maxHp * 0.4;
+  var before = sim.units.length;
+  var res = sim.deployCard(0, 'ward', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  return res.ok && city.hp > city.maxHp * 0.4 && sim.units.length === before + 3;
+})());
+check('地雷会在敌军踩中时炸开', (function () {
+  var sim = makeFlat('mine');
+  quiet(sim);
+  var f = sim.factions[0];
+  f.hand = ['mine', 'levy', 'rocket'];
+  f.ink = 10; f.deployCd = 0;
+  sim.deployCard(0, 'mine', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
+  var placed = sim.mines.length;
+  var e = unitAt(sim, 1, 'shield', 300, 500, 20);
+  sim.mines[0].arm = 0;
+  sim.update(1 / 60);
+  return placed > 0 && e.ink < 20;
+})());
+check('劝降把敌兵变成己方', (function () {
+  var sim = makeFlat('convert');
+  quiet(sim);
+  var f = sim.factions[0];
+  f.hand = ['convert', 'levy', 'rocket'];
+  f.ink = 10; f.deployCd = 0;
+  var e = unitAt(sim, 1, 'spear', 300, 500);
+  sim.deployCard(0, 'convert', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
+  return e.faction === 0;
+})());
+check('野怪是中立兵，不归任何势力', (function () {
+  var sim = makeFlat('monster');
+  quiet(sim);
+  var f = sim.factions[0];
+  f.hand = ['monster', 'levy', 'rocket'];
+  f.ink = 10; f.deployCd = 0;
+  var res = sim.deployCard(0, 'monster', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
+  var neutral = sim.units.filter(function (u) { return u.neutral; });
+  return res.ok && neutral.length === 3 && neutral[0].faction < 0;
+})());
+check('防护火坑持续灼烧范围内敌军', (function () {
+  var sim = makeFlat('firepit');
+  quiet(sim);
+  var f = sim.factions[0];
+  f.hand = ['firepit', 'levy', 'rocket'];
+  f.ink = 10; f.deployCd = 0;
+  var e = unitAt(sim, 1, 'shield', 300, 500, 40);
+  sim.deployCard(0, 'firepit', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
+  for (var i = 0; i < 30; i++) sim.update(0.05);
+  return sim.zones.length === 1 && e.ink < 40;
 })());
 check('神速行军给范围内友军加速', (function () {
   var sim = makeFlat('march');
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['march', 'spear_camp', 'rocket'];
+  f.hand = ['march', 'levy', 'rocket'];
   f.ink = 10; f.deployCd = 0;
   var u = unitAt(sim, 0, 'spear', 300, 500);
   sim.deployCard(0, 'march', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
@@ -549,21 +616,34 @@ check('墨不足出不了牌', (function () {
   var sim = makeFlat('poor');
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['catapult_tower', 'spear_camp', 'rocket'];
+  f.hand = ['cannon', 'levy', 'rocket'];
   f.ink = 1; f.deployCd = 0;
-  var res = sim.deployCard(0, 'catapult_tower', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
+  var res = sim.deployCard(0, 'cannon', 300 / Config.WORLD.w, 500 / Config.WORLD.h);
   return res.ok === false && res.reason === 'ink';
 })());
 check('墨不足可入队列，回墨后自动出牌', (function () {
   var sim = makeBattle({ level: 2, seed: 'queue' });
   quiet(sim);
   var f = sim.factions[0];
-  f.hand = ['spear_camp', 'cav_camp', 'rocket'];
+  f.hand = ['levy', 'rider', 'rocket'];
   f.ink = 1; f.deployCd = 0;
   var city = sim.ownCities(0)[0];
-  var ok = sim.queueCard(0, 'spear_camp', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
+  var ok = sim.queueCard(0, 'levy', city.x / Config.WORLD.w, city.y / Config.WORLD.h);
   step(sim, 6);
-  return ok && f.queue.length === 0 && f.hand.indexOf('spear_camp') < 0;
+  return ok && f.queue.length === 0 && f.hand.indexOf('levy') < 0;
+})());
+check('败后可继续观战（恢复模拟但不再判胜负）', (function () {
+  var sim = makeFlat('spectate');
+  quiet(sim);
+  sim.cityById('a').owner = 1;
+  sim.cityById('b').owner = 1;
+  sim.units.length = 0;
+  sim.recount();
+  sim.update(1 / 60);
+  var lost = sim.status === 'lose';
+  var resumed = sim.spectate();
+  sim.update(1 / 60);
+  return lost && resumed && sim.spectating === true && sim.status === 'running';
 })());
 
 /* ---------------- 多势力 / 胜负 ---------------- */

@@ -91,88 +91,208 @@
     spell: { label: '技卡', tint: '#a5352c', deep: '#5c1a15' }
   };
 
+  /** 额外兵种：野怪/鬼兵/野猪（只在卡牌里出现，不参与常规克制环）。 */
+  CLASSES.boar = { id: 'boar', name: '猪', full: '野猪', ink: 4.6, speed: 86, range: 26, art: 'boar' };
+  CLASSES.ghost = { id: 'ghost', name: '鬼', full: '鬼兵', ink: 2.0, speed: 122, range: 24, art: 'ghost' };
+  CLASSES.beast = { id: 'beast', name: '兽', full: '野怪', ink: 3.0, speed: 70, range: 26, art: 'beast' };
+
   /**
-   * 卡牌：tiers 是 I/II/III 三个级别（级别越高效果越好）。
+   * 卡牌：按参照包《墨战》的卡池还原为 10 塔 / 9 兵 / 15 技（共 34 家族）。
+   * tiers 按级别取数组下标（只有 1~2 级的家族取最后一档），tierNames 是各级改名。
    * target: city 需选己方城池 / enemy 选区域 / ally 选区域
    */
   var CARDS = {
-    spear_camp: {
-      id: 'spear_camp', cat: 'unit', cls: 'spear', name: '枪兵营', cost: 4, target: 'city',
-      tiers: { count: [4, 5, 6] }, brief: '4/5/6 枪兵 · 克骑'
+    /* ---- 兵卡 9 ---- */
+    levy: {
+      id: 'levy', cat: 'unit', cls: 'spear', name: '征兵卡', cost: 3, target: 'city',
+      tiers: { count: [3, 4, 5] }, brief: '3/4/5 枪兵 · 克骑'
     },
-    cav_camp: {
-      id: 'cav_camp', cat: 'unit', cls: 'cav', name: '骑兵营', cost: 5, target: 'city',
-      tiers: { count: [3, 4, 5] }, brief: '3/4/5 骑兵 · 克盾'
+    archer: {
+      id: 'archer', cat: 'unit', cls: 'bow', name: '弓兵卡', cost: 4, target: 'city',
+      tiers: { count: [2, 3, 4] }, brief: '2/3/4 弓兵 · 克枪'
     },
-    shield_camp: {
-      id: 'shield_camp', cat: 'unit', cls: 'shield', name: '盾兵营', cost: 5, target: 'city',
-      tiers: { count: [4, 5, 6] }, brief: '4/5/6 盾兵 · 克弓'
+    guard: {
+      id: 'guard', cat: 'unit', cls: 'shield', name: '护盾卡', cost: 4, target: 'city',
+      tiers: { count: [2, 3, 4] }, brief: '2/3/4 盾兵 · 克弓'
     },
-    sword_camp: {
-      id: 'sword_camp', cat: 'unit', cls: 'sword', name: '剑侠营', cost: 5, target: 'city',
-      tiers: { count: [3, 4, 5] }, brief: '高机动近战 · 克弓怕枪'
+    wall: {
+      id: 'wall', cat: 'unit', kind: 'fortify', name: '城防卡', cost: 5, target: 'city',
+      tiers: { heal: [120, 180, 260] }, brief: '目标城补城墙 · 回血'
     },
-    arrow_tower: {
-      id: 'arrow_tower', cat: 'tower', name: '箭塔', cost: 5, target: 'city',
+    coolie: {
+      id: 'coolie', cat: 'unit', cls: 'spear', name: '壮丁卡', cost: 3, target: 'city',
+      tiers: { count: [4, 5, 7] }, brief: '4/5/7 壮丁 · 便宜量大'
+    },
+    quick: {
+      id: 'quick', cat: 'unit', kind: 'summonAny', name: '速召卡', cost: 3, target: 'city',
+      tiers: { count: [2, 3, 4] }, brief: '该城立刻召出本城兵种'
+    },
+    drill: {
+      id: 'drill', cat: 'unit', kind: 'train', name: '练兵卡', cost: 3, target: 'city',
+      tiers: { duration: [10, 12, 14], boost: [0.34, 0.28, 0.22] }, brief: '该城出兵加速'
+    },
+    elite: {
+      id: 'elite', cat: 'unit', cls: 'sword', name: '雄兵卡', cost: 5, target: 'city',
+      tiers: { count: [2, 3, 4] }, brief: '2/3/4 剑侠 · 高机动近战'
+    },
+    rider: {
+      id: 'rider', cat: 'unit', cls: 'cav', name: '骑兵卡', cost: 5, target: 'city',
+      tiers: { count: [2, 3, 4] }, brief: '2/3/4 骑兵 · 克盾'
+    },
+
+    /* ---- 塔卡 10 ---- */
+    arrow: {
+      id: 'arrow', cat: 'tower', name: '箭塔卡', cost: 4, target: 'city',
       tiers: { interval: [1.05, 0.88, 0.72], damage: [1.0, 1.35, 1.75], range: [118, 128, 140], ink: [14, 16, 18] },
       brief: '速射 · 守城'
     },
-    gun_tower: {
-      id: 'gun_tower', cat: 'tower', name: '机枪塔', cost: 6, target: 'city',
-      tiers: { interval: [0.5, 0.42, 0.34], damage: [0.62, 0.82, 1.05], range: [130, 140, 152], ink: [15, 17, 20] },
-      brief: '连发 · 扫兵'
+    crossbow: {
+      id: 'crossbow', cat: 'tower', name: '弩塔卡', cost: 6, target: 'city',
+      tiers: { interval: [1.5, 1.3, 1.1], damage: [1.6, 2.1, 2.7], range: [150, 165, 180], ink: [16, 18, 21] },
+      brief: '远弩 · 单体重击'
     },
-    catapult_tower: {
-      id: 'catapult_tower', cat: 'tower', name: '投石塔', cost: 7, target: 'city',
+    dart: {
+      id: 'dart', cat: 'tower', name: '镖塔卡', cost: 4, target: 'city',
+      tiers: { interval: [0.45, 0.38, 0.30], damage: [0.5, 0.66, 0.85], range: [110, 120, 130], ink: [13, 15, 17] },
+      brief: '掷镖 · 高频骚扰'
+    },
+    cannon: {
+      id: 'cannon', cat: 'tower', name: '炮塔卡', cost: 7, target: 'city',
       tiers: { interval: [2.8, 2.4, 2.0], damage: [2.4, 3.1, 4.0], range: [176, 190, 205], ink: [20, 22, 25], splash: [52, 58, 66] },
       brief: '远投 · 溅射'
     },
+    claw: {
+      id: 'claw', cat: 'tower', name: '鬼爪塔卡', cost: 6, target: 'city',
+      tiers: { interval: [1.9, 1.6, 1.35], damage: [2.2, 2.9, 3.7], range: [96, 104, 112], ink: [18, 20, 23] },
+      brief: '鬼爪 · 近身重击'
+    },
+    bowup: {
+      id: 'bowup', cat: 'tower', name: '升弓塔卡', cost: 5, target: 'city',
+      tiers: { interval: [1.7, 1.5, 1.3], damage: [1.4, 1.8, 2.3], range: [168, 182, 196], ink: [17, 19, 22] },
+      brief: '抛射 · 超远射程'
+    },
+    flame: {
+      id: 'flame', cat: 'tower', name: '喷火塔卡', cost: 5, target: 'city',
+      tiers: { interval: [0.9, 0.78, 0.66], damage: [0.9, 1.2, 1.55], range: [84, 92, 100], ink: [15, 17, 20], splash: [40, 46, 52] },
+      brief: '喷火 · 近距溅射'
+    },
+    bolt: {
+      id: 'bolt', cat: 'tower', name: '闪电塔卡', cost: 6, target: 'city',
+      tiers: { interval: [2.2, 1.9, 1.6], damage: [2.0, 2.6, 3.3], range: [140, 152, 164], ink: [19, 21, 24] },
+      brief: '落雷 · 高伤'
+    },
+    musket: {
+      id: 'musket', cat: 'tower', name: '火枪塔卡', cost: 5, target: 'city',
+      tiers: { interval: [1.25, 1.05, 0.88], damage: [1.3, 1.7, 2.2], range: [132, 144, 156], ink: [15, 17, 20] },
+      brief: '火铳 · 中距点射'
+    },
+    repeater: {
+      id: 'repeater', cat: 'tower', name: '连铳塔卡', cost: 6, target: 'city',
+      tiers: { interval: [0.5, 0.42, 0.34], damage: [0.62, 0.82, 1.05], range: [130, 140, 152], ink: [16, 18, 21] },
+      brief: '连铳 · 扫兵'
+    },
+
+    /* ---- 技卡 15 ---- */
+    convert: {
+      id: 'convert', cat: 'spell', kind: 'convert', name: '劝降', cost: 5, target: 'enemy',
+      tiers: { radius: [90, 105, 120], count: [2, 3, 4] },
+      tierNames: ['劝降', '离间计', '招降纳顺'], brief: '范围内敌兵倒戈'
+    },
+    reorg: {
+      id: 'reorg', cat: 'spell', kind: 'reorg', name: '重组', cost: 4, target: 'city',
+      tiers: { heal: [140, 200, 280], pop: [2, 3, 4] },
+      tierNames: ['重组', '重组令', '重振旗鼓'], brief: '该城修城 + 补人口'
+    },
     rocket: {
-      id: 'rocket', cat: 'spell', name: '火箭', cost: 4, target: 'enemy',
+      id: 'rocket', cat: 'spell', kind: 'rocket', name: '火箭', cost: 4, target: 'enemy',
       tiers: { radius: [82, 92, 104], damage: [3.0, 4.2, 5.8], siege: [90, 140, 200] },
-      brief: '范围伤害 · 攻城'
+      tierNames: ['火箭', '火箭烈', '火箭狂轰'], brief: '范围伤害 · 攻城'
     },
-    train: {
-      id: 'train', cat: 'spell', name: '练兵加速', cost: 3, target: 'city',
-      tiers: { duration: [10, 12, 14], boost: [0.5, 0.42, 0.34] },
-      brief: '该城出兵加速'
+    boar: {
+      id: 'boar', cat: 'spell', kind: 'boar', name: '野猪', cost: 5, target: 'enemy',
+      tiers: { count: [1, 2] },
+      tierNames: ['野猪', '玉石俱焚'], brief: '放野猪冲阵'
     },
-    conscript: {
-      id: 'conscript', cat: 'spell', name: '强征壮丁', cost: 3, target: 'city',
-      tiers: { count: [3, 4, 6] },
-      brief: '该城立刻补兵'
+    mine: {
+      id: 'mine', cat: 'spell', kind: 'mine', name: '地雷', cost: 3, target: 'enemy',
+      tiers: { count: [2, 3, 4], damage: [3, 4.5, 6], radius: [46, 52, 60] },
+      tierNames: ['地雷', '地雷阵', '平地惊雷'], brief: '布雷 · 踩中炸'
     },
-    heal: {
-      id: 'heal', cat: 'spell', name: '医疗', cost: 3, target: 'ally',
-      tiers: { radius: [96, 108, 120], amount: [2.2, 3.2, 4.5] },
-      brief: '范围治疗友军'
+    ghost: {
+      id: 'ghost', cat: 'spell', kind: 'ghost', name: '百鬼夜行', cost: 6, target: 'enemy',
+      tiers: { count: [5, 5, 5] },
+      tierNames: ['百鬼夜行'], brief: '召一队鬼兵'
+    },
+    volley: {
+      id: 'volley', cat: 'spell', kind: 'volley', name: '射手', cost: 4, target: 'ally',
+      tiers: { duration: [8, 10, 12], boost: [0.45, 0.35, 0.28] },
+      tierNames: ['射手', '射手营', '全军射击'], brief: '全城箭塔加速'
+    },
+    chain: {
+      id: 'chain', cat: 'spell', kind: 'chain', name: '连营', cost: 5, target: 'enemy',
+      tiers: { count: [2, 3, 4], damage: [1.5, 2, 2.6] },
+      tierNames: ['连营', '连环营', '烽火连营'], brief: '各城连锁齐射'
+    },
+    reinforce: {
+      id: 'reinforce', cat: 'spell', kind: 'reinforce', name: '援军', cost: 4, target: 'city',
+      tiers: { count: [4, 5, 7] },
+      tierNames: ['援军', '援军营', '天降神兵'], brief: '目标城立刻补兵'
     },
     march: {
-      id: 'march', cat: 'spell', name: '神速行军', cost: 3, target: 'ally',
+      id: 'march', cat: 'spell', kind: 'haste', name: '行军', cost: 3, target: 'ally',
       tiers: { radius: [100, 114, 130], duration: [6, 7, 8], boost: [0.5, 0.6, 0.75] },
-      brief: '范围友军加速'
+      tierNames: ['行军', '急行军', '神速行军'], brief: '范围友军加速'
+    },
+    ward: {
+      id: 'ward', cat: 'spell', kind: 'ward', name: '卫兵', cost: 4, target: 'city',
+      tiers: { count: [3, 4, 5], heal: [90, 140, 200] },
+      tierNames: ['卫兵', '卫兵营', '卫兵满营'], brief: '该城回血 + 出卫兵'
+    },
+    charge: {
+      id: 'charge', cat: 'spell', kind: 'charge', name: '一马当先', cost: 4, target: 'ally',
+      tiers: { radius: [110, 110, 110], duration: [8, 8, 8], boost: [0.8, 0.8, 0.8], atk: [1.4, 1.4, 1.4] },
+      tierNames: ['一马当先'], brief: '近战猛冲 · 提速加攻'
+    },
+    firepit: {
+      id: 'firepit', cat: 'spell', kind: 'firepit', name: '防护火坑', cost: 4, target: 'ally',
+      tiers: { radius: [80, 80, 80], damage: [2.4, 2.4, 2.4], duration: [10, 10, 10] },
+      tierNames: ['防护火坑'], brief: '布火坑 · 灼烧来敌'
+    },
+    monster: {
+      id: 'monster', cat: 'spell', kind: 'monster', name: '野怪', cost: 5, target: 'enemy',
+      tiers: { count: [3, 4, 6], ink: [2.5, 3, 3.5] },
+      tierNames: ['野怪', '野怪营', '野怪围城'], brief: '放野怪乱场'
+    },
+    vanguard: {
+      id: 'vanguard', cat: 'spell', kind: 'vanguard', name: '先锋', cost: 4, target: 'city',
+      tiers: { count: [3, 4, 5] },
+      tierNames: ['先锋', '先锋营', '气贯长虹'], brief: '最前线的城出先锋'
     }
   };
 
   var CARD_IDS = [
-    'spear_camp', 'cav_camp', 'shield_camp', 'sword_camp',
-    'arrow_tower', 'gun_tower', 'catapult_tower',
-    'rocket', 'train', 'conscript', 'heal', 'march'
+    'levy', 'archer', 'guard', 'wall', 'coolie', 'quick', 'drill', 'elite', 'rider',
+    'arrow', 'crossbow', 'dart', 'cannon', 'claw', 'bowup', 'flame', 'bolt', 'musket', 'repeater',
+    'convert', 'reorg', 'rocket', 'boar', 'mine', 'ghost', 'volley', 'chain',
+    'reinforce', 'march', 'ward', 'charge', 'firepit', 'monster', 'vanguard'
   ];
 
   var DEFAULT_DECK = [
-    'spear_camp', 'cav_camp', 'shield_camp', 'sword_camp',
-    'arrow_tower', 'gun_tower', 'rocket', 'conscript'
+    'levy', 'archer', 'rider', 'arrow', 'cannon', 'rocket', 'march', 'reinforce'
   ];
 
-  /** 卡牌三个级别的显示名。 */
+  /** 卡牌级别的显示名。 */
   var CARD_LEVELS = ['I', 'II', 'III'];
 
-  /** 卡面图标：id -> art 名（render/units.js 里逐个绘制）。 */
+  /** 卡面图标：id -> art 名（render/units.js 里逐个绘制，全部自绘）。 */
   var CARD_ART = {
-    spear_camp: 'spear', cav_camp: 'cav', shield_camp: 'shield', sword_camp: 'sword',
-    arrow_tower: 'arrowTower', gun_tower: 'musketTower', catapult_tower: 'catapult',
-    rocket: 'rocket', train: 'train', conscript: 'conscript', heal: 'heal', march: 'march'
+    levy: 'spear', archer: 'bow', guard: 'shield', wall: 'wall', coolie: 'militia',
+    quick: 'conscript', drill: 'train', elite: 'sword', rider: 'scout',
+    arrow: 'arrowTower', crossbow: 'crossbow', dart: 'dart', cannon: 'catapult',
+    claw: 'claw', bowup: 'bowup', flame: 'fire', bolt: 'bolt', musket: 'musketTower', repeater: 'repeater',
+    convert: 'convert', reorg: 'reorg', rocket: 'rocket', boar: 'boar', mine: 'snare',
+    ghost: 'ghost', volley: 'rain', chain: 'chain', reinforce: 'reinforce', march: 'march',
+    ward: 'ward', charge: 'charge', firepit: 'firepit', monster: 'beast', vanguard: 'vanguard'
   };
 
   function cardTier(cardId, level) {
@@ -180,14 +300,21 @@
     if (!card) return null;
     var idx = Math.max(0, Math.min(2, (level || 1) - 1));
     var out = {
-      id: card.id, cat: card.cat, name: card.name, cost: card.cost, target: card.target,
-      cls: card.cls, brief: card.brief, level: idx + 1, art: card.art || CARD_ART[card.id] || 'spear'
+      id: card.id, cat: card.cat, kind: card.kind || '', name: card.name, cost: card.cost,
+      target: card.target, cls: card.cls, brief: card.brief, level: idx + 1,
+      art: card.art || CARD_ART[card.id] || 'spear'
     };
     for (var key in card.tiers) {
       if (!Object.prototype.hasOwnProperty.call(card.tiers, key)) continue;
-      out[key] = card.tiers[key][idx];
+      var arr = card.tiers[key];
+      out[key] = arr[Math.min(idx, arr.length - 1)];
     }
-    if (card.tiers.count) out.count = card.tiers.count[idx];
+    if (card.tierNames) {
+      out.tierName = card.tierNames[Math.min(idx, card.tierNames.length - 1)];
+      out.fullName = out.tierName;
+    } else {
+      out.fullName = card.name;
+    }
     return out;
   }
 

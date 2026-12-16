@@ -33,6 +33,7 @@
       id: map.id,
       name: map.name,
       capacity: map.capacity,
+      theme: Math.max(0, Config.MAP_IDS.indexOf(map.id)) % 4,
       cities: cities,
       startPool: map.startPool.slice()
     };

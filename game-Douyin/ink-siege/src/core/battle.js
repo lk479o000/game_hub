@@ -52,6 +52,8 @@
     this.nextId = 1;
     this.units = [];
     this.towers = [];
+    this.mines = [];
+    this.zones = [];
     this.fx = [];
     this.cities = this.map.cities.map(function (c) {
       var maxLevel = clamp(c.level || 0, 0, 3);
@@ -62,7 +64,8 @@
         owner: -1, pop: 0, popSide: -1,
         hp: maxHp, maxHp: maxHp,
         spawnT: this.rng.range(1.5, 3.5),
-        atkCd: 0.8, trainT: 0, trainMul: 0, pulse: 0, hits: 0
+        atkCd: 0.8, trainT: 0, trainMul: 0, pulse: 0, hits: 0,
+        fireT: 0, fireMul: 1
       };
     }, this);
     this.factions = [];
@@ -124,7 +127,7 @@
     var units = this.rng.shuffle(Config.cardsOfCat('unit')).slice(0, 4);
     var towers = this.rng.shuffle(Config.cardsOfCat('tower')).slice(0, 2);
     var skills = (this.level.aiSkill || 1) >= 4
-      ? ['rocket', 'conscript']
+      ? ['rocket', 'reinforce']
       : this.rng.shuffle(Config.cardsOfCat('spell')).slice(0, 2);
     var deck = units.concat(towers, skills);
     if (!Config.validateDeck(deck)) return Config.DEFAULT_DECK.slice();
@@ -249,15 +252,16 @@
     opts = opts || {};
     var proto = CLASSES[cls] || CLASSES.spear;
     var ang = this.rng.range(0, Math.PI * 2);
-    var cx = city ? city.x : WORLD.w * 0.5;
-    var cy = city ? city.y : WORLD.h * 0.5;
-    var r = city ? RULE.cityRadius * 0.6 + this.rng.range(4, 16) : 16;
+    var cx = opts.at ? opts.at.x : (city ? city.x : WORLD.w * 0.5);
+    var cy = opts.at ? opts.at.y : (city ? city.y : WORLD.h * 0.5);
+    var r = opts.at ? this.rng.range(2, 16) : (city ? RULE.cityRadius * 0.6 + this.rng.range(4, 16) : 16);
     var u = {
       id: this.nextId++,
       faction: fid,
       cls: cls,
-      ink: proto.ink,
-      maxInk: proto.ink,
+      neutral: !!opts.neutral,
+      ink: opts.ink || proto.ink,
+      maxInk: opts.ink || proto.ink,
       x: cx + Math.cos(ang) * r,
       y: cy + Math.sin(ang) * r,
       homeCity: city ? city.id : null,
@@ -401,7 +405,7 @@
     if (f.deployCd > 0) return { ok: false, reason: 'cd' };
     var p = this.clampPoint(nx, ny);
 
-    if (card.cat === 'unit') {
+    if (card.cat === 'unit' && !card.kind) {
       var city = this.nearestOwnCity(fid, p.x, p.y, 200);
       if (!city) return { ok: false, reason: 'city' };
       this.payCard(f, card);
@@ -471,70 +475,247 @@
     }
   };
 
-  Battle.prototype.castSpell = function (fid, card, p) {
-    var self = this;
-    var i, u;
-    if (card.id === 'rocket') {
-      var hitUnits = 0, hitCities = 0;
-      for (i = 0; i < this.units.length; i++) {
-        u = this.units[i];
-        if (u.dead || u.faction === fid) continue;
-        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
-        this.damageUnit(u, card.damage, fid);
-        hitUnits++;
+  /** 修城：补血，不超过上限。 */
+  Battle.prototype.healCity = function (city, amount) {
+    city.hp = Math.min(city.maxHp, city.hp + amount);
+    city.pulse = 0.8;
+  };
+
+  /** 补人口：与送兵填人口同一套规则，满了就升级。 */
+  Battle.prototype.addPop = function (city, n, fid) {
+    for (var i = 0; i < n; i++) {
+      if (city.owner < 0) {
+        if (city.popSide !== fid && city.pop > 0) {
+          city.pop--;
+        } else {
+          city.popSide = fid;
+          city.pop++;
+        }
+        if (city.pop >= this.captureNeed(city)) {
+          city.owner = fid;
+          city.pop = 0;
+          city.popSide = -1;
+          city.tier = 0;
+          city.hp = city.maxHp;
+          city.pulse = 1;
+          if (this.factions[fid]) this.factions[fid].captures++;
+          this.pushFx({ t: 'capture', city: city.id, name: city.name, x: city.x, y: city.y, faction: fid });
+          this.recount();
+          this.recomputeBuffs();
+          return;
+        }
+        continue;
       }
-      for (i = 0; i < this.cities.length; i++) {
-        var c = this.cities[i];
-        if (c.owner === fid || c.owner < 0) continue;
-        if (dist(c.x, c.y, p.x, p.y) > card.radius + RULE.cityRadius) continue;
-        this.damageCity(c, card.siege, fid);
-        hitCities++;
+      if (city.owner !== fid) return;
+      var need = RULE.popNeed[Math.min(3, city.tier)];
+      city.pop++;
+      if (city.pop >= need && city.tier < city.maxLevel) {
+        city.pop = 0;
+        city.tier = Math.min(city.maxLevel, city.tier + 1);
+        city.pulse = 1;
+        city.hp = Math.min(city.maxHp, city.hp + city.maxHp * 0.15);
+        this.stats.upgrades++;
+        this.pushFx({ t: 'upgrade', city: city.id, name: city.name, x: city.x, y: city.y, faction: fid, tier: city.tier });
+      } else if (city.pop >= need) {
+        city.pop = need;
       }
-      this.pushFx({ t: 'boom', x: p.x, y: p.y, faction: fid, radius: card.radius, n: hitUnits });
-      return { ok: true, cardId: card.id, units: hitUnits, cities: hitCities };
     }
-    if (card.id === 'train') {
-      var tc = this.nearestOwnCity(fid, p.x, p.y, 200);
+    this.recount();
+    this.recomputeBuffs();
+  };
+
+  /** 在某点附近放一批己方兵（法术召兵用）。 */
+  Battle.prototype.spawnAt = function (fid, cls, p, n, opts) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var u = this.spawnUnit(fid, cls, null, { at: p, state: 'patrol', fromCard: true, ink: (opts && opts.ink) || 0, neutral: opts && opts.neutral });
+      if (opts && opts.ink) { u.ink = opts.ink; u.maxInk = opts.ink; }
+      out.push(u);
+    }
+    return out;
+  };
+
+  /** 范围伤害（不分敌我之外的势力，只打敌人）。 */
+  Battle.prototype.areaHit = function (fid, p, radius, damage, siege) {
+    var hit = 0;
+    for (var i = 0; i < this.units.length; i++) {
+      var u = this.units[i];
+      if (u.dead || u.faction === fid) continue;
+      if (dist(u.x, u.y, p.x, p.y) > radius) continue;
+      this.damageUnit(u, damage, fid);
+      hit++;
+    }
+    var cities = 0;
+    if (siege) {
+      for (var k = 0; k < this.cities.length; k++) {
+        var c = this.cities[k];
+        if (c.owner === fid || c.owner < 0) continue;
+        if (dist(c.x, c.y, p.x, p.y) > radius + RULE.cityRadius) continue;
+        this.damageCity(c, siege, fid);
+        cities++;
+      }
+    }
+    this.pushFx({ t: 'boom', x: p.x, y: p.y, faction: fid, radius: radius, n: hit });
+    return { units: hit, cities: cities };
+  };
+
+  /** 全城箭塔加速（射手/全军射击）。 */
+  Battle.prototype.cityVolley = function (fid, duration, boost) {
+    var n = 0;
+    for (var i = 0; i < this.cities.length; i++) {
+      var c = this.cities[i];
+      if (c.owner !== fid) continue;
+      c.fireT = Math.max(c.fireT, duration);
+      c.fireMul = Math.min(c.fireMul, 1 - boost);
+      n++;
+    }
+    return n;
+  };
+
+  Battle.prototype.castSpell = function (fid, card, p) {
+    var kind = card.kind || '';
+    var i, u, n = card.count || 0;
+
+    if (kind === 'rocket') {
+      var area = this.areaHit(fid, p, card.radius, card.damage, card.siege);
+      return { ok: true, cardId: card.id, units: area.units, cities: area.cities };
+    }
+
+    if (kind === 'train') {
+      var tc = this.nearestOwnCity(fid, p.x, p.y, 240);
       if (!tc) return { ok: false, reason: 'city' };
       tc.trainT = card.duration;
       tc.trainMul = card.boost;
       return { ok: true, cardId: card.id, city: tc.id };
     }
-    if (card.id === 'conscript') {
-      var cc = this.nearestOwnCity(fid, p.x, p.y, 200);
+
+    if (kind === 'fortify' || kind === 'reorg' || kind === 'ward' ||
+        kind === 'reinforce' || kind === 'summonAny' || kind === 'vanguard') {
+      var cc = this.nearestOwnCity(fid, p.x, p.y, 240);
       if (!cc) return { ok: false, reason: 'city' };
-      var cls = this.produceClass(cc);
-      for (i = 0; i < card.count; i++) this.spawnUnit(fid, cls, cc, { state: 'patrol', fromCard: true });
-      this.stats.summon = (this.stats.summon || 0) + card.count;
-      this.pushFx({ t: 'summon', faction: fid, x: cc.x, y: cc.y, n: card.count });
-      return { ok: true, cardId: card.id, city: cc.id, n: card.count };
-    }
-    if (card.id === 'heal') {
-      var healed = 0;
-      for (i = 0; i < this.units.length; i++) {
-        u = this.units[i];
-        if (u.dead || u.faction !== fid) continue;
-        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
-        u.ink = Math.min(u.maxInk, u.ink + card.amount);
-        healed++;
+      if (kind === 'fortify') this.healCity(cc, card.heal);
+      if (kind === 'reorg') { this.healCity(cc, card.heal); this.addPop(cc, card.pop, fid); }
+      if (kind === 'ward') {
+        this.healCity(cc, card.heal);
+        for (i = 0; i < n; i++) this.spawnUnit(fid, 'shield', cc, { state: 'patrol', fromCard: true });
       }
-      this.pushFx({ t: 'heal', x: p.x, y: p.y, faction: fid, radius: card.radius, n: healed });
-      return { ok: true, cardId: card.id, n: healed };
+      if (kind === 'reinforce' || kind === 'summonAny') {
+        var cls = this.produceClass(cc);
+        for (i = 0; i < n; i++) this.spawnUnit(fid, cls, cc, { state: 'patrol', fromCard: true });
+      }
+      if (kind === 'vanguard') {
+        for (i = 0; i < n; i++) this.spawnUnit(fid, 'sword', cc, { state: 'patrol', fromCard: true });
+      }
+      this.stats.summon = (this.stats.summon || 0) + (n || 0);
+      this.pushFx({ t: 'summon', faction: fid, x: cc.x, y: cc.y, n: n });
+      return { ok: true, cardId: card.id, city: cc.id, n: n };
     }
-    if (card.id === 'march') {
+
+    if (kind === 'convert') {
+      var flipped = 0;
+      for (i = 0; i < this.units.length && flipped < n; i++) {
+        u = this.units[i];
+        if (u.dead || u.faction === fid || u.neutral) continue;
+        if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
+        u.faction = fid;
+        u.state = 'patrol';
+        u.homeCity = null;
+        u.targetKind = null;
+        u.targetId = null;
+        flipped++;
+        this.pushFx({ t: 'convert', x: u.x, y: u.y, faction: fid });
+      }
+      this.recount();
+      return { ok: true, cardId: card.id, n: flipped };
+    }
+
+    if (kind === 'boar' || kind === 'ghost') {
+      var clsSummon = kind === 'boar' ? 'boar' : 'ghost';
+      var list = this.spawnAt(fid, clsSummon, p, n);
+      this.stats.summon = (this.stats.summon || 0) + list.length;
+      this.pushFx({ t: 'summon', faction: fid, x: p.x, y: p.y, n: list.length, kind: kind });
+      return { ok: true, cardId: card.id, n: list.length };
+    }
+
+    if (kind === 'monster') {
+      var beasts = this.spawnAt(-1, 'beast', p, n, { ink: card.ink || 3, neutral: true });
+      this.pushFx({ t: 'monster', x: p.x, y: p.y, n: beasts.length });
+      return { ok: true, cardId: card.id, n: beasts.length };
+    }
+
+    if (kind === 'mine') {
+      for (i = 0; i < n; i++) {
+        this.mines.push({
+          id: this.nextId++,
+          faction: fid,
+          x: p.x + this.rng.range(-34, 34),
+          y: p.y + this.rng.range(-34, 34),
+          radius: card.radius,
+          damage: card.damage,
+          arm: 0.5,
+          pulse: 0
+        });
+      }
+      this.pushFx({ t: 'mine', x: p.x, y: p.y, faction: fid, n: n });
+      return { ok: true, cardId: card.id, n: n };
+    }
+
+    if (kind === 'firepit') {
+      this.zones.push({
+        id: this.nextId++,
+        faction: fid,
+        x: p.x, y: p.y,
+        radius: card.radius,
+        damage: card.damage,
+        t: card.duration,
+        tick: 0
+      });
+      this.pushFx({ t: 'firepit', x: p.x, y: p.y, faction: fid, radius: card.radius });
+      return { ok: true, cardId: card.id };
+    }
+
+    if (kind === 'volley') {
+      var cities = this.cityVolley(fid, card.duration, card.boost);
+      this.pushFx({ t: 'volley', faction: fid, n: cities });
+      return { ok: true, cardId: card.id, cities: cities };
+    }
+
+    if (kind === 'chain') {
+      var shots = 0;
+      for (i = 0; i < this.cities.length; i++) {
+        var ch = this.cities[i];
+        if (ch.owner !== fid) continue;
+        var hitN = 0;
+        for (var ui = 0; ui < this.units.length && hitN < n; ui++) {
+          u = this.units[ui];
+          if (u.dead || u.faction === fid) continue;
+          if (dist(u.x, u.y, ch.x, ch.y) > 170) continue;
+          this.damageUnit(u, card.damage, fid);
+          this.pushFx({ t: 'arrow', x0: ch.x, y0: ch.y, x1: u.x, y1: u.y, faction: fid });
+          hitN++;
+          shots++;
+        }
+      }
+      if (!shots) return { ok: false, reason: 'empty' };
+      return { ok: true, cardId: card.id, n: shots };
+    }
+
+    if (kind === 'haste' || kind === 'charge') {
       var boosted = 0;
       for (i = 0; i < this.units.length; i++) {
         u = this.units[i];
         if (u.dead || u.faction !== fid) continue;
         if (dist(u.x, u.y, p.x, p.y) > card.radius) continue;
+        if (kind === 'charge' && (u.range || 24) > 40) continue;
         u.boostT = Math.max(u.boostT, card.duration);
-        u.boostMul = 1 + card.boost;
+        u.boostMul = Math.max(u.boostMul || 1, 1 + card.boost);
+        if (kind === 'charge') u.atkMul = card.atk;
         boosted++;
       }
-      this.pushFx({ t: 'march', x: p.x, y: p.y, faction: fid, radius: card.radius, n: boosted });
+      this.pushFx({ t: kind === 'charge' ? 'charge' : 'march', x: p.x, y: p.y, faction: fid, radius: card.radius, n: boosted });
       return { ok: true, cardId: card.id, n: boosted };
     }
-    void self;
+
     return { ok: false, reason: 'card' };
   };
 
@@ -611,11 +792,11 @@
         var bb = this.buffsOf(b.faction);
         if (d <= a.range + 2) {
           a.engaged = true;
-          b.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(a.cls, b.cls) * ba.atk / Math.max(0.2, bb.def);
+          b.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(a.cls, b.cls) * ba.atk * (a.atkMul || 1) / Math.max(0.2, bb.def);
         }
         if (d <= b.range + 2) {
           b.engaged = true;
-          a.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(b.cls, a.cls) * bb.atk / Math.max(0.2, ba.def);
+          a.dmg += RULE.inkDrainRate * dt * Config.counterMultiplier(b.cls, a.cls) * bb.atk * (b.atkMul || 1) / Math.max(0.2, ba.def);
         }
       }
     }
@@ -636,7 +817,7 @@
       if (d < bd) { bd = d; bestUnit = o; }
     }
     var bestCity = null, cd = (RULE.sight + RULE.cityRadius) * (RULE.sight + RULE.cityRadius);
-    for (var k = 0; k < this.cities.length; k++) {
+    for (var k = 0; !u.neutral && k < this.cities.length; k++) {
       var c = this.cities[k];
       if (c.owner === u.faction || c.owner < 0) continue;
       var d2 = dist2(u.x, u.y, c.x, c.y);
@@ -675,6 +856,7 @@
     if (u.dead) return;
     u.flash = Math.max(0, u.flash - dt);
     u.boostT = Math.max(0, u.boostT - dt);
+    if (u.boostT <= 0) { u.boostMul = 1; u.atkMul = 1; }
     u.retarget = Math.max(0, (u.retarget || 0) - dt);
     if (u.engaged) {
       u.bob += dt * 5.2;
@@ -682,6 +864,19 @@
     }
     var b = this.buffsOf(u.faction);
     var sp = u.speed * b.speed * (u.boostT > 0 ? u.boostMul : 1);
+
+    if (u.state === 'patrol' && u.neutral) {
+      if (u.retarget <= 0) {
+        u.retarget = 0.4;
+        if (this.findTarget(u)) u.state = 'chase';
+      }
+      if (u.state === 'patrol') {
+        var hx = WORLD.w * 0.5, hy = WORLD.h * 0.5;
+        if (dist(u.x, u.y, hx, hy) > 70) this.stepToward(u, hx, hy, sp * 0.5, dt);
+        else u.bob += dt;
+      }
+      return;
+    }
 
     if (u.state === 'patrol') {
       var home = u.homeCity ? this.cityById(u.homeCity) : null;
@@ -839,6 +1034,9 @@
       var sc = this.cities[si];
       if (sc.owner < 0) continue;
       var rate = sc.type === 'archery' ? 0.9 : (sc.type === 'central' ? 0.8 : (sc.type === 'attack' ? 1.1 : 1.45));
+      sc.fireT = Math.max(0, sc.fireT - dt);
+      if (sc.fireT <= 0) sc.fireMul = 1;
+      rate *= sc.fireMul;
       sc.atkCd = Math.max(0, sc.atkCd - dt);
       var tgtU = null, bd2 = 132 * 132;
       for (var uj = 0; uj < this.units.length; uj++) {
@@ -905,6 +1103,46 @@
         if (rr.dead || rr.faction !== mf || rr.engaged) continue;
         if (rr.ink < rr.maxInk) rr.ink = Math.min(rr.maxInk, rr.ink + regen * dt);
       }
+    }
+
+    // 8.5) 地雷与火坑
+    for (var mn = this.mines.length - 1; mn >= 0; mn--) {
+      var mine = this.mines[mn];
+      mine.arm = Math.max(0, mine.arm - dt);
+      mine.pulse = Math.max(0, mine.pulse - dt * 2);
+      if (mine.arm > 0) continue;
+      var boom = null;
+      for (var mu = 0; mu < this.units.length; mu++) {
+        var vu = this.units[mu];
+        if (vu.dead || vu.faction === mine.faction) continue;
+        if (dist2(vu.x, vu.y, mine.x, mine.y) > mine.radius * mine.radius) continue;
+        boom = vu;
+        break;
+      }
+      if (!boom) continue;
+      for (var ms = 0; ms < this.units.length; ms++) {
+        var su2 = this.units[ms];
+        if (su2.dead || su2.faction === mine.faction) continue;
+        if (dist(su2.x, su2.y, mine.x, mine.y) > mine.radius) continue;
+        this.damageUnit(su2, mine.damage, mine.faction);
+      }
+      this.pushFx({ t: 'boom', x: mine.x, y: mine.y, faction: mine.faction, radius: mine.radius });
+      this.mines.splice(mn, 1);
+    }
+    for (var zn = this.zones.length - 1; zn >= 0; zn--) {
+      var zone = this.zones[zn];
+      zone.t -= dt;
+      zone.tick -= dt;
+      if (zone.tick <= 0) {
+        zone.tick = 0.4;
+        for (var zu = 0; zu < this.units.length; zu++) {
+          var fu = this.units[zu];
+          if (fu.dead || fu.faction === zone.faction) continue;
+          if (dist(fu.x, fu.y, zone.x, zone.y) > zone.radius) continue;
+          this.damageUnit(fu, zone.damage, zone.faction);
+        }
+      }
+      if (zone.t <= 0) this.zones.splice(zn, 1);
     }
 
     // 9) 移动
@@ -1004,8 +1242,17 @@
     return fac.cityCount * 1000 + fac.popCount * 40 + fac.unitCount * 12 + hpSum * 0.05;
   };
 
+  /** 败后「继续观战」：恢复模拟但不判胜负、不改成绩（参照包的继续观战）。 */
+  Battle.prototype.spectate = function () {
+    if (this.status === 'running') return false;
+    this.spectating = true;
+    this.status = 'running';
+    this.pushFx({ t: 'spectate' });
+    return true;
+  };
+
   Battle.prototype.checkEnd = function () {
-    if (this.status !== 'running') return;
+    if (this.status !== 'running' || this.spectating) return;
     var f, fac;
     for (f = 0; f < this.factions.length; f++) {
       fac = this.factions[f];

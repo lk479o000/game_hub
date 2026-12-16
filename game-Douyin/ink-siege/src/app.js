@@ -354,6 +354,8 @@
       players: sim.players,
       reward: gained ? { id: gained.id, level: gained.after, leveled: gained.leveled } : null,
       adClaimed: false,
+      tripleClaimed: false,
+      spectating: false,
       hasNext: win && this.levelId < Config.LEVELS.length
     };
     this.save.record(this.levelId, win ? 'win' : (draw ? 'draw' : 'lose'), sim.t);
@@ -480,7 +482,7 @@
     if (!cardId) return;
     var def = sim.cardDef(cardId);
     var nx = world.x / Config.WORLD.w, ny = world.y / Config.WORLD.h;
-    if (def && (def.cat === 'unit' || (def.cat === 'tower') || def.id === 'train' || def.id === 'conscript')) {
+    if (def && (def.cat === 'unit' || (def.cat === 'tower') || def.target === 'city')) {
       var city = sim.nearestOwnCity(0, world.x, world.y, 200);
       if (!city) {
         city = sim.nearestOwnCity(0, world.x, world.y);
@@ -620,6 +622,17 @@
     if (!this.ad || this.ad.left > 0) return;
     var purpose = this.ad.purpose;
     this.ad = null;
+    if (purpose === 'triple') {
+      this.modal = 'result';
+      if (this.resultInfo && !this.resultInfo.tripleClaimed) {
+        this.resultInfo.tripleClaimed = true;
+        this.save.data.ink = (this.save.data.ink || 0) + 120;
+        this.save.flush();
+        this.setToast('三倍军饷：墨 +120');
+      }
+      this.audio.play('capture');
+      return;
+    }
     this.modal = purpose === 'home' ? null : 'result';
     var id = this.randomCard('ad' + purpose + this.save.data.adCards);
     var got = this.save.grantCard(id, true);
@@ -655,6 +668,22 @@
       var r = lay.result;
       if (this.hitRect(r.ad, x, y)) {
         if (this.resultInfo && !this.resultInfo.adClaimed) this.openAd('battle');
+        return;
+      }
+      if (this.hitRect(r.ad3, x, y)) {
+        if (this.resultInfo && !this.resultInfo.tripleClaimed) this.openAd('triple');
+        return;
+      }
+      if (this.hitRect(r.spectate, x, y)) {
+        if (this.resultInfo && !this.resultInfo.spectating && this.battle && this.battle.spectate) {
+          if (this.battle.spectate()) {
+            this.resultInfo.spectating = true;
+            this.modal = null;
+            this.paused = false;
+            this.setToast('继续观战 · 本局已结束，只看不收');
+            this.audio.play('tap');
+          }
+        }
         return;
       }
       if (this.hitRect(r.again, x, y)) { this.restart(); return; }
@@ -797,7 +826,7 @@
       var w = FieldMod.toWorld(lay.field, this.drag.x, this.drag.y);
       var def = sim.cardDef(this.drag.cardId);
       var ok = sim.factions[0].ink + 1e-6 >= def.cost;
-      if (def.cat === 'unit' || def.cat === 'tower' || def.id === 'train' || def.id === 'conscript') {
+      if (def.cat === 'unit' || def.cat === 'tower' || def.target === 'city') {
         var city = sim.nearestOwnCity(0, w.x, w.y, 200) || sim.nearestOwnCity(0, w.x, w.y);
         preview = {
           x: w.x, y: w.y, ok: !!city,
