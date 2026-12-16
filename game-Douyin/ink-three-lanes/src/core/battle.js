@@ -62,12 +62,13 @@
     this.shieldUntil = 0;
     this.freeze = false;
     this.idSeq = 1;
-    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, flash: 0, direct: false };
+    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, flash: 0, direct: false, suppressT: 0 };
     this.monsters = [];
     this.spawnCounts = { bing: 0, yao: 0, gui: 0, elite: 0, brute: 0, boss: 0 };
     this.props = [];
     this.propQueue = { left: [], right: [] };
     this.bullets = [];
+    this.enemyBolts = [];
     this.stacks = { fen: 0, ji: 0, han: 0, bei: 0, bao: 0, po: 0 };
     this.doubleUntil = 0;
     this.adDoubleUntil = 0;
@@ -305,7 +306,9 @@
     monster.name = type.name;
     monster.elite = !!type.elite;
     monster.big = !!type.big;
-    monster.x = opts.x === undefined ? L.centerX + this.rng.range(-L.centerSpread, L.centerSpread) : opts.x;
+    monster.x = opts.x === undefined
+      ? (type.dual ? (this.rng() < 0.5 ? 120 : 360) : L.centerX + this.rng.range(-L.centerSpread, L.centerSpread))
+      : opts.x;
     monster.y = opts.y === undefined ? L.spawnY : opts.y;
     monster.unit = unit;
     monster.r = Shapes.hitOf(unit);
@@ -327,11 +330,26 @@
     monster.immuneSlow = !!type.immuneSlow;
     monster.healer = !!type.healer;
     monster.healT = 2.0;
+    monster.archer = !!type.archer;
+    monster.holdY = type.holdY || 0;
+    monster.shootT = 1.8;
+    monster.chargeT = 0;
+    monster.aimX = L.centerX;
+    monster.dual = !!type.dual;
     this.monsters.push(monster);
     if (this.spawnCounts[type.id] === undefined) this.spawnCounts[type.id] = 0;
     this.spawnCounts[type.id]++;
     this.peakMonsters = Math.max(this.peakMonsters, this.monsters.length);
     this.pushEvent({ type: 'spawn', monster: monster.id, x: monster.x, y: monster.y, elite: monster.elite });
+    // 双生魈：同一时刻镜像位置再压一只，逼玩家左右救火
+    if (type.dual && !opts.partner && this.monsters.length < 60) {
+      this.spawnMonster(type.id, {
+        x: 480 - monster.x,
+        y: monster.y,
+        hp: opts.hp || this.waveHp(),
+        partner: true
+      });
+    }
     return monster;
   };
 
@@ -655,6 +673,7 @@
     this.updateProps(dt);
     this.updateMonsters(dt);
     this.updateBullets(dt);
+    this.updateEnemyBolts(dt);
     this.updatePerks(dt);
     this.checkVictory();
     this.updateScore();
@@ -685,6 +704,7 @@
     if (step < -maxStep) step = -maxStep;
     h.x = Shapes.clamp(h.x + step, L.heroMinX, L.heroMaxX);
     h.vx = (h.x - prev) / dt;
+    h.suppressT = Math.max(0, (h.suppressT || 0) - dt);
   };
 
   Battle.prototype.updateWave = function (dt) {
@@ -711,10 +731,11 @@
     var st = this.stats();
     this.fireT -= dt;
     var guard = 0;
+    var suppressMul = (this.hero.suppressT || 0) > 0 ? 1.7 : 1;
     while (this.fireT <= 0 && guard < 6) {
       guard++;
       this.fire();
-      this.fireT += st.interval;
+      this.fireT += st.interval * suppressMul;
     }
     if (this.fireT < 0) this.fireT = 0;
   };
@@ -736,6 +757,25 @@
       guard++;
       this.spawnMonster();
       this.spawnT += this.waveInterval() * this.rng.range(0.92, 1.08);
+    }
+  };
+
+  /** 弩矢：落到防线判定列，命中则压制英雄射速 1.7× 持续 1.4 秒 */
+  Battle.prototype.updateEnemyBolts = function (dt) {
+    var arr = this.enemyBolts || (this.enemyBolts = []);
+    for (var i = arr.length - 1; i >= 0; i--) {
+      var b = arr[i];
+      b.y += (b.vy || 300) * dt;
+      if (b.y >= L.heroY - 8) {
+        if (Math.abs(this.hero.x - b.x) < 22) {
+          this.hero.suppressT = Math.max(this.hero.suppressT || 0, 1.4);
+          this.shake = Math.max(this.shake || 0, 4);
+          this.pushEvent({ type: 'suppress', x: b.x, y: L.heroY });
+        }
+        arr.splice(i, 1);
+        continue;
+      }
+      if (b.y > 900) arr.splice(i, 1);
     }
   };
 
@@ -801,6 +841,27 @@
             healed++;
           }
           if (healed) this.pushEvent({ type: 'heal', x: m.x, y: m.y, n: healed });
+        }
+      }
+      // 弩鬼：推进到 holdY 后驻停，蓄力 0.75s（可读预警）后朝锁定列射一发弩矢
+      if (m.archer) {
+        if (m.y >= m.holdY - 1) {
+          speed = 0;
+          if (m.chargeT > 0) {
+            m.chargeT -= dt;
+            if (m.chargeT <= 0) {
+              this.enemyBolts.push({ x: m.aimX, y: m.y + m.r, vy: 300, dead: false });
+              this.pushEvent({ type: 'bolt', x: m.aimX, y: m.y });
+            }
+          } else {
+            m.shootT -= dt;
+            if (m.shootT <= 0) {
+              m.shootT = 2.6;
+              m.chargeT = 0.75;
+              m.aimX = Shapes.clamp(this.hero.x, L.heroMinX, L.heroMaxX);
+              this.pushEvent({ type: 'aim', x: m.x, y: m.y, aimX: m.aimX, warn: 0.75 });
+            }
+          }
         }
       }
       m.y += speed * dt;

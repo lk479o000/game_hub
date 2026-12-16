@@ -143,7 +143,19 @@
     '霜狱长廊，冰棱垂顶，寒墨在这里失去作用。',
     '冰牢深处，霜魄成队，只能靠射速硬压。',
     '霜狱祭台，冷光刺骨，重击比减速更实在。',
-    '霜狱判官台，判官落笔，破它便得霜狱赦令。'
+    '霜狱判官台，判官落笔，破它便得霜狱赦令。',
+    '箭楼之上，弩鬼驻停，红色虚线就是它的落点。',
+    '箭楼外，弩台初现，看到蓄力就先挪一步。',
+    '弩台错落，弩矢连发，别站在红线上硬吃。',
+    '穿云道窄，弩鬼居高，左右换位比硬扛划算。',
+    '连弩阵里，弦声不断，压制一旦叠上射速就废了。',
+    '箭楼都尉台，都尉亲射，破它便得箭楼令箭。',
+    '双生峡开，左右同压，双生魈从来成对出现。',
+    '双生峡口，镜像成双，清一边另一边已在路上。',
+    '镜像滩上，真假同形，别把子弹全打在一侧。',
+    '左右崖间，两路并进，英雄必须来回救火。',
+    '双魈阵中，四影交错，清屏能一次抹掉半边。',
+    '双生魈母窟，魈母坐镇，破它便得双生骨铃。'
   ];
   // 第 7 章起：新章节按「机制 + 新怪」推进，每 2~3 章引入一种新机制
   var EXTRA_CHAPTERS = [
@@ -193,6 +205,30 @@
         { name: '冰牢深处', waves: 9, hpMul: 7.600, spawnMul: 2.300, speedMul: 1.300, propMul: 1.04, target: [0.36, 0.37] },
         { name: '霜狱祭台', waves: 10, hpMul: 7.400, spawnMul: 1.800, speedMul: 1.280, propMul: 1.06, target: [0.37, 0.38] },
         { name: '霜狱判官台', waves: 12, hpMul: 8.600, spawnMul: 0.880, speedMul: 1.240, propMul: 1.08, target: [0.39, 0.40], bossName: '霜狱判官', bossMul: 2.30 }
+      ]
+    },
+    {
+      id: 11, name: '箭楼', short: '箭楼', theme: '#9a6b4a', band: [0.30, 0.40],
+      desc: '弩鬼驻楼，红线先至',
+      types: ['bing', 'archer', 'elite', 'gui'],
+      levels: [
+        { name: '箭楼外', waves: 7, hpMul: 9.400, spawnMul: 3.000, speedMul: 1.280, propMul: 1.00, target: [0.32, 0.33] },
+        { name: '弩台', waves: 8, hpMul: 9.600, spawnMul: 2.600, speedMul: 1.270, propMul: 1.02, target: [0.33, 0.34] },
+        { name: '穿云道', waves: 9, hpMul: 8.800, spawnMul: 2.200, speedMul: 1.255, propMul: 1.04, target: [0.35, 0.36] },
+        { name: '连弩阵', waves: 10, hpMul: 9.000, spawnMul: 1.750, speedMul: 1.235, propMul: 1.06, target: [0.36, 0.37] },
+        { name: '箭楼都尉台', waves: 13, hpMul: 8.400, spawnMul: 0.950, speedMul: 1.200, propMul: 1.08, target: [0.38, 0.39], bossName: '箭楼都尉', bossMul: 2.20 }
+      ]
+    },
+    {
+      id: 12, name: '双生峡', short: '双生', theme: '#5f7a6f', band: [0.28, 0.38],
+      desc: '左右同压，镜像成双',
+      types: ['twin', 'yao', 'elite', 'split'],
+      levels: [
+        { name: '双生峡口', waves: 7, hpMul: 8.600, spawnMul: 2.900, speedMul: 1.300, propMul: 1.00, target: [0.30, 0.31] },
+        { name: '镜像滩', waves: 8, hpMul: 8.900, spawnMul: 2.500, speedMul: 1.285, propMul: 1.02, target: [0.31, 0.32] },
+        { name: '左右崖', waves: 10, hpMul: 8.200, spawnMul: 2.100, speedMul: 1.265, propMul: 1.04, target: [0.33, 0.34] },
+        { name: '双魈阵', waves: 11, hpMul: 8.600, spawnMul: 1.700, speedMul: 1.245, propMul: 1.06, target: [0.34, 0.35] },
+        { name: '双生魈母窟', waves: 13, hpMul: 7.200, spawnMul: 1.050, speedMul: 1.205, propMul: 1.08, target: [0.36, 0.37], bossName: '双生魈母', bossMul: 1.90 }
       ]
     }
   ];

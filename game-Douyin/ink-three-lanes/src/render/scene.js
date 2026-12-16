@@ -292,6 +292,41 @@
       if (!Assets.draw(ctx, skin.id, tier, bbox)) skin.bullet(ctx, bbox, b, t);
     }
 
+    // 弩鬼蓄力预警：锁定列虚线 + 落点标记，先给提示再落矢
+    for (i = 0; i < battle.monsters.length; i++) {
+      var am = battle.monsters[i];
+      if (!am.archer || !(am.chargeT > 0)) continue;
+      var prog = 1 - am.chargeT / 0.75;
+      ctx.save();
+      ctx.globalAlpha = 0.28 + prog * 0.5;
+      ctx.strokeStyle = '#c8452f';
+      ctx.lineWidth = 1.6 + prog * 1.6;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(am.x, am.y + 8);
+      ctx.lineTo(am.aimX || am.x, L.heroY - 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(am.aimX || am.x, L.heroY - 6, 8 + prog * 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    var bolts = battle.enemyBolts || [];
+    for (i = 0; i < bolts.length; i++) {
+      var eb = bolts[i];
+      ctx.save();
+      ctx.fillStyle = '#c8452f';
+      ctx.beginPath();
+      ctx.moveTo(eb.x, eb.y + 10);
+      ctx.lineTo(eb.x - 3, eb.y - 6);
+      ctx.lineTo(eb.x, eb.y - 2);
+      ctx.lineTo(eb.x + 3, eb.y - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     var hb = Shapes.boxAt('hero', battle.hero.x, L.heroY);
     if (!Assets.draw(ctx, skin.id, 'hero', hb)) skin.hero(ctx, hb, battle.hero, t);
     drawSummons(ctx, skin, battle, t);

@@ -38,13 +38,19 @@ function nearest(b) {
 
 function greedy(b) {
   var m = nearest(b);
-  var safe = !m || (Layout.defenseY - (m.y + m.r)) > 180;
+  var gap = m ? (Layout.defenseY - (m.y + m.r)) : 999;
+  var safe = gap > 180;
   if (b.props.length && safe) {
     var target = b.hittableProps()[0];
     b.setHeroTarget(target.x);
-  } else {
-    b.setHeroTarget(Layout.centerX);
+    return;
   }
+  // 侧道压进（双生魈）：贴线前先横移拦截，满操作机器人不能只守中路
+  if (m && gap < 300 && Math.abs(m.x - Layout.centerX) > 45) {
+    b.setHeroTarget(m.x);
+    return;
+  }
+  b.setHeroTarget(Layout.centerX);
 }
 
 function choose(b) {
@@ -59,16 +65,17 @@ function choose(b) {
   b.choosePerk(id);
 }
 
-function metaFor(chapter) {
+function metaFor(chapter, zero) {
+  if (zero) return Meta.bonus({ upgrades: { atk: 0, speed: 0, crit: 0 } });
   return Meta.bonus({
     upgrades: { atk: chapter * 2, speed: chapter, crit: chapter }
   });
 }
 
-function run(level, seed) {
+function run(level, seed, zero) {
   var b = new Battle({
     seed: seed, level: level, autoPerk: false,
-    metaBonus: metaFor(level.chapter)
+    metaBonus: metaFor(level.chapter, zero)
   });
   var t = 0;
   while (!b.isTerminal() && t < 400) {
@@ -87,14 +94,18 @@ function run(level, seed) {
 
 var N = Number(process.argv[2] || 160);
 var outFile = process.argv[3] || '';
+var range = (process.argv[4] || '').split('-');
+var from = Math.max(1, Number(range[0]) || 1);
+var to = Math.min(Levels.count(), Number(range[1]) || Levels.count());
+var zero = process.argv[5] === 'zero';
 var rows = [];
-for (var i = 0; i < Levels.count(); i++) {
-  var level = Levels.get(i + 1);
+for (var li = from; li <= to; li++) {
+  var level = Levels.get(li);
   var wins = 0;
   var waves = 0;
   var time = 0;
   for (var s = 0; s < N; s++) {
-    var r = run(level, seedAt(level.id, s));
+    var r = run(level, seedAt(level.id, s), zero);
     if (r.victory) wins++;
     waves += r.wave;
     time += r.time;

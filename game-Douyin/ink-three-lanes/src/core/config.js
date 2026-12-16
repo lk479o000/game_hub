@@ -97,6 +97,16 @@
       id: 'frost', glyph: '霜', name: '霜魄', immuneSlow: true,
       hpMul: 1.45, speedMul: 1.05,
       weight: function (wave) { return wave < 4 ? 0 : (wave < 8 ? 10 : 16); }
+    },
+    {
+      id: 'archer', glyph: '弩', name: '弩鬼', archer: true, holdY: 280,
+      hpMul: 1.35, speedMul: 0.95,
+      weight: function (wave) { return wave < 5 ? 0 : (wave < 9 ? 10 : 15); }
+    },
+    {
+      id: 'twin', glyph: '双', name: '双生魈', dual: true,
+      hpMul: 0.95, speedMul: 0.92,
+      weight: function (wave) { return wave < 6 ? 0 : (wave < 10 ? 8 : 13); }
     }
   ];
 

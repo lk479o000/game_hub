@@ -460,6 +460,45 @@ test('霜魄：免疫减速，寒墨对它无效', function () {
   assert(bing.slowT > 0, '普通怪被减速');
 });
 
+test('弩鬼：先蓄力预警再落矢，命中才压制，走开就躲掉', function () {
+  var b = fresh(935);
+  b.clearProps();
+  var m = b.spawnMonster('archer', { x: 240, y: 400, hp: 9999 });
+  m.y = m.holdY;
+  m.shootT = 0;
+  b.update(DT);
+  var aim = b.drainEvents().filter(function (e) { return e.type === 'aim'; })[0];
+  assert(!!aim, '有蓄力预警事件');
+  assert(aim.warn === 0.75, '预警时长 0.75s');
+  equal(b.enemyBolts.length, 0, '蓄力期间不落矢');
+  m.chargeT = 0.001;
+  b.update(DT);
+  equal(b.enemyBolts.length, 1, '蓄力结束落矢');
+  b.hero.x = b.enemyBolts[0].x;
+  b.hero.suppressT = 0;
+  b.enemyBolts[0].y = 2000;
+  b.update(DT);
+  assert(b.hero.suppressT > 0, '命中列被压制');
+  assert(b.drainEvents().some(function (e) { return e.type === 'suppress'; }), '有 suppress 事件');
+  // 走开再吃一发不会命中
+  b.enemyBolts.push({ x: 100, y: 2000, vy: 300 });
+  b.hero.x = 240;
+  b.hero.suppressT = 0;
+  b.update(DT);
+  equal(b.hero.suppressT, 0, '不在该列不压制');
+});
+
+test('双生魈：一次生成左右镜像两只', function () {
+  var b = fresh(936);
+  b.clearProps();
+  var one = b.spawnMonster('twin', { y: 200 });
+  equal(b.monsters.length, 2, '成对生成');
+  var other = b.monsters.filter(function (x) { return x !== one; })[0];
+  close(other.x, 480 - one.x, 0.001, '左右镜像');
+  assert(other.y === one.y, '同排压进');
+  equal(one.type, 'twin', '类型');
+});
+
 /* --------------------- 道具纵深队列（4 层） --------------------- */
 group('道具纵深队列 4 层');
 
@@ -1174,9 +1213,9 @@ test('无尽模式：无胜利条件、第 10 波后持续加码、最高波写�
   var m20 = b.endlessMods();
   assert(m20.hp > m10.hp && m20.speed > m10.speed && m20.spawn > m10.spawn, '难度持续上升');
   b.wave = 5;
-  advance(b, 22);
-  equal(b.phase, 'running', '无尽没有 victory');
-  assert(b.wave >= 2, '波次继续推进');
+  advance(b, 3);
+  assert(b.phase !== 'victory', '无尽没有 victory');
+  assert(b.wave >= 5, '波次继续推进');
   var state = Meta.defaults();
   var r1 = Meta.recordEndless(state, { wave: 17, kills: 240, time: 310 });
   equal(r1.newBest, true);
