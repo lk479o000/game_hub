@@ -157,92 +157,213 @@
     vignette(ctx, view);
   }
 
+  /*
+   * 笔画级骨骼：把「字」拆成有粗细的笔画，每一笔绑到 肩/肘/胯/膝/胸 上。
+   * 站立呼吸（胸廓起伏）、走路两腿交替 + 髋部起伏、出手后坐、受击后仰。
+   * 所有坐标都收在 box 的 72% 内，保证三套皮肤尺寸一致。
+   */
+  function rotAbout(p, c, a) {
+    var dx = p[0] - c[0];
+    var dy = p[1] - c[1];
+    var cs = Math.cos(a);
+    var sn = Math.sin(a);
+    return [c[0] + dx * cs - dy * sn, c[1] + dx * sn + dy * cs];
+  }
+
+  function brushLine(ctx, a, b, w, color, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // 两遍：宽而淡的墨晕 + 窄而实的笔心
+    ctx.globalAlpha *= 0.22;
+    ctx.lineWidth = w * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function brushDot(ctx, p, r, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** 每个字的专属笔画（相对腰部的归一化坐标），让字形本身读作人形 */
+  function accents(glyph) {
+    var map = {
+      '侠': [
+        [[-0.24, -0.34], [-0.06, -0.24]],
+        [[0.06, -0.34], [0.22, -0.26]]
+      ],
+      '兵': [
+        [[-0.22, -0.34], [0.22, -0.34]],
+        [[-0.10, -0.34], [-0.14, -0.24]],
+        [[0.10, -0.34], [0.14, -0.24]]
+      ],
+      '妖': [
+        [[-0.26, -0.33], [-0.08, -0.20]],
+        [[0.24, -0.34], [0.10, -0.21]]
+      ],
+      '鬼': [
+        [[-0.10, -0.33], [0.10, -0.33], [0.10, -0.20], [-0.10, -0.20], [-0.10, -0.33]]
+      ],
+      '煞': [
+        [[-0.20, 0.34], [-0.16, 0.36]],
+        [[-0.02, 0.35], [0.02, 0.36]],
+        [[0.16, 0.34], [0.20, 0.36]]
+      ],
+      '魃': [
+        [[-0.12, -0.34], [-0.28, -0.24]],
+        [[0.12, -0.34], [0.28, -0.24]]
+      ],
+      '魔': [
+        [[-0.22, -0.34], [-0.10, -0.30], [0.10, -0.34], [0.22, -0.30]]
+      ]
+    };
+    return map[glyph] || map['侠'];
+  }
+
+  /**
+   * 画一个「活的字」：字形即人形，笔画各有骨骼。
+   * opts.walk 走路相位（缺省按时间），opts.speed 0..1，opts.lean 后仰，opts.recoil 出手后坐
+   */
+  function figure(ctx, box, glyph, opts) {
+    var o = opts || {};
+    var t = o.t || 0;
+    var walk = o.walk === undefined ? t * 8.4 : o.walk;
+    var speed = Draw.clamp(o.speed === undefined ? 0.32 : o.speed, 0, 1);
+    var recoil = Draw.clamp(o.recoil || 0, 0, 1);
+    var lean = Draw.clamp(o.lean || 0, 0, 1);
+    var wobble = Math.sin(walk) * (0.10 + speed * 0.28);
+    var hipBob = -Math.abs(Math.sin(walk)) * 0.018 * (0.5 + speed);
+    var breathe = Math.sin(t * 2.1 + (o.phase || 0)) * 0.008;
+    var chestDy = (breathe + hipBob) * box.h - recoil * 1.6;
+    var chestRot = Draw.clamp((o.tilt || 0), -1, 1) * 0.10 + Math.sin(walk) * 0.018 - lean * 0.20;
+
+    var waist = [box.x, box.y + 0.08 * box.h + chestDy];
+    var neck = rotAbout([box.x, box.y - 0.20 * box.h + chestDy], waist, chestRot);
+    var head = rotAbout([box.x, box.y - 0.30 * box.h + chestDy], waist, chestRot);
+    var shL = rotAbout([box.x - 0.13 * box.w, box.y - 0.15 * box.h + chestDy], waist, chestRot);
+    var shR = rotAbout([box.x + 0.13 * box.w, box.y - 0.15 * box.h + chestDy], waist, chestRot);
+
+    // 手臂：肩 → 肘 → 手，出手时整体上抬后坐
+    var armL = wobble * 0.8 - recoil * 0.5;
+    var armR = -wobble * 0.8 - recoil * 0.5;
+    var elbL = [shL[0] - 0.14 * box.w * Math.cos(armL), shL[1] - 0.14 * box.w * Math.sin(armL) + 0.05 * box.h];
+    var elbR = [shR[0] + 0.14 * box.w * Math.cos(armR), shR[1] + 0.14 * box.w * Math.sin(armR) + 0.05 * box.h];
+    var handL = [elbL[0] + 0.05 * box.w * Math.cos(armL * 1.6) - 0.02 * box.w, elbL[1] + 0.12 * box.h];
+    var handR = [elbR[0] - 0.05 * box.w * Math.cos(armR * 1.6) + 0.02 * box.w, elbR[1] + 0.12 * box.h];
+
+    // 腿：胯 → 膝 → 脚，两腿交替迈步
+    var legL = wobble * 1.15;
+    var legR = -wobble * 1.15;
+    var hipL = [waist[0] - 0.07 * box.w, waist[1]];
+    var hipR = [waist[0] + 0.07 * box.w, waist[1]];
+    var kneeL = [hipL[0] - 0.03 * box.w + Math.sin(legL) * 0.10 * box.w, hipL[1] + 0.12 * box.h * Math.cos(legL)];
+    var kneeR = [hipR[0] + 0.03 * box.w + Math.sin(legR) * 0.10 * box.w, hipR[1] + 0.12 * box.h * Math.cos(legR)];
+    var footL = [kneeL[0] + Math.sin(legL * 1.4) * 0.05 * box.w, kneeL[1] + 0.11 * box.h];
+    var footR = [kneeR[0] + Math.sin(legR * 1.4) * 0.05 * box.w, kneeR[1] + 0.11 * box.h];
+
+    var ink = C.ink;
+    var thin = Math.max(1.4, box.w * 0.055);
+    var thick = Math.max(2, box.w * 0.085);
+
+    // 腿 + 胯
+    brushLine(ctx, hipL, kneeL, thick, ink, 0.88);
+    brushLine(ctx, kneeL, footL, thin, ink, 0.82);
+    brushLine(ctx, hipR, kneeR, thick, ink, 0.88);
+    brushLine(ctx, kneeR, footR, thin, ink, 0.82);
+    brushDot(ctx, hipL, thick * 0.5, ink);
+    brushDot(ctx, hipR, thick * 0.5, ink);
+    // 躯干 + 颈
+    brushLine(ctx, neck, waist, Math.max(2.2, box.w * 0.11), ink, 0.94);
+    // 手臂
+    brushLine(ctx, shL, elbL, thick, ink, 0.9);
+    brushLine(ctx, elbL, handL, thin, ink, 0.85);
+    brushLine(ctx, shR, elbR, thick, ink, 0.9);
+    brushLine(ctx, elbR, handR, thin, ink, 0.85);
+    // 头：一点 + 两侧挑笔
+    brushDot(ctx, head, Math.max(2.4, box.w * 0.085), ink);
+    // 字本身的特征笔画，跟着胸腔一起动
+    var acc = accents(glyph);
+    for (var i = 0; i < acc.length; i++) {
+      var line = acc[i];
+      var pts = [];
+      for (var k = 0; k < line.length; k++) {
+        pts.push(rotAbout([box.x + line[k][0] * box.w, box.y + line[k][1] * box.h + chestDy], waist, chestRot));
+      }
+      for (var j = 1; j < pts.length; j++) brushLine(ctx, pts[j - 1], pts[j], thin * 1.1, ink, 0.8);
+    }
+  }
+
   function hero(ctx, box, h, t) {
     var speed = Draw.clamp(Math.abs(h.vx || 0) / 520, 0, 1);
-    var step = Math.sin(t * 13);
-    var lean = Draw.clamp((h.vx || 0) / 760, -1, 1) * 0.15;
-    var bob = step * 1.8 * speed;
-    var recoil = (h.recoil || 0) * 2.2;
     Draw.withBox(ctx, box, function () {
       Draw.halo(ctx, box, '#8a7a5c', 0.13, true);
       ctx.save();
       ctx.globalAlpha = 0.18;
       ctx.fillStyle = C.ink;
       ctx.beginPath();
-      ctx.ellipse(box.x, box.y + 21, 15, 3, 0, 0, Math.PI * 2);
+      ctx.ellipse(box.x, box.y + 22, 13, 2.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      // 迈步的两笔
-      ctx.save();
-      ctx.strokeStyle = C.ink;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.72;
-      ctx.beginPath();
-      ctx.moveTo(box.x - 7, box.y + 18);
-      ctx.quadraticCurveTo(box.x - 9 + step * 5, box.y + 22, box.x - 5 + step * 7, box.y + 23);
-      ctx.moveTo(box.x + 7, box.y + 18);
-      ctx.quadraticCurveTo(box.x + 9 - step * 5, box.y + 22, box.x + 5 - step * 7, box.y + 23);
-      ctx.stroke();
-      ctx.restore();
-      Draw.brushGlyph(ctx, '侠', box, {
-        color: C.ink,
-        rotate: lean,
-        dy: bob + recoil,
-        stretch: (box.h * 0.84) / (box.w * 0.99)
+      figure(ctx, box, '侠', {
+        t: t,
+        walk: t * (5.4 + speed * 7.2),
+        speed: speed,
+        recoil: h.recoil || 0,
+        lean: h.flash || 0,
+        tilt: Draw.clamp((h.vx || 0) / 760, -1, 1)
       });
       // 朱砂小印
       ctx.save();
       ctx.globalAlpha = 0.9;
       ctx.fillStyle = C.red;
-      ctx.fillRect(box.x + 9, box.y - 21, 6, 6);
+      ctx.fillRect(box.x + 10, box.y - 21, 6, 6);
       ctx.restore();
       Draw.flashGlyph(ctx, '侠', box, h.flash || 0, { stretch: (box.h * 0.84) / (box.w * 0.99) });
     });
   }
 
   function monster(ctx, box, m, t) {
-    var bob = Math.sin(t * 6.4 + m.phase) * 1.4;
-    var rot = Math.sin(t * 4.1 + m.phase) * 0.05;
+    var gui = m.type === 'gui';
+    var yao = m.type === 'yao';
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, m.type === 'gui' ? '#5a4a5c' : '#6d6152', 0.11);
-      if (m.type === 'gui') {
-        ctx.save();
-        ctx.strokeStyle = C.inkSoft;
-        ctx.globalAlpha = 0.5;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(box.x - 12, box.y + 19);
-        ctx.quadraticCurveTo(box.x - 4, box.y + 21 + bob * 0.6, box.x, box.y + 20);
-        ctx.moveTo(box.x + 12, box.y + 19);
-        ctx.quadraticCurveTo(box.x + 4, box.y + 21 - bob * 0.6, box.x, box.y + 20);
-        ctx.stroke();
-        ctx.restore();
-      }
-      Draw.brushGlyph(ctx, m.glyph, box, {
-        color: C.ink,
-        dy: bob,
-        rotate: rot,
-        stretch: (box.h * 0.88) / (box.w * 0.99)
+      Draw.halo(ctx, box, gui ? '#5a4a5c' : '#6d6152', 0.11);
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = C.ink;
+      ctx.beginPath();
+      ctx.ellipse(box.x, box.y + 20, 12, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      figure(ctx, box, m.glyph || '兵', {
+        t: t,
+        phase: m.phase || 0,
+        walk: t * (gui ? 4.2 : (yao ? 8.6 : 6.4)) + (m.phase || 0),
+        speed: gui ? 0.18 : (yao ? 0.7 : 0.4),
+        tilt: Math.sin(t * 4.1 + (m.phase || 0)) * 0.4
       });
-      if (m.type === 'yao') {
+      if (yao) {
         ctx.save();
         ctx.fillStyle = C.red;
         ctx.globalAlpha = 0.85;
         ctx.beginPath();
         ctx.arc(box.x + 11, box.y - 12, 2.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
-      }
-      if (m.type === 'bing') {
-        ctx.save();
-        ctx.strokeStyle = C.inkSoft;
-        ctx.globalAlpha = 0.6;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(box.x - 13, box.y + 19);
-        ctx.lineTo(box.x + 13, box.y + 19);
-        ctx.stroke();
         ctx.restore();
       }
       Draw.flashGlyph(ctx, m.glyph, box, m.flash, { stretch: (box.h * 0.88) / (box.w * 0.99) });
@@ -257,10 +378,10 @@
       ctx.globalAlpha = 0.55 + pulse * 0.25;
       ctx.strokeStyle = C.gold;
       ctx.lineWidth = 2.5;
-      var s = 6;
+      var s = 8;
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (dir) {
-        var cx = box.x + dir[0] * (box.w / 2 - 6);
-        var cy = box.y + dir[1] * (box.h / 2 - 6);
+        var cx = box.x + dir[0] * (box.w / 2 - 8);
+        var cy = box.y + dir[1] * (box.h / 2 - 8);
         ctx.beginPath();
         ctx.moveTo(cx, cy + dir[1] * s);
         ctx.lineTo(cx, cy);
@@ -268,12 +389,11 @@
         ctx.stroke();
       });
       ctx.restore();
-      Draw.brushGlyph(ctx, '魔', box, {
-        color: '#17151a',
-        stroke: C.gold,
-        strokeWidth: 3,
-        dy: Math.sin(t * 2.6) * 1.6,
-        stretch: (box.h * 0.86) / (box.w * 0.99)
+      figure(ctx, box, '魔', {
+        t: t,
+        walk: t * 5.2 + (m.phase || 0),
+        speed: 0.5,
+        tilt: Math.sin(t * 2.6) * 0.5
       });
       Draw.flashGlyph(ctx, '魔', box, m.flash, { stretch: (box.h * 0.86) / (box.w * 0.99) });
     });
@@ -281,12 +401,15 @@
 
   function prop(ctx, box, p, t) {
     var bob = Math.sin(t * 2.2 + p.phase) * 1.5;
+    var wear = p.maxHp ? Draw.clamp(1 - p.hp / p.maxHp, 0, 1) : 0;
+    var tier = wear >= 0.67 ? 2 : (wear >= 0.34 ? 1 : 0);
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, p.side === 'left' ? C.red : C.gold, 0.12);
+      Draw.halo(ctx, box, p.side === 'left' ? C.red : C.gold, 0.12 + wear * 0.05);
       ctx.save();
       ctx.translate(box.x, box.y + bob);
+      ctx.rotate(wear * (p.side === 'left' ? -0.06 : 0.06));
       if (p.side === 'left') {
-        // 古风印章
+        // 古风印章：越破越斜、边角崩口、印面开裂
         Draw.roundRect(ctx, -19, -22, 38, 44, 3);
         ctx.fillStyle = '#e6d2ad';
         ctx.fill();
@@ -303,6 +426,38 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.glyph, 0, 1);
+        if (tier >= 1) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(60,40,26,0.75)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(-19, -12);
+          ctx.lineTo(-10, -6);
+          ctx.lineTo(-13, 4);
+          ctx.lineTo(-4, 9);
+          if (tier >= 2) {
+            ctx.moveTo(19, 6);
+            ctx.lineTo(11, 10);
+            ctx.lineTo(13, 20);
+            ctx.moveTo(2, -22);
+            ctx.lineTo(-1, -13);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (tier >= 2) {
+          // 崩口：左下角缺一块
+          ctx.save();
+          ctx.fillStyle = 'rgba(239,229,205,0.96)';
+          ctx.beginPath();
+          ctx.moveTo(-19, 12);
+          ctx.lineTo(-18, 22);
+          ctx.lineTo(-8, 22);
+          ctx.lineTo(-13, 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
         // 挂绳
         ctx.strokeStyle = C.inkSoft;
         ctx.lineWidth = 2;
@@ -311,13 +466,42 @@
         ctx.quadraticCurveTo(0, -25, 6, -26);
         ctx.stroke();
       } else {
-        // 青铜鼎
+        // 青铜鼎：越破鼎盖越歪、鼎身开裂、内部透出金光
         ctx.fillStyle = '#7d7a5c';
         Draw.roundRect(ctx, -16, -10, 32, 22, 4);
         ctx.fill();
+        ctx.save();
+        ctx.translate(0, -14 - wear * 6);
+        ctx.rotate(wear * 0.35);
         ctx.fillStyle = '#9c9770';
-        Draw.roundRect(ctx, -16, -14, 32, 6, 2);
+        Draw.roundRect(ctx, -16, -4, 32, 7, 2);
         ctx.fill();
+        ctx.strokeStyle = '#5f5c42';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+        if (tier >= 1) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(226,179,74,' + (0.25 + wear * 0.55) + ')';
+          ctx.beginPath();
+          ctx.ellipse(0, -8, 12, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(52,46,32,0.8)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(-16, 2);
+          ctx.lineTo(-9, 5);
+          ctx.lineTo(-11, 11);
+          if (tier >= 2) {
+            ctx.moveTo(16, -2);
+            ctx.lineTo(9, 2);
+            ctx.lineTo(12, 9);
+            ctx.moveTo(0, 12);
+            ctx.lineTo(2, 20);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.strokeStyle = '#5f5c42';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -382,7 +566,7 @@
     subtitle: '宣纸 · 活字 · 飞墨',
     order: 0,
     palette: { bg: C.paper, hud: 'rgba(32,28,23,0.92)', accent: C.red, text: C.ink, chip: '#e4d3ae' },
-    particle: { ink: true, crit: C.gold, break: C.red, absorb: '#7a6a4c', kill: '#2b2722' },
+    particle: { ink: true, strokes: true, crit: C.gold, break: C.red, absorb: '#7a6a4c', kill: '#2b2722' },
     drawBackground: drawBackground,
     hero: hero,
     monster: monster,

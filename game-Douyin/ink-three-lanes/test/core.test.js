@@ -97,7 +97,7 @@ test('左右道具刷新在两侧固定线上，且只给对应侧增益', funct
 
 test('道具不吃暴击：同一帧 20 颗暴击子弹只掉 20 血', function () {
   var b = fresh(23);
-  b.props.length = 0;
+  b.clearProps();
   var p = b.spawnProp('left', 'fen');
   p.hp = 100;
   p.maxHp = 100;
@@ -204,6 +204,124 @@ test('打碎道具抛出 break 事件并立刻生效', function () {
   var types = b.drainEvents().map(function (e) { return e.type; });
   assert(types.indexOf('break') >= 0, '有 break 事件');
   assert(types.indexOf('buff') >= 0, '有 buff 事件');
+});
+
+/* ------------------------------ 道具队列 ------------------------------ */
+group('道具纵深队列与破损层次');
+
+test('同侧纵深队列：只有队首可击中，远处子弹穿透', function () {
+  var b = fresh(901);
+  b.clearProps();
+  b.propT = 9999;
+  var a = b.spawnProp('left', 'fen');
+  var c = b.spawnProp('left', 'ji');
+  var d = b.spawnProp('left', 'han');
+  equal(a.slot, 0);
+  equal(c.slot, 1);
+  equal(d.slot, 2);
+  assert(a.y > c.y && c.y > d.y, '队列有纵深 ' + [a.y, c.y, d.y]);
+  equal(b.hittableProps('left').length, 1, '每侧可击中数');
+  equal(b.frontProp('left'), a);
+  var hpC = c.hp;
+  var hpD = d.hp;
+  var lifeD = d.life;
+  b.bullets.push({
+    id: 8101, x: c.x, y: c.y + 2, vy: 0, r: 6, dmg: 99,
+    crit: true, pierce: 0, bossMul: 1, hit: {}, dead: false, phase: 0
+  });
+  b.update(1 / 60);
+  equal(c.hp, hpC, '未来道具不吃伤害');
+  equal(d.hp, hpD, '未来道具不吃伤害');
+  equal(a.hp, a.maxHp, '子弹没有拐到队首');
+  b.bullets.push({
+    id: 8102, x: a.x, y: a.y + 2, vy: 0, r: 6, dmg: 99,
+    crit: true, pierce: 0, bossMul: 1, hit: {}, dead: false, phase: 0
+  });
+  b.update(1 / 60);
+  equal(a.hp, a.maxHp - 1, '队首逐颗掉血且不吃暴击');
+  advance(b, 3);
+  equal(d.life, lifeD, '未来道具不计时、不会自己消失');
+});
+
+test('打掉队首后整列下移补位并收敛到槽位', function () {
+  var b = fresh(902);
+  b.clearProps();
+  b.propT = 9999;
+  var a = b.spawnProp('left', 'fen');
+  var c = b.spawnProp('left', 'ji');
+  var d = b.spawnProp('left', 'han');
+  a.hp = 1;
+  b.damageProp(a, { dmg: 1, crit: true });
+  equal(b.propQueueOf('left').length, 2);
+  equal(c.slot, 0, '第二位补到队首');
+  equal(c.targetY, b.propSlotY(0));
+  equal(d.slot, 1);
+  var e = b.spawnProp('left', 'fen');
+  equal(e.slot, 2);
+  equal(e.y, b.propSlotY(3), '新道具从更远处滑入');
+  advance(b, 0.5);
+  close(c.y, b.propSlotY(0), 0.01, '队首补位收敛');
+  close(d.y, b.propSlotY(1), 0.01, '第三位补位收敛');
+  close(e.y, b.propSlotY(2), 0.01, '新道具滑入收敛');
+});
+
+test('任意时刻每侧可击中道具恒为 1，队列长度不越界（60 秒）', function () {
+  var b = new Battle({ seed: 903, level: Levels.get(12), autoPerk: true });
+  b.shieldUntil = 999999;
+  var bad = null;
+  var maxLen = 0;
+  for (var i = 0; i < 60 * 60 && !b.isTerminal(); i++) {
+    if (i % 42 === 0) b.setHeroTarget([L.sideX.left, L.centerX, L.sideX.right][Math.floor(i / 42) % 3]);
+    b.update(DT);
+    if (b.hittableProps().length > 2) { bad = '全局可击中 ' + b.hittableProps().length; break; }
+    for (var s = 0; s < 2; s++) {
+      var side = s === 0 ? 'left' : 'right';
+      var q = b.propQueueOf(side);
+      maxLen = Math.max(maxLen, q.length);
+      if (q.length > Config.PROP.queueMax) bad = side + ' 队列超长';
+      var hittable = b.hittableProps(side).length;
+      if (q.length > 0 && hittable !== 1) bad = side + ' 可击中数 ' + hittable;
+      if (q.length === 0 && hittable !== 0) bad = side + ' 空队列却可击中';
+      for (var k = 0; k < q.length; k++) if (q[k].slot !== k) bad = side + ' 槽位不连续';
+    }
+    if (bad) break;
+  }
+  assert(!bad, bad);
+  assert(maxLen >= 2, '同侧曾同时存在多个道具（峰值 ' + maxLen + ' 层）');
+  console.log('  证据：60 秒模拟中每侧可击中数恒为 1，同侧队列峰值 ' + maxLen + ' 层');
+});
+
+test('破损分档：血量比例决定档位，事件携带档位', function () {
+  var b = fresh(904);
+  b.clearProps();
+  b.propT = 9999;
+  var p = b.spawnProp('left', 'fen');
+  p.maxHp = 100;
+  p.hp = 100;
+  equal(b.propWearTier(p), 0, '满血完好');
+  p.hp = 70;
+  equal(b.propWearTier(p), 0);
+  p.hp = 60;
+  equal(b.propWearTier(p), 1, '跌破 66% 进一档');
+  p.hp = 30;
+  equal(b.propWearTier(p), 2, '跌破 33% 进二档');
+  p.hp = 2;
+  b.damageProp(p, { dmg: 1, crit: true });
+  var hit = b.events.filter(function (e) { return e.type === 'hit' && e.kind === 'prop'; }).pop();
+  equal(hit.tier, 2, '命中事件带档位');
+  p.hp = 1;
+  b.damageProp(p, { dmg: 1, crit: true });
+  var brk = b.events.filter(function (e) { return e.type === 'break'; }).pop();
+  equal(brk.tier, 2, '打碎事件带档位');
+});
+
+test('水墨皮肤：开启死亡笔画飞散，三套皮肤都有损伤档位绘制', function () {
+  var ink = Skins.list.filter(function (s) { return s.id === 'ink'; })[0];
+  assert(ink.particle.strokes === true, '水墨皮肤开启死亡笔画飞散');
+  Skins.list.forEach(function (skin) {
+    assert(typeof skin.prop === 'function', skin.id + ' 有道具绘制');
+    assert(typeof skin.hero === 'function', skin.id + ' 有英雄绘制');
+  });
 });
 
 /* ------------------------------ 增益 ------------------------------ */
@@ -458,8 +576,7 @@ test('只守中路必输、抓两侧明显更久（4 种子）', function () {
         var nearest = null;
         b.monsters.forEach(function (m) { if (!nearest || m.y > nearest.y) nearest = m; });
         if (b.props.length && (!nearest || (L.defenseY - (nearest.y + nearest.r)) > 180)) {
-          var target = b.props[0];
-          b.props.forEach(function (p) { if (p.life > target.life) target = p; });
+          var target = b.hittableProps()[0];
           b.setHeroTarget(target.x);
         } else b.setHeroTarget(L.centerX);
       }
@@ -649,8 +766,7 @@ test('关卡胜利：第 1 关抓两侧可过，并触发 victory', function () 
     b.monsters.forEach(function (m) { if (!nearest || m.y > nearest.y) nearest = m; });
     var safe = !nearest || (L.defenseY - (nearest.y + nearest.r)) > 180;
     if (b.props.length && safe) {
-      var target = b.props[0];
-      b.props.forEach(function (p) { if (p.life > target.life) target = p; });
+      var target = b.hittableProps()[0];
       b.setHeroTarget(target.x);
     } else b.setHeroTarget(L.centerX);
     b.update(DT);

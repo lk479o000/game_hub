@@ -59,10 +59,11 @@
     this.shieldUntil = 0;
     this.freeze = false;
     this.idSeq = 1;
-    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, direct: false };
+    this.hero = { x: L.centerX, targetX: L.centerX, vx: 0, recoil: 0, fireFlash: 0, flash: 0, direct: false };
     this.monsters = [];
     this.spawnCounts = { bing: 0, yao: 0, gui: 0, elite: 0, brute: 0, boss: 0 };
     this.props = [];
+    this.propQueue = { left: [], right: [] };
     this.bullets = [];
     this.stacks = { fen: 0, ji: 0, han: 0, bei: 0, bao: 0, po: 0 };
     this.doubleUntil = 0;
@@ -153,6 +154,15 @@
       score: this.score,
       phaseReason: this.defeatReason || this.victoryReason,
       spawnCounts: Object.assign({}, this.spawnCounts),
+      propQueue: {
+        left: this.propQueueOf('left').map(function (q) {
+          return { slot: q.slot, hp: q.hp, maxHp: q.maxHp, y: +q.y.toFixed(2), targetY: q.targetY };
+        }),
+        right: this.propQueueOf('right').map(function (q) {
+          return { slot: q.slot, hp: q.hp, maxHp: q.maxHp, y: +q.y.toFixed(2), targetY: q.targetY };
+        }),
+        hittable: this.hittableProps().length
+      },
       pools: {
         bullet: this.bulletPool.stats(),
         monster: this.monsterPool.stats()
@@ -313,7 +323,49 @@
     return avail[0];
   };
 
-  Battle.prototype.spawnProp = function (side, buffId) {
+  /** 某一侧的纵深队列：索引 0 = 最下 = 唯一可击中，向后依次为「未来道具」 */
+  Battle.prototype.propQueueOf = function (side) {
+    if (!this.propQueue) this.propQueue = { left: [], right: [] };
+    if (!this.propQueue[side]) this.propQueue[side] = [];
+    return this.propQueue[side];
+  };
+
+  /** 第 slot 层的纵向位置：0 最近（最下），越大越远（越上） */
+  Battle.prototype.propSlotY = function (slot) {
+    return this.Config.PROP.frontY - this.Config.PROP.slotGap * slot;
+  };
+
+  /** 可击中道具：每侧恒为队首那一个 */
+  Battle.prototype.hittableProps = function (side) {
+    var sides = side ? [side] : ['left', 'right'];
+    var out = [];
+    for (var i = 0; i < sides.length; i++) {
+      var q = this.propQueueOf(sides[i]);
+      if (q.length) out.push(q[0]);
+    }
+    return out;
+  };
+
+  Battle.prototype.frontProp = function (side) {
+    var q = this.propQueueOf(side);
+    return q.length ? q[0] : null;
+  };
+
+  /** 破损分档：0 完好 / 1 裂纹 / 2 将开（外观按档位变化） */
+  Battle.prototype.propWearTier = function (p) {
+    var pct = p.maxHp > 0 ? p.hp / p.maxHp : 0;
+    var tiers = this.Config.PROP.wearTiers;
+    if (pct <= tiers[1]) return 2;
+    if (pct <= tiers[0]) return 1;
+    return 0;
+  };
+
+  Battle.prototype.clearProps = function () {
+    this.props.length = 0;
+    this.propQueue = { left: [], right: [] };
+  };
+
+  Battle.prototype.spawnProp = function (side, buffId, opts) {
     if (!side) side = this.propSide;
     var pool = [];
     var order = this.Config.BUFF_ORDER;
@@ -326,6 +378,9 @@
       id = pool[0];
       spec = this.Config.BUFFS[id];
     }
+    var queue = this.propQueueOf(side);
+    if (queue.length >= this.Config.PROP.queueMax) return null;
+    var slot = queue.length;
     var hp = this.propHp();
     var prop = {
       id: this.idSeq++,
@@ -334,7 +389,9 @@
       glyph: spec.glyph,
       side: side,
       x: L.sideX[side],
-      y: this.rng.range(L.propYMin, L.propYMax),
+      y: opts && opts.y !== undefined ? opts.y : this.propSlotY(slot + 1),
+      targetY: this.propSlotY(slot),
+      slot: slot,
       r: Shapes.hitOf('prop'),
       hp: hp,
       maxHp: hp,
@@ -345,10 +402,25 @@
       bob: 0
     };
     this.props.push(prop);
+    queue.push(prop);
     this.propCount++;
-    this.pushEvent({ type: 'propSpawn', side: side, id: prop.id, buff: id, x: prop.x, y: prop.y });
+    this.pushEvent({ type: 'propSpawn', side: side, id: prop.id, buff: id, x: prop.x, y: prop.y, slot: slot });
     return prop;
   };
+
+  /** 移出队列并把后面的道具整体下移一层补位（槽位目标位置同步更新） */
+  Battle.prototype.dequeueProp = function (p) {
+    var q = this.propQueueOf(p.side);
+    var qi = q.indexOf(p);
+    if (qi >= 0) q.splice(qi, 1);
+    var pi = this.props.indexOf(p);
+    if (pi >= 0) this.props.splice(pi, 1);
+    for (var i = 0; i < q.length; i++) {
+      q[i].slot = i;
+      q[i].targetY = this.propSlotY(i);
+    }
+  };
+
 
   Battle.prototype.fire = function () {
     var st = this.stats();
@@ -396,6 +468,7 @@
     this.shake = Math.max(0, this.shake - dt * 26);
     this.hero.recoil = Math.max(0, this.hero.recoil - dt * 7);
     this.hero.fireFlash = Math.max(0, this.hero.fireFlash - dt * 9);
+    this.hero.flash = Math.max(0, this.hero.flash - dt * 3.2);
     this.waveBannerT = Math.max(0, this.waveBannerT - dt);
 
     if (this.pendingPerk) return;
@@ -496,17 +569,28 @@
 
   Battle.prototype.updateProps = function (dt) {
     this.propT -= dt;
-    if (this.propT <= 0 && this.props.length < this.Config.PROP.maxActive) {
+    if (this.propT <= 0) {
+      // 两侧同时补货：同侧才能排成纵深队列
+      this.spawnProp('left');
+      this.spawnProp('right');
       this.propSide = this.propSide === 'left' ? 'right' : 'left';
-      this.spawnProp(this.propSide);
       this.propT = Config.propInterval(this.wave) * this.rng.range(0.94, 1.06);
     }
     for (var i = this.props.length - 1; i >= 0; i--) {
       var p = this.props[i];
-      p.life -= dt;
       p.bob += dt;
+      // 补位：线性滑动到槽位，一步到位而不是无限逼近
+      var dy = p.targetY - p.y;
+      if (dy) {
+        var step = this.Config.PROP.slideSpeed * dt;
+        if (Math.abs(dy) <= step) p.y = p.targetY;
+        else p.y += dy > 0 ? step : -step;
+      }
+      // 只有队首计时；更远的是「未来道具」，不会自己消失
+      if (p.slot !== 0) continue;
+      p.life -= dt;
       if (p.life <= 0) {
-        this.props.splice(i, 1);
+        this.dequeueProp(p);
         this.pushEvent({ type: 'propExpire', side: p.side, x: p.x, y: p.y });
       }
     }
@@ -530,7 +614,9 @@
       m.y += speed * dt;
       if (m.y + m.r >= L.defenseY) {
         if (this.shielded()) {
+          // 护盾顶住：视觉上英雄后仰一下（只影响渲染，不改判定）
           m.y = Math.min(m.y, L.defenseY - m.r + 40);
+          this.hero.flash = 1;
         } else {
           this.defeat('breach', m);
           return;
@@ -578,6 +664,8 @@
     }
     for (i = 0; i < this.props.length; i++) {
       var p = this.props[i];
+      // 纵深队列：只有队首（最下、slot 0）可被击中，其余子弹穿透
+      if (p.slot !== 0) continue;
       if (!b.dead && !b.hit['p' + p.id] && Shapes.circleHit(b.x, b.y, b.r, p.x, p.y, p.r)) {
         candidates.push({ kind: 'p', obj: p, key: 'p' + p.id });
       }
@@ -723,7 +811,10 @@
     p.hp -= dmg;
     p.flash = 1;
     this.hits++;
-    this.pushEvent({ type: 'hit', x: p.x, y: p.y - 6, crit: false, dmg: dmg, kind: 'prop' });
+    this.pushEvent({
+      type: 'hit', x: p.x, y: p.y - 6, crit: false, dmg: dmg, kind: 'prop',
+      tier: p.hp > 0 ? this.propWearTier(p) : 2, slot: p.slot
+    });
     if (p.hp <= 0) {
       p.hp = 0;
       this.breakProp(p);
@@ -731,15 +822,15 @@
   };
 
   Battle.prototype.breakProp = function (p) {
-    var idx = this.props.indexOf(p);
-    if (idx >= 0) this.props.splice(idx, 1);
+    var tier = this.propWearTier(p);
+    this.dequeueProp(p);
     this.propsBroken++;
     this.shake = Math.max(this.shake, 5.2);
     var spec = this.applyBuff(p.buff);
     this.pushEvent({
       type: 'break', x: p.x, y: p.y, side: p.side, id: p.buff,
       glyph: p.glyph, name: spec ? spec.name : '', from: { x: p.x, y: p.y },
-      hitstop: 0.07
+      tier: tier, hitstop: 0.07
     });
   };
 

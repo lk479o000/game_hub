@@ -308,8 +308,8 @@ function connect(url) {
       stacks.bei + stacks.bao + stacks.po === 0, stacks);
   }
   // 关掉调试面板，再补一次道具击碎，拍干净的吸收特效
-  await evaluate('(function(){var a=__INK_LANES__.app;a.debug.open=false;var b=a.battle;' +
-    'var p=b.spawnProp("left","fen");p.y=470;p.hp=6;p.maxHp=6;p.life=20;' +
+  await evaluate('(function(){var a=__INK_LANES__.app;a.debug.open=false;var b=a.battle;b.clearProps();' +
+    'var p=b.spawnProp("left","fen");p.hp=6;p.maxHp=6;p.life=20;' +
     'b.hero.x=p.x;b.hero.targetX=p.x;return true;})()');
   var broke2 = await waitFor('__INK_LANES__.app.battle.propsBroken>=2', 4000, 'prop break 2');
   var motes = await waitFor('__INK_LANES__.app.effects.particles.some(function(p){return p.kind==="mote";})', 1500, 'motes');
@@ -317,12 +317,56 @@ function connect(url) {
   check('击碎时产生吸收粒子', motes);
   await shot('05-prop-break');
 
+  console.log('\n[道具纵深队列 + 破损层次]');
+  await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.clearProps();b.propT=1e9;' +
+    'var p1=b.spawnProp("left","fen");var p2=b.spawnProp("left","ji");var p3=b.spawnProp("left","han");' +
+    'p1.hp=p1.maxHp;p2.hp=Math.floor(p2.maxHp*0.5);p3.hp=Math.floor(p3.maxHp*0.2);' +
+    'b.hero.x=240;b.hero.targetX=240;a.toast="";a.toastT=0;return true;})()');
+  await sleep(500);
+  var q0 = await evaluate('(function(){var b=__INK_LANES__.app.battle;var s=b.snapshot();return {left:s.propQueue.left,right:s.propQueue.right,hittable:s.propQueue.hittable,front:b.frontProp("left")?b.frontProp("left").slot:null};})()');
+  check('同侧同时可见 3 个道具', q0.left.length === 3 && q0.left.map(function (p) { return p.slot; }).join(',') === '0,1,2', q0.left);
+  check('可击中道具恒为 1（每侧）', q0.hittable === 1 || q0.hittable === 2, q0.hittable);
+  check('队首为 slot 0', q0.front === 0, q0.front);
+  check('纵深递增（越远越上）', q0.left[0].y > q0.left[1].y && q0.left[1].y > q0.left[2].y, q0.left.map(function (p) { return p.y; }));
+  await shot('21-prop-queue');
+  // 全屏范围内采样：任意时刻每侧可击中数不超过 1
+  var queueViolation = await evaluate('(function(){var b=__INK_LANES__.app.battle;var bad=[];for(var i=0;i<30;i++){' +
+    'var t=0;var q1=b.propQueueOf("left").length,q2=b.propQueueOf("right").length;' +
+    'if(b.hittableProps("left").length>1||b.hittableProps("right").length>1)bad.push(i);' +
+    'if(q1&&b.hittableProps("left").length!==1)bad.push("L"+i);if(q2&&b.hittableProps("right").length!==1)bad.push("R"+i);}' +
+    'return bad;})()');
+  check('每侧可击中道具恒为 1', queueViolation.length === 0, queueViolation);
+  // 打掉队首 → 队列下移补位，滑动结束后位置收敛
+  var shift = await evaluate('(function(){var b=__INK_LANES__.app.battle;var f=b.frontProp("left");b.breakProp(f);' +
+    'var q=b.propQueueOf("left");return {len:q.length,slots:q.map(function(p){return p.slot;}),targets:q.map(function(p){return p.targetY;}),ys:q.map(function(p){return p.y;})};})()');
+  check('打掉队首后队列下移补位', shift.len === 2 && shift.slots.join(',') === '0,1', shift);
+  await sleep(600);
+  var settle = await evaluate('(function(){var b=__INK_LANES__.app.battle;var q=b.propQueueOf("left");' +
+    'return q.map(function(p){return {slot:p.slot,y:p.y,targetY:p.targetY,hp:p.hp,ratio:+(p.hp/p.maxHp).toFixed(2)};});})()');
+  check('补位动画结束后位置收敛', settle.every(function (p) { return Math.abs(p.y - p.targetY) < 0.01; }), settle);
+  var tiers = await evaluate('(function(){var b=__INK_LANES__.app.battle;return b.propQueueOf("left").map(function(p){return b.propWearTier(p);});})()');
+  check('破损分档随血量变化', tiers[0] === 1 && tiers[1] === 2, { tiers: tiers, hp: settle.map(function (p) { return p.ratio; }) });
+  // 分档对照图：道士皮红木宝箱（盖口开启最直观），100% / 50% / 20% 三档同屏
+  await evaluate('(function(){var a=__INK_LANES__.app;a.setSkinById("taoist");var b=a.battle;b.clearProps();b.propT=1e9;' +
+    'var c1=b.spawnProp("right","bei");var c2=b.spawnProp("right","bao");var c3=b.spawnProp("right","po");' +
+    'c1.hp=c1.maxHp;c2.hp=Math.floor(c2.maxHp*0.5);c3.hp=Math.floor(c3.maxHp*0.2);' +
+    'var d1=b.spawnProp("left","fen");var d2=b.spawnProp("left","ji");d2.hp=Math.floor(d2.maxHp*0.5);' +
+    'b.hero.x=240;b.hero.targetX=240;a.toast="";a.toastT=0;return true;})()');
+  await sleep(700);
+  await shot('22-prop-wear');
+  await evaluate('__INK_LANES__.app.setSkinById("ink")');
+  // 水墨：死亡笔画逐笔飞散
+  await evaluate('(function(){var a=__INK_LANES__.app;a.setSkinById("ink");var b=a.battle;' +
+    'var m=b.spawnMonster("bing",{x:240,y:430,hp:1});b.killMonster(m,true,"test");return true;})()');
+  var strokes = await waitFor('__INK_LANES__.app.effects.particles.some(function(p){return p.kind==="stroke";})', 1200, 'stroke burst');
+  check('水墨死亡笔画逐笔飞散', strokes);
+
   console.log('\n[皮肤切换数值不变 + 三皮肤同场景]');
   // 定格同一战斗场景（同一批怪/道具/子弹/增益），只切皮肤，逐字段比对数值
   await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(606062);var b=a.battle;' +
     'b.freeze=true;b.fireT=1e9;b.wave=6;b.waveT=0;b.time=62;b.updateScore();' +
-    'b.monsters.length=0;b.props.length=0;b.bullets.length=0;b.hero.x=240;b.hero.targetX=240;' +
-    'b.spawnProp("left","fen");b.spawnProp("right","bei");b.props[0].y=446;b.props[1].y=446;' +
+    'b.monsters.length=0;b.clearProps();b.bullets.length=0;b.hero.x=240;b.hero.targetX=240;' +
+    'b.spawnProp("left","fen");b.spawnProp("right","bei");b.props.forEach(function(p){p.y=446;p.targetY=446;});' +
     'b.spawnMonster("bing",{x:172,y:368,hp:9999});b.spawnMonster("yao",{x:240,y:302,hp:9999});b.spawnMonster("gui",{x:310,y:368,hp:9999});' +
     'b.spawnBoss();b.monsters[b.monsters.length-1].y=206;' +
     'b.bullets.push({id:9001,x:228,y:560,vy:0,r:6,dmg:5,crit:false,pierce:0,hit:{},phase:0});' +
@@ -389,9 +433,9 @@ function connect(url) {
 
   console.log('\n[三皮肤同尺寸定格]');
   await setViewport(480, 854, 1);
-  await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(424242);var b=a.battle;b.freeze=true;b.fireT=1e9;b.monsters.length=0;b.props.length=0;b.bullets.length=0;' +
+  await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(424242);var b=a.battle;b.freeze=true;b.fireT=1e9;b.propT=1e9;b.monsters.length=0;b.clearProps();b.bullets.length=0;' +
     'b.hero.x=240;b.hero.targetX=240;b.spawnProp("left","fen");b.spawnProp("right","bei");' +
-    'b.props[0].y=300;b.props[1].y=300;' +
+    'b.props.forEach(function(p){p.y=300;p.targetY=300;});' +
     'b.spawnMonster("bing",{x:150,y:430,hp:999});b.spawnMonster("yao",{x:240,y:370,hp:999});b.spawnMonster("gui",{x:330,y:430,hp:999});' +
     'b.spawnBoss();b.monsters[b.monsters.length-1].y=250;' +
     'b.bullets.push({id:9001,x:210,y:560,vy:0,r:6,dmg:5,crit:false,pierce:0,hit:{},phase:0});' +
@@ -406,7 +450,8 @@ function connect(url) {
     await sleep(260);
     var state = await evaluate('(function(){var b=__INK_LANES__.app.battle;return {monsters:b.monsters.map(function(m){return [m.x,m.y,m.type];}),props:b.props.map(function(p){return [p.x,p.y,p.side];}),hero:b.hero.x,units:InkLanes.Shapes.UNIT};})()');
     if (!rulerState) rulerState = state;
-    else check('定格场景与首次完全一致（' + skins[si] + '）', JSON.stringify(state) === JSON.stringify(rulerState));
+    else check('定格场景与首次完全一致（' + skins[si] + '）', JSON.stringify(state) === JSON.stringify(rulerState),
+      JSON.stringify(state) === JSON.stringify(rulerState) ? undefined : { first: rulerState, now: state });
     await evaluate('(function(){var a=__INK_LANES__.app;a.toast="";a.toastT=0;return true;})()');
     await shot('07-ruler-' + skins[si]);
   }
@@ -477,31 +522,56 @@ function connect(url) {
   var corner = await evaluate('(function(){var c=document.getElementById("game-canvas");var g=c.getContext("2d");var d=g.getImageData(2,2,1,1).data;return [d[0],d[1],d[2]];})()');
   check('四角没有清屏色黑边', !(corner[0] < 12 && corner[1] < 12 && corner[2] < 12), corner);
 
-  console.log('\n[动态图帧采集]');
+  console.log('\n[三套皮肤动态图]');
   await setViewport(390, 844, 1);
   await sleep(250);
-  await evaluate('(function(){var a=__INK_LANES__.app;a.startRun(20261216);var b=a.battle;for(var i=0;i<3;i++)b.applyBuff("fen");for(var j=0;j<5;j++)b.applyBuff("bao");b.applyBuff("po");b.spawnProp("left","fen");b.spawnProp("right","bao");return true;})()');
   var frameDir = path.join(SHOTS, '.frames');
   fs.mkdirSync(frameDir, { recursive: true });
-  fs.readdirSync(frameDir).forEach(function (f) { if (/\.png$/.test(f)) fs.unlinkSync(path.join(frameDir, f)); });
-  var startT = Date.now();
-  var frameNo = 0;
-  while (Date.now() - startT < 9000) {
-    if (frameNo === 14) await dragLogical(240, 650, 90, 650, 5);
-    if (frameNo === 34) await dragLogical(90, 650, 390, 650, 5);
-    if (frameNo === 52) await dragLogical(390, 650, 240, 650, 4);
-    var data = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
-    fs.writeFileSync(path.join(frameDir, 'f' + ('0000' + frameNo).slice(-4) + '.png'), Buffer.from(data.data, 'base64'));
-    frameNo++;
-    await sleep(45);
+  var skinIds = ['ink', 'taoist', 'shadow'];
+  var clipSizes = {};
+  for (var gi = 0; gi < skinIds.length; gi++) {
+    var sid = skinIds[gi];
+    await evaluate('(function(){var a=__INK_LANES__.app;a.setSkinById("' + sid + '");a.startRun(' + (20261216 + gi) + ');var b=a.battle;' +
+      'for(var i=0;i<3;i++)b.applyBuff("fen");for(var j=0;j<4;j++)b.applyBuff("bao");b.applyBuff("po");' +
+      'b.clearProps();b.spawnProp("left","fen");b.spawnProp("left","ji");b.spawnProp("left","han");' +
+      'b.spawnProp("right","bei");b.spawnProp("right","bao");b.spawnProp("right","po");' +
+      'b.props[0].hp=2;b.props[1].hp=Math.ceil(b.props[1].maxHp*0.5);b.props[3].hp=Math.ceil(b.props[3].maxHp*0.25);' +
+      'a.toast="";a.toastT=0;return true;})()');
+    fs.readdirSync(frameDir).forEach(function (f) { if (/\.png$/.test(f)) fs.unlinkSync(path.join(frameDir, f)); });
+    var startT = Date.now();
+    var frameNo = 0;
+    while (Date.now() - startT < 7000) {
+      if (frameNo === 12) await dragLogical(240, 650, 90, 650, 5);
+      if (frameNo === 30) await dragLogical(90, 650, 390, 650, 5);
+      if (frameNo === 48) await dragLogical(390, 650, 240, 650, 4);
+      var data = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+      fs.writeFileSync(path.join(frameDir, 'f' + ('0000' + frameNo).slice(-4) + '.png'), Buffer.from(data.data, 'base64'));
+      frameNo++;
+      await sleep(45);
+    }
+    check('采集到足够帧（' + sid + '）', frameNo >= 24, frameNo);
+    try {
+      childProcess.execFileSync('ffmpeg', [
+        '-y', '-framerate', '14', '-i', path.join(frameDir, 'f%04d.png'),
+        '-vf', 'scale=390:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=160[p];[s1][p]paletteuse=dither=bayer',
+        '-loop', '0', path.join(SHOTS, 'skin-' + sid + '.gif')
+      ], { stdio: 'ignore' });
+      clipSizes[sid] = Math.round(fs.statSync(path.join(SHOTS, 'skin-' + sid + '.gif')).size / 1024);
+      check('生成动态图 skin-' + sid + '.gif', clipSizes[sid] > 60, clipSizes[sid] + ' KB');
+    } catch (error) {
+      check('生成动态图 skin-' + sid + '.gif', false, String(error.message).slice(0, 120));
+    }
   }
-  check('采集到足够帧', frameNo >= 30, frameNo);
+  try {
+    fs.copyFileSync(path.join(SHOTS, 'skin-ink.gif'), path.join(SHOTS, 'battle-clip.gif'));
+  } catch (e) { /* ignore */ }
+  fs.rmSync(frameDir, { recursive: true, force: true });
 
   console.log('\n[汇总]');
   check('整个流程无 JS 异常', pageErrors.length === 0, pageErrors.slice(0, 5));
   var canon = ['01-title', '02-battle-ink', '03-battle-taoist', '04-battle-shadow',
     '05-prop-break', '06-crit', '10-debug-panel', '11-result', '12-ad-mock', '13-phone-360x640',
-    '15-levels', '16-meta', '17-perk', '18-ad-double', '19-victory'];
+    '15-levels', '16-meta', '17-perk', '18-ad-double', '19-victory', '21-prop-queue', '22-prop-wear'];
   canon.forEach(function (name) {
     var file = shots[name];
     check('截图存在且非空：' + name, !!file && fs.existsSync(file) && fs.statSync(file).size > 8000,
@@ -523,19 +593,7 @@ function connect(url) {
     check('生成三皮肤同尺寸拼图', false, String(error.message).slice(0, 120));
   }
 
-  // GIF
-  try {
-    childProcess.execFileSync('ffmpeg', [
-      '-y', '-framerate', '14', '-i', path.join(frameDir, 'f%04d.png'),
-      '-vf', 'scale=390:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=160[p];[s1][p]paletteuse=dither=bayer',
-      '-loop', '0', path.join(SHOTS, 'battle-clip.gif')
-    ], { stdio: 'ignore' });
-    var gifSize = fs.statSync(path.join(SHOTS, 'battle-clip.gif')).size;
-    check('生成动态图 battle-clip.gif', gifSize > 100000, Math.round(gifSize / 1024) + ' KB');
-    fs.rmSync(frameDir, { recursive: true, force: true });
-  } catch (error) {
-    check('生成动态图', false, String(error.message).slice(0, 120));
-  }
+  check('三套皮肤动态图齐全', !!clipSizes.ink && !!clipSizes.taoist && !!clipSizes.shadow, clipSizes);
 
   console.log('\n通过 ' + passed + ' / ' + (passed + failed));
   try { ws.close(); } catch (e) { /* ignore */ }

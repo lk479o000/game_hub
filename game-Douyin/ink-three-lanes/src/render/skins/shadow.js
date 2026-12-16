@@ -113,10 +113,18 @@
   }
 
   function vignette(ctx, view) {
-    var g = ctx.createRadialGradient(240, 430, 170, 240, 430, 540);
+    var g = ctx.createRadialGradient(240, 430, 150, 240, 430, 545);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(38,18,8,0.55)');
+    g.addColorStop(0.62, 'rgba(38,18,8,0.22)');
+    g.addColorStop(1, 'rgba(28,12,4,0.78)');
     ctx.fillStyle = g;
+    ctx.fillRect(view.x0, view.y0, view.w, view.h);
+    // 暖黄顶光：油灯从戏台左上方打下来
+    var light = ctx.createRadialGradient(212, 150, 20, 212, 210, 430);
+    light.addColorStop(0, 'rgba(255,222,146,0.30)');
+    light.addColorStop(0.55, 'rgba(255,204,112,0.10)');
+    light.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = light;
     ctx.fillRect(view.x0, view.y0, view.w, view.h);
   }
 
@@ -124,7 +132,7 @@
     curtainTexture(ctx, view);
     stageFrame(ctx);
     lanterns(ctx, t);
-    // 淡剪纸纹样
+    // 淡剪纸纹样 + 幕布镂空花边
     ctx.save();
     ctx.globalAlpha = 0.07;
     ctx.strokeStyle = C.frame;
@@ -134,6 +142,25 @@
       ctx.arc(240, 460, 60 + i * 46, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+    // 戏台两侧的镂空雕花（暖黄透光）
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = C.paper;
+    [34, 446].forEach(function (x) {
+      for (var y = 180; y < 760; y += 96) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - 18);
+        ctx.lineTo(x + 12, y);
+        ctx.lineTo(x, y + 18);
+        ctx.lineTo(x - 12, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y + 34, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
     ctx.restore();
     vignette(ctx, view);
   }
@@ -145,57 +172,99 @@
     ctx.fill();
   }
 
+  /** 镂空小花（皮影雕花：透出幕布暖光） */
+  function cutFlower(ctx, x, y, r) {
+    ctx.save();
+    ctx.fillStyle = C.light;
+    for (var i = 0; i < 4; i++) {
+      var a = (i / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, r * 0.42, r * 0.3, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function hero(ctx, box, h, t) {
     var speed = Draw.clamp(Math.abs(h.vx || 0) / 520, 0, 1);
-    var swing = Math.sin(t * 11) * speed;
+    var swing = Math.sin(t * (8 + speed * 6)) * (0.25 + speed * 0.7);
     var recoil = (h.recoil || 0) * 2;
+    var lean = (h.flash || 0) * 0.05;
     Draw.withBox(ctx, box, function () {
       Draw.halo(ctx, box, '#b06a2a', 0.16, true);
       ctx.save();
       ctx.translate(box.x, box.y + recoil);
-      ctx.globalAlpha = 0.94;
-      ctx.fillStyle = C.brown;
-      // 腿（杆 + 关节）
+      ctx.rotate(lean);
+      ctx.globalAlpha = 0.95;
+      // 提线：从戏台顶垂到双手与头，走动时轻微摆
+      ctx.strokeStyle = 'rgba(58,36,22,0.4)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-2, -25);
+      ctx.lineTo(-1 - swing * 1.2, -3);
+      ctx.moveTo(-12, -25);
+      ctx.lineTo(-15, 4 + swing * 2.4);
+      ctx.moveTo(12, -25);
+      ctx.lineTo(15, 4 - swing * 2.4);
+      ctx.stroke();
+      // 腿：杆 + 关节
       ctx.strokeStyle = C.brown;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-4, 12);
-      ctx.lineTo(-7 + swing * 4, 20);
-      ctx.moveTo(4, 12);
-      ctx.lineTo(7 - swing * 4, 20);
+      ctx.moveTo(-4, 11);
+      ctx.lineTo(-7 + swing * 4, 19);
+      ctx.moveTo(4, 11);
+      ctx.lineTo(7 - swing * 4, 19);
       ctx.stroke();
-      joint(ctx, -4, 12, 2);
-      joint(ctx, 4, 12, 2);
-      // 躯干（剪纸袍甲）
+      ctx.fillStyle = C.gold;
+      joint(ctx, -4, 11, 1.8);
+      joint(ctx, 4, 11, 1.8);
+      // 躯干：剪纸袍甲 + 双层描边
+      ctx.fillStyle = C.brown;
       ctx.beginPath();
       ctx.moveTo(-10, -6);
       ctx.lineTo(10, -6);
-      ctx.lineTo(13, 13);
-      ctx.lineTo(-13, 13);
+      ctx.lineTo(13, 12);
+      ctx.lineTo(-13, 12);
       ctx.closePath();
       ctx.fill();
-      // 镂空花纹
+      ctx.strokeStyle = 'rgba(246,221,160,0.5)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      // 镂空雕花：胸前团花 + 下摆花边 + 两肩云纹
+      cutFlower(ctx, 0, 0, 4.6);
       ctx.fillStyle = C.light;
+      for (var i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.arc(i * 7, 8.4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = C.light;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(0, -2);
-      ctx.lineTo(4, 2);
-      ctx.lineTo(0, 6);
-      ctx.lineTo(-4, 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillRect(-9, 8, 18, 1.4);
-      // 手臂
+      ctx.moveTo(-9, 3.4);
+      ctx.quadraticCurveTo(-5, 5.4, -2.4, 3.4);
+      ctx.moveTo(9, 3.4);
+      ctx.quadraticCurveTo(5, 5.4, 2.4, 3.4);
+      ctx.stroke();
+      // 手臂（两段 + 关节 + 提线手）
       ctx.strokeStyle = C.brown;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(-10, -3);
-      ctx.lineTo(-15, 4 + swing * 2);
+      ctx.lineTo(-15, 4 + swing * 2.4);
       ctx.moveTo(10, -3);
-      ctx.lineTo(15, 4 - swing * 2);
+      ctx.lineTo(15, 4 - swing * 2.4);
       ctx.stroke();
-      joint(ctx, -10, -3, 1.8);
-      joint(ctx, 10, -3, 1.8);
+      ctx.fillStyle = C.gold;
+      joint(ctx, -10, -3, 1.6);
+      joint(ctx, 10, -3, 1.6);
+      joint(ctx, -15, 4 + swing * 2.4, 1.3);
+      joint(ctx, 15, 4 - swing * 2.4, 1.3);
       // 头 + 盔
       ctx.fillStyle = C.brown;
       ctx.beginPath();
@@ -212,19 +281,25 @@
       ctx.arc(-2.6, -14, 1.3, 0, Math.PI * 2);
       ctx.arc(2.6, -14, 1.3, 0, Math.PI * 2);
       ctx.fill();
-      // 长枪
+      // 盔上镂空纹
+      ctx.strokeStyle = C.light;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, -20, 2.6, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      // 长枪（提线杆）
       ctx.strokeStyle = C.brown;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(-16, 20);
-      ctx.lineTo(13, -21);
+      ctx.moveTo(-15.6, 19);
+      ctx.lineTo(12.8, -20);
       ctx.stroke();
       ctx.fillStyle = C.gold;
       ctx.beginPath();
-      ctx.moveTo(15, -23);
-      ctx.lineTo(11, -24);
-      ctx.lineTo(17.5, -20.5);
-      ctx.lineTo(13.5, -18);
+      ctx.moveTo(14.6, -21.6);
+      ctx.lineTo(10.8, -22.8);
+      ctx.lineTo(16.2, -19.2);
+      ctx.lineTo(13.2, -16.8);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -285,13 +360,20 @@
     ctx.lineTo(3, -20);
     ctx.closePath();
     ctx.fill();
-    // 镂空眼
+    // 镂空眼 + 胸口团花（皮影雕花）
     ctx.fillStyle = C.light;
     ctx.beginPath();
     ctx.arc(-3, -13, 1.6, 0, Math.PI * 2);
     ctx.arc(3, -13, 1.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(-6, 4, 12, 1.4);
+    cutFlower(ctx, 0, 5, 3.6);
+    ctx.fillStyle = C.light;
+    ctx.fillRect(-7, 9, 14, 1.2);
+    ctx.fillStyle = C.gold;
+    joint(ctx, -6, -4, 1.4);
+    joint(ctx, 6, -4, 1.4);
+    joint(ctx, -5, 12, 1.2);
+    joint(ctx, 5, 12, 1.2);
     ctx.restore();
   }
 
@@ -391,12 +473,14 @@
 
   function prop(ctx, box, p, t) {
     var bob = Math.sin(t * 2.1 + p.phase) * 2.2;
+    var wear = p.maxHp ? Draw.clamp(1 - p.hp / p.maxHp, 0, 1) : 0;
+    var tier = wear >= 0.67 ? 2 : (wear >= 0.34 ? 1 : 0);
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, p.side === 'left' ? C.red : C.gold, 0.14);
+      Draw.halo(ctx, box, p.side === 'left' ? C.red : C.gold, 0.14 + wear * 0.05);
       ctx.save();
       ctx.translate(box.x, box.y + bob);
       if (p.side === 'left') {
-        // 雕花戏台灯笼
+        // 雕花戏台灯笼：破损越多，纸面破洞越大
         ctx.strokeStyle = C.frame;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -416,24 +500,43 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.glyph, 0, 0);
-        // 雕花镂空
+        // 镂空雕花
         ctx.fillStyle = 'rgba(247,221,160,0.75)';
         ctx.beginPath();
         ctx.arc(0, -14, 1.6, 0, Math.PI * 2);
         ctx.arc(-9, 12, 1.4, 0, Math.PI * 2);
         ctx.arc(9, 12, 1.4, 0, Math.PI * 2);
         ctx.fill();
-        // 流苏
+        if (tier >= 1) {
+          ctx.fillStyle = 'rgba(52,28,14,0.75)';
+          ctx.beginPath();
+          ctx.arc(-8, -6, 2 + wear * 3.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(52,28,14,0.5)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(15, -10);
+          ctx.lineTo(8, -4);
+          ctx.lineTo(12, 4);
+          if (tier >= 2) {
+            ctx.moveTo(-15, 2);
+            ctx.lineTo(-8, 6);
+            ctx.lineTo(-10, 14);
+          }
+          ctx.stroke();
+        }
+        // 流苏：越破越短
         ctx.strokeStyle = C.gold;
         ctx.lineWidth = 1.4;
+        var fringe = 25 - wear * 7;
         for (var i = -2; i <= 2; i++) {
           ctx.beginPath();
           ctx.moveTo(i * 2, 16);
-          ctx.lineTo(i * 2, 25);
+          ctx.lineTo(i * 2, fringe);
           ctx.stroke();
         }
       } else {
-        // 锦囊
+        // 锦囊：破损时缝线崩开、露出铜钱金光
         ctx.fillStyle = '#7d2b2b';
         ctx.beginPath();
         ctx.moveTo(-13, -14);
@@ -462,6 +565,33 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.glyph, 0, 13);
+        if (tier >= 1) {
+          ctx.save();
+          ctx.globalAlpha = 0.55 + wear * 0.4;
+          ctx.fillStyle = '#ffe3a0';
+          ctx.beginPath();
+          ctx.arc(7, 6, 2.2, 0, Math.PI * 2);
+          ctx.arc(10, 12, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.strokeStyle = 'rgba(246,221,160,0.8)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(-10, 2);
+          ctx.quadraticCurveTo(0, 8, 10, 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (tier >= 2) {
+          ctx.fillStyle = 'rgba(52,28,14,0.8)';
+          ctx.beginPath();
+          ctx.moveTo(-11, 10);
+          ctx.lineTo(-6, 14);
+          ctx.lineTo(-11, 18);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.strokeStyle = C.gold;
         ctx.lineWidth = 1.4;
         ctx.beginPath();

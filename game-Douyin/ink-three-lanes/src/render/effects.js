@@ -108,6 +108,29 @@
     this.texts.push(t);
   };
 
+  /** 死亡笔画逐笔飞散：把字拆成有粗细的笔画抛出去（水墨皮肤专用） */
+  Effects.prototype.strokeBurst = function (x, y, color, count, power) {
+    for (var i = 0; i < count; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = (0.5 + Math.random() * 1.3) * (power || 120);
+      this.push({
+        kind: 'stroke',
+        x: x + (Math.random() - 0.5) * 12,
+        y: y + (Math.random() - 0.5) * 12,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 60,
+        g: 420,
+        life: 0.5 + Math.random() * 0.4,
+        maxLife: 0.9,
+        size: 3 + Math.random() * 4,
+        len: 5 + Math.random() * 6,
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 16,
+        color: color
+      });
+    }
+  };
+
   Effects.prototype.handleEvent = function (ev, battle) {
     var st = this.style();
     if (!ev) return;
@@ -119,10 +142,12 @@
       }
     } else if (ev.type === 'kill') {
       this.burst(ev.x, ev.y, ev.boss ? st.crit : st.kill, ev.boss ? 30 : 11, ev.boss ? 220 : 110);
+      if (st.strokes) this.strokeBurst(ev.x, ev.y, ev.boss ? st.crit : st.kill, ev.boss ? 14 : 8, ev.boss ? 200 : 130);
       this.ring(ev.x, ev.y, ev.boss ? st.crit : st.break, ev.boss ? 90 : 30, ev.boss ? 0.8 : 0.35);
       if (ev.boss) this.text(ev.x, ev.y - 40, '魔将破', '#ffd66e', 24, 1.25);
     } else if (ev.type === 'break') {
       this.burst(ev.x, ev.y, st.break, 18, 150);
+      if (st.strokes) this.strokeBurst(ev.x, ev.y, st.break, 6, 130);
       this.ring(ev.x, ev.y, st.crit, 42, 0.5);
       var hero = battle.hero;
       for (var i = 0; i < 7; i++) {
@@ -266,6 +291,18 @@
         ctx.lineTo(-p.size * 0.4, p.size * 0.8);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'stroke') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size;
+        ctx.beginPath();
+        ctx.moveTo(-p.len / 2, 0);
+        ctx.quadraticCurveTo(0, -p.size * 0.6, p.len / 2, 0);
+        ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'mote') {
         ctx.beginPath();

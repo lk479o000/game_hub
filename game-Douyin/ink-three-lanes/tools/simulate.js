@@ -48,10 +48,7 @@ var bots = {
     var m = nearestMonster(b);
     var safe = !m || (Layout.defenseY - (m.y + m.r)) > 180;
     if (b.props.length && safe) {
-      var target = b.props[0];
-      for (var i = 1; i < b.props.length; i++) {
-        if (b.props[i].life > target.life) target = b.props[i];
-      }
+      var target = b.hittableProps()[0];
       b.setHeroTarget(target.x);
     } else {
       b.setHeroTarget(Layout.centerX);

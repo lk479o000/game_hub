@@ -42,12 +42,24 @@
     ctx.restore();
   }
 
+  /**
+   * 道具纵深队列：slot 0 最下、最大最实、唯一可击中；
+   * 越往后越小、越透明、越虚（加轻微模糊），打掉队首后整列下移补位。
+   * 血量越低，painter 会按 p.hp/p.maxHp 画裂纹、开箱与掉落感。
+   */
   function drawProp(ctx, skin, p, t) {
-    var box = Shapes.boxAt('prop', p.x, p.y + Math.sin(t * 2.2 + p.phase) * 2);
+    var depth = Math.min(p.slot || 0, 3);
+    var scale = 1 - depth * 0.16;
+    var alpha = 1 - depth * 0.27;
+    var bob = Math.sin(t * 2.2 + p.phase) * (depth === 0 ? 2 : 1);
+    var box = { x: 0, y: 0, w: Shapes.UNIT.prop.w, h: Shapes.UNIT.prop.h, key: 'prop' };
     ctx.save();
-    if (p.life < 2.2) ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 8));
+    ctx.translate(p.x, p.y + bob);
+    ctx.scale(scale, scale);
+    if (depth >= 2 && 'filter' in ctx) ctx.filter = 'blur(1.1px)';
+    ctx.globalAlpha = alpha;
+    if (depth === 0 && p.life < 2.2) ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.abs(Math.sin(t * 8)));
     if (!Assets.draw(ctx, skin.id, 'prop_' + p.buff, box)) skin.prop(ctx, box, p, t);
-    ctx.restore();
     if (Assets.enabled && p.flash > 0) {
       Draw.whiteFlashShape(ctx, box, p.flash, function () {
         ctx.beginPath();
@@ -55,8 +67,36 @@
         ctx.fill();
       });
     }
+    ctx.restore();
+    if (depth !== 0) {
+      // 未来道具：一条淡淡的虚线连向队首，读作队列而不是散落
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = skin.palette.accent;
+      ctx.setLineDash([3, 5]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y + 4);
+      ctx.lineTo(p.x, p.y + 30);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     var pct = p.hp / p.maxHp;
     Draw.hpBar(ctx, p.x - 23, p.y - 37, 46, 5, pct, pct > 0.4 ? '#d9a441' : '#c3452f', 'rgba(20,16,12,0.55)');
+    // 破损档位标记：越接近打碎，血条上方多一颗亮点
+    var tier = pct <= 0.33 ? 2 : (pct <= 0.66 ? 1 : 0);
+    if (tier > 0) {
+      ctx.save();
+      ctx.fillStyle = tier > 1 ? '#ffd66e' : '#e0b45a';
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 7 + p.phase);
+      for (var i = 0; i <= tier; i++) {
+        ctx.beginPath();
+        ctx.arc(p.x - 5 + i * 5, p.y - 43, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawMonster(ctx, skin, m, t) {
@@ -145,7 +185,8 @@
     drawLanes(ctx, skin, view);
 
     var i;
-    for (i = 0; i < battle.props.length; i++) drawProp(ctx, skin, battle.props[i], t);
+    var props = battle.props.slice().sort(function (a, b) { return (b.slot || 0) - (a.slot || 0); });
+    for (i = 0; i < props.length; i++) drawProp(ctx, skin, props[i], t);
 
     var monsters = battle.monsters.slice().sort(function (a, b) { return a.y - b.y; });
     for (i = 0; i < monsters.length; i++) drawMonster(ctx, skin, monsters[i], t);

@@ -80,17 +80,27 @@
     }
   ];
 
+  /**
+   * 道具队列：同侧按纵深排 3 个可见位（0 = 最下 = 唯一可击中），
+   * 更远的只是「未来道具」，打掉队首后整列下移补位。
+   */
   var PROP = {
-    firstDelay: 2.4,
-    spawnEvery: 5.5,
-    spawnEveryMin: 4.2,
-    spawnDecayPerWave: 0.16,
-    life: 3.6,
+    firstDelay: 1.6,
+    spawnEvery: 4.2,
+    spawnEveryMin: 3.4,
+    spawnDecayPerWave: 0.06,
+    life: 7.0,
     hpBase: 5,
     hpPerWave: 1.5,
     hpMax: 30,
-    maxActive: 1,
-    hitDamage: 1
+    hitDamage: 1,
+    queueDepth: 3,
+    queueMax: 5,
+    slotGap: 62,
+    frontY: 540,
+    slideSpeed: 640,
+    // 破损分档：hp/maxHp 跌破 0.66 → 一档，跌破 0.33 → 二档
+    wearTiers: [0.66, 0.33]
   };
 
   /**

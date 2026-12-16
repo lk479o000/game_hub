@@ -134,12 +134,12 @@
     }
     for (i = 0; i < battle.props.length; i++) {
       var p = battle.props[i];
-      box(p.x, p.y, U.prop.w, U.prop.h, 'rgba(255,200,60,0.85)');
-      circle(p.x, p.y, U.prop.hit, 'rgba(0,255,220,0.95)');
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      box(p.x, p.y, U.prop.w, U.prop.h, p.slot === 0 ? 'rgba(255,200,60,0.85)' : 'rgba(255,200,60,0.28)');
+      if (p.slot === 0) circle(p.x, p.y, U.prop.hit, 'rgba(0,255,220,0.95)');
+      ctx.fillStyle = p.slot === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.4)';
       ctx.font = '500 9px ' + Draw.FONT;
       ctx.textAlign = 'center';
-      ctx.fillText(U.prop.w + '×' + U.prop.h, p.x, p.y - U.prop.h / 2 - 4);
+      ctx.fillText(p.slot === 0 ? U.prop.w + '×' + U.prop.h : '未来道具', p.x, p.y - U.prop.h / 2 - 4);
     }
     var hx = battle.hero.x;
     box(hx, Shapes.LAYOUT.heroY, U.hero.w, U.hero.h, 'rgba(255,255,255,0.9)');
