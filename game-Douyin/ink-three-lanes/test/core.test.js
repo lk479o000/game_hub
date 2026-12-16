@@ -324,6 +324,122 @@ test('水墨皮肤：开启死亡笔画飞散，三套皮肤都有损伤档位�
   });
 });
 
+/* --------------------- 水墨：笔画级骨骼 --------------------- */
+group('水墨笔画级骨骼');
+
+var GLYPH_CHARS = ['侠', '兵', '妖', '鬼', '煞', '魃', '魔'];
+
+test('7 个字每根笔画都绑到具体肢体节点，且不全是腰', function () {
+  var ink = Skins.list.filter(function (s) { return s.id === 'ink'; })[0];
+  GLYPH_CHARS.forEach(function (ch) {
+    var strokes = ink.glyphStrokes(ch);
+    assert(strokes.length >= 7, ch + ' 笔画数 ' + strokes.length);
+    var binds = {};
+    strokes.forEach(function (s, i) {
+      assert(ink.BINDS.indexOf(s.b) >= 0, ch + ' 第 ' + (i + 1) + ' 笔绑定非法：' + s.b);
+      binds[s.b] = (binds[s.b] || 0) + 1;
+    });
+    var names = Object.keys(binds);
+    assert(names.length >= 4, ch + ' 绑定节点种类只有 ' + names.length);
+    var limb = names.filter(function (b) { return b !== 'chest' && b !== 'neck' && b !== 'head'; });
+    assert(limb.length >= 2, ch + ' 没有绑到肢体，只有 ' + names.join('/'));
+    console.log('  ' + ch + ' · ' + strokes.length + ' 笔 → ' + names.map(function (b) {
+      return b + '×' + binds[b];
+    }).join(' '));
+  });
+});
+
+test('笔画随肢体运动：出手抬臂只有臂绑笔画让位，迈步只抬腿绑笔画', function () {
+  var ink = Skins.list.filter(function (s) { return s.id === 'ink'; })[0];
+  var box = Shapes.boxAt('hero', 240, 400);
+  function shift(a, b) {
+    var out = {};
+    a.forEach(function (s) {
+      var q = b.filter(function (x) { return x.id === s.id; })[0];
+      var d = 0;
+      for (var i = 0; i < s.points.length; i++) {
+        var dx = q.points[i][0] - s.points[i][0];
+        var dy = q.points[i][1] - s.points[i][1];
+        d = Math.max(d, Math.sqrt(dx * dx + dy * dy));
+      }
+      out[s.bind] = Math.max(out[s.bind] || 0, d);
+    });
+    return out;
+  }
+  var idle = ink.layoutGlyph('侠', { walk: 0, speed: 0, t: 0 }, box);
+  var fire = ink.layoutGlyph('侠', { walk: 0, speed: 0, recoil: 1, t: 0 }, box);
+  var walk = ink.layoutGlyph('侠', { walk: Math.PI / 2, speed: 0.6, t: 0 }, box);
+  var fireShift = shift(idle, fire);
+  var walkShift = shift(idle, walk);
+  assert(fireShift.shoulderL > fireShift.hipL * 2.5, '出手应以肩为主：' + JSON.stringify(fireShift));
+  assert(fireShift.shoulderL > 4, '肩绑笔画出手位移 ' + fireShift.shoulderL.toFixed(2));
+  assert(walkShift.hipL > walkShift.chest * 2, '迈步应以胯为主：' + JSON.stringify(walkShift));
+  assert(walkShift.hipL > 1.2, '胯绑笔画迈步位移 ' + walkShift.hipL.toFixed(2));
+  console.log('  出手位移 肩 ' + fireShift.shoulderL.toFixed(1) + 'px / 胯 ' + fireShift.hipL.toFixed(1) +
+    'px · 迈步位移 胯 ' + walkShift.hipL.toFixed(1) + 'px / 胸 ' + walkShift.chest.toFixed(1) + 'px');
+});
+
+test('死亡逐笔飞散：方向按绑定部位分组（左臂左上 / 右臂右上 / 腿向下）', function () {
+  var ink = Skins.list.filter(function (s) { return s.id === 'ink'; })[0];
+  GLYPH_CHARS.forEach(function (ch) {
+    var strokes = ink.glyphStrokes(ch);
+    var vecs = ink.deathVectors(ch);
+    equal(vecs.length, strokes.length, ch + ' 飞散方向数');
+    var groups = {};
+    vecs.forEach(function (v, i) {
+      var b = strokes[i].b;
+      if (b.indexOf('L') >= 0 && b !== 'chest') assert(v[0] < 0, ch + ' 左侧绑定 ' + b + ' 应向左飞');
+      if (b.indexOf('R') >= 0) assert(v[0] > 0, ch + ' 右侧绑定 ' + b + ' 应向右飞');
+      if (b.indexOf('hip') === 0 || b.indexOf('knee') === 0 || b.indexOf('foot') === 0) {
+        assert(v[1] > 0, ch + ' 腿绑 ' + b + ' 应向下飞');
+      }
+      if (b === 'neck' || b === 'head' || b === 'chest') assert(v[1] < 0, ch + ' 躯干 ' + b + ' 应向上飞');
+      groups[v.join(',')] = true;
+    });
+    assert(Object.keys(groups).length >= 3, ch + ' 只有 ' + Object.keys(groups).length + ' 个方向');
+  });
+});
+
+/* --------------------- 道具纵深队列（4 层） --------------------- */
+group('道具纵深队列 4 层');
+
+test('同侧 4 层队列：只有队首可击中，到第 5 个停止补货', function () {
+  var b = fresh(905);
+  b.clearProps();
+  b.propT = 9999;
+  var ids = ['fen', 'ji', 'han', 'fen'];
+  var made = [];
+  for (var i = 0; i < 4; i++) made.push(b.spawnProp('left', ids[i]));
+  equal(b.propQueueOf('left').length, 4, '同侧 4 层');
+  [0, 1, 2, 3].forEach(function (k) {
+    equal(made[k].slot, k, '槽位 ' + k);
+    equal(made[k].targetY, b.propSlotY(k));
+  });
+  assert(made[0].y > made[1].y && made[1].y > made[2].y && made[2].y > made[3].y, '纵深递增');
+  equal(b.hittableProps('left').length, 1, '4 层时可击中仍为 1');
+  equal(b.frontProp('left'), made[0], '队首');
+  equal(b.spawnProp('left', 'fen'), null, '第 5 个不再生成');
+  equal(Config.PROP.queueDepth, 4, 'queueDepth');
+  console.log('  证据：同侧 4 层 y=' + made.map(function (p) { return p.y; }).join('/') +
+    '，可击中 ' + b.hittableProps('left').length);
+});
+
+test('4 层队列打掉队首后整列下移，补位收敛到槽位', function () {
+  var b = fresh(906);
+  b.clearProps();
+  b.propT = 9999;
+  var made = ['fen', 'ji', 'han', 'fen'].map(function (id) { return b.spawnProp('left', id); });
+  made[0].hp = 1;
+  b.damageProp(made[0], { dmg: 1, crit: true });
+  equal(b.propQueueOf('left').length, 3, '剩 3 层');
+  equal(b.propQueueOf('left')[0], made[1], '第二位补到队首');
+  advance(b, 0.6);
+  b.propQueueOf('left').forEach(function (p, i) {
+    close(p.y, b.propSlotY(i), 0.01, '第 ' + i + ' 层补位收敛');
+  });
+  equal(b.hittableProps('left').length, 1, '补位后可击中仍为 1');
+});
+
 /* ------------------------------ 增益 ------------------------------ */
 group('六种增益');
 

@@ -1,79 +1,79 @@
 {
-  "frames": 1964,
-  "avgMs": 17.04,
+  "frames": 1885,
+  "avgMs": 17.22,
   "p95Ms": 16.8,
   "maxMs": 83.3,
-  "longFrames": 38,
+  "longFrames": 35,
   "samples": [
     {
       "t": 1.1,
-      "avg": 20.79,
-      "p95": 16.8,
+      "avg": 21.3,
+      "p95": 33.3,
       "max": 200,
       "count": 0,
       "particles": 0,
       "texts": 0,
-      "heapMB": 1.6
+      "heapMB": 2
     },
     {
       "t": 2.1,
-      "avg": 21.18,
-      "p95": 33.3,
-      "max": 200.1,
+      "avg": 21.89,
+      "p95": 50,
+      "max": 216.6,
       "count": 0,
       "particles": 0,
       "texts": 0,
       "heapMB": 1.7
     },
     {
-      "t": 3.1,
-      "avg": 20.1,
+      "t": 3.2,
+      "avg": 20.54,
       "p95": 16.8,
-      "max": 200.1,
+      "max": 216.6,
       "count": 0,
       "particles": 0,
       "texts": 0,
-      "heapMB": 1.7
+      "heapMB": 1.8
     },
     {
-      "t": 4.1,
-      "avg": 20,
+      "t": 4.2,
+      "avg": 20.09,
       "p95": 16.8,
-      "max": 200.1,
+      "max": 216.6,
       "count": 0,
       "particles": 0,
       "texts": 0,
-      "heapMB": 2.4
+      "heapMB": 1.9
     },
     {
       "t": 5.2,
-      "avg": 18.05,
+      "avg": 17.87,
       "p95": 16.8,
-      "max": 116.6,
+      "max": 100.1,
       "count": 2,
       "particles": 0,
       "texts": 0,
-      "heapMB": 2.3
+      "heapMB": 2.1
     },
     {
       "t": 6.2,
-      "avg": 17.59,
+      "avg": 17.41,
       "p95": 16.8,
-      "max": 116.6,
-      "count": 4,
+      "max": 100,
+      "count": 3,
       "particles": 10,
       "texts": 0,
-      "heapMB": 2.4
+      "heapMB": 2.1
     },
     {
       "t": 7.2,
-      "avg": 17.04,
+      "avg": 16.94,
       "p95": 16.8,
-      "max": 83.3,
+      "max": 66.7,
       "count": 5,
-      "particles": 6,
+      "particles": 7,
       "texts": 0,
-      "heapMB": 2.3
+      "heapMB": 2.4
     },
     {
       "t": 8.2,
@@ -81,184 +81,154 @@
       "p95": 16.8,
       "max": 16.8,
       "count": 5,
-      "particles": 11,
+      "particles": 12,
       "texts": 0,
-      "heapMB": 2.1
+      "heapMB": 2.2
     },
     {
       "t": 9.2,
       "avg": 16.67,
-      "p95": 16.7,
+      "p95": 16.8,
       "max": 16.8,
-      "count": 7,
-      "particles": 22,
+      "count": 6,
+      "particles": 37,
       "texts": 2,
-      "heapMB": 2.4
+      "heapMB": 2.1
     },
     {
       "t": 10.2,
       "avg": 16.67,
       "p95": 16.8,
       "max": 16.8,
-      "count": 7,
-      "particles": 14,
-      "texts": 0,
-      "heapMB": 2.6
+      "count": 11,
+      "particles": 22,
+      "texts": 2,
+      "heapMB": 2.3
     },
     {
-      "t": 11.3,
-      "avg": 16.67,
+      "t": 11.2,
+      "avg": 16.76,
       "p95": 16.8,
-      "max": 16.8,
-      "count": 9,
-      "particles": 58,
+      "max": 33.3,
+      "count": 12,
+      "particles": 67,
       "texts": 2,
-      "heapMB": 2.5
+      "heapMB": 2.2
     },
     {
       "t": 12.3,
-      "avg": 16.67,
+      "avg": 16.85,
       "p95": 16.8,
-      "max": 16.8,
-      "count": 12,
-      "particles": 76,
-      "texts": 2,
-      "heapMB": 2.4
+      "max": 33.4,
+      "count": 13,
+      "particles": 41,
+      "texts": 0,
+      "heapMB": 2.2
     },
     {
       "t": 13.3,
-      "avg": 16.76,
-      "p95": 16.8,
+      "avg": 17.59,
+      "p95": 33.3,
       "max": 33.4,
-      "count": 16,
-      "particles": 31,
-      "texts": 0,
-      "heapMB": 2.6
-    },
-    {
-      "t": 14.3,
-      "avg": 17.78,
-      "p95": 33.3,
-      "max": 49.9,
-      "count": 16,
-      "particles": 114,
-      "texts": 11,
-      "heapMB": 3.2
-    },
-    {
-      "t": 15.3,
-      "avg": 18.06,
-      "p95": 33.3,
-      "max": 49.9,
-      "count": 9,
-      "particles": 70,
-      "texts": 8,
-      "heapMB": 3.1
-    },
-    {
-      "t": 16.3,
-      "avg": 18.06,
-      "p95": 33.3,
-      "max": 49.9,
-      "count": 9,
-      "particles": 20,
-      "texts": 1,
-      "heapMB": 2.5
-    },
-    {
-      "t": 17.3,
-      "avg": 17.41,
-      "p95": 16.8,
-      "max": 50,
-      "count": 11,
-      "particles": 20,
+      "count": 14,
+      "particles": 86,
       "texts": 1,
       "heapMB": 2.9
     },
     {
-      "t": 18.4,
-      "avg": 18.33,
+      "t": 14.3,
+      "avg": 17.59,
+      "p95": 33.3,
+      "max": 33.4,
+      "count": 9,
+      "particles": 17,
+      "texts": 1,
+      "heapMB": 2.7
+    },
+    {
+      "t": 15.3,
+      "avg": 17.68,
+      "p95": 33.3,
+      "max": 50,
+      "count": 11,
+      "particles": 6,
+      "texts": 1,
+      "heapMB": 2.3
+    },
+    {
+      "t": 16.3,
+      "avg": 16.85,
       "p95": 16.8,
-      "max": 249.9,
+      "max": 50,
       "count": 0,
       "particles": 0,
       "texts": 0,
       "heapMB": 2.7
     },
     {
-      "t": 19.4,
-      "avg": 18.8,
+      "t": 17.3,
+      "avg": 17.22,
       "p95": 16.8,
-      "max": 249.9,
+      "max": 83.4,
       "count": 2,
       "particles": 31,
       "texts": 1,
       "heapMB": 2.8
     },
     {
-      "t": 20.4,
-      "avg": 18.61,
+      "t": 18.3,
+      "avg": 17.32,
       "p95": 16.8,
-      "max": 249.9,
-      "count": 3,
+      "max": 83.4,
+      "count": 2,
       "particles": 1,
       "texts": 1,
       "heapMB": 3.3
     },
     {
-      "t": 21.4,
+      "t": 19.4,
       "avg": 17.31,
       "p95": 16.8,
-      "max": 83.3,
+      "max": 83.4,
       "count": 9,
       "particles": 0,
       "texts": 0,
-      "heapMB": 2.9
+      "heapMB": 3.4
+    },
+    {
+      "t": 20.4,
+      "avg": 17.04,
+      "p95": 16.8,
+      "max": 66.6,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.8
+    },
+    {
+      "t": 21.4,
+      "avg": 17.04,
+      "p95": 16.8,
+      "max": 50.1,
+      "count": 9,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.8
     },
     {
       "t": 22.4,
-      "avg": 17.31,
+      "avg": 17.41,
       "p95": 16.8,
       "max": 83.3,
-      "count": 9,
-      "particles": 0,
+      "count": 1,
+      "particles": 2,
       "texts": 0,
-      "heapMB": 2.4
+      "heapMB": 2.7
     },
     {
       "t": 23.4,
-      "avg": 17.13,
-      "p95": 16.8,
-      "max": 50,
-      "count": 1,
-      "particles": 24,
-      "texts": 0,
-      "heapMB": 2.6
-    },
-    {
-      "t": 24.5,
       "avg": 17.41,
-      "p95": 16.7,
-      "max": 83.3,
-      "count": 1,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.9
-    },
-    {
-      "t": 25.5,
-      "avg": 17.31,
-      "p95": 16.7,
-      "max": 83.3,
-      "count": 1,
-      "particles": 0,
-      "texts": 0,
-      "heapMB": 2.9
-    },
-    {
-      "t": 26.5,
-      "avg": 17.5,
-      "p95": 16.7,
+      "p95": 16.8,
       "max": 83.3,
       "count": 1,
       "particles": 0,
@@ -266,92 +236,102 @@
       "heapMB": 3
     },
     {
-      "t": 27.5,
-      "avg": 17.31,
-      "p95": 16.8,
-      "max": 83.3,
-      "count": 3,
-      "particles": 1,
-      "texts": 1,
-      "heapMB": 2.5
-    },
-    {
-      "t": 28.5,
-      "avg": 17.22,
-      "p95": 16.8,
-      "max": 83.3,
-      "count": 12,
-      "particles": 24,
-      "texts": 0,
-      "heapMB": 2.7
-    },
-    {
-      "t": 29.5,
-      "avg": 16.85,
-      "p95": 16.8,
-      "max": 50.1,
-      "count": 2,
-      "particles": 1,
-      "texts": 0,
-      "heapMB": 3.1
-    },
-    {
-      "t": 30.5,
+      "t": 24.4,
       "avg": 17.13,
       "p95": 16.8,
-      "max": 100.1,
+      "max": 83.3,
       "count": 1,
-      "particles": 1,
+      "particles": 0,
       "texts": 0,
-      "heapMB": 2.4
+      "heapMB": 3.2
     },
     {
-      "t": 31.6,
-      "avg": 18.24,
+      "t": 25.5,
+      "avg": 17.31,
       "p95": 16.8,
-      "max": 216.7,
-      "count": 3,
-      "particles": 1,
+      "max": 83.4,
+      "count": 1,
+      "particles": 0,
       "texts": 0,
-      "heapMB": 3.1
-    },
-    {
-      "t": 32.6,
-      "avg": 18.61,
-      "p95": 16.8,
-      "max": 216.7,
-      "count": 16,
-      "particles": 260,
-      "texts": 17,
-      "heapMB": 2.8
-    },
-    {
-      "t": 33.6,
-      "avg": 18.15,
-      "p95": 16.8,
-      "max": 216.7,
-      "count": 28,
-      "particles": 233,
-      "texts": 23,
       "heapMB": 2.9
     },
     {
-      "t": 34.6,
+      "t": 26.5,
+      "avg": 17.22,
+      "p95": 16.8,
+      "max": 83.4,
+      "count": 9,
+      "particles": 1,
+      "texts": 1,
+      "heapMB": 3
+    },
+    {
+      "t": 27.5,
+      "avg": 17.22,
+      "p95": 16.8,
+      "max": 83.4,
+      "count": 1,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 3
+    },
+    {
+      "t": 28.5,
       "avg": 17.04,
+      "p95": 16.7,
+      "max": 83.3,
+      "count": 1,
+      "particles": 1,
+      "texts": 0,
+      "heapMB": 2.8
+    },
+    {
+      "t": 29.5,
+      "avg": 18.05,
+      "p95": 16.8,
+      "max": 200,
+      "count": 1,
+      "particles": 0,
+      "texts": 0,
+      "heapMB": 2.6
+    },
+    {
+      "t": 30.5,
+      "avg": 18.43,
+      "p95": 16.8,
+      "max": 200,
+      "count": 5,
+      "particles": 24,
+      "texts": 0,
+      "heapMB": 3.8
+    },
+    {
+      "t": 31.6,
+      "avg": 18.05,
+      "p95": 16.8,
+      "max": 200,
+      "count": 24,
+      "particles": 176,
+      "texts": 28,
+      "heapMB": 4.5
+    },
+    {
+      "t": 32.6,
+      "avg": 17.22,
       "p95": 16.8,
       "max": 83.3,
       "count": 27,
-      "particles": 193,
-      "texts": 22,
-      "heapMB": 4
+      "particles": 223,
+      "texts": 24,
+      "heapMB": 3.5
     }
   ],
-  "maxHeapDeltaMB": 1.17,
+  "maxHeapDeltaMB": 1.21,
   "objects": {
     "monsters": 13,
     "bullets": 12,
     "props": 2,
-    "particles": 194,
+    "particles": 196,
     "texts": 19,
     "rings": 12
   },
@@ -371,17 +351,17 @@
       "peak": 13
     },
     "particles": {
-      "active": 194,
-      "free": 66,
+      "active": 196,
+      "free": 64,
       "created": 260,
-      "reused": 1973,
+      "reused": 1921,
       "peak": 260
     },
     "texts": {
       "active": 19,
       "free": 11,
       "created": 30,
-      "reused": 99,
+      "reused": 100,
       "peak": 30
     }
   }

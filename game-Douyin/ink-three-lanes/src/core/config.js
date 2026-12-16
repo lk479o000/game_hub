@@ -94,7 +94,8 @@
     hpPerWave: 1.5,
     hpMax: 30,
     hitDamage: 1,
-    queueDepth: 3,
+    // 同侧可见位：0 最近（唯一可击中）→ 3 最远；到 4 即停止补货
+    queueDepth: 4,
     queueMax: 5,
     slotGap: 62,
     frontY: 540,

@@ -436,6 +436,7 @@
       spec = this.Config.BUFFS[id];
     }
     var queue = this.propQueueOf(side);
+    if (queue.length >= this.Config.PROP.queueDepth) return null;
     if (queue.length >= this.Config.PROP.queueMax) return null;
     var slot = queue.length;
     var hp = this.propHp();

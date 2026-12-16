@@ -114,17 +114,21 @@
     this.texts.push(t);
   };
 
-  /** 死亡笔画逐笔飞散：把字拆成有粗细的笔画抛出去（水墨皮肤专用） */
-  Effects.prototype.strokeBurst = function (x, y, color, count, power) {
+  /** 死亡笔画逐笔飞散：把字拆成有粗细的笔画抛出去（水墨皮肤专用）
+   *  dirs 可选：按笔画绑定部位给方向，传了就按方向飞，不传才随机 */
+  Effects.prototype.strokeBurst = function (x, y, color, count, power, dirs) {
     for (var i = 0; i < count; i++) {
+      var d = dirs && dirs.length ? dirs[i % dirs.length] : null;
       var a = Math.random() * Math.PI * 2;
       var sp = (0.5 + Math.random() * 1.3) * (power || 120);
+      var vx = d ? d[0] * sp * (0.85 + Math.random() * 0.5) : Math.cos(a) * sp;
+      var vy = d ? d[1] * sp * (0.85 + Math.random() * 0.5) - 40 : Math.sin(a) * sp - 60;
       this.push({
         kind: 'stroke',
         x: x + (Math.random() - 0.5) * 12,
         y: y + (Math.random() - 0.5) * 12,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp - 60,
+        vx: vx,
+        vy: vy,
         g: 420,
         life: 0.5 + Math.random() * 0.4,
         maxLife: 0.9,
@@ -196,7 +200,10 @@
       }
     } else if (ev.type === 'kill') {
       this.burst(ev.x, ev.y, ev.boss ? st.crit : st.kill, ev.boss ? 30 : 11, ev.boss ? 220 : 110);
-      if (st.strokes) this.strokeBurst(ev.x, ev.y, ev.boss ? st.crit : st.kill, ev.boss ? 14 : 8, ev.boss ? 200 : 130);
+      if (st.strokes) {
+        var dirs = this.skin && this.skin.deathVectors ? this.skin.deathVectors(ev.glyph) : null;
+        this.strokeBurst(ev.x, ev.y, ev.boss ? st.crit : st.kill, ev.boss ? 14 : 8, ev.boss ? 200 : 130, dirs);
+      }
       this.ring(ev.x, ev.y, ev.boss ? st.crit : st.break, ev.boss ? 90 : 30, ev.boss ? 0.8 : 0.35);
       if (ev.boss) this.text(ev.x, ev.y - 40, '魔将破', '#ffd66e', 24, 1.25);
     } else if (ev.type === 'break') {

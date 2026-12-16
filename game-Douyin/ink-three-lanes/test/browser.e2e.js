@@ -297,6 +297,14 @@ function connect(url) {
   await shot('20-lanes');
   var laneShot = pngSize(shots['20-lanes']);
   check('三列分割截图非空', laneShot.bytes > 15000, laneShot);
+  var laneProbe = await evaluate('(function(){var c=document.getElementById("game-canvas");var g=c.getContext("2d");' +
+    'var a=__INK_LANES__.app;var v=a.view;var dpr=c.width/a.cssW;' +
+    'function lum(x,y){var px=Math.round((x*v.scale+v.ox)*dpr),py=Math.round((y*v.scale+v.oy)*dpr);' +
+    'var d=g.getImageData(px,py,1,1).data;return 0.299*d[0]+0.587*d[1]+0.114*d[2];}' +
+    'function avg(x){var s=0,n=0;for(var y=200;y<=700;y+=10){s+=lum(x,y);n++;}return s/n;}' +
+    'return {line160:+avg(160).toFixed(1),mid185:+avg(185).toFixed(1),line320:+avg(320).toFixed(1),mid295:+avg(295).toFixed(1)};})()');
+  check('分割线在 x=160，比道内暗 ≥6', laneProbe.line160 < laneProbe.mid185 - 6, laneProbe);
+  check('分割线在 x=320，比道内暗 ≥6', laneProbe.line320 < laneProbe.mid295 - 6, laneProbe);
 
   console.log('\n[调试面板 + 击碎增益]');
   var hud = await evaluate('InkLanes.Hud.layout()');
@@ -335,14 +343,15 @@ function connect(url) {
   console.log('\n[道具纵深队列 + 破损层次]');
   await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.clearProps();b.propT=1e9;' +
     'var p1=b.spawnProp("left","fen");var p2=b.spawnProp("left","ji");var p3=b.spawnProp("left","han");' +
-    'p1.hp=p1.maxHp;p2.hp=Math.floor(p2.maxHp*0.5);p3.hp=Math.floor(p3.maxHp*0.2);' +
+    'var p4=b.spawnProp("left","fen");' +
+    'p1.hp=p1.maxHp;p2.hp=Math.floor(p2.maxHp*0.5);p3.hp=Math.floor(p3.maxHp*0.3);p4.hp=Math.floor(p4.maxHp*0.15);' +
     'b.hero.x=240;b.hero.targetX=240;a.toast="";a.toastT=0;return true;})()');
   await sleep(500);
   var q0 = await evaluate('(function(){var b=__INK_LANES__.app.battle;var s=b.snapshot();return {left:s.propQueue.left,right:s.propQueue.right,hittable:s.propQueue.hittable,front:b.frontProp("left")?b.frontProp("left").slot:null};})()');
-  check('同侧同时可见 3 个道具', q0.left.length === 3 && q0.left.map(function (p) { return p.slot; }).join(',') === '0,1,2', q0.left);
+  check('同侧同时可见 4 个道具', q0.left.length === 4 && q0.left.map(function (p) { return p.slot; }).join(',') === '0,1,2,3', q0.left);
   check('可击中道具恒为 1（每侧）', q0.hittable === 1 || q0.hittable === 2, q0.hittable);
   check('队首为 slot 0', q0.front === 0, q0.front);
-  check('纵深递增（越远越上）', q0.left[0].y > q0.left[1].y && q0.left[1].y > q0.left[2].y, q0.left.map(function (p) { return p.y; }));
+  check('纵深递增（越远越上）', q0.left[0].y > q0.left[1].y && q0.left[1].y > q0.left[2].y && q0.left[2].y > q0.left[3].y, q0.left.map(function (p) { return p.y; }));
   await shot('21-prop-queue');
   // 全屏范围内采样：任意时刻每侧可击中数不超过 1
   var queueViolation = await evaluate('(function(){var b=__INK_LANES__.app.battle;var bad=[];for(var i=0;i<30;i++){' +
@@ -354,14 +363,13 @@ function connect(url) {
   // 打掉队首 → 队列下移补位，滑动结束后位置收敛
   var shift = await evaluate('(function(){var b=__INK_LANES__.app.battle;var f=b.frontProp("left");b.breakProp(f);' +
     'var q=b.propQueueOf("left");return {len:q.length,slots:q.map(function(p){return p.slot;}),targets:q.map(function(p){return p.targetY;}),ys:q.map(function(p){return p.y;})};})()');
-  check('打掉队首后队列下移补位', shift.len === 2 && shift.slots.join(',') === '0,1', shift);
+  check('打掉队首后队列下移补位', shift.len === 3 && shift.slots.join(',') === '0,1,2', shift);
   await sleep(600);
   var settle = await evaluate('(function(){var b=__INK_LANES__.app.battle;var q=b.propQueueOf("left");' +
     'return q.map(function(p){return {slot:p.slot,y:p.y,targetY:p.targetY,hp:p.hp,ratio:+(p.hp/p.maxHp).toFixed(2)};});})()');
   check('补位动画结束后位置收敛', settle.every(function (p) { return Math.abs(p.y - p.targetY) < 0.01; }), settle);
   var tiers = await evaluate('(function(){var b=__INK_LANES__.app.battle;return b.propQueueOf("left").map(function(p){return b.propWearTier(p);});})()');
-  check('破损分档随血量变化', tiers[0] === 1 && tiers[1] === 2, { tiers: tiers, hp: settle.map(function (p) { return p.ratio; }) });
-  // 分档对照图：道士皮红木宝箱（盖口开启最直观），100% / 50% / 20% 三档同屏
+  check('破损分档随血量变化', tiers[0] === 1 && tiers[1] === 2, { tiers: tiers, hp: settle.map(function (p) { return p.ratio; }) });  // 分档对照图：道士皮红木宝箱（盖口开启最直观），100% / 50% / 20% 三档同屏
   await evaluate('(function(){var a=__INK_LANES__.app;a.setSkinById("taoist");var b=a.battle;b.clearProps();b.propT=1e9;' +
     'var c1=b.spawnProp("right","bei");var c2=b.spawnProp("right","bao");var c3=b.spawnProp("right","po");' +
     'c1.hp=c1.maxHp;c2.hp=Math.floor(c2.maxHp*0.5);c3.hp=Math.floor(c3.maxHp*0.2);' +
@@ -641,6 +649,107 @@ function connect(url) {
     fs.copyFileSync(path.join(SHOTS, 'skin-ink.gif'), path.join(SHOTS, 'battle-clip.gif'));
   } catch (e) { /* ignore */ }
   fs.rmSync(frameDir, { recursive: true, force: true });
+
+  console.log('\n[水墨笔画绑定标注图]');
+  function glyphSheet(ch) {
+    /* eslint-disable no-undef */
+    var ink = InkLanes.SkinList.list.filter(function (s) { return s.id === 'ink'; })[0];
+    var c = document.createElement('canvas');
+    c.width = 1040; c.height = 400;
+    var g = c.getContext('2d');
+    g.fillStyle = '#efe5cd'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#2b2722'; g.font = '700 20px serif'; g.textAlign = 'left';
+    g.fillText(ch + ' · 笔画绑定（红点编号 = 笔画序号，编号旁为该笔绑定节点）', 18, 28);
+    var poses = [
+      { label: '静止', p: { t: 0, walk: 0, speed: 0 } },
+      { label: '站立呼吸', p: { t: 1.1, walk: 0, speed: 0 } },
+      { label: '迈步', p: { t: 0, walk: Math.PI / 2, speed: 0.6 } },
+      { label: '出手', p: { t: 0, walk: 0, speed: 0, recoil: 1 } }
+    ];
+    var box = { x: 0, y: 0, w: 36, h: 50 };
+    poses.forEach(function (it, i) {
+      var ox = 18 + i * 258, oy = 46;
+      g.save();
+      g.translate(ox, oy);
+      g.strokeStyle = 'rgba(43,39,34,0.16)';
+      g.strokeRect(0.5, 0.5, 244, 286);
+      g.translate(122, 156);
+      g.scale(4, 4);
+      ink.figure(g, box, ch, it.p);
+      g.restore();
+      var layout = ink.layoutGlyph(ch, it.p, box);
+      layout.forEach(function (s) {
+        var mid = s.points[Math.floor(s.points.length / 2)];
+        var dx = (s.id % 2 ? 11 : -11);
+        var dy = (s.id % 3 === 0 ? 10 : -9);
+        var px = ox + 122 + mid[0] * 4 + dx, py = oy + 156 + mid[1] * 4 + dy;
+        g.strokeStyle = 'rgba(165,53,44,0.55)'; g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(px, py);
+        g.lineTo(ox + 122 + mid[0] * 4, oy + 156 + mid[1] * 4);
+        g.stroke();
+        g.fillStyle = '#a5352c';
+        g.beginPath(); g.arc(px, py, 7.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#fff'; g.font = '700 9px sans-serif'; g.textAlign = 'center';
+        g.fillText(String(s.id), px, py + 3);
+      });
+      g.fillStyle = '#2b2722'; g.font = '700 13px serif'; g.textAlign = 'center';
+      g.fillText(it.label, ox + 122, oy + 306);
+    });
+    g.textAlign = 'left'; g.font = '500 12px serif'; g.fillStyle = '#4b463d';
+    var legend = ink.glyphStrokes(ch).map(function (s, i) { return (i + 1) + '·' + s.b; }).join('   ');
+    g.fillText('绑定：' + legend, 18, 382);
+    return c.toDataURL('image/png');
+    /* eslint-enable no-undef */
+  }
+  function glyphFrame(ch, t, walk, recoil) {
+    /* eslint-disable no-undef */
+    var ink = InkLanes.SkinList.list.filter(function (s) { return s.id === 'ink'; })[0];
+    var c = document.createElement('canvas');
+    c.width = 420; c.height = 520;
+    var g = c.getContext('2d');
+    g.fillStyle = '#efe5cd'; g.fillRect(0, 0, c.width, c.height);
+    g.save();
+    g.translate(210, 290);
+    g.scale(5, 5);
+    ink.figure(g, { x: 0, y: 0, w: 36, h: 50 }, ch, { t: t, walk: walk, speed: 0.6, recoil: recoil });
+    g.restore();
+    g.fillStyle = '#2b2722'; g.font = '700 20px serif'; g.textAlign = 'center';
+    g.fillText(ch + ' · 笔画随肢体', 210, 470);
+    return c.toDataURL('image/png');
+    /* eslint-enable no-undef */
+  }
+  var glyphIds = [['侠', 'xia'], ['兵', 'bing'], ['妖', 'yao'], ['鬼', 'gui'], ['煞', 'sha'], ['魃', 'ba'], ['魔', 'mo']];
+  for (var gj = 0; gj < glyphIds.length; gj++) {
+    var ch = glyphIds[gj][0];
+    var slug = glyphIds[gj][1];
+    var url = await evaluate('(' + glyphSheet.toString() + ')(' + JSON.stringify(ch) + ')');
+    var file = path.join(SHOTS, 'glyph-bone-' + slug + '.png');
+    fs.writeFileSync(file, Buffer.from(String(url).split(',')[1], 'base64'));
+    check('笔画标注图 ' + ch + '（' + slug + '）', fs.statSync(file).size > 20000, Math.round(fs.statSync(file).size / 1024) + ' KB');
+  }
+  // 笔画随肢体摆动的 GIF
+  var gifDir = path.join(SHOTS, '.glyphframes');
+  fs.mkdirSync(gifDir, { recursive: true });
+  for (var gf = 0; gf < 20; gf++) {
+    var tG = gf / 20;
+    var walkG = tG * Math.PI * 4;
+    var recoilG = (gf % 10 === 0) ? 1 : Math.max(0, 1 - (gf % 10) * 0.35);
+    var fUrl = await evaluate('(' + glyphFrame.toString() + ')("侠",' + (tG * 2.1).toFixed(3) + ',' + walkG.toFixed(3) + ',' + recoilG.toFixed(3) + ')');
+    fs.writeFileSync(path.join(gifDir, 'g' + ('000' + gf).slice(-3) + '.png'), Buffer.from(String(fUrl).split(',')[1], 'base64'));
+  }
+  try {
+    childProcess.execFileSync('ffmpeg', [
+      '-y', '-framerate', '10', '-i', path.join(gifDir, 'g%03d.png'),
+      '-vf', 'scale=420:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer',
+      '-loop', '0', path.join(SHOTS, 'glyph-bones.gif')
+    ], { stdio: 'ignore' });
+    check('笔画骨骼动态图 glyph-bones.gif', fs.statSync(path.join(SHOTS, 'glyph-bones.gif')).size > 40000,
+      Math.round(fs.statSync(path.join(SHOTS, 'glyph-bones.gif')).size / 1024) + ' KB');
+  } catch (error) {
+    check('笔画骨骼动态图 glyph-bones.gif', false, String(error.message).slice(0, 120));
+  }
+  fs.rmSync(gifDir, { recursive: true, force: true });
 
   console.log('\n[汇总]');
   check('整个流程无 JS 异常', pageErrors.length === 0, pageErrors.slice(0, 5));

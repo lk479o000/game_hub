@@ -1,6 +1,6 @@
 {
-  "seeds": 160,
-  "generatedAt": "2026-12-16T13:46:39.662Z",
+  "seeds": 240,
+  "generatedAt": "2026-12-16T14:48:49.864Z",
   "rows": [
     {
       "id": 1,
@@ -18,9 +18,9 @@
         0.95,
         1
       ],
-      "winRate": 0.963,
+      "winRate": 0.958,
       "avgReach": 4,
-      "avgTime": 66.9
+      "avgTime": 67.3
     },
     {
       "id": 2,
@@ -40,7 +40,7 @@
       ],
       "winRate": 0.975,
       "avgReach": 5,
-      "avgTime": 82.6
+      "avgTime": 82.9
     },
     {
       "id": 3,
@@ -58,9 +58,9 @@
         0.95,
         1
       ],
-      "winRate": 0.975,
+      "winRate": 0.983,
       "avgReach": 6,
-      "avgTime": 98.5
+      "avgTime": 98.4
     },
     {
       "id": 4,
@@ -78,7 +78,7 @@
         0.95,
         1
       ],
-      "winRate": 0.994,
+      "winRate": 0.996,
       "avgReach": 7,
       "avgTime": 114.9
     },
@@ -98,9 +98,9 @@
         0.95,
         1
       ],
-      "winRate": 0.988,
+      "winRate": 0.996,
       "avgReach": 8,
-      "avgTime": 131.2
+      "avgTime": 130.7
     },
     {
       "id": 6,
@@ -118,9 +118,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.912,
-      "avgReach": 5,
-      "avgTime": 82.5
+      "winRate": 0.892,
+      "avgReach": 4.9,
+      "avgTime": 81.4
     },
     {
       "id": 7,
@@ -138,9 +138,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.906,
+      "winRate": 0.921,
       "avgReach": 5.9,
-      "avgTime": 96.6
+      "avgTime": 97
     },
     {
       "id": 8,
@@ -158,9 +158,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.919,
+      "winRate": 0.933,
       "avgReach": 6.9,
-      "avgTime": 112
+      "avgTime": 112.8
     },
     {
       "id": 9,
@@ -178,9 +178,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.863,
+      "winRate": 0.867,
       "avgReach": 7.7,
-      "avgTime": 124.6
+      "avgTime": 125
     },
     {
       "id": 10,
@@ -198,9 +198,9 @@
         0.85,
         0.95
       ],
-      "winRate": 0.931,
+      "winRate": 0.938,
       "avgReach": 8.8,
-      "avgTime": 143.4
+      "avgTime": 144.1
     },
     {
       "id": 11,
@@ -218,9 +218,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.844,
+      "winRate": 0.863,
       "avgReach": 4.9,
-      "avgTime": 79.5
+      "avgTime": 79.9
     },
     {
       "id": 12,
@@ -238,9 +238,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.85,
+      "winRate": 0.846,
       "avgReach": 6.6,
-      "avgTime": 108.2
+      "avgTime": 107.6
     },
     {
       "id": 13,
@@ -258,9 +258,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.781,
+      "winRate": 0.792,
       "avgReach": 7.2,
-      "avgTime": 116.9
+      "avgTime": 117.5
     },
     {
       "id": 14,
@@ -278,9 +278,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.844,
+      "winRate": 0.854,
       "avgReach": 8.4,
-      "avgTime": 136.4
+      "avgTime": 137.8
     },
     {
       "id": 15,
@@ -298,9 +298,9 @@
         0.75,
         0.88
       ],
-      "winRate": 0.869,
+      "winRate": 0.863,
       "avgReach": 9.4,
-      "avgTime": 154.1
+      "avgTime": 153.9
     },
     {
       "id": 16,
@@ -318,9 +318,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.675,
-      "avgReach": 5.4,
-      "avgTime": 86.3
+      "winRate": 0.704,
+      "avgReach": 5.5,
+      "avgTime": 87.5
     },
     {
       "id": 17,
@@ -338,9 +338,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.738,
+      "winRate": 0.742,
       "avgReach": 6.3,
-      "avgTime": 100.6
+      "avgTime": 100.8
     },
     {
       "id": 18,
@@ -358,9 +358,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.738,
-      "avgReach": 8,
-      "avgTime": 129.2
+      "winRate": 0.713,
+      "avgReach": 7.9,
+      "avgTime": 127.3
     },
     {
       "id": 19,
@@ -378,9 +378,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.744,
-      "avgReach": 9,
-      "avgTime": 147.3
+      "winRate": 0.733,
+      "avgReach": 8.8,
+      "avgTime": 144
     },
     {
       "id": 20,
@@ -398,9 +398,9 @@
         0.6,
         0.78
       ],
-      "winRate": 0.787,
-      "avgReach": 10,
-      "avgTime": 164.9
+      "winRate": 0.771,
+      "avgReach": 9.9,
+      "avgTime": 164.7
     },
     {
       "id": 21,
@@ -418,9 +418,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.556,
-      "avgReach": 4.7,
-      "avgTime": 74.3
+      "winRate": 0.558,
+      "avgReach": 4.8,
+      "avgTime": 75
     },
     {
       "id": 22,
@@ -438,9 +438,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.588,
-      "avgReach": 6.1,
-      "avgTime": 96
+      "winRate": 0.608,
+      "avgReach": 6.2,
+      "avgTime": 98.6
     },
     {
       "id": 23,
@@ -458,9 +458,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.644,
-      "avgReach": 7.9,
-      "avgTime": 127.3
+      "winRate": 0.621,
+      "avgReach": 7.8,
+      "avgTime": 126.4
     },
     {
       "id": 24,
@@ -478,9 +478,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.625,
-      "avgReach": 9,
-      "avgTime": 145.6
+      "winRate": 0.613,
+      "avgReach": 8.9,
+      "avgTime": 146
     },
     {
       "id": 25,
@@ -498,9 +498,9 @@
         0.45,
         0.65
       ],
-      "winRate": 0.681,
-      "avgReach": 10.3,
-      "avgTime": 170.2
+      "winRate": 0.633,
+      "avgReach": 10.1,
+      "avgTime": 166.1
     },
     {
       "id": 26,
@@ -518,9 +518,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.419,
-      "avgReach": 4.7,
-      "avgTime": 71.5
+      "winRate": 0.404,
+      "avgReach": 4.6,
+      "avgTime": 70.2
     },
     {
       "id": 27,
@@ -538,9 +538,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.475,
-      "avgReach": 6.2,
-      "avgTime": 96.5
+      "winRate": 0.45,
+      "avgReach": 5.9,
+      "avgTime": 92.7
     },
     {
       "id": 28,
@@ -558,9 +558,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.4,
+      "winRate": 0.429,
       "avgReach": 7.7,
-      "avgTime": 123.3
+      "avgTime": 123.7
     },
     {
       "id": 29,
@@ -578,9 +578,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.481,
-      "avgReach": 9.6,
-      "avgTime": 157.7
+      "winRate": 0.446,
+      "avgReach": 9.3,
+      "avgTime": 152.5
     },
     {
       "id": 30,
@@ -598,9 +598,9 @@
         0.3,
         0.5
       ],
-      "winRate": 0.525,
-      "avgReach": 12.6,
-      "avgTime": 212.1
+      "winRate": 0.483,
+      "avgReach": 12.5,
+      "avgTime": 210.9
     }
   ]
 }

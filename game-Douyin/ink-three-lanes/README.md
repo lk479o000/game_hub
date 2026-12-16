@@ -15,7 +15,7 @@ python3 -m http.server 8166
 # http://127.0.0.1:8166/index.html
 
 npm test          # 42 核心单测 + 53 项 tt 冒烟 + 45 行尺寸测量
-npm run test:e2e  # 75 项 Chromium E2E + 截图 + 动态图 + perf.json
+npm run test:e2e  # 125 项 Chromium E2E + 截图 + 动态图 + perf.json
 npm run rhythm    # 24 种子节奏采样（JSON）
 npm run levels    # 30 关难度曲线（每关 160 种子）
 npm run composition # 30 关每波小怪/小精英/大精英/Boss 构成
@@ -30,10 +30,10 @@ npm run measure   # 三皮肤 × 15 变体尺寸
 - 左路（广度/控场）：分（弹道+1）、疾（射速+14%）、寒（减速18%）。
 - 右路（深度/爆发）：倍（8s伤害×2）、暴（暴击+8%）、破（穿透+1）。
 - 每 5 波常规 Boss，**每关最后一波必有 Boss**；Boss 死亡后弹出古风卷轴「三选一奇遇」。
-- 三列有可见分割：160/320 处淡墨竖线 + 两侧道压暗底纹，左右道具道与中路不再靠猜。
+- 三列有可见分割：x=160 / x=320 边界上 2.6px 深墨竖线（alpha 0.46）+ 金色刻度，两侧道压暗底纹明暗差 0.34→0.06，左右道具道与中路不再靠猜。
 - 中路出怪间隔 1.30s（原 1.70s），小怪更密；第 2 章起穿插小精英「煞」，第 3 章起后段出现大精英「魃」。
 - 道具逐颗结算：每颗子弹 −1 血、不吃暴击；暴击只作用于怪物（单测锁死 20 颗/帧 = −20）。
-- 同侧道具排成纵深队列：3 个可见位、最多 5 层，只有最下（slot 0）那一个可击中；打掉队首整列下移补位，顶部还有未来道具时滑入。血量越低外观越破（裂纹/崩口/开箱），档位阈值 66% / 33%。
+- 同侧道具排成纵深队列：**4 个可见位**（队列到 4 停止补货），只有最下（slot 0）那一个可击中；缩放/透明度 1.00/0.84/0.68/0.54，最远两档带模糊。打掉队首整列下移补位，顶部还有未来道具时滑入。血量越低外观越破（裂纹/崩口/开箱），档位阈值 66% / 33%。
 
 ### 节奏（24 种子，详见 [节奏报告](docs/节奏报告.md)）
 
@@ -62,7 +62,7 @@ npm run measure   # 三皮肤 × 15 变体尺寸
 | 5 | 天阙云阶 | 全类型 | 45–65% |
 | 6 | 无字碑林 | 全类型 | 30–50% |
 
-每章首关回落、Boss 关为本章最高，6 章目标带逐章下移；**每关最后一波都有 Boss**（普通关魔将、章节关专属 Boss），每 5 波另有常规 Boss。逐关波内出怪构成（小怪/小精英/大精英/Boss）见 [出怪构成](docs/出怪构成.md)；第 4 轮已按 22 种道具重标定（160 局/关），逐关胜率、章内回落、瓶颈关与动态难度见 [难度曲线](docs/难度曲线.md)，曲线图 [30-level-curve.svg](screenshots/30-level-curve.svg)。扩展关卡只需加表项。
+每章首关回落、Boss 关为本章最高，6 章目标带逐章下移；**每关最后一波都有 Boss**（普通关魔将、章节关专属 Boss），每 5 波另有常规 Boss。逐关波内出怪构成（小怪/小精英/大精英/Boss）见 [出怪构成](docs/出怪构成.md)；第 5 轮已按 4 层道具队列重标定（240 局/关），逐关胜率、章内回落、瓶颈关与动态难度见 [难度曲线](docs/难度曲线.md)，曲线图 [30-level-curve.svg](screenshots/30-level-curve.svg)。扩展关卡只需加表项。
 
 ## 局内奇遇（三选一）
 
@@ -133,6 +133,7 @@ Boss 死亡后战斗暂停，弹卷轴三选一；词条有实际数值并进入
 - 标准化贴图：`assets/skins/{skin}/{key}.png`，2× 尺寸；尺寸不符会拒绝并回退矢量。
 - 完整清单与命名：[素材规格](docs/素材规格.md)；带标尺对照图：[14-asset-rulers.png](screenshots/14-asset-rulers.png)。
 - 第 2 轮重做：水墨拆笔画级骨骼（肩/肘/胯/膝/胸），站立呼吸、两腿交替带髋部起伏、出手后坐、受击后仰，击杀时笔画逐笔飞散；Q 版道士放大头身比、窄剪影留白、道袍/广袖摆动，纸扎僵尸与狐妖各有辨识度，青花瓷坛与红木宝箱加质感与开箱分档；皮影强化镂空团花、提线与关节圆点、幕布暗角与暖黄顶光。
+- 第 5 轮收紧水墨：7 个字共 61 根字形笔画逐笔绑定骨骼节点（不再只随腰），死亡按绑定部位分方向飞散。标注图：[侠](screenshots/glyph-bone-xia.png)、[兵](screenshots/glyph-bone-bing.png)、[妖](screenshots/glyph-bone-yao.png)、[鬼](screenshots/glyph-bone-gui.png)、[煞](screenshots/glyph-bone-sha.png)、[魃](screenshots/glyph-bone-ba.png)、[魔](screenshots/glyph-bone-mo.png)，动态图 [glyph-bones.gif](screenshots/glyph-bones.gif)。
 - 三套物理尺寸与碰撞体完全不变（测量 45/45）；每套动态图：[skin-ink.gif](screenshots/skin-ink.gif)、[skin-taoist.gif](screenshots/skin-taoist.gif)、[skin-shadow.gif](screenshots/skin-shadow.gif)。
 
 ## 性能
@@ -151,7 +152,7 @@ src/
 ├── platform.js  tt / 浏览器适配（canvas、触摸、键盘、音频、存储、rAF）
 ├── audio.js     Web Audio 合成音效
 └── app.js       主界面 / 关卡 / 修炼 / 图鉴 / 无尽 / 战斗 / 奇遇 / 结算 / 广告 / 性能采样
-test/            core 59 · tt 53 · e2e 115
+test/            core 64 · tt 53 · e2e 125
 tools/           simulate / rhythm / levels-report / composition / measure-skins / spec-sheet.html
 docs/            素材规格 / 节奏报告 / 难度曲线 / 出怪构成 / 道具体系 / 无尽与成长 / 性能报告
 screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
@@ -161,12 +162,12 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 
 | 套件 | 数量 | 覆盖 |
 |---|---:|---|
-| `test/core.test.js` | **59** | 三路、22 种道具审计、外援独立开火、控制类效果、碰撞、波次、奇遇数值、30 关表、无尽、图鉴覆盖、存档 v2→v3 迁移、成长货币、瓶颈奖赏、动态难度、心流通道、双/三广告位、对象池、拖拽跟手、皮肤外接框、道具纵深队列与破损分档 |
+| `test/core.test.js` | **64** | 三路、22 种道具审计、外援独立开火、控制类效果、碰撞、波次、奇遇数值、30 关表、无尽、图鉴覆盖、存档 v2→v3 迁移、成长货币、瓶颈奖赏、动态难度、心流通道、双/三广告位、对象池、拖拽跟手、皮肤外接框、道具 4 层纵深队列与破损分档、水墨 61 笔骨骼绑定与飞散方向 |
 | `test/tt-smoke.js` | **53** | mock tt + canvas + touch：主界面/关卡/修炼/战斗/奇遇/结算/广告/复活/重试/通关/存档 |
-| `test/browser.e2e.js` | **115** | Chromium + CDP：全部界面截图（含图鉴、三外援、成长、无尽）、道具队列/补位/分档、三皮肤数值一致、击碎顿帧、双倍火力、Mock 复活、窄屏、三套皮肤 GIF、性能采样 |
+| `test/browser.e2e.js` | **125** | Chromium + CDP：全部界面截图（含图鉴、三外援、成长、无尽）、道具 4 层队列/补位/分档、分割线像素对比、三皮肤数值一致、击碎顿帧、双倍火力、Mock 复活、窄屏、三套皮肤 GIF、7 张笔画标注图 + `glyph-bones.gif`、性能采样 |
 | `tools/measure-skins.js` | **45** | 3 皮肤 × 15 变体绘制外接框 = 规范 box |
 
-最近一次：`npm test` 通过（59 + 53 + 测量 45）；`npm run test:e2e` **115/115**；`npm run rhythm` / `npm run levels` 通过。
+最近一次：`npm test` 通过（64 + 53 + 测量 45）；`npm run test:e2e` **125/125**；`npm run levels`（240 局/关）通过。
 
 ## 截图
 
@@ -180,8 +181,9 @@ screenshots/     关键截图、三皮肤标尺、三套皮肤 GIF、perf.json
 | `11-result.png` / `19-victory.png` | 失败 / 通关结算 |
 | `12-ad-mock.png` / `18-ad-double.png` | Mock 复活 / 开局双倍火力 |
 | `15-levels.png` / `16-meta.png` / `17-perk.png` | 关卡 / 修炼 / 三选一 |
-| `20-lanes.png` | 三列分割（淡墨竖线 + 两侧道底纹） |
-| `21-prop-queue.png` / `22-prop-wear.png` | 道具纵深队列 / 三档破损对照 |
+| `20-lanes.png` | 三列分割（x=160/320 深墨竖线 + 两侧道底纹，E2E 像素比对 ≥6 灰阶） |
+| `21-prop-queue.png` / `22-prop-wear.png` | 道具 4 层纵深队列（近实远虚）/ 三档破损对照 |
+| `glyph-bone-*.png` / `glyph-bones.gif` | 7 个字 × 4 姿态的笔画编号与绑定节点标注 / 笔画随肢体摆动 |
 | `23-codex.png` / `24-summons.png` | 怪物图鉴 / 三种外援同屏 |
 | `25-growth.png` / `26-growth-choices.png` | 成长广告 / 铜钱·钻石·碎片三条来源 |
 | `27-title-endless.png` / `28-endless.png` / `29-endless-result.png` | 无尽解锁 / 无尽战斗 / 无尽结算 |

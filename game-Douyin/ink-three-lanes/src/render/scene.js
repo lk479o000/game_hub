@@ -47,16 +47,22 @@
    * 越往后越小、越透明、越虚（加轻微模糊），打掉队首后整列下移补位。
    * 血量越低，painter 会按 p.hp/p.maxHp 画裂纹、开箱与掉落感。
    */
+  var PROP_DEPTH = {
+    scale: [1, 0.84, 0.68, 0.54],
+    alpha: [1, 0.78, 0.58, 0.42],
+    blur: [0, 0, 1.1, 1.7]
+  };
+
   function drawProp(ctx, skin, p, t) {
     var depth = Math.min(p.slot || 0, 3);
-    var scale = 1 - depth * 0.16;
-    var alpha = 1 - depth * 0.27;
+    var scale = PROP_DEPTH.scale[depth];
+    var alpha = PROP_DEPTH.alpha[depth];
     var bob = Math.sin(t * 2.2 + p.phase) * (depth === 0 ? 2 : 1);
     var box = { x: 0, y: 0, w: Shapes.UNIT.prop.w, h: Shapes.UNIT.prop.h, key: 'prop' };
     ctx.save();
     ctx.translate(p.x, p.y + bob);
     ctx.scale(scale, scale);
-    if (depth >= 2 && 'filter' in ctx) ctx.filter = 'blur(1.1px)';
+    if (depth >= 2 && 'filter' in ctx) ctx.filter = 'blur(' + PROP_DEPTH.blur[depth] + 'px)';
     ctx.globalAlpha = alpha;
     if (depth === 0 && p.life < 2.2) ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.abs(Math.sin(t * 8)));
     if (!Assets.draw(ctx, skin.id, 'prop_' + p.buff, box)) skin.prop(ctx, box, p, t);
@@ -143,32 +149,31 @@
     var y0 = view.y0;
     var h = view.h;
     ctx.save();
-    // 两侧道底纹（左 0–160 / 右 320–480），中间保持通透
+    // 两侧道底纹（左 0–160 / 右 320–480），明暗差拉大，中间保持通透
     var g = ctx.createLinearGradient(0, 0, 160, 0);
-    g.addColorStop(0, 'rgba(12,10,8,0.22)');
-    g.addColorStop(1, 'rgba(12,10,8,0.05)');
+    g.addColorStop(0, 'rgba(12,10,8,0.34)');
+    g.addColorStop(1, 'rgba(12,10,8,0.06)');
     ctx.fillStyle = g;
     ctx.fillRect(0, y0, 160, h);
     var g2 = ctx.createLinearGradient(320, 0, 480, 0);
-    g2.addColorStop(0, 'rgba(12,10,8,0.05)');
-    g2.addColorStop(1, 'rgba(12,10,8,0.22)');
+    g2.addColorStop(0, 'rgba(12,10,8,0.06)');
+    g2.addColorStop(1, 'rgba(12,10,8,0.34)');
     ctx.fillStyle = g2;
     ctx.fillRect(320, y0, 160, h);
-    // 淡墨竖线 + 刻度
+    // 道边界竖线：落在 x=160 / x=320，深墨实线 + 金色刻度
     [160, 320].forEach(function (x) {
-      ctx.strokeStyle = 'rgba(245,240,228,0.20)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([10, 9]);
+      ctx.strokeStyle = 'rgba(26,20,14,0.46)';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(x, y0 + 8);
-      ctx.lineTo(x, y0 + h - 26);
+      ctx.moveTo(x, y0 + 6);
+      ctx.lineTo(x, y0 + h - 24);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(217,164,65,0.28)';
+      ctx.strokeStyle = 'rgba(217,164,65,0.62)';
+      ctx.lineWidth = 2;
       for (var y = y0 + 30; y < y0 + h - 40; y += 54) {
         ctx.beginPath();
-        ctx.moveTo(x - 4, y);
-        ctx.lineTo(x + 4, y);
+        ctx.moveTo(x - 7, y);
+        ctx.lineTo(x + 7, y);
         ctx.stroke();
       }
     });

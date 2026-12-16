@@ -201,47 +201,100 @@
     ctx.restore();
   }
 
-  /** 每个字的专属笔画（相对腰部的归一化坐标），让字形本身读作人形 */
-  function accents(glyph) {
-    var map = {
-      '侠': [
-        [[-0.24, -0.34], [-0.06, -0.24]],
-        [[0.06, -0.34], [0.22, -0.26]]
-      ],
-      '兵': [
-        [[-0.22, -0.34], [0.22, -0.34]],
-        [[-0.10, -0.34], [-0.14, -0.24]],
-        [[0.10, -0.34], [0.14, -0.24]]
-      ],
-      '妖': [
-        [[-0.26, -0.33], [-0.08, -0.20]],
-        [[0.24, -0.34], [0.10, -0.21]]
-      ],
-      '鬼': [
-        [[-0.10, -0.33], [0.10, -0.33], [0.10, -0.20], [-0.10, -0.20], [-0.10, -0.33]]
-      ],
-      '煞': [
-        [[-0.20, 0.34], [-0.16, 0.36]],
-        [[-0.02, 0.35], [0.02, 0.36]],
-        [[0.16, 0.34], [0.20, 0.36]]
-      ],
-      '魃': [
-        [[-0.12, -0.34], [-0.28, -0.24]],
-        [[0.12, -0.34], [0.28, -0.24]]
-      ],
-      '魔': [
-        [[-0.22, -0.34], [-0.10, -0.30], [0.10, -0.34], [0.22, -0.30]]
-      ]
-    };
-    return map[glyph] || map['侠'];
-  }
-
   /**
-   * 画一个「活的字」：字形即人形，笔画各有骨骼。
-   * opts.walk 走路相位（缺省按时间），opts.speed 0..1，opts.lean 后仰，opts.recoil 出手后坐
+   * 字形笔画表：每个字拆成 N 根笔画，逐笔绑定到具体骨骼节点。
+   * b = 绑定节点（chest/neck/head/shoulderL|R/elbowL|R/handL|R/hipL|R/kneeL|R/footL|R）
+   * p = 归一化坐标（x 相对 box 宽、y 相对 box 高，0 为 box 中心），w = 粗细倍率
+   * 横向长横等挂不上肢体的笔画，按语义绑到 neck（领/肩线）或 chest（胸），
+   * 见每根笔画的节点标注图 screenshots/glyph-bone-*.png
    */
-  function figure(ctx, box, glyph, opts) {
-    var o = opts || {};
+  var BINDS = [
+    'chest', 'neck', 'head',
+    'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'handL', 'handR',
+    'hipL', 'hipR', 'kneeL', 'kneeR', 'footL', 'footR'
+  ];
+
+  var GLYPHS = {
+    '侠': [
+      { b: 'shoulderL', p: [[-0.22, -0.32], [-0.14, -0.20]], w: 1.0 },
+      { b: 'hipL', p: [[-0.16, -0.18], [-0.16, 0.08]], w: 1.0 },
+      { b: 'neck', p: [[-0.04, -0.33], [0.16, -0.33]], w: 1.0 },
+      { b: 'chest', p: [[0.06, -0.31], [0.10, -0.24]], w: 0.9 },
+      { b: 'shoulderL', p: [[0.05, -0.22], [-0.08, -0.06]], w: 1.0 },
+      { b: 'handR', p: [[0.02, -0.22], [0.16, -0.04]], w: 1.0 },
+      { b: 'hipR', p: [[0.0, -0.22], [0.0, 0.12]], w: 1.1 },
+      { b: 'chest', p: [[-0.04, -0.10], [0.10, -0.10]], w: 1.0 }
+    ],
+    '兵': [
+      { b: 'shoulderL', p: [[-0.24, -0.34], [-0.06, -0.24]], w: 1.0 },
+      { b: 'neck', p: [[-0.12, -0.24], [0.08, -0.24]], w: 1.0 },
+      { b: 'chest', p: [[-0.10, -0.24], [-0.10, 0.02]], w: 1.1 },
+      { b: 'chest', p: [[-0.14, -0.12], [0.10, -0.12]], w: 1.0 },
+      { b: 'hipR', p: [[-0.10, 0.02], [0.10, 0.02], [0.10, 0.07]], w: 1.0 },
+      { b: 'hipL', p: [[0.02, -0.02], [-0.14, 0.16]], w: 1.0 },
+      { b: 'hipR', p: [[0.04, -0.02], [0.18, 0.14]], w: 1.0 }
+    ],
+    '妖': [
+      { b: 'shoulderL', p: [[0.02, -0.30], [-0.16, -0.14]], w: 1.0 },
+      { b: 'hipL', p: [[-0.18, -0.10], [0.06, 0.12]], w: 1.0 },
+      { b: 'neck', p: [[-0.20, -0.02], [0.12, -0.02]], w: 1.0 },
+      { b: 'shoulderR', p: [[-0.10, -0.34], [0.04, -0.26]], w: 1.0 },
+      { b: 'chest', p: [[-0.12, -0.22], [0.14, -0.22]], w: 1.0 },
+      { b: 'shoulderL', p: [[-0.02, -0.22], [-0.16, 0.10]], w: 1.0 },
+      { b: 'handR', p: [[0.04, -0.22], [0.20, 0.10]], w: 1.0 }
+    ],
+    '鬼': [
+      { b: 'shoulderL', p: [[-0.10, -0.36], [-0.02, -0.30]], w: 0.9 },
+      { b: 'neck', p: [[-0.14, -0.28], [0.10, -0.28], [0.10, -0.06]], w: 1.0 },
+      { b: 'chest', p: [[-0.14, -0.28], [-0.14, -0.06]], w: 1.0 },
+      { b: 'chest', p: [[-0.14, -0.18], [0.10, -0.18]], w: 1.0 },
+      { b: 'chest', p: [[-0.14, -0.06], [0.10, -0.06]], w: 1.0 },
+      { b: 'hipL', p: [[-0.06, -0.06], [-0.20, 0.14]], w: 1.0 },
+      { b: 'hipR', p: [[0.10, -0.06], [0.10, 0.10], [0.22, 0.10]], w: 1.0 },
+      { b: 'elbowR', p: [[0.02, 0.02], [0.10, 0.08]], w: 0.9 }
+    ],
+    '煞': [
+      { b: 'shoulderL', p: [[-0.02, -0.34], [-0.20, -0.20]], w: 1.0 },
+      { b: 'chest', p: [[0.06, -0.34], [0.12, -0.28]], w: 0.9 },
+      { b: 'neck', p: [[-0.16, -0.26], [0.16, -0.26]], w: 1.0 },
+      { b: 'chest', p: [[0.0, -0.26], [0.0, 0.02]], w: 1.1 },
+      { b: 'shoulderL', p: [[0.04, -0.10], [-0.10, 0.04]], w: 1.0 },
+      { b: 'handR', p: [[0.06, -0.10], [0.22, 0.06]], w: 1.0 },
+      { b: 'kneeL', p: [[-0.16, 0.12], [-0.14, 0.18]], w: 0.9 },
+      { b: 'hipL', p: [[-0.03, 0.12], [-0.01, 0.18]], w: 0.9 },
+      { b: 'hipR', p: [[0.08, 0.12], [0.10, 0.18]], w: 0.9 },
+      { b: 'kneeR', p: [[0.18, 0.12], [0.20, 0.18]], w: 0.9 }
+    ],
+    '魃': [
+      { b: 'shoulderL', p: [[-0.06, -0.38], [0.02, -0.32]], w: 0.9 },
+      { b: 'neck', p: [[-0.12, -0.30], [0.10, -0.30], [0.10, -0.12]], w: 1.0 },
+      { b: 'chest', p: [[-0.12, -0.21], [0.10, -0.21]], w: 1.0 },
+      { b: 'chest', p: [[-0.12, -0.30], [-0.12, -0.12]], w: 1.0 },
+      { b: 'hipL', p: [[-0.02, -0.12], [-0.18, 0.06]], w: 1.0 },
+      { b: 'hipR', p: [[0.10, -0.12], [0.10, 0.06], [0.22, 0.06]], w: 1.0 },
+      { b: 'shoulderR', p: [[0.02, -0.02], [0.20, -0.02]], w: 1.0 },
+      { b: 'handR', p: [[0.12, -0.02], [0.24, -0.16]], w: 1.0 },
+      { b: 'hipR', p: [[0.12, 0.0], [0.02, 0.16]], w: 1.0 },
+      { b: 'elbowL', p: [[-0.02, 0.04], [-0.10, 0.12]], w: 0.9 }
+    ],
+    '魔': [
+      { b: 'head', p: [[-0.02, -0.42], [-0.02, -0.36]], w: 0.9 },
+      { b: 'neck', p: [[-0.22, -0.36], [0.22, -0.36]], w: 1.0 },
+      { b: 'shoulderL', p: [[-0.18, -0.36], [-0.28, -0.16]], w: 1.0 },
+      { b: 'chest', p: [[-0.20, -0.24], [-0.04, -0.24]], w: 1.0 },
+      { b: 'chest', p: [[-0.12, -0.30], [-0.12, -0.10]], w: 1.0 },
+      { b: 'hipL', p: [[-0.14, -0.16], [-0.26, -0.02]], w: 1.0 },
+      { b: 'hipR', p: [[-0.10, -0.16], [0.0, -0.02]], w: 1.0 },
+      { b: 'shoulderR', p: [[0.04, -0.30], [0.22, -0.30]], w: 1.0 },
+      { b: 'elbowR', p: [[0.20, -0.30], [0.20, -0.10]], w: 1.0 },
+      { b: 'hipR', p: [[0.06, -0.10], [-0.02, 0.08]], w: 1.0 },
+      { b: 'handR', p: [[0.16, -0.10], [0.16, 0.08], [0.26, 0.08]], w: 1.0 }
+    ]
+  };
+
+  /** 按姿势算出全部骨骼节点与关节角（figure / 测试 / 标注图共用） */
+  function poseBones(box, o) {
+    o = o || {};
     var t = o.t || 0;
     var walk = o.walk === undefined ? t * 8.4 : o.walk;
     var speed = Draw.clamp(o.speed === undefined ? 0.32 : o.speed, 0, 1);
@@ -259,7 +312,6 @@
     var shL = rotAbout([box.x - 0.13 * box.w, box.y - 0.15 * box.h + chestDy], waist, chestRot);
     var shR = rotAbout([box.x + 0.13 * box.w, box.y - 0.15 * box.h + chestDy], waist, chestRot);
 
-    // 手臂：肩 → 肘 → 手，出手时整体上抬后坐
     var armL = wobble * 0.8 - recoil * 0.5;
     var armR = -wobble * 0.8 - recoil * 0.5;
     var elbL = [shL[0] - 0.14 * box.w * Math.cos(armL), shL[1] - 0.14 * box.w * Math.sin(armL) + 0.05 * box.h];
@@ -267,7 +319,6 @@
     var handL = [elbL[0] + 0.05 * box.w * Math.cos(armL * 1.6) - 0.02 * box.w, elbL[1] + 0.12 * box.h];
     var handR = [elbR[0] - 0.05 * box.w * Math.cos(armR * 1.6) + 0.02 * box.w, elbR[1] + 0.12 * box.h];
 
-    // 腿：胯 → 膝 → 脚，两腿交替迈步
     var legL = wobble * 1.15;
     var legR = -wobble * 1.15;
     var hipL = [waist[0] - 0.07 * box.w, waist[1]];
@@ -277,35 +328,103 @@
     var footL = [kneeL[0] + Math.sin(legL * 1.4) * 0.05 * box.w, kneeL[1] + 0.11 * box.h];
     var footR = [kneeR[0] + Math.sin(legR * 1.4) * 0.05 * box.w, kneeR[1] + 0.11 * box.h];
 
+    return {
+      t: t, walk: walk, speed: speed, recoil: recoil, lean: lean,
+      chestDy: chestDy, chestRot: chestRot,
+      waist: waist, neck: neck, head: head,
+      shL: shL, shR: shR, elbL: elbL, elbR: elbR, handL: handL, handR: handR,
+      hipL: hipL, hipR: hipR, kneeL: kneeL, kneeR: kneeR, footL: footL, footR: footR,
+      armL: armL, armR: armR, legL: legL, legR: legR
+    };
+  }
+
+  /** 字形整体铺满 box：x 放大 1.48、y 放大 1.05 并以 -0.10 为锚点（保证外接框仍在 box 内） */
+  var GLYPH_TF = { x: 1.48, y: 1.05, cy: -0.10 };
+
+  /** 把一根笔画按它的绑定节点变换到现在的位置（先随胸腔，再叠加关节自转） */
+  function placeStroke(box, stroke, bones) {
+    var out = [];
+    for (var i = 0; i < stroke.p.length; i++) {
+      var gx = stroke.p[i][0] * GLYPH_TF.x;
+      var gy = (stroke.p[i][1] - GLYPH_TF.cy) * GLYPH_TF.y + GLYPH_TF.cy;
+      var pt = rotAbout(
+        [box.x + gx * box.w, box.y + gy * box.h + bones.chestDy],
+        bones.waist, bones.chestRot
+      );
+      var b = stroke.b;
+      if (b === 'neck') pt = rotAbout(pt, bones.neck, bones.chestRot * 0.5);
+      else if (b === 'head') pt = rotAbout(pt, bones.head, bones.chestRot * 0.7);
+      else if (b === 'shoulderL') pt = rotAbout(pt, bones.shL, bones.armL * 0.9);
+      else if (b === 'shoulderR') pt = rotAbout(pt, bones.shR, bones.armR * 0.9);
+      else if (b === 'elbowL') {
+        pt = rotAbout(pt, bones.shL, bones.armL * 0.5);
+        pt = rotAbout(pt, bones.elbL, bones.armL * 0.55);
+      } else if (b === 'elbowR') {
+        pt = rotAbout(pt, bones.shR, bones.armR * 0.5);
+        pt = rotAbout(pt, bones.elbR, bones.armR * 0.55);
+      } else if (b === 'handL') {
+        pt = rotAbout(pt, bones.shL, bones.armL * 0.5);
+        pt = rotAbout(pt, bones.elbL, bones.armL * 0.5);
+        pt = rotAbout(pt, bones.handL, bones.armL * 0.4);
+      } else if (b === 'handR') {
+        pt = rotAbout(pt, bones.shR, bones.armR * 0.5);
+        pt = rotAbout(pt, bones.elbR, bones.armR * 0.5);
+        pt = rotAbout(pt, bones.handR, bones.armR * 0.4);
+      } else if (b === 'hipL') pt = rotAbout(pt, bones.hipL, bones.legL * 0.9);
+      else if (b === 'hipR') pt = rotAbout(pt, bones.hipR, bones.legR * 0.9);
+      else if (b === 'kneeL') {
+        pt = rotAbout(pt, bones.hipL, bones.legL * 0.5);
+        pt = rotAbout(pt, bones.kneeL, bones.legL * 0.9);
+      } else if (b === 'kneeR') {
+        pt = rotAbout(pt, bones.hipR, bones.legR * 0.5);
+        pt = rotAbout(pt, bones.kneeR, bones.legR * 0.9);
+      } else if (b === 'footL') {
+        pt = rotAbout(pt, bones.hipL, bones.legL * 0.4);
+        pt = rotAbout(pt, bones.kneeL, bones.legL * 0.7);
+      } else if (b === 'footR') {
+        pt = rotAbout(pt, bones.hipR, bones.legR * 0.4);
+        pt = rotAbout(pt, bones.kneeR, bones.legR * 0.7);
+      }
+      out.push(pt);
+    }
+    return out;
+  }
+
+  function glyphStrokes(glyph) {
+    return GLYPHS[glyph] || GLYPHS['侠'];
+  }
+
+  /**
+   * 画一个「活的字」：字形笔画全部挂骨，人体笔画压到 0.34 透明度作「骨」。
+   * opts.walk 走路相位（缺省按时间），opts.speed 0..1，opts.lean 后仰，opts.recoil 出手后坐
+   */
+  function figure(ctx, box, glyph, opts) {
+    var o = opts || {};
+    var bones = poseBones(box, o);
     var ink = C.ink;
     var thin = Math.max(1.4, box.w * 0.055);
     var thick = Math.max(2, box.w * 0.085);
 
-    // 腿 + 胯
-    brushLine(ctx, hipL, kneeL, thick, ink, 0.88);
-    brushLine(ctx, kneeL, footL, thin, ink, 0.82);
-    brushLine(ctx, hipR, kneeR, thick, ink, 0.88);
-    brushLine(ctx, kneeR, footR, thin, ink, 0.82);
-    brushDot(ctx, hipL, thick * 0.5, ink);
-    brushDot(ctx, hipR, thick * 0.5, ink);
-    // 躯干 + 颈
-    brushLine(ctx, neck, waist, Math.max(2.2, box.w * 0.11), ink, 0.94);
-    // 手臂
-    brushLine(ctx, shL, elbL, thick, ink, 0.9);
-    brushLine(ctx, elbL, handL, thin, ink, 0.85);
-    brushLine(ctx, shR, elbR, thick, ink, 0.9);
-    brushLine(ctx, elbR, handR, thin, ink, 0.85);
-    // 头：一点 + 两侧挑笔
-    brushDot(ctx, head, Math.max(2.4, box.w * 0.085), ink);
-    // 字本身的特征笔画，跟着胸腔一起动
-    var acc = accents(glyph);
-    for (var i = 0; i < acc.length; i++) {
-      var line = acc[i];
-      var pts = [];
-      for (var k = 0; k < line.length; k++) {
-        pts.push(rotAbout([box.x + line[k][0] * box.w, box.y + line[k][1] * box.h + chestDy], waist, chestRot));
-      }
-      for (var j = 1; j < pts.length; j++) brushLine(ctx, pts[j - 1], pts[j], thin * 1.1, ink, 0.8);
+    // 人体骨架（淡墨，作为字的「骨」）
+    brushLine(ctx, bones.hipL, bones.kneeL, thick, ink, 0.26);
+    brushLine(ctx, bones.kneeL, bones.footL, thin, ink, 0.22);
+    brushLine(ctx, bones.hipR, bones.kneeR, thick, ink, 0.26);
+    brushLine(ctx, bones.kneeR, bones.footR, thin, ink, 0.22);
+    brushDot(ctx, bones.hipL, thick * 0.45, ink);
+    brushDot(ctx, bones.hipR, thick * 0.45, ink);
+    brushLine(ctx, bones.neck, bones.waist, Math.max(2.2, box.w * 0.11), ink, 0.26);
+    brushLine(ctx, bones.shL, bones.elbL, thick, ink, 0.26);
+    brushLine(ctx, bones.elbL, bones.handL, thin, ink, 0.22);
+    brushLine(ctx, bones.shR, bones.elbR, thick, ink, 0.26);
+    brushLine(ctx, bones.elbR, bones.handR, thin, ink, 0.22);
+    brushDot(ctx, bones.head, Math.max(2.4, box.w * 0.085), ink);
+
+    // 字形笔画：逐笔按绑定节点变换
+    var strokes = glyphStrokes(glyph);
+    for (var i = 0; i < strokes.length; i++) {
+      var pts = placeStroke(box, strokes[i], bones);
+      var w = thin * 1.5 * (strokes[i].w || 1);
+      for (var j = 1; j < pts.length; j++) brushLine(ctx, pts[j - 1], pts[j], w, ink, 0.95);
     }
   }
 
@@ -320,7 +439,7 @@
       ctx.ellipse(box.x, box.y + 22, 13, 2.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      figure(ctx, box, '侠', {
+      figure(ctx, box, h.glyph || '侠', {
         t: t,
         walk: t * (5.4 + speed * 7.2),
         speed: speed,
@@ -559,6 +678,26 @@
     });
   }
 
+  /** 标注图/测试用：返回当前姿势下每根笔画的折线坐标 */
+  function layoutGlyph(glyph, pose, box) {
+    var bones = poseBones(box, pose);
+    return glyphStrokes(glyph).map(function (s, i) {
+      return { id: i + 1, bind: s.b, w: s.w || 1, points: placeStroke(box, s, bones) };
+    });
+  }
+
+  /** 死亡逐笔飞散：按绑定部位给方向（左臂左上、右臂右上、左腿左下、右腿右下、胸颈向上） */
+  function deathVectors(glyph) {
+    var map = {
+      shoulderL: [-0.75, -0.55], elbowL: [-0.75, -0.55], handL: [-0.75, -0.55],
+      shoulderR: [0.75, -0.55], elbowR: [0.75, -0.55], handR: [0.75, -0.55],
+      hipL: [-0.6, 0.65], kneeL: [-0.6, 0.65], footL: [-0.6, 0.65],
+      hipR: [0.6, 0.65], kneeR: [0.6, 0.65], footR: [0.6, 0.65],
+      neck: [0, -1], head: [0.15, -0.95], chest: [0, -0.85]
+    };
+    return glyphStrokes(glyph).map(function (s) { return map[s.b] || map.chest; });
+  }
+
   return {
     id: 'ink',
     name: '水墨活字兵法',
@@ -572,6 +711,13 @@
     monster: monster,
     boss: boss,
     prop: prop,
-    bullet: bullet
+    bullet: bullet,
+    BINDS: BINDS,
+    GLYPHS: GLYPHS,
+    glyphStrokes: glyphStrokes,
+    layoutGlyph: layoutGlyph,
+    deathVectors: deathVectors,
+    poseBones: poseBones,
+    figure: figure
   };
 }));
