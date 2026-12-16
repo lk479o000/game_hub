@@ -81,12 +81,24 @@
         fireT: 0, fireMul: 1
       };
     }, this);
+    /**
+     * 地形障碍（荆棘丛）：数据来自 data/ink-obstacles.js（派生坐标），
+     * 语义对照参照 firepit：兵进半径逐次扣墨量，同势力不伤，耐久耗尽后消失。
+     */
+    this.hazards = (this.map.obstacles || []).map(function (o) {
+      return {
+        id: o.id, x: o.x, y: o.y, r: o.r,
+        hp: RULE.hazardCharges, maxHp: RULE.hazardCharges,
+        dmg: RULE.hazardDamage, cd: 0, pulse: 0, dead: false
+      };
+    });
     this.factions = [];
     for (var i = 0; i < this.players; i++) this.factions.push(this.makeFaction(i));
     this.stats = {
       deploys: 0, annihilated: 0, captures: 0, upgrades: 0,
       absorbs: 0, skills: 0, broken: 0, orders: 0,
-      refTowers: 0, refTowersSkipped: 0
+      refTowers: 0, refTowersSkipped: 0,
+      hazardHits: 0, hazardKills: 0, hazardsBurned: 0
     };
     this.assignStarts();
     this.spawnOpening();
@@ -348,6 +360,7 @@
       x: cx + Math.cos(ang) * r,
       y: cy + Math.sin(ang) * r,
       homeCity: city ? city.id : null,
+      tier: city && city.tier !== undefined ? city.tier : 0,
       state: opts.state || 'patrol',
       orbitAng: ang,
       orbitR: 26 + this.rng.range(0, 18),
@@ -839,6 +852,45 @@
     }
   };
 
+  /**
+   * 荆棘丛：每 0.24 秒对半径内所有兵扣一次墨量（不分敌我，同参照 firepit 只不伤自己人），
+   * 每伤到一个兵消耗 1 点耐久，耐久归零后消失（兵把荆棘踩秃）。
+   * 3 级及以上城出的兵披甲，伤害减半 → 高等级城能顶着荆棘推进。
+   */
+  Battle.prototype.stepHazards = function (dt) {
+    if (!this.hazards || !this.hazards.length) return;
+    for (var hi = 0; hi < this.hazards.length; hi++) {
+      var hz = this.hazards[hi];
+      if (hz.dead) continue;
+      if (hz.cd > 0) hz.cd -= dt;
+      hz.pulse = Math.max(0, hz.pulse - dt * 2.5);
+      if (hz.cd > 0) continue;
+      var hit = false;
+      for (var ui = 0; ui < this.units.length; ui++) {
+        var u = this.units[ui];
+        if (u.dead || u.neutral) continue;
+        if (dist2(u.x, u.y, hz.x, hz.y) > hz.r * hz.r) continue;
+        var armor = (u.tier || 0) >= RULE.hazardArmorTier ? RULE.hazardArmor : 1;
+        this.damageUnit(u, hz.dmg * armor, -1);
+        this.stats.hazardHits++;
+        if (u.dead) this.stats.hazardKills++;
+        hz.hp -= 1;
+        hit = true;
+        if (hz.hp <= 0) break;
+      }
+      if (hit) {
+        hz.cd = RULE.hazardHit;
+        hz.pulse = 1;
+        this.pushFx({ t: 'thorn', x: hz.x, y: hz.y });
+      }
+      if (hz.hp <= 0) {
+        hz.dead = true;
+        this.stats.hazardsBurned++;
+        this.pushFx({ t: 'thornGone', x: hz.x, y: hz.y });
+      }
+    }
+  };
+
   Battle.prototype.damageCity = function (city, amount, byFaction) {
     if ((city.owner < 0 && !city.npc) || this.status !== 'running') return;
     city.hp -= amount;
@@ -1152,6 +1204,9 @@
     // 4) 兵与兵
     this.resolveCombat(dt);
 
+    // 4.5) 荆棘丛
+    this.stepHazards(dt);
+
     // 5) 兵与城
     for (var ui = 0; ui < this.units.length; ui++) {
       var u = this.units[ui];
@@ -1196,6 +1251,21 @@
       tw.life -= dt;
       tw.cd -= dt;
       tw.flash = Math.max(0, tw.flash - dt);
+      // 塔同时清理射程内的荆棘（反制手段：塔能烧掉障碍）
+      if (this.hazards && this.hazards.length) {
+        for (var hb = 0; hb < this.hazards.length; hb++) {
+          var hzz = this.hazards[hb];
+          if (hzz.dead) continue;
+          var br = tw.range + hzz.r;
+          if (dist2(tw.x, tw.y, hzz.x, hzz.y) > br * br) continue;
+          hzz.hp -= RULE.hazardBurn * dt;
+          if (hzz.hp <= 0) {
+            hzz.dead = true;
+            this.stats.hazardsBurned++;
+            this.pushFx({ t: 'thornGone', x: hzz.x, y: hzz.y });
+          }
+        }
+      }
       if (tw.life <= 0 || tw.ink <= 0) {
         this.pushFx({ t: 'towerGone', x: tw.x, y: tw.y, faction: tw.faction });
         this.towers.splice(ti, 1);

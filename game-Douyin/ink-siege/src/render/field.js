@@ -590,6 +590,18 @@
       ctx.restore();
     }
 
+    // 荆棘丛（派生地形障碍）：画在兵下面，和城池同一套整图缩放
+    var hazards = sim.hazards || [];
+    for (var hj = 0; hj < hazards.length; hj++) {
+      var hz = hazards[hj];
+      if (hz.dead) continue;
+      var hp2 = toScreen(lay, hz.x, hz.y);
+      Units.thorns(ctx, {
+        x: hp2.x, y: hp2.y, r: hz.r * lay.scale,
+        ratio: Math.max(0, hz.hp / hz.maxHp), pulse: hz.pulse || 0, t: this.time
+      });
+    }
+
     // 兵（按 y 排序）；opts.hideUnits 只给 tools/measure-scale.js 量像素用
     var units = opts.hideUnits ? [] : sim.units.slice().sort(function (a, b) { return a.y - b.y; });
     var selected = opts.selectedIds || [];

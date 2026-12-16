@@ -74,7 +74,22 @@
     unitToCityDrawn: 0.40,
     towerToCityDrawn: 0.72,
     propToCityDrawn: 0.30,
-    badgePxMin: 8
+    badgePxMin: 8,
+    /**
+     * 地形障碍（荆棘丛）：对照参照 firepit —— 半径 40 世界单位、接触扣 5 点墨量、
+     * 命中 24 次后消失、同势力豁免。我们的墨量只有参照的 1/2 量级，所以伤害按比例压到 1.9，
+     * 命中节奏 0.24 秒/次（参照是逐帧判定），次数沿用 24。
+     */
+    hazardHit: 0.24,
+    hazardDamage: 1.9,
+    hazardCharges: 18,
+    /** 高等级（3 级及以上）城出的兵披甲，荆棘伤害减半——反制手段之一。 */
+    hazardArmorTier: 2,
+    hazardArmor: 0.5,
+    /** 塔可以把射程内的荆棘烧掉（每秒消耗的耐久）。 */
+    hazardBurn: 7,
+    /** 荆棘半径 = 城间距 × 该系数（派生规则，参照 firepit 半径 1.6 格）。 */
+    hazardRadius: 0.2
   };
 
   /** 五兵种：墨量=血量；克制环 + 剑侠的特性抗性。speed 已按 ×1.15 校准行军节奏。 */

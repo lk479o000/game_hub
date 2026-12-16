@@ -719,6 +719,44 @@ function pixelStats() {
   check('截图数量 >= 11', names.length >= 11, names.length);
   check('各界面截图互不相同', Object.keys(unique).length === names.length, Object.keys(unique).length + '/' + names.length);
 
+  /* ---------------- 地形障碍：荆棘丛 ---------------- */
+  console.log('\n[地形障碍：荆棘丛]');
+  var hzInfo = await evaluate('(function(){var a=window.__IS_APP__;a.levelId=6;a.mapId="m309";a.beginBattle();' +
+    'var sim=a.battle,f=a.hudLay().field;' +
+    'var hz=sim.hazards[0];if(!hz)return {count:0};' +
+    'return {count:sim.hazards.length,r:hz.r,hp:hz.hp,' +
+    'sx:f.ox+hz.x*f.scale,sy:f.oy+hz.y*f.scale};})()');
+  check('[荆棘] 数据图带荆棘丛（m309）', hzInfo.count > 0, hzInfo);
+  // 画布像素：荆棘位置附近应有墨色
+  var hzInk = await evaluate('(function(){var a=window.__IS_APP__;var cv=a.ctx.canvas;' +
+    'var f=a.hudLay().field;var hz=a.battle.hazards[0];' +
+    'var cell=cv.width/(a.w||390);' +
+    'var sx=(f.ox+hz.x*f.scale)*cell,sy=(f.oy+hz.y*f.scale)*cell;' +
+    'var rr=Math.max(6,hz.r*f.scale*cell)*1.4;' +
+    'var d=a.ctx.getImageData(0,0,cv.width,cv.height).data;var ink=0;' +
+    'for(var y=Math.max(0,Math.floor(sy-rr));y<Math.min(cv.height,sy+rr);y++){' +
+    'for(var x=Math.max(0,Math.floor(sx-rr));x<Math.min(cv.width,sx+rr);x++){' +
+    'var o=(y*cv.width+x)*4;var lum=(d[o]*299+d[o+1]*587+d[o+2]*114)/1000;' +
+    'if(lum<120)ink++;}}return ink;})()');
+  check('[荆棘] 画布上真的画出来了（墨色像素 ' + hzInk + '）', hzInk > 30, hzInk);
+  // 穿过会掉墨量，且会被扎死
+  var hzHurt = await evaluate('(function(){var a=window.__IS_APP__;var sim=a.battle;' +
+    'var hz=sim.hazards[0];' +
+    'var squad=[];for(var i=0;i<10;i++){var u=sim.spawnUnit(0,"spear",null,{at:{x:hz.x,y:hz.y}});' +
+    'u.x=hz.x;u.y=hz.y;squad.push(u.id);}' +
+    'var before=squad.length,ink0=sim.units.filter(function(u){return squad.indexOf(u.id)>=0;})' +
+    '.reduce(function(s,u){return s+u.ink;},0);' +
+    'for(var k=0;k<30;k++){sim.status="running";sim.stepHazards(0.2);}' +
+    'var alive=sim.units.filter(function(u){return !u.dead&&squad.indexOf(u.id)>=0;}).length;' +
+    'var ink1=sim.units.filter(function(u){return !u.dead&&squad.indexOf(u.id)>=0;})' +
+    '.reduce(function(s,u){return s+u.ink;},0);' +
+    'return {before:before,alive:alive,ink0:ink0,ink1:ink1,hits:sim.stats.hazardHits,' +
+    'kills:sim.stats.hazardKills,burned:sim.stats.hazardsBurned};})()');
+  check('[荆棘] 10 兵贴脸穿越会被扎死大半（剩 ' + hzHurt.alive + '/10）',
+    hzHurt.alive <= 4 && hzHurt.kills >= 5, hzHurt);
+  await sleep(220);
+  await screenshot('26-obstacles');
+
   console.log('\n[稳定性]');
   check('无 JS 异常 / console.error', consoleErrors.length === 0, consoleErrors.slice(0, 3));
   check('没有出现白屏（画面仍有宣纸底与墨色）', px.dark > 0.02 && px.cream > 0.2, px);

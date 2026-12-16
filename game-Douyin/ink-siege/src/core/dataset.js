@@ -10,12 +10,12 @@
  * - extra     : 预置附属塔 id（1..10 对应 tower 表 10 行）
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../data/ink-data.js'));
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../data/ink-data.js'), require('../../data/ink-obstacles.js'));
   else {
     root.InkSiege = root.InkSiege || {};
-    root.InkSiege.Dataset = factory(root.InkSiege.DATA);
+    root.InkSiege.Dataset = factory(root.InkSiege.DATA, root.InkSiege.OBSTACLES);
   }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (DATA) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (DATA, OBST) {
   'use strict';
 
   /** 战场世界坐标（与渲染层一致）。 */
@@ -184,6 +184,30 @@
     return out;
   }
 
+  /**
+   * 障碍坐标：data/ink-obstacles.js 里是参照盘面坐标（950×1825），
+   * 这里换成与城池同一套归一化坐标，渲染与逻辑都按世界单位走。
+   */
+  function obstaclesOf(refId) {
+    var list = (OBST && OBST.maps && OBST.maps['m' + refId]) || [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      out.push({
+        id: o.id, type: o.type || 'thorn',
+        x: o.x * FIT + PAD_X,
+        y: o.y * FIT + PAD_Y,
+        nx: (o.x * FIT + PAD_X) / WORLD.w,
+        ny: (o.y * FIT + PAD_Y) / WORLD.h,
+        r: o.r * FIT,
+        rRef: o.r,
+        charges: o.charges || 24,
+        dmg: o.dmg || 3.2
+      });
+    }
+    return out;
+  }
+
   /** 把一张原始图规整成引擎地图。 */
   function buildMap(raw) {
     var used = {};
@@ -256,6 +280,8 @@
       playerCities: counts[0],
       aiCities: counts.slice(1, Math.max(1, factions.length)).reduce(function (a, b) { return a + b; }, 0),
       ownerCounts: counts,
+      /** 派生障碍（参照 firepit 语义，坐标按路网生成，见 tools/build-obstacles.js）。 */
+      obstacles: obstaclesOf(raw.id),
       bbox: { x0: x0, y0: y0, x1: x1, y1: y1 },
       minGap: minGap,
       minGapRef: minGap / FIT
@@ -326,6 +352,7 @@
     soldiers: T.soldier || [],
     constants: tablesRaw.constants || {},
     derived: DERIVED,
-    themes: THEMES
+    themes: THEMES,
+    obstacleMeta: { derived: true, radiusRefWorld: (OBST && OBST.radiusRefWorld) || 40, damageRef: (OBST && OBST.damageRef) || 5 }
   };
 }));

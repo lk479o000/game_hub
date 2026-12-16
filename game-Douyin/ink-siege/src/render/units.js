@@ -527,6 +527,65 @@
     }
   }
 
+
+  /**
+   * 荆棘丛（派生障碍）：一团贴地墨晕 + 一圈外翻尖刺，残耐久越低刺越秃。
+   * 造型与三套皮肤共用同一套几何，只取皮肤墨色，所以换肤不会露出参照素材。
+   * opts: {x,y,r,ratio（剩余耐久 0~1）,pulse（刚扎到兵时 0~1）,t}
+   */
+  function thorns(ctx, opts) {
+    pal();
+    var x = opts.x, y = opts.y;
+    var r = Math.max(4.5, opts.r || 12);
+    var ratio = opts.ratio === undefined ? 1 : Math.max(0, Math.min(1, opts.ratio));
+    var pulse = opts.pulse || 0;
+    var ink = (Pen.palette && Pen.palette().ink) || INK;
+    var soft = (Pen.palette && Pen.palette().inkSoft) || '#4a443d';
+    var accent = (Pen.palette && Pen.palette().accent) || RED;
+    var t = opts.t || 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+    // 贴地墨影
+    ctx.globalAlpha = 0.2 + 0.1 * ratio;
+    ctx.fillStyle = soft;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.42, r * 0.95, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 刺：数量随剩余耐久减少（踩秃后只剩几根）
+    var spikes = Math.max(4, Math.round(9 * (0.35 + 0.65 * ratio)));
+    ctx.globalAlpha = 0.55 + 0.4 * ratio;
+    ctx.strokeStyle = pulse > 0.4 ? accent : ink;
+    ctx.lineCap = 'round';
+    for (var i = 0; i < spikes; i++) {
+      var a = (Math.PI * 2 * i) / spikes + 0.35 + Math.sin(t * 1.4 + i) * 0.06;
+      var len = r * (0.62 + 0.5 * ((i * 37) % 10) / 10) * (0.7 + 0.3 * ratio);
+      var bx = Math.cos(a) * r * 0.3, by = Math.sin(a) * r * 0.22;
+      var tipX = Math.cos(a) * len, tipY = -Math.abs(Math.sin(a)) * len * 0.9 - r * 0.18;
+      ctx.lineWidth = Math.max(1, r * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(Math.cos(a) * len * 0.55, Math.sin(a) * len * 0.2 - r * 0.3, tipX, tipY);
+      ctx.stroke();
+      // 小分叉
+      if (i % 2 === 0) {
+        ctx.lineWidth = Math.max(0.8, r * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * len * 0.55, -r * 0.25);
+        ctx.lineTo(Math.cos(a + 0.4) * len * 0.8, -r * 0.5);
+        ctx.stroke();
+      }
+    }
+    // 中心墨团
+    ctx.globalAlpha = 0.5 + 0.3 * ratio;
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.05, r * 0.42, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   /** 兼容旧命名。 */
   var node = city;
 
@@ -1012,6 +1071,7 @@
   return {
     soldier: soldier,
     tower: tower,
+    thorns: thorns,
     city: city,
     node: node,
     cardIcon: cardIcon,

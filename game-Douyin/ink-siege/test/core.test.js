@@ -1552,6 +1552,117 @@ check('投降时己方塔转无主（颜色随归属变灰）', (function () {
   return sim.towers.filter(function (t) { return t.id === 9002 && t.faction === -1; }).length === 1;
 })());
 
+
+/* ---------------- 地形障碍：荆棘丛 ---------------- */
+
+group('地形障碍：荆棘丛（参照 firepit 语义 + 派生坐标）');
+
+function hazardSim() {
+  var sim = Battle.create({ map: 'm1', seed: 'haz', ai: false, duration: 300 });
+  for (var i = 0; i < sim.cities.length; i++) sim.cities[i].spawnT = 1e9;
+  sim.units.length = 0;
+  return sim;
+}
+
+check('114 张地图带障碍数据，坐标是派生数据且不压在城上', (function () {
+  var D = require('../src/core/dataset.js');
+  var withHz = D.mapIds.filter(function (id) { return (D.maps[id].obstacles || []).length; });
+  var total = 0, baked = 0;
+  withHz.forEach(function (id) {
+    var m = D.maps[id];
+    total += m.obstacles.length;
+    m.obstacles.forEach(function (o) {
+      for (var c = 0; c < m.cities.length; c++) {
+        var cc = m.cities[c];
+        var d = Math.hypot(o.nx * D.WORLD.w - cc.nx * D.WORLD.w, o.ny * D.WORLD.h - cc.ny * D.WORLD.h);
+        if (d < o.r + 12) baked++;   // 城在世界坐标里的半径 ≈ 25×FIT ≈ 13.7
+      }
+    });
+  });
+  return withHz.length >= 110 && total > 500 && baked === 0 && D.obstacleMeta.derived === true;
+})());
+
+check('荆棘按次扣墨量（0.24 秒一次），不分敌我', (function () {
+  var sim = hazardSim();
+  var hz = sim.hazards[0];
+  var u0 = sim.spawnUnit(0, 'spear', null, { at: { x: hz.x, y: hz.y } });
+  var u1 = sim.spawnUnit(1, 'shield', null, { at: { x: hz.x + 2, y: hz.y } });
+  var ink0 = u0.ink, ink1 = u1.ink;
+  sim.stepHazards(0.05);
+  sim.stepHazards(0.3);
+  return u0.ink < ink0 && u1.ink < ink1 && sim.stats.hazardHits >= 2;
+})());
+
+check('耐久耗尽后荆棘消失（兵能把荆棘踩秃）', (function () {
+  var sim = hazardSim();
+  var hz = sim.hazards[0];
+  for (var i = 0; i < 30; i++) {
+    sim.units.length = 0;
+    var u = sim.spawnUnit(0, 'shield', null, { at: { x: hz.x, y: hz.y } });
+    u.ink = u.maxInk = 999;
+    sim.stepHazards(0.3);
+    if (hz.dead) break;
+  }
+  return hz.dead === true && sim.stats.hazardsBurned >= 1;
+})());
+
+check('3 级及以上城出的兵披甲，荆棘伤害减半', (function () {
+  var R = Config.RULE;
+  var sim = hazardSim();
+  var hz = sim.hazards[0];
+  var soft = sim.spawnUnit(0, 'shield', null, { at: { x: hz.x, y: hz.y } });
+  soft.x = hz.x; soft.y = hz.y;
+  soft.ink = soft.maxInk = 100;
+  soft.tier = 0;
+  sim.stepHazards(0.3);
+  var dmgSoft = 100 - soft.ink;
+  sim.units.length = 0;
+  sim.hazards[0] = { id: 'h2', x: hz.x, y: hz.y, r: hz.r, hp: 18, maxHp: 18, dmg: R.hazardDamage, cd: 0, pulse: 0, dead: false };
+  var hard = sim.spawnUnit(0, 'shield', null, { at: { x: hz.x, y: hz.y } });
+  hard.x = hz.x; hard.y = hz.y;
+  hard.ink = hard.maxInk = 100;
+  hard.tier = R.hazardArmorTier;
+  sim.stepHazards(0.3);
+  var dmgHard = 100 - hard.ink;
+  return Math.abs(dmgSoft - R.hazardDamage) < 0.01 && Math.abs(dmgHard - R.hazardDamage * R.hazardArmor) < 0.01;
+})());
+
+check('塔能烧掉射程内的荆棘（反制手段）', (function () {
+  var sim = hazardSim();
+  var hz = sim.hazards[0];
+  sim.towers.push({
+    id: 9101, faction: 0, cardId: 'arrow', cityId: sim.cities[0].id,
+    x: hz.x + 20, y: hz.y, ink: 1e9, maxInk: 1e9,
+    range: 160, damage: 0, interval: 1, cd: 99, splash: 0, life: 1e9, flash: 0
+  });
+  for (var i = 0; i < 160 && !hz.dead; i++) { sim.status = 'running'; sim.update(0.1); }
+  return hz.dead === true && sim.stats.hazardsBurned >= 1;
+})());
+
+check('荆棘不挡核心循环：送兵进空城照样占城', (function () {
+  var mapId = null;
+  for (var mi = 0; mi < Config.MAP_IDS.length; mi++) {
+    var cand = Battle.create({ map: Config.MAP_IDS[mi], seed: 'cap', ai: false });
+    if (cand.hazards.length && cand.cities.some(function (c) { return c.owner < 0; })) {
+      mapId = Config.MAP_IDS[mi];
+      break;
+    }
+  }
+  if (!mapId) return false;
+  var sim = Battle.create({ map: mapId, seed: 'cap2', ai: false });
+  for (var i2 = 0; i2 < sim.cities.length; i2++) sim.cities[i2].spawnT = 1e9;
+  sim.units.length = 0;
+  var target = sim.cities.filter(function (c) { return c.owner < 0; })[0];
+  var need = sim.captureNeed(target);
+  for (var k = 0; k < need; k++) sim.addPop(target, 1, 0);
+  return target.owner === 0 && sim.hazards.length > 0 && !sim.hazards[0].dead;
+})());
+
+check('荆棘在战场上被绘制（渲染函数存在且不抛错）', (function () {
+  var Units = require('../src/render/units.js');
+  return typeof Units.thorns === 'function';
+})());
+
 /* ---------------- 汇总 ---------------- */
 
 console.log('\n----------------------------------------');

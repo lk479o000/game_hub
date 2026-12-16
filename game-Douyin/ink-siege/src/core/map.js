@@ -60,6 +60,13 @@
       /** 城域包围盒 / 最近间距：渲染层据此整图缩放，战斗层据此推导城池半径。 */
       bbox: map.bbox || null,
       minGap: map.minGap || 0,
+      /** 派生障碍（荆棘丛）：参照 firepit 语义，坐标由 tools/build-obstacles.js 生成。 */
+      obstacles: (map.obstacles || []).map(function (o) {
+        return {
+          id: o.id, type: o.type, x: o.x, y: o.y, nx: o.nx, ny: o.ny,
+          r: o.r, charges: o.charges, dmg: o.dmg
+        };
+      }),
       cityCount: cities.length
     };
   }

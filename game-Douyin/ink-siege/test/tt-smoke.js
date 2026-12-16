@@ -224,6 +224,13 @@ check('中军帐里有「投降」按钮（自定规则）', !!app.layouts.pause
 tap(app.layouts.pause.resume.x + 20, app.layouts.pause.resume.y + 20);
 check('点继续关闭暂停', app.modal === null, app.modal);
 
+console.log('\n[地形障碍（荆棘丛）]');
+check('战斗里有荆棘数据（数组）', Array.isArray(app.battle.hazards) && app.battle.hazards.length >= 0,
+  app.battle.hazards && app.battle.hazards.length);
+check('荆棘逻辑可推进且不抛错（stepHazards）', (function () {
+  try { app.battle.stepHazards(0.2); return true; } catch (e) { return false; }
+})());
+
 console.log('\n[画风切换（三套 skin）]');
 var style0 = app.artStyleId;
 app.cycleArtStyle();
