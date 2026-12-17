@@ -157,6 +157,7 @@
 
     var a = L.hud.actions;
     var specs = [
+      { id: 'open:prestige', label: '转', action: 'open', data: 'open:prestige' },
       { id: 'open:achievements', label: '勋', action: 'open', data: 'open:achievements' },
       { id: 'mute', label: state.mute ? '静' : '音', action: 'mute', data: null },
       { id: 'open:pause', label: '停', action: 'open', data: 'open:pause' }
@@ -257,21 +258,26 @@
     var boss = game.boss;
     var goal = lv.goal;
     var target = game.goalTarget();
-    var progress = goal.type === 'kills' ? game.goalProgress : game.levelGold;
+    var progress = game.goalProgress;
     var pct = target > 0 ? Math.max(0, Math.min(1, progress / target)) : 0;
     var timeLeft = Math.max(0, game.levelDuration - game.levelTime);
+    var kindText = {
+      normal: '常规', timed: '限时', guard: '守护', zone: '区域', combo: '连击',
+      boss: 'BOSS', bossShield: 'BOSS·盾'
+    }[lv.kind] || '常规';
 
     ctx.fillStyle = 'rgba(14,16,30,0.78)';
     roundRect(ctx, b.x, b.y, b.w, b.h, 9);
     ctx.fill();
-    ctx.strokeStyle = lv.kind === 'boss' ? 'rgba(255,120,140,0.45)' : 'rgba(170,190,240,0.2)';
+    ctx.strokeStyle = lv.kind === 'boss' || lv.kind === 'bossShield'
+      ? 'rgba(255,120,140,0.45)' : 'rgba(170,190,240,0.2)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    var kindText = lv.kind === 'boss' ? 'BOSS' : (lv.kind === 'challenge' ? '限时' : '常规');
     this.text('第 ' + lv.id + ' 关 · ' + lv.name, b.x + 8, b.y + 9, 9.5, '#eef3ff', 'left', 700);
     this.text(kindText, b.x + 8, b.y + 20, 7.5,
-      lv.kind === 'boss' ? '#ff9fb0' : (lv.kind === 'challenge' ? '#ffd37a' : '#9fd8ff'), 'left', 600);
+      lv.kind === 'boss' || lv.kind === 'bossShield' ? '#ff9fb0'
+        : (lv.kind === 'timed' ? '#ffd37a' : (lv.kind === 'guard' ? '#8fffd8' : '#9fd8ff')), 'left', 600);
 
     var sec = Math.ceil(timeLeft);
     var timeColor = sec <= 8 ? '#ff8fa8' : '#d9e4ff';
@@ -279,31 +285,54 @@
       b.x + b.w - 8, b.y + 9, 11, timeColor, 'right', 800);
 
     var goalText;
-    if (goal.type === 'boss') {
-      var hp = boss ? boss.hp : 0;
-      var maxHp = boss ? boss.maxHp : target;
-      goalText = boss ? 'BOSS ' + Math.ceil(hp) + ' / ' + maxHp : 'BOSS 已击破';
-      pct = boss ? Math.max(0, Math.min(1, hp / maxHp)) : 1;
-    } else if (goal.type === 'gold') {
-      goalText = '金币 ' + Economy.formatNumber(progress) + ' / ' + Economy.formatNumber(target);
+    if (goal.type === 'boss' || goal.type === 'bossShield') {
+      if (boss) {
+        var shield = boss.shield || 0;
+        goalText = shield > 0
+          ? '护盾 ' + Math.ceil(shield) + ' / ' + (boss.maxShield || 0) + ' · 血 ' + Math.ceil(boss.hp)
+          : 'BOSS ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp;
+        pct = shield > 0
+          ? 1 - shield / Math.max(1, boss.maxShield || 1)
+          : Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      } else {
+        goalText = 'BOSS 已击破';
+        pct = 1;
+      }
+    } else if (goal.type === 'protect') {
+      goalText = '牌坊 ' + game.guardHp + '/' + game.guardMaxHp + ' · 拍扁 ' + progress + '/' + target;
+      pct = Math.max(0, Math.min(1, progress / target));
+    } else if (goal.type === 'zone') {
+      goalText = (goal.zone ? goal.zone.name : '区域') + ' ' + progress + ' / ' + target;
+    } else if (goal.type === 'combo') {
+      var hold = goal.hold || 0;
+      goalText = '连击 ' + game.levelBestCombo + ' / ' + goal.target +
+        (hold > 0 ? ' · 保持 ' + (game.comboHold || 0).toFixed(1) + '/' + hold + 's' : '');
+      pct = hold > 0 ? Math.max(0, Math.min(1, (game.comboHold || 0) / hold))
+        : Math.max(0, Math.min(1, game.levelBestCombo / goal.target));
     } else {
       goalText = '拍扁 ' + progress + ' / ' + target;
     }
     this.text(goalText, b.x + b.w - 8, b.y + 20, 7.5, 'rgba(200,214,240,0.75)', 'right', 500);
 
-    var barX = b.x + 62;
-    var barW = b.w - 156;
+    var barX = b.x + 48;
+    var barW = b.w - 140;
     if (barW > 20) {
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       roundRect(ctx, barX, b.y + 15, barW, 4, 2);
       ctx.fill();
       var gg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      if (goal.type === 'boss') {
+      if (goal.type === 'boss' || goal.type === 'bossShield') {
         gg.addColorStop(0, '#ff7f9f');
         gg.addColorStop(1, '#ffc25e');
-      } else if (lv.kind === 'challenge') {
+      } else if (goal.type === 'protect') {
+        gg.addColorStop(0, '#66e0c2');
+        gg.addColorStop(1, '#7fc8ff');
+      } else if (goal.type === 'zone') {
         gg.addColorStop(0, '#ffd37a');
-        gg.addColorStop(1, '#7fffe0');
+        gg.addColorStop(1, '#ffcf5c');
+      } else if (goal.type === 'combo') {
+        gg.addColorStop(0, '#ff9fbe');
+        gg.addColorStop(1, '#b795ff');
       } else {
         gg.addColorStop(0, '#7fc8ff');
         gg.addColorStop(1, '#b795ff');
@@ -603,7 +632,7 @@
     var streakW = avail - goldW - starW;
     var daily = game.dailyStatus(state.nowMs || Date.now());
     this.homeChip(10, chipY, goldW, chipH, '金币', Economy.formatNumber(game.gold), '#ffd45e');
-    this.homeChip(10 + goldW + gap, chipY, starW, chipH, '星星', game.starsTotal() + '/45', '#ffb0d0');
+    this.homeChip(10 + goldW + gap, chipY, starW, chipH, '星星', game.starsTotal() + '/180', '#ffb0d0');
     this.homeChip(10 + goldW + starW + gap * 2, chipY, streakW, chipH, '连签', daily.streak + ' 天', '#8fffd8');
 
     var index = Math.min(Levels.count - 1, Math.max(0, game.progress.unlocked - 1));
@@ -613,9 +642,14 @@
     var cleared = !!entry;
     var goalText = '';
     if (lv) {
-      goalText = lv.kind === 'boss' ? '击败 Boss'
-        : (lv.goal.type === 'gold' ? '限时赚 ' + Economy.formatNumber(game.goalTarget()) + ' 金币'
-          : '拍扁 ' + game.goalTarget() + ' 个小人');
+      var gt = lv.goal;
+      if (gt.type === 'boss') goalText = '击败 Boss';
+      else if (gt.type === 'bossShield') goalText = '先破盾再击杀 Boss';
+      else if (gt.type === 'protect') goalText = '护住牌坊 ' + gt.guardHp + ' 血';
+      else if (gt.type === 'zone') goalText = '只在' + (gt.zone ? gt.zone.name : '高亮区') + '内拍';
+      else if (gt.type === 'combo') goalText = '限时 ' + gt.target + ' 连';
+      else if (gt.seconds) goalText = gt.seconds + ' 秒内拍扁 ' + gt.target + ' 个';
+      else goalText = '拍扁 ' + gt.target + ' 个小人';
     }
 
     // 世界里漂浮的“首胜”钩子
@@ -729,7 +763,10 @@
       { label: '关卡', value: Object.keys(game.progress.cleared).length + '/' + Levels.count, action: 'toLevels' },
       { label: '星途', value: road.claimed + '/' + road.total, action: 'open', data: 'open:starRoad', badge: road.claimable > 0 },
       { label: '皮肤', value: game.starsTotal() + '★', action: 'open', data: 'open:skins' },
-      { label: '成就', value: Object.keys(game.achievements).length + '/' + CONFIG.achievements.length, action: 'open', data: 'open:achievements' }
+      {
+        label: '转生', value: '×' + (game.prestigeLevel || 0), action: 'open', data: 'open:prestige',
+        badge: game.canPrestige()
+      }
     ];
     for (var e = 0; e < entries.length; e++) {
       var ex = 14 + e * (secW + secGap);
@@ -802,7 +839,7 @@
     // 返回标题
     this.drawIconButton(10, top + 2, 40, '‹', 'backTitle', 'backTitle', null);
     this.text('巴 掌 战 役', W / 2, top + 13, 18, '#fff2dc', 'center', 900);
-    this.text('5 章 · 15 关 · 星星 ' + game.starsTotal() + ' / 45', W / 2, top + 34, 9,
+    this.text('6 章 · 60 关 · 星星 ' + game.starsTotal() + ' / 180', W / 2, top + 34, 9,
       'rgba(205,218,245,0.62)', 'center', 500);
 
     // 金币
@@ -820,73 +857,93 @@
     ctx.fill();
     this.text(Economy.formatNumber(game.gold), chipX + 27, top + 17, 12, '#ffe7a6', 'left', 800);
 
-    var listTop = top + 50;
-    var gap = 7;
-    var listBottom = bottom - 56;
-    var blockH = (listBottom - listTop - gap * (Levels.CHAPTERS.length - 1)) / Levels.CHAPTERS.length;
+    // 6 个章节 tab：每章 10 关，只展示当前章
+    var tabY = top + 48;
+    var tabGap = 4;
+    var tabW = (W - 20 - tabGap * (Levels.CHAPTERS.length - 1)) / Levels.CHAPTERS.length;
+    var tabH = 36;
+    var current = Math.max(1, Math.min(Levels.CHAPTERS.length, state.chapter || 1));
     var unlocked = game.progress.unlocked;
-
     for (var c = 0; c < Levels.CHAPTERS.length; c++) {
       var chapter = Levels.CHAPTERS[c];
-      var by = listTop + c * (blockH + gap);
-      ctx.fillStyle = 'rgba(22,27,46,0.86)';
-      roundRect(ctx, 10, by, W - 20, blockH, 14);
+      var tx = 10 + c * (tabW + tabGap);
+      var active = chapter.id === current;
+      var open = unlocked > c * 10;
+      ctx.fillStyle = active ? rgba(chapter.tone, 0.28) : 'rgba(24,29,48,0.8)';
+      roundRect(ctx, tx, tabY, tabW, tabH, 10);
       ctx.fill();
-      ctx.strokeStyle = rgba(chapter.tone, 0.28);
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = active ? rgba(chapter.tone, 0.85) : 'rgba(120,140,190,0.2)';
+      ctx.lineWidth = active ? 1.4 : 1;
+      ctx.stroke();
+      this.text(chapter.id + '章', tx + tabW / 2, tabY + 13, 9.5,
+        active ? '#fff4dc' : (open ? '#c9d6ee' : 'rgba(160,170,195,0.4)'), 'center', 800);
+      this.text(chapter.name.slice(0, 2), tx + tabW / 2, tabY + 26, 7.5,
+        active ? rgba(chapter.tone, 0.95) : 'rgba(160,175,205,0.5)', 'center', 500);
+      this.hit('chapter:' + chapter.id, tx, tabY, tabW, tabH, !open, 'chapter', chapter.id);
+    }
+
+    var chapterDef = Levels.CHAPTERS[current - 1];
+    var mechY = tabY + tabH + 12;
+    this.text('第 ' + current + ' 章 · ' + chapterDef.name + ' · ' + chapterDef.mechanic,
+      W / 2, mechY, 8.5, rgba(chapterDef.tone, 0.9), 'center', 600);
+
+    var gridTop = mechY + 12;
+    var gridBottom = bottom - 50;
+    var colGap = 7;
+    var rowGap = 6;
+    var cols = 2;
+    var rows = 5;
+    var nodeW = (W - 20 - colGap * (cols - 1)) / cols;
+    var nodeH = Math.max(38, (gridBottom - gridTop - rowGap * (rows - 1)) / rows);
+
+    for (var n = 0; n < 10; n++) {
+      var index = (current - 1) * 10 + n;
+      var lv = Levels.get(index);
+      if (!lv) continue;
+      var col = n % cols;
+      var row = Math.floor(n / cols);
+      var nx = 10 + col * (nodeW + colGap);
+      var ny = gridTop + row * (nodeH + rowGap);
+      var isUnlocked = lv.id <= unlocked;
+      var entry = game.progress.cleared[lv.id];
+      var kindTone = {
+        boss: '#ff8fa8', bossShield: '#ff8fa8', timed: '#ffd37a',
+        guard: '#8fffd8', zone: '#ffcf5c', combo: '#ff9fbe', normal: '#8fd0ff'
+      }[lv.kind] || '#8fd0ff';
+      var kindLabel = {
+        boss: 'BOSS', bossShield: '破盾', timed: '限时',
+        guard: '守护', zone: '区域', combo: '连击', normal: '常规'
+      }[lv.kind] || '常规';
+
+      ctx.fillStyle = isUnlocked ? rgba(kindTone, 0.12) : 'rgba(60,66,90,0.35)';
+      roundRect(ctx, nx, ny, nodeW, nodeH, 10);
+      ctx.fill();
+      ctx.strokeStyle = isUnlocked ? rgba(kindTone, 0.5) : 'rgba(120,130,160,0.18)';
+      ctx.lineWidth = isUnlocked ? 1.2 : 1;
       ctx.stroke();
 
-      ctx.fillStyle = rgba(chapter.tone, 0.9);
-      roundRect(ctx, 10, by, 3, blockH, 2);
-      ctx.fill();
-      this.text('第 ' + chapter.id + ' 章 · ' + chapter.name, 20, by + 12, 10.5, '#f2f6ff', 'left', 700);
-      this.text(chapter.subtitle, 20, by + 26, 8, 'rgba(178,192,224,0.6)', 'left', 500);
+      this.text(isUnlocked ? String(n + 1) : '锁', nx + 8, ny + nodeH * 0.28, 11,
+        isUnlocked ? '#f4f8ff' : 'rgba(180,190,215,0.5)', 'left', 800);
+      this.text(kindLabel, nx + nodeW - 7, ny + nodeH * 0.28, 7,
+        isUnlocked ? kindTone : 'rgba(160,170,195,0.4)', 'right', 600);
+      this.text(lv.name.replace(/^BOSS·/, ''), nx + 8, ny + nodeH * 0.53, 7.8,
+        isUnlocked ? 'rgba(220,230,250,0.85)' : 'rgba(160,170,195,0.35)', 'left', 500);
 
-      var nodeGap = 6;
-      var nodeTop = by + 36;
-      var nodeH = Math.max(44, blockH - 42);
-      var nodeW = (W - 20 - 20 - nodeGap * 2) / 3;
-      for (var n = 0; n < 3; n++) {
-        var index = c * 3 + n;
-        var lv = Levels.get(index);
-        if (!lv) continue;
-        var nx = 20 + n * (nodeW + nodeGap);
-        var isUnlocked = lv.id <= unlocked;
-        var entry = game.progress.cleared[lv.id];
-        var isBoss = lv.kind === 'boss';
-        var isChallenge = lv.kind === 'challenge';
-        var tone = isBoss ? '#ff8fa8' : (isChallenge ? '#ffd37a' : '#8fd0ff');
-
-        ctx.fillStyle = isUnlocked
-          ? (isBoss ? 'rgba(255,120,150,0.16)' : (isChallenge ? 'rgba(255,200,110,0.13)' : 'rgba(120,180,255,0.12)'))
-          : 'rgba(60,66,90,0.35)';
-        roundRect(ctx, nx, nodeTop, nodeW, nodeH, 10);
-        ctx.fill();
-        ctx.strokeStyle = isUnlocked ? rgba(tone, 0.55) : 'rgba(120,130,160,0.18)';
-        ctx.lineWidth = isUnlocked ? 1.2 : 1;
-        ctx.stroke();
-
-        this.text(isUnlocked ? lv.id - (chapter.id - 1) * 3 + '' : '锁',
-          nx + 9, nodeTop + nodeH * 0.3, 11, isUnlocked ? '#f4f8ff' : 'rgba(180,190,215,0.5)', 'left', 800);
-        this.text(isBoss ? 'BOSS' : (isChallenge ? '限时' : '常规'),
-          nx + nodeW - 8, nodeTop + nodeH * 0.3, 7, isUnlocked ? tone : 'rgba(160,170,195,0.4)', 'right', 600);
-        this.text(lv.name.replace(/^BOSS·|^限时·/, ''), nx + 9, nodeTop + nodeH * 0.56, 8,
-          isUnlocked ? 'rgba(220,230,250,0.85)' : 'rgba(160,170,195,0.35)', 'left', 500);
-
-        if (isUnlocked) {
-          this.stars(nx + 9, nodeTop + nodeH * 0.82, entry ? entry.stars : 0, 8, 'left');
-        } else {
-          this.text('通关上一关解锁', nx + 9, nodeTop + nodeH * 0.82, 6.5, 'rgba(160,170,195,0.4)', 'left', 500);
-        }
-        this.hit('level:' + index, nx, nodeTop, nodeW, nodeH, !isUnlocked, 'level', index);
+      if (isUnlocked) {
+        this.stars(nx + 8, ny + nodeH * 0.79, entry ? entry.stars : 0, 7.5, 'left');
+      } else {
+        this.text('通关上一关解锁', nx + 8, ny + nodeH * 0.79, 6.5, 'rgba(160,170,195,0.4)', 'left', 500);
       }
+      this.hit('level:' + index, nx, ny, nodeW, nodeH, !isUnlocked, 'level', index);
     }
 
     // 成就 / 皮肤入口
     var bw = (W - 32) / 2;
-    this.bigButton(12, bottom - 44, bw, 44, '成就 ' + Object.keys(game.achievements).length + '/' + CONFIG.achievements.length,
+    this.bigButton(12, bottom - 44, bw, 44,
+      '成就 ' + Object.keys(game.achievements).length + '/' + CONFIG.achievements.length,
       'open', false, false, 'open:achievements');
-    this.bigButton(20 + bw, bottom - 44, bw, 44, '皮肤 ' + game.starsTotal() + '★', 'open', false, false, 'open:skins');
+    this.bigButton(20 + bw, bottom - 44, bw, 44, '皮肤 ' + game.starsTotal() + '★',
+      'open', false, false, 'open:skins');
   };
 
   /* ------------------------------------------------------------------ *
@@ -1035,7 +1092,8 @@
   HUD.prototype.renderStarRoad = function (game, state) {
     this.buttons = [];
     var road = game.starRoadStatus();
-    var card = this.modalCard('星 途', 406, '星星总数 ' + road.stars + ' / 45 · 每档只领一次');
+    var card = this.modalCard('星 途', Math.min(this.layout.height - 40,
+      76 + road.list.length * 64 + 18), '星星总数 ' + road.stars + ' / 180 · 每档只领一次');
     var y = card.y + 66;
     var rowH = 56;
     for (var i = 0; i < road.list.length; i++) {
@@ -1085,6 +1143,45 @@
     this.closeButton(card);
   };
 
+  HUD.prototype.renderPrestige = function (game, state) {
+    this.buttons = [];
+    var nextMul = 1 + CONFIG.prestige.bonus * ((game.prestigeLevel || 0) + 1);
+    var card = this.modalCard('转 生', 372, '满级后清零升级，换永久全局收益');
+    var maxed = 0;
+    for (var i = 0; i < Economy.ORDER.length; i++) {
+      if (Economy.isMax(Economy.ORDER[i], game.upgrades[Economy.ORDER[i]])) maxed += 1;
+    }
+    this.text('当前转生', card.x + 26, card.y + 82, 10, 'rgba(190,205,235,0.65)', 'left', 500);
+    this.text('×' + (game.prestigeLevel || 0), card.x + card.w - 26, card.y + 82, 13, '#fff2dc', 'right', 800);
+    this.text('全局收益倍率', card.x + 26, card.y + 106, 10, 'rgba(190,205,235,0.65)', 'left', 500);
+    this.text('×' + game.prestigeMultiplier().toFixed(2), card.x + card.w - 26, card.y + 106, 13, GOLD, 'right', 800);
+
+    this.ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    roundRect(this.ctx, card.x + 20, card.y + 124, card.w - 40, 54, 12);
+    this.ctx.fill();
+    this.text('转生后', card.x + 32, card.y + 142, 9, 'rgba(170,230,210,0.8)', 'left', 600);
+    this.text('升级清零 · 金币清零 · 关卡 / 星星 / 皮肤 / 成就保留', card.x + 32, card.y + 160, 8.5,
+      'rgba(205,218,245,0.78)', 'left', 500);
+    this.text('收益 ×' + nextMul.toFixed(2) + '（+' + Math.round(CONFIG.prestige.bonus * 100) + '%）',
+      card.x + card.w - 32, card.y + 142, 10, '#8fffd8', 'right', 700);
+
+    var maxCount = Economy.ORDER.length;
+    this.text('满级进度 ' + maxed + ' / ' + maxCount + (maxed >= maxCount ? ' · 可以转生' : ' · 五条线全满才能转生'),
+      card.x + card.w / 2, card.y + 198, 9.5, maxed >= maxCount ? '#8fffd8' : 'rgba(180,195,225,0.62)', 'center', 500);
+
+    var bw = card.w - 48;
+    this.bigButton(card.x + 24, card.y + 216, bw, 46,
+      maxed >= maxCount ? '转生（全局收益 +' + Math.round(CONFIG.prestige.bonus * 100) + '%）' : '五条线全满后可转生',
+      'doPrestige', false, maxed < maxCount);
+    var adUsed = !!state.prestigeAdUsed;
+    this.bigButton(card.x + 24, card.y + 270, bw, 42,
+      adUsed ? '本次转生加速已领取' : '看广告 · 本次转生多 +1 层（+12%）',
+      'adPrestige', false, adUsed || maxed < maxCount);
+    this.text('转生加速每次转生仅 1 次；转生本身不消耗广告',
+      card.x + card.w / 2, card.y + card.h - 24, 7.5, 'rgba(170,185,215,0.5)', 'center', 500);
+    this.closeButton(card);
+  };
+
   HUD.prototype.renderClear = function (game, state) {
     this.buttons = [];
     var r = state.levelResult || game.lastClear || {};
@@ -1120,12 +1217,22 @@
       game.progress.unlocked > r.index + 1;
     var bw = card.w - 48;
     var adY = card.y + 240;
-    var doubled = !!r.adDoubled;
-    this.bigButton(card.x + 24, adY, bw, 42,
-      doubled ? '已领取广告奖励（+' + Economy.formatNumber(r.reward || 0) + '）' : '看广告 · 奖励 ×2（+' + Economy.formatNumber(r.reward || 0) + '）',
-      'adDouble', false, doubled);
-    this.text('激励视频 · 未看完不发奖；广告不可用不影响通关', card.x + card.w / 2, adY + 51, 7.5,
-      'rgba(170,185,215,0.5)', 'center', 500);
+    var dailyAvailable = !!r.dailyWinAvailable && !state.dailyWinClaimed && !r.dailyWinDoubled;
+    if (dailyAvailable) {
+      this.bigButton(card.x + 24, adY, bw, 42,
+        '看广告 · 每日首胜 ×2（+' + Economy.formatNumber(r.reward || 0) + '）',
+        'adDailyWin', false);
+      this.text('激励视频 · 每天仅 1 次；未看完不发奖，不影响通关结果',
+        card.x + card.w / 2, adY + 51, 7.5, 'rgba(170,185,215,0.5)', 'center', 500);
+    } else {
+      this.ctx.fillStyle = 'rgba(70,76,98,0.55)';
+      roundRect(this.ctx, card.x + 24, adY, bw, 42, 12);
+      this.ctx.fill();
+      this.text(r.dailyWinDoubled ? '每日首胜奖励已翻倍' : '今日首胜奖励已领取',
+        card.x + card.w / 2, adY + 21, 10, 'rgba(215,222,240,0.7)', 'center', 700);
+      this.text('明天 0 点刷新；升级、转生与关卡进度不受影响',
+        card.x + card.w / 2, adY + 51, 7.5, 'rgba(170,185,215,0.5)', 'center', 500);
+    }
     var by = card.y + card.h - 104;
     this.bigButton(card.x + 24, by, bw, 44, hasNext ? '下一关 →' : '回到选关', hasNext ? 'next' : 'toLevels', false);
     var half = (card.w - 58) / 2;
@@ -1137,33 +1244,53 @@
     this.buttons = [];
     var r = state.levelResult || {};
     var lv = r.level || game.level;
-    var card = this.modalCard('挑战失败', 340, lv ? ('第 ' + lv.id + ' 关 · ' + lv.name) : '');
-    var reason = r.reason === 'bossEscaped' ? 'Boss 走到了台前，溜了。' :
-      (r.reason === 'timeout' ? '时间到，目标没完成。' : '差一点点。');
-    this.text(reason, card.x + card.w / 2, card.y + 86, 11.5, '#ffb0c0', 'center', 600);
+    var card = this.modalCard('挑战失败', 372, lv ? ('第 ' + lv.id + ' 关 · ' + lv.name) : '');
+    var reasonText = {
+      bossEscaped: 'Boss 走到了台前，溜了。',
+      deadline: '限时到点，硬指标没达成。',
+      guardDown: '牌坊被打穿了，漏过去的小人太多。',
+      timeout: '时间到，目标没完成。'
+    }[r.reason] || '差一点点。';
+    this.text(reasonText, card.x + card.w / 2, card.y + 82, 11.5, '#ffb0c0', 'center', 600);
 
     var goal = lv ? lv.goal.type : 'kills';
-    var target = game.goalTarget();
-    var done = goal === 'gold' ? (r.levelGold || 0) : (r.progress || 0);
+    var target = r.goalTarget || game.goalTarget();
+    var done = r.progress || 0;
     var pct = target > 0 ? Math.min(1, done / target) : 0;
+    var lineText = '';
     var gapText = '';
-    if (goal === 'boss') {
-      var maxHp = r.bossMaxHp || (lv && lv.boss ? lv.boss.hp : target);
+    if (goal === 'boss' || goal === 'bossShield') {
+      var maxHp = r.bossMaxHp || (lv && lv.boss ? lv.boss.hp : 0);
       var hp = r.bossHp || 0;
       pct = maxHp > 0 ? Math.max(0, Math.min(1, 1 - hp / maxHp)) : 0;
+      lineText = 'Boss 剩余 ' + Math.ceil(hp) + ' / ' + maxHp + ' 血';
       gapText = hp > 0 ? '还差 ' + Math.ceil(hp) + ' 点伤害 · 完成 ' + Math.round(pct * 100) + '%' : 'Boss 未击破';
-    } else if (goal === 'gold') {
-      gapText = '差 ' + Economy.formatNumber(Math.max(0, target - done)) + ' 金币 · 完成 ' + Math.round(pct * 100) + '%';
+    } else if (goal === 'protect') {
+      var gmax = r.guardMaxHp || (lv && lv.goal.guardHp) || 0;
+      var ghp = r.guardHp || 0;
+      pct = target > 0 ? Math.min(1, done / target) : 0;
+      lineText = '牌坊 ' + ghp + ' / ' + gmax + ' · 拍扁 ' + done + ' / ' + target;
+      gapText = '还差 ' + Math.max(0, target - done) + ' 个 · 牌坊剩 ' + ghp + ' 血';
+    } else if (goal === 'combo') {
+      var holdGoal = lv && lv.goal ? (lv.goal.hold || 0) : 0;
+      pct = holdGoal > 0 ? Math.min(1, (r.comboHold || 0) / holdGoal)
+        : (target > 0 ? Math.min(1, (r.bestCombo || 0) / target) : 0);
+      lineText = '连击 ' + (r.bestCombo || 0) + ' / ' + target +
+        (holdGoal > 0 ? ' · 保持 ' + (r.comboHold || 0).toFixed(1) + '/' + holdGoal + 's' : '');
+      gapText = holdGoal > 0
+        ? '还差 ' + Math.max(0, holdGoal - (r.comboHold || 0)).toFixed(1) + ' 秒保持'
+        : '还差 ' + Math.max(0, target - (r.bestCombo || 0)) + ' 连';
+    } else if (goal === 'zone') {
+      lineText = '区域内击杀 ' + done + ' / ' + target;
+      gapText = '还差 ' + Math.max(0, target - done) + ' 个 · 区域外击杀不计分';
     } else {
-      gapText = '差 ' + Math.max(0, target - done) + ' 个 · 完成 ' + Math.round(pct * 100) + '%';
+      lineText = '拍扁 ' + done + ' / ' + target;
+      gapText = '还差 ' + Math.max(0, target - done) + ' 个 · 完成 ' + Math.round(pct * 100) + '%';
     }
-    this.text(goal === 'boss' ? 'Boss 未击破' :
-      (goal === 'gold' ? '金币 ' + Economy.formatNumber(done) + ' / ' + Economy.formatNumber(target)
-        : '拍扁 ' + done + ' / ' + target),
-      card.x + card.w / 2, card.y + 110, 10, 'rgba(205,218,245,0.8)', 'center', 500);
+    this.text(lineText, card.x + card.w / 2, card.y + 106, 10, 'rgba(205,218,245,0.8)', 'center', 500);
 
     var barX = card.x + 26;
-    var barY = card.y + 126;
+    var barY = card.y + 122;
     var barW = card.w - 52;
     this.ctx.fillStyle = 'rgba(255,255,255,0.08)';
     roundRect(this.ctx, barX, barY, barW, 6, 3);
@@ -1172,19 +1299,23 @@
     roundRect(this.ctx, barX, barY, Math.max(2, barW * pct), 6, 3);
     this.ctx.fill();
 
-    this.text(gapText, card.x + card.w / 2, card.y + 148, 11,
+    this.text(gapText, card.x + card.w / 2, card.y + 144, 11,
       pct >= 0.7 ? '#ffd37a' : 'rgba(255,190,200,0.9)', 'center', 700);
     this.text(pct >= 0.7 ? '就差一点！升级一巴掌再回来' : '调整节奏：重掌留给扎堆的小人',
-      card.x + card.w / 2, card.y + 166, 9, pct >= 0.7 ? '#ffcf8a' : 'rgba(180,195,225,0.62)', 'center', 600);
-
-    this.text('提示：长按蓄力重掌，优先拍前排扎堆的小人；', card.x + 26, card.y + 190, 8.5,
-      'rgba(180,195,225,0.62)', 'left', 500);
-    this.text('限时关可以留着喘息波再收割金币。', card.x + 26, card.y + 206, 8.5,
-      'rgba(180,195,225,0.62)', 'left', 500);
+      card.x + card.w / 2, card.y + 162, 9, pct >= 0.7 ? '#ffcf8a' : 'rgba(180,195,225,0.62)', 'center', 600);
 
     var bw = card.w - 48;
-    this.bigButton(card.x + 24, card.y + card.h - 104, bw, 44, '再来一次', 'retry', false);
-    this.bigButton(card.x + 24, card.y + card.h - 52, bw, 44, '回到选关', 'toLevels', false, true);
+    var preview = game.retryBoostPreview();
+    var retryUsed = !!state.failRetryUsed;
+    this.bigButton(card.x + 24, card.y + card.h - 160, bw, 42,
+      retryUsed ? '起始加成已领取 · 再来一次直接生效'
+        : '看广告 · 再来一次（+' + Economy.formatNumber(preview.gold) + ' 起始金币 · +1 巴掌）',
+      'adFailRetry', false, retryUsed);
+    this.text('不复活：只给下一把起始金币与 1 只临时巴掌；每次失败仅 1 次',
+      card.x + card.w / 2, card.y + card.h - 111, 7.5, 'rgba(170,185,215,0.5)', 'center', 500);
+
+    this.bigButton(card.x + 24, card.y + card.h - 100, bw, 44, '再来一次（无加成）', 'retry', false);
+    this.bigButton(card.x + 24, card.y + card.h - 50, bw, 44, '回到选关', 'toLevels', false, true);
   };
 
   HUD.prototype.renderPause = function (game, state) {
@@ -1216,14 +1347,14 @@
       '自动巴掌每隔一段时间落下，拍扁小人换金币。',
       '点按地台补轻掌；长按 0.28 秒蓄力，松开打重掌。',
       '掌力共 3 格，用掉会慢慢恢复，别一次打空。',
-      '重掌伤害 2、范围更大，还额外 +12% 暴击率。',
-      '连击不断档时金币倍率上涨，10 / 25 / 50 连有里程碑。',
-      '每关分波次：喘息波金币 ×1.45，爆发波更密更快。',
-      '限时关按金币结算，Boss 关要让 Boss 死在台前。',
-      '星星解锁皮肤：8★ 玄铁掌，20★ 熔金掌。',
-      '新手 3 步：轻掌 +100、重掌 +150、首通 +250。',
-      '星途：8 / 16 / 24 / 32 / 45 星各领一次性金币。',
-      '首页每日登录 7 天循环；看广告可翻倍结算 / 离线收益。',
+      '金币只够买几级：升级成本每级 ×1.45，收益线性增长。',
+      '6 章 60 关，每章一种硬指标：限时 / 守护 / 区域 / 连击 / 破盾。',
+      '守护关：溜走 1 个小人扣 1 点牌坊血，血空即失败。',
+      '区域关：只有高亮区内的击杀计数，区域外白拍。',
+      '连击关：断连会归零，限时内打到目标连击才算过。',
+      '破盾关：Boss 护盾在时只掉盾，重掌一次破 3 点。',
+      '五条升级线全满后可转生：清零升级，换永久 +12% 收益。',
+      '广告只影响推进：失败起始加成 / 离线上限 / 每日首胜 / 转生加速 / 皮肤试用。',
       '广告未看完不发奖；广告不可用也不会阻断继续游戏。'
     ];
     for (var i = 0; i < lines.length; i++) {
@@ -1300,17 +1431,6 @@
         'rgba(160,175,205,0.5)', 'center', 500);
       this.hit('adCancel', W / 2 - 40, y + h - 48, 80, 44, false, 'adCancel', null);
       this.text('取消', W / 2, y + h - 27, 9, 'rgba(190,200,225,0.55)', 'center', 500);
-    } else {
-      this.text('结算后的轻量插屏 · 1 秒后自动返回', W / 2, y + 84, 9, 'rgba(170,185,215,0.65)', 'center', 500);
-      var p2 = ad.interstitial ? ad.interstitial.progress : 0;
-      var ibX = x + 34;
-      var ibW = w - 68;
-      ctx.fillStyle = 'rgba(255,255,255,0.09)';
-      roundRect(ctx, ibX, y + 108, ibW, 8, 4);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,180,120,0.85)';
-      roundRect(ctx, ibX, y + 108, Math.max(4, ibW * p2), 8, 4);
-      ctx.fill();
     }
   };
 
@@ -1321,28 +1441,39 @@
       state.modal = null;
       return;
     }
-    var card = this.modalCard('离线收益', 320, '巴掌在你离开时也没闲着');
+    var card = this.modalCard('离线收益', 344, '巴掌在你离开时也没闲着');
     var mins = Math.floor(reward.seconds / 60);
     var hours = Math.floor(mins / 60);
     var timeText = hours > 0 ? (hours + ' 小时 ' + (mins % 60) + ' 分钟') : (mins + ' 分钟');
     this.text('离开时长', card.x + 26, card.y + 84, 10, 'rgba(190,205,235,0.65)', 'left', 500);
     this.text(timeText, card.x + card.w - 26, card.y + 84, 12, '#e8eeff', 'right', 700);
-    this.text('离线效率 40%   ·   上限 2 小时', card.x + 26, card.y + 110, 9, 'rgba(170,185,220,0.55)', 'left', 500);
+    this.text('离线效率 40%   ·   基础上限 2 小时', card.x + 26, card.y + 108, 9,
+      'rgba(170,185,220,0.55)', 'left', 500);
 
-    var doubled = !!state.offlineDoubled;
-    var showGold = doubled ? reward.gold * 2 : reward.gold;
-    this.text('+' + Economy.formatNumber(showGold), card.x + card.w / 2, card.y + 162, 36, '#ffe28a', 'center', 900);
-    this.text(doubled ? '金币（已翻倍）' : '金币', card.x + card.w / 2, card.y + 192, 10,
+    this.text('+' + Economy.formatNumber(reward.gold), card.x + card.w / 2, card.y + 152, 34, '#ffe28a', 'center', 900);
+    this.text('金币（已入账）', card.x + card.w / 2, card.y + 180, 10,
       'rgba(255,225,170,0.7)', 'center', 500);
     if (reward.capped) {
-      this.text('已达 2 小时上限，超出部分不再累积', card.x + card.w / 2, card.y + 210, 8.5, 'rgba(255,170,190,0.7)', 'center', 500);
+      this.text('已达 2 小时上限，超出部分不再累积', card.x + card.w / 2, card.y + 198, 8.5,
+        'rgba(255,170,190,0.7)', 'center', 500);
     }
+
     var bw = card.w - 48;
-    if (!doubled) {
-      this.bigButton(card.x + 24, card.y + 220, bw, 40, '看广告 · 离线收益 ×2', 'adOffline', false);
-      this.bigButton(card.x + 24, card.y + card.h - 56, bw, 44, '直接收下', 'collect', false, true);
+    var cap = state.offlineCapReward;
+    var extra = cap ? Math.max(0, (cap.gold || 0) - (reward.gold || 0)) : 0;
+    var capUsed = !!state.offlineCapUsed;
+    if (extra > 0 && !capUsed) {
+      this.bigButton(card.x + 24, card.y + 210, bw, 40,
+        '看广告 · 上限提到 8 小时（补 +' + Economy.formatNumber(extra) + '）',
+        'adOfflineCap', false);
+      this.bigButton(card.x + 24, card.y + card.h - 54, bw, 44, '直接收下', 'collect', false, true);
     } else {
-      this.bigButton(card.x + 24, card.y + card.h - 58, bw, 44, '收下金币（含翻倍）', 'collect');
+      if (capUsed) {
+        this.text('本次离线已补发到 8 小时上限', card.x + card.w / 2, card.y + 226, 8.5,
+          'rgba(140,255,212,0.75)', 'center', 500);
+      }
+      this.bigButton(card.x + 24, card.y + card.h - 58, bw, 44,
+        capUsed ? '收下金币（含补发）' : '收下金币', 'collect');
     }
   };
 
@@ -1461,6 +1592,7 @@
     if (state.modal === 'achievements') this.renderAchievements(game, state);
     else if (state.modal === 'skins') this.renderSkins(game, state);
     else if (state.modal === 'starRoad') this.renderStarRoad(game, state);
+    else if (state.modal === 'prestige') this.renderPrestige(game, state);
     else if (state.modal === 'pause') this.renderPause(game, state);
     else if (state.modal === 'help') this.renderHelp(game, state);
     else if (state.modal === 'settings') this.renderSettings(game, state);

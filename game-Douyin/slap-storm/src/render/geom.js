@@ -46,11 +46,11 @@
     };
 
     var actionSize = 44;
-    var actionGap = 6;
+    var actionGap = W < 360 ? 2 : 6;
     var actionRight = 10;
-    var actionCount = 3;
+    var actionCount = 4;
     var actionBlock = actionCount * actionSize + (actionCount - 1) * actionGap;
-    var goldW = Math.max(120, Math.min(238, W - 10 - actionRight - actionBlock - 8));
+    var goldW = Math.max(118, Math.min(238, W - 10 - actionRight - actionBlock - 8));
 
     return {
       width: W,

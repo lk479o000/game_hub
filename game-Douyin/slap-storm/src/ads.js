@@ -33,7 +33,6 @@
     this.busy = false;
     this.pending = null;
     this.mock = null;
-    this.mockInter = null;
     this.bannerRect = null;
     this.bannerAd = null;
     this.lastError = '';
@@ -148,48 +147,6 @@
   };
 
   /* ------------------------------------------------------------------ *
-   * 插屏
-   * ------------------------------------------------------------------ */
-
-  Ads.prototype.showInterstitial = function (options) {
-    options = options || {};
-    var self = this;
-    var onDone = typeof options.onDone === 'function' ? options.onDone : function () {};
-    if (this.mode === 'mock') {
-      this.mockInter = {
-        active: true,
-        duration: Math.max(0.4, num(this.config.mockInterstitialSeconds, 1.1)),
-        t: 0
-      };
-      this.pendingInter = onDone;
-      return true;
-    }
-    var finished = false;
-    function done(ok, info) {
-      if (finished) return;
-      finished = true;
-      onDone(ok, info || {});
-    }
-    try {
-      var ad = this.tt.createInterstitialAd({ adUnitId: this.units.interstitial || '' });
-      if (ad.onClose) ad.onClose(function () { done(true, { mode: 'tt' }); });
-      if (ad.onError) ad.onError(function (error) {
-        self.lastError = error && (error.errMsg || error.message) ? (error.errMsg || error.message) : 'interstitial error';
-        done(false, { reason: 'error' });
-      });
-      Promise.resolve(ad.load ? ad.load() : null).then(function () {
-        return ad.show();
-      }).catch(function () {
-        done(false, { reason: 'show' });
-      });
-    } catch (error) {
-      this.lastError = error && error.message ? error.message : 'interstitial exception';
-      done(false, { reason: 'create' });
-    }
-    return true;
-  };
-
-  /* ------------------------------------------------------------------ *
    * Banner
    * ------------------------------------------------------------------ */
 
@@ -254,22 +211,13 @@
         if (pending) pending.onDone(true, { mode: 'mock' });
       }
     }
-    if (this.mockInter) {
-      this.mockInter.t += dt;
-      if (this.mockInter.t >= this.mockInter.duration) {
-        var cb = this.pendingInter;
-        this.pendingInter = null;
-        this.mockInter = null;
-        if (cb) cb(true, { mode: 'mock' });
-      }
-    }
   };
 
   Ads.prototype.state = function () {
     return {
       mode: this.mode,
       label: this.label(),
-      active: !!(this.mock || this.mockInter),
+      active: !!this.mock,
       rewarded: this.mock ? {
         active: true,
         placement: this.mock.placement,
@@ -277,10 +225,6 @@
         rewardText: this.mock.rewardText,
         progress: this.mock.duration > 0 ? Math.min(1, this.mock.t / this.mock.duration) : 1,
         left: Math.max(0, this.mock.duration - this.mock.t)
-      } : null,
-      interstitial: this.mockInter ? {
-        active: true,
-        progress: this.mockInter.duration > 0 ? Math.min(1, this.mockInter.t / this.mockInter.duration) : 1
       } : null,
       banner: this.bannerRect ? {
         x: this.bannerRect.x,

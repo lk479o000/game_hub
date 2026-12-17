@@ -106,15 +106,15 @@ test('五条升级线价格严格递增且满级返回 Infinity', function () {
 
 test('五条升级线效果方向正确且有下限/上限', function () {
   assert.ok(Economy.value('palmSpeed', 2) < Economy.value('palmSpeed', 1));
-  assert.strictEqual(Economy.value('palmSpeed', 99), 0.3);
+  assert.strictEqual(Economy.value('palmSpeed', 99), 0.26);
   assert.strictEqual(Economy.value('palmCount', 1), 1);
-  assert.strictEqual(Economy.value('palmCount', 6), 6);
+  assert.strictEqual(Economy.value('palmCount', 26), 26);
   assert.ok(Economy.value('spawnRate', 2) < Economy.value('spawnRate', 1));
-  assert.strictEqual(Economy.value('spawnRate', 99), 0.35);
+  assert.strictEqual(Economy.value('spawnRate', 99), 0.34);
   assert.strictEqual(Economy.value('spawnCount', 1), 1);
-  assert.strictEqual(Economy.value('spawnCount', 6), 6);
+  assert.strictEqual(Economy.value('spawnCount', 26), 26);
   assert.ok(Economy.value('goldValue', 2) > Economy.value('goldValue', 1));
-  assert.strictEqual(Economy.value('goldValue', 25), 75);
+  assert.strictEqual(Economy.value('goldValue', 30), 32);
 });
 
 test('金币不足不能购买；购买后扣款且等级 +1；满级拒绝', function () {
@@ -177,8 +177,8 @@ test('巴巴掌按 1 秒节奏落下', function () {
 test('升级巴掌速度真的加快拍击', function () {
   var slow = fresh(3);
   var fast = fresh(3);
-  fast.debugAddGold(100000);
-  for (var i = 0; i < 9; i++) fast.buy('palmSpeed');
+  fast.debugAddGold(10000000);
+  for (var i = 0; i < 24; i++) fast.buy('palmSpeed');
   var slowSlaps = 0;
   var fastSlaps = 0;
   for (var s = 0; s < 60 * 6; s++) {
@@ -193,13 +193,13 @@ test('升级巴掌速度真的加快拍击', function () {
 test('升级巴掌数量真的多出手掌', function () {
   var g = fresh();
   assert.strictEqual(g.palms.length, 1);
-  g.debugAddGold(1000000);
+  g.debugAddGold(20000000);
   g.buy('palmCount');
   assert.strictEqual(g.palms.length, 2);
   g.buy('palmCount');
   assert.strictEqual(g.palms.length, 3);
-  for (var i = 0; i < 10; i++) g.buy('palmCount');
-  assert.strictEqual(g.palms.length, 6);
+  for (var i = 0; i < 25; i++) g.buy('palmCount');
+  assert.strictEqual(g.palms.length, 26);
 });
 
 test('升级刷新速度缩短出怪间隔', function () {
@@ -256,7 +256,7 @@ test('拍扁给金币、连击增长、连击超时归零', function () {
   assert.strictEqual(g.stats.kills, 1);
   assert.strictEqual(g.gold, 3);
   assert.strictEqual(g.combo, 1);
-  assert.ok(Math.abs(g.comboMultiplier() - 1.015) < 1e-9);
+  assert.ok(Math.abs(g.comboMultiplier() - 1.008) < 1e-9);
   for (var s = 0; s < 26; s++) g.step(0.1);
   assert.strictEqual(g.combo, 0);
 });
@@ -292,7 +292,7 @@ test('连击上限 100，倍率 2.5 倍封顶', function () {
   var g = fresh(6);
   clearWorld(g);
   g.combo = 100;
-  assert.ok(Math.abs(g.comboMultiplier() - 2.5) < 1e-9);
+  assert.ok(Math.abs(g.comboMultiplier() - 1.8) < 1e-9);
   g.rng.chance = function () { return false; };
   put(g, 'normal', -1.35, 1.8);
   forceSlap(g, -1.35, 1.8);
@@ -349,7 +349,7 @@ test('存档序列化 / 读取保持进度，坏档安全降级', function () {
   g.achievements.kills25 = true;
   g.stats.bestCombo = 17;
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 4);
+  assert.strictEqual(data.v, 5);
   var h = fresh(99);
   h.loadObject(data);
   assert.strictEqual(h.gold, g.gold);
@@ -455,35 +455,46 @@ test('五条升级线覆盖用户 8 条需求', function () {
  * 关卡 / 章节 / Boss / 限时挑战
  * ------------------------------------------------------------------ */
 
-test('15 关战役配置完整：5 章 × 3 关，目标 / 时限 / 奖励齐全', function () {
-  assert.strictEqual(Levels.count, 15);
-  assert.strictEqual(Levels.CHAPTERS.length, 5);
+test('60 关战役配置完整：6 章 × 10 关，每章一种硬指标', function () {
+  assert.strictEqual(Levels.count, 60);
+  assert.strictEqual(Levels.CHAPTERS.length, 6);
   assert.strictEqual(Levels.get(-1), null);
-  assert.strictEqual(Levels.get(15), null);
+  assert.strictEqual(Levels.get(60), null);
+  var goalByChapter = ['kills', 'kills', 'protect', 'zone', 'combo', 'bossShield'];
   for (var i = 0; i < Levels.count; i++) {
     var lv = Levels.get(i);
     assert.strictEqual(lv.id, i + 1);
-    assert.strictEqual(lv.chapter, Math.floor(i / 3) + 1);
-    assert.ok(['normal', 'challenge', 'boss'].indexOf(lv.kind) >= 0);
-    assert.strictEqual(lv.kind, ['normal', 'challenge', 'boss'][i % 3], '关卡类型节奏应为常规/限时/Boss');
-    assert.ok(lv.time >= 25 && lv.time <= 80, '关卡时长异常：' + lv.time);
+    assert.strictEqual(lv.chapter, Math.floor(i / 10) + 1);
+    assert.ok(['normal', 'timed', 'guard', 'zone', 'combo', 'boss'].indexOf(lv.kind) >= 0);
+    var expectedGoal = (lv.chapter === 1 && i === 9) ? 'boss' : goalByChapter[lv.chapter - 1];
+    assert.strictEqual(lv.goal.type, expectedGoal, '章节机制应固定：' + lv.id);
+    assert.ok(lv.time >= 40 && lv.time <= 80, '关卡时长异常：' + lv.time);
     assert.ok(lv.reward > 0 && lv.first > 0);
     assert.ok(lv.spawn.interval > 0 && lv.spawn.floor > 0);
     assert.ok(lv.spawn.batch >= 1 && lv.spawn.hp >= 1 && lv.spawn.speed > 0);
     var weights = 0;
     for (var key in lv.weights) weights += lv.weights[key];
     assert.ok(weights > 0);
-    if (lv.kind === 'boss') {
+    if (lv.chapter === 1 && i === 9) {
       assert.ok(lv.boss && lv.boss.hp > 0 && lv.boss.speed > 0 && lv.boss.scale >= 1.8);
+    } else if (lv.goal.type === 'bossShield') {
+      assert.ok(lv.boss && lv.boss.hp > 0 && lv.boss.shield > 0, '破盾关必须有护盾');
     } else {
       assert.strictEqual(lv.boss, undefined);
     }
-    if (lv.kind === 'challenge') {
-      assert.strictEqual(lv.goal.type, 'gold');
-      assert.ok(lv.goal.seconds > 0 && lv.goal.target > 0);
+    if (lv.goal.type === 'kills' && lv.goal.seconds) {
+      assert.ok(lv.goal.seconds > 0 && lv.goal.seconds <= lv.time);
+    }
+    if (lv.goal.type === 'protect') {
+      assert.ok(lv.goal.guardHp >= 3 && lv.goal.target > 0);
+    }
+    if (lv.goal.type === 'zone') {
+      assert.ok(lv.goal.zone && lv.goal.zone.xMax > lv.goal.zone.xMin);
+    }
+    if (lv.goal.type === 'combo') {
+      assert.ok(lv.goal.target > 0 && lv.goal.hold > 0, '连击关必须有保持时间');
     }
     var phases = Levels.phasesFor(lv);
-    assert.strictEqual(phases.length, Levels.FLOWS[lv.flow].length);
     var total = 0;
     for (var p = 0; p < phases.length; p++) total += phases[p].duration;
     assert.ok(Math.abs(total - lv.time) < 1e-6, '波次时长之和应等于关卡时长');
@@ -491,42 +502,19 @@ test('15 关战役配置完整：5 章 × 3 关，目标 / 时限 / 奖励齐全
   }
 });
 
-test('难度曲线：血量 / 密度 / 速度 / 特殊比例整体逐章上升', function () {
-  var kinds = ['normal', 'challenge', 'boss'];
-  for (var k = 0; k < kinds.length; k++) {
-    var prevHp = 0;
-    var prevInterval = Infinity;
-    var prevSpeed = 0;
-    for (var c = 0; c < 5; c++) {
-      var lv = Levels.get(c * 3 + k);
-      assert.ok(lv.spawn.hp >= prevHp, lv.id + ' 血量不应回退');
-      assert.ok(lv.spawn.interval <= prevInterval, lv.id + ' 刷新间隔不应变长');
-      assert.ok(lv.spawn.speed >= prevSpeed, lv.id + ' 速度不应变慢');
-      prevHp = lv.spawn.hp;
-      prevInterval = lv.spawn.interval;
-      prevSpeed = lv.spawn.speed;
+test('难度曲线：每章内递增，末章显著高于首章', function () {
+  for (var c = 0; c < Levels.CHAPTERS.length; c++) {
+    var first = Levels.difficulty(c * 10);
+    var last = Levels.difficulty(c * 10 + 9);
+    assert.ok(last >= first, '第 ' + (c + 1) + ' 章难度不应回退：' + first + ' → ' + last);
+    for (var n = 1; n < 10; n++) {
+      var prev = Levels.get(c * 10 + n - 1);
+      var cur = Levels.get(c * 10 + n);
+      assert.ok(cur.spawn.hp >= prev.spawn.hp, cur.id + ' 血量不应回退');
+      assert.ok(cur.spawn.speed >= prev.spawn.speed, cur.id + ' 速度不应变慢');
     }
   }
-  var chapterSpecial = [];
-  for (var ch = 0; ch < 5; ch++) {
-    var specialSum = 0;
-    for (var n = 0; n < 3; n++) {
-      var level = Levels.get(ch * 3 + n);
-      var total = 0;
-      var special = 0;
-      for (var key in level.weights) {
-        total += level.weights[key];
-        if (key !== 'normal') special += level.weights[key];
-      }
-      specialSum += special / total;
-    }
-    chapterSpecial.push(specialSum / 3);
-  }
-  for (var i = 1; i < chapterSpecial.length; i++) {
-    assert.ok(chapterSpecial[i] > chapterSpecial[i - 1],
-      '特殊小人比例应逐章上升：' + chapterSpecial.map(function (v) { return v.toFixed(3); }).join(' → '));
-  }
-  assert.ok(Levels.difficulty(14) > Levels.difficulty(0) * 5, '末关难度应显著高于首关');
+  assert.ok(Levels.difficulty(59) > Levels.difficulty(0) * 10, '末关难度应显著高于首关');
 });
 
 test('未解锁关卡不能开始；解锁后可开始并进入 playing', function () {
@@ -556,7 +544,7 @@ test('击杀目标达成后通关：星级 / 首通奖励 / 解锁下一关', fu
   var clear = g.lastClear;
   assert.strictEqual(clear.stars, 3);
   assert.strictEqual(clear.first, true);
-  assert.strictEqual(clear.reward, Math.round(80 * 1.3) + 120);
+  assert.strictEqual(clear.reward, Math.round(Levels.get(0).reward * 1.3) + Levels.get(0).first);
   assert.strictEqual(g.progress.unlocked, 2);
   assert.strictEqual(g.progress.cleared[1].stars, 3);
   assert.strictEqual(g.starsTotal(), 3);
@@ -573,7 +561,7 @@ test('重复通关只给 25% 奖励，星级取历史最好', function () {
   g.spawnTimer = 9999;
   g.levelBestCombo = 10;
   g.levelTime = 2;
-  g.goalProgress = 15;
+  g.goalProgress = Levels.get(0).goal.target - 1;
   g.rng.chance = function () { return false; };
   put(g, 'normal', 0, 1.8);
   forceSlap(g, 0, 1.8);
@@ -583,7 +571,7 @@ test('重复通关只给 25% 奖励，星级取历史最好', function () {
   g.spawnTimer = 9999;
   g.levelBestCombo = 1;
   g.levelTime = Levels.get(0).time * 0.5;
-  g.goalProgress = 15;
+  g.goalProgress = Levels.get(0).goal.target - 1;
   put(g, 'normal', 0, 1.8);
   forceSlap(g, 0, 1.8);
   assert.strictEqual(g.lastClear.first, false);
@@ -594,10 +582,10 @@ test('重复通关只给 25% 奖励，星级取历史最好', function () {
 
 test('Boss 关：击败 Boss 即通关并记录 Boss 成就进度', function () {
   var g = fresh(33);
-  g.progress.unlocked = 15;
-  g.startLevel(2);
+  g.progress.unlocked = 60;
+  g.startLevel(9);
   var boss = g.boss;
-  assert.ok(boss && boss.isBoss && boss.maxHp === Levels.get(2).boss.hp);
+  assert.ok(boss && boss.isBoss && boss.maxHp === Levels.get(9).boss.hp);
   boss.hp = 1;
   g.damageAt(boss.x, boss.z, 2, 2, 5);
   assert.strictEqual(g.levelState, 'cleared');
@@ -608,8 +596,8 @@ test('Boss 关：击败 Boss 即通关并记录 Boss 成就进度', function () 
 
 test('Boss 走到台前判负，事件 reason=bossEscaped', function () {
   var g = fresh(34);
-  g.progress.unlocked = 15;
-  g.startLevel(2);
+  g.progress.unlocked = 60;
+  g.startLevel(9);
   g.boss.z = 0.05;
   g.step(0.1);
   assert.strictEqual(g.levelState, 'failed');
@@ -618,18 +606,13 @@ test('Boss 走到台前判负，事件 reason=bossEscaped', function () {
   assert.strictEqual(events[0].reason, 'bossEscaped');
 });
 
-test('限时关超时失败；动态目标有 1.5 倍上限', function () {
-  var g = fresh(35);
-  g.progress.unlocked = 15;
-  g.stats.lastRate = 100000;
-  g.startLevel(1);
-  assert.strictEqual(g.goalTarget(), Math.round(Levels.get(1).goal.target * 1.5));
-
+test('关卡超时失败 reason=timeout', function () {
   var h = fresh(36);
-  h.progress.unlocked = 15;
-  h.stats.lastRate = 1;
-  h.startLevel(1);
-  assert.strictEqual(h.goalTarget(), Levels.get(1).goal.target);
+  h.progress.unlocked = 60;
+  h.startLevel(0);
+  assert.strictEqual(h.level.goal.type, 'kills');
+  assert.strictEqual(h.level.goal.seconds, undefined);
+  assert.strictEqual(h.goalTarget(), h.level.goal.target);
 
   h.villagers = [];
   h.levelTime = h.levelDuration - 0.01;
@@ -693,8 +676,8 @@ test('手动补掌：轻掌 1 格 / 重掌 2 格，重掌范围与伤害更高',
 
 test('Boss 关手动重掌能有效削减 Boss 血量', function () {
   var g = fresh(39);
-  g.progress.unlocked = 15;
-  g.startLevel(2);
+  g.progress.unlocked = 60;
+  g.startLevel(9);
   var boss = g.boss;
   var before = boss.hp;
   var result = g.manualSlap(boss.x, boss.z, 2);
@@ -704,8 +687,8 @@ test('Boss 关手动重掌能有效削减 Boss 血量', function () {
 
 test('Boss 进入打击区后自动掌优先集火，不被小怪分散', function () {
   var g = fresh(55);
-  g.progress.unlocked = 3;
-  g.startLevel(2);
+  g.progress.unlocked = 10;
+  g.startLevel(9);
   var boss = g.boss;
   g.spawnTimer = 1e9;
   g.villagers = [boss];
@@ -726,12 +709,10 @@ test('Boss 进入打击区后自动掌优先集火，不被小怪分散', functi
   assert.strictEqual(palm.lane, 0, 'Boss 还没进打击区时先去清最密的小怪列');
 });
 
-test('存档 v4 保留关卡 / 成就 / 皮肤 / 新手任务 / 星途；v1/v2 老档安全迁移', function () {
+test('存档 v5 保留关卡 / 成就 / 皮肤 / 新手任务 / 星途 / 转生；v1/v2 老档安全迁移', function () {
   var g = fresh(40);
-  g.progress.unlocked = 4;
-  g.progress.cleared[1] = { stars: 3, bestTime: 12 };
-  g.progress.cleared[2] = { stars: 3, bestTime: 20 };
-  g.progress.cleared[3] = { stars: 3, bestTime: 30 };
+  g.progress.unlocked = 9;
+  for (var li = 1; li <= 8; li++) g.progress.cleared[li] = { stars: 3, bestTime: 10 + li };
   g.stats.stars = g.starsTotal();
   g.stats.clears = 3;
   g.stats.bosses = 1;
@@ -739,19 +720,19 @@ test('存档 v4 保留关卡 / 成就 / 皮肤 / 新手任务 / 星途；v1/v2 �
   g.achievements = { kills25: true, clear1: true };
   g.skin = 'iron';
   g.tutorial = { light: true, heavy: true, clear1: true };
-  g.starClaims = { 8: true };
+  g.starClaims = { 30: true };
   var data = g.serialize(1700000000000);
-  assert.strictEqual(data.v, 4);
-  assert.strictEqual(data.progress.unlocked, 4);
-  assert.strictEqual(data.currentLevel, 3);
+  assert.strictEqual(data.v, 5);
+  assert.strictEqual(data.progress.unlocked, 9);
+  assert.strictEqual(data.currentLevel, 8);
   assert.deepStrictEqual(data.tutorial, ['light', 'heavy', 'clear1']);
-  assert.deepStrictEqual(data.starClaims, [8]);
+  assert.deepStrictEqual(data.starClaims, [30]);
 
   var h = fresh(41);
   h.loadObject(data);
-  assert.strictEqual(h.progress.unlocked, 4);
+  assert.strictEqual(h.progress.unlocked, 9);
   assert.strictEqual(h.progress.cleared[1].stars, 3);
-  assert.strictEqual(h.starsTotal(), 9);
+  assert.strictEqual(h.starsTotal(), 24);
   assert.strictEqual(h.skin, 'iron');
   assert.strictEqual(h.achievements.kills25, true);
   assert.strictEqual(h.tutorialStatus().complete, true);
@@ -768,28 +749,29 @@ test('存档 v4 保留关卡 / 成就 / 皮肤 / 新手任务 / 星途；v1/v2 �
 test('成就覆盖击杀 / 通关 / Boss / 限时 / 星级，全部加成叠加', function () {
   var g = fresh(43);
   g.stats.kills = 800;
-  g.stats.clears = 15;
+  g.stats.clears = 60;
   g.stats.bosses = 5;
   g.stats.challenges = 5;
-  for (var i = 1; i <= 15; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
+  for (var i = 1; i <= 60; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
   g.checkAchievements();
   assert.strictEqual(Object.keys(g.achievements).length, CONFIG.achievements.length);
   var bonus = 0;
   for (var a = 0; a < CONFIG.achievements.length; a++) bonus += CONFIG.achievements[a].bonus;
   assert.ok(Math.abs(g.achievementBonus() - bonus) < 1e-9);
-  assert.strictEqual(g.starsTotal(), 45);
+  assert.strictEqual(g.starsTotal(), 180);
   assert.deepStrictEqual(g.unlockedSkins(), ['peach', 'iron', 'lava']);
 });
 
-test('战役机器人：熟练玩家 15 关全通 45 星，纯放置第 2 关就卡住', function () {
+test('战役机器人：熟练玩家 60 关全通约 40–60 分钟，纯放置前期就卡住', function () {
   var high = Sim.runCampaign(20261215, 'high');
-  assert.strictEqual(high.cleared, 15, '熟练机器人未全通：' + high.cleared);
-  assert.strictEqual(high.stars, 45, '熟练机器人星星不足：' + high.stars);
+  assert.strictEqual(high.cleared, 60, '熟练机器人未全通：' + high.cleared);
+  assert.ok(high.stars >= 120, '熟练机器人星星不足：' + high.stars);
   var idle = Sim.runCampaign(20261215, 'idle');
-  assert.ok(idle.cleared <= 1, '纯放置不应轻松通关：' + idle.cleared);
-  var total = 0;
-  for (var i = 0; i < high.rows.length; i++) total += high.rows[i].time;
-  assert.ok(total > 300 && total < 480, '15 关总时长应在 5–8 分钟：' + total.toFixed(1));
+  assert.ok(idle.cleared <= 5, '纯放置不应轻松通关：' + idle.cleared);
+  assert.ok(high.totalTime >= 2400 && high.totalTime <= 3600,
+    '60 关总时长应在 40–60 分钟：' + (high.totalTime / 60).toFixed(1));
+  var firstGold = high.totalGold;
+  assert.ok(firstGold > 0 && firstGold < 20000000, '单局收入不应直接买满五条线');
 });
 
 test('四种手机尺寸 + 桌面 9:16：面板 / 热区 / 安全区都不越界', function () {
@@ -866,14 +848,14 @@ test('每日登录：7 天循环 / 断签重置 / 重复领取被拒绝', functi
   assert.strictEqual(s5.claimable, true);
 });
 
-test('每日奖励跨天保存：v4 存档保留签到与试用皮肤', function () {
+test('每日奖励跨天保存：v5 存档保留签到与试用皮肤', function () {
   var g = fresh();
   var day = new Date(2026, 11, 16, 12, 0, 0).getTime();
   g.claimDaily(day);
   g.grantSkinTrial('lava');
   assert.strictEqual(g.skinDef().id, 'lava');
   var data = g.serialize(day);
-  assert.strictEqual(data.v, 4);
+  assert.strictEqual(data.v, 5);
   assert.strictEqual(data.daily.streak, 1);
   assert.strictEqual(data.trialSkin, 'lava');
 
@@ -902,8 +884,8 @@ test('广告金币发放进入总收益，且不会重复计数成就金币', fu
 
 test('失败结算携带 Boss 剩余血量，供“差一点”对比', function () {
   var g = fresh();
-  g.progress.unlocked = 3;
-  g.startLevel(2);
+  g.progress.unlocked = 10;
+  g.startLevel(9);
   assert.ok(g.boss);
   g.boss.hp = Math.max(1, g.boss.hp - 6);
   var hp = g.boss.hp;
@@ -911,7 +893,7 @@ test('失败结算携带 Boss 剩余血量，供“差一点”对比', function
   var events = g.drainEvents();
   var fail = events.filter(function (e) { return e.type === 'levelFail'; })[0];
   assert.ok(fail);
-  assert.strictEqual(fail.bossMaxHp, Levels.get(2).boss.hp);
+  assert.strictEqual(fail.bossMaxHp, Levels.get(9).boss.hp);
   assert.ok(fail.bossHp > 0 && fail.bossHp <= hp);
 });
 
@@ -933,7 +915,7 @@ test('新手 3 步任务：轻掌 / 重掌 / 首通即时发金币，演示态�
   assert.strictEqual(g.tutorial.heavy, true, '重掌应完成第 2 步');
   assert.ok(g.gold >= beforeHeavy + CONFIG.tutorial[1].reward, '重掌奖励未到账');
 
-  g.goalProgress = 15;
+  g.goalProgress = 18;
   g.levelTime = 8;
   var v3 = put(g, 'normal', 0, 2.2);
   var idx = g.villagers.indexOf(v3);
@@ -960,23 +942,21 @@ test('新手 3 步任务：轻掌 / 重掌 / 首通即时发金币，演示态�
 
 test('星途里程碑：按星星领取一次性金币，未达标与重复领取被拒绝', function () {
   var g = fresh(52);
-  g.progress.cleared[1] = { stars: 3, bestTime: 10 };
-  g.progress.cleared[2] = { stars: 3, bestTime: 10 };
-  g.progress.cleared[3] = { stars: 3, bestTime: 10 };
+  for (var i = 1; i <= 10; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
   g.stats.stars = g.starsTotal();
-  assert.strictEqual(g.starsTotal(), 9);
+  assert.strictEqual(g.starsTotal(), 30);
   var road = g.starRoadStatus();
-  assert.strictEqual(road.claimable, 1, '9 星应只解锁 8 星一档');
-  assert.strictEqual(road.next.stars, 8, '下一档应是最早未领取的 8 星');
+  assert.strictEqual(road.claimable, 1, '30 星应只解锁 30 星一档');
+  assert.strictEqual(road.next.stars, 30, '下一档应是最早未领取的 30 星');
 
   var before = g.gold;
-  var first = g.claimStarReward(8);
+  var first = g.claimStarReward(30);
   assert.strictEqual(first.ok, true);
   assert.strictEqual(first.gold, CONFIG.starRoad[0].gold);
   assert.strictEqual(g.gold, before + CONFIG.starRoad[0].gold);
-  assert.strictEqual(g.claimStarReward(8).ok, false, '同一档不能重复领取');
-  assert.strictEqual(g.starRoadStatus().next.stars, 16, '领完 8 星后下一档是 16 星');
-  var locked = g.claimStarReward(16);
+  assert.strictEqual(g.claimStarReward(30).ok, false, '同一档不能重复领取');
+  assert.strictEqual(g.starRoadStatus().next.stars, 60, '领完 30 星后下一档是 60 星');
+  var locked = g.claimStarReward(60);
   assert.strictEqual(locked.ok, false);
   assert.strictEqual(locked.reason, 'locked');
 
@@ -992,21 +972,25 @@ test('星途里程碑：按星星领取一次性金币，未达标与重复领�
 test('升级推荐：优先可买，其次最接近购买；不改变价格与购买规则', function () {
   var up = Economy.freshUpgrades();
   var poor = Economy.recommend(up, 0);
-  assert.strictEqual(poor.key, 'goldValue', '全部买不起时推荐最便宜的 16 金币收益');
+  assert.strictEqual(poor.key, 'palmCount', '全部买不起时推荐最便宜的巴掌数量');
   assert.strictEqual(poor.can, false);
-  assert.strictEqual(poor.gap, 16);
+  assert.strictEqual(poor.gap, Economy.cost('palmCount', 1));
 
-  up.goldValue = Economy.get('goldValue').max;
-  var near = Economy.recommend(up, 10);
-  assert.strictEqual(near.key, 'spawnRate');
-  assert.strictEqual(near.gap, 20, '缺口应等于价格减金币');
-  var ok = Economy.recommend(up, 35);
-  assert.strictEqual(ok.key, 'spawnRate');
+  var near = Economy.recommend(up, 100);
+  assert.strictEqual(near.key, 'palmCount');
+  assert.strictEqual(near.gap, Economy.cost('palmCount', 1) - 100, '缺口应等于价格减金币');
+  var ok = Economy.recommend(up, 200);
+  assert.strictEqual(ok.key, 'palmCount');
   assert.strictEqual(ok.can, true, '金币足够时应标记可买');
-  assert.strictEqual(Economy.cost('spawnRate', 1), 30, '推荐不应改动价格表');
+  assert.strictEqual(Economy.cost('palmCount', 1), 160, '推荐不应改动价格表');
 
-  var empty = Economy.recommend({ palmSpeed: 12, palmCount: 6, spawnRate: 18, spawnCount: 6, goldValue: 25 }, 99999);
-  assert.strictEqual(empty, null, '全部满级时没有推荐');
+  var maxed = {};
+  for (var i = 0; i < Economy.ORDER.length; i++) {
+    maxed[Economy.ORDER[i]] = Economy.get(Economy.ORDER[i]).max;
+  }
+  assert.strictEqual(Economy.recommend(maxed, 99999999), null, '全部满级时没有推荐');
+  assert.strictEqual(Economy.allMaxed(maxed), true);
+  assert.strictEqual(Economy.allMaxed(up), false);
 });
 
 test('连击里程碑：10 / 25 / 50 各触发一次表现事件，不改金币公式', function () {
@@ -1025,6 +1009,236 @@ test('连击里程碑：10 / 25 / 50 各触发一次表现事件，不改金币�
   assert.strictEqual(g.combo, 55);
   assert.ok(Math.abs(g.comboMultiplier() - (1 + 55 * CONFIG.combo.perStack)) < 1e-9,
     '里程碑不应额外叠加金币倍率');
+});
+
+
+/* ------------------------------------------------------------------ *
+ * 新经济：指数成本 / 线性收益 / 转生
+ * ------------------------------------------------------------------ */
+
+test('升级成本严格指数 ×1.35–1.5，收益严格线性', function () {
+  for (var i = 0; i < Economy.ORDER.length; i++) {
+    var key = Economy.ORDER[i];
+    var def = Economy.get(key);
+    for (var lv = 1; lv < def.max - 1; lv++) {
+      var ratio = Economy.costRatio(key, lv);
+      assert.ok(ratio >= 1.35 && ratio <= 1.5,
+        key + ' Lv' + lv + ' 成本比越界：' + ratio.toFixed(4));
+    }
+    var firstDelta = Economy.value(key, 2) - Economy.value(key, 1);
+    var lastDelta = Economy.value(key, def.max) - Economy.value(key, def.max - 1);
+    assert.ok(Math.abs(firstDelta - lastDelta) < 1e-9, key + ' 收益不应指数增长');
+  }
+  assert.ok(Economy.grandTotalCost() > 80000000, '五线全满总成本应进入亿级');
+});
+
+test('满级判定 / 总成本 / 最便宜下一级', function () {
+  var up = Economy.freshUpgrades();
+  assert.strictEqual(Economy.allMaxed(up), false);
+  assert.ok(Economy.totalCost('palmSpeed', 1) > Economy.cost('palmSpeed', 1));
+  assert.strictEqual(Economy.totalCost('palmSpeed', Economy.get('palmSpeed').max), 0);
+  assert.strictEqual(Economy.minCost(up), Economy.cost('spawnRate', 1));
+});
+
+test('转生：五线全满才能转，清零升级换 +12% 可叠倍率，保留关卡进度', function () {
+  var g = fresh(60);
+  g.progress.unlocked = 60;
+  g.progress.cleared[1] = { stars: 3, bestTime: 8 };
+  g.skin = 'iron';
+  assert.strictEqual(g.prestige().ok, false);
+  assert.strictEqual(g.prestige().reason, 'not_max');
+
+  for (var i = 0; i < Economy.ORDER.length; i++) {
+    var key = Economy.ORDER[i];
+    g.upgrades[key] = Economy.get(key).max;
+  }
+  g.gold = 123456;
+  assert.strictEqual(g.canPrestige(), true);
+  var res = g.prestige({ bonusLevels: 1 });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.level, 2, '广告加速应额外 +1 层');
+  assert.ok(Math.abs(g.prestigeMultiplier() - 1.24) < 1e-9);
+  assert.strictEqual(g.gold, 0);
+  assert.strictEqual(g.upgrades.palmSpeed, 1);
+  assert.strictEqual(g.progress.cleared[1].stars, 3, '转生不应清空关卡进度');
+  assert.strictEqual(g.skin, 'iron', '转生不应清空皮肤');
+
+  var data = g.serialize(1700000000000);
+  assert.strictEqual(data.v, 5);
+  assert.strictEqual(data.prestigeLevel, 2);
+  var h = fresh(61);
+  h.loadObject(data);
+  assert.strictEqual(h.prestigeLevel, 2);
+  assert.ok(Math.abs(h.prestigeMultiplier() - 1.24) < 1e-9);
+});
+
+test('转生倍率作用于击杀金币', function () {
+  var a = fresh(62);
+  var b = fresh(62);
+  b.prestigeLevel = 2;
+  clearWorld(a);
+  clearWorld(b);
+  a.rng.chance = function () { return false; };
+  b.rng.chance = function () { return false; };
+  put(a, 'normal', -1.35, 1.8);
+  put(b, 'normal', -1.35, 1.8);
+  forceSlap(a, -1.35, 1.8);
+  forceSlap(b, -1.35, 1.8);
+  assert.ok(b.gold > a.gold * 1.2, '倍率未生效：' + a.gold + ' vs ' + b.gold);
+});
+
+/* ------------------------------------------------------------------ *
+ * 新关卡目标判定
+ * ------------------------------------------------------------------ */
+
+test('守护关：溜走 1 个小人扣 1 点牌坊血，血空判负', function () {
+  var g = fresh(63);
+  g.progress.unlocked = 60;
+  g.startLevel(20);
+  assert.strictEqual(g.level.goal.type, 'protect');
+  assert.strictEqual(g.guardHp, g.level.goal.guardHp);
+  clearWorld(g);
+  var v = put(g, 'normal', 0, 1.2);
+  v.z = 0.05;
+  g.step(0.1);
+  assert.strictEqual(g.guardHp, g.level.goal.guardHp - 1);
+  clearWorld(g);
+  g.guardHp = 1;
+  var v2 = put(g, 'normal', 0, 1.2);
+  v2.z = 0.05;
+  g.step(0.1);
+  assert.strictEqual(g.levelState, 'failed');
+  var fail = g.drainEvents().filter(function (e) { return e.type === 'levelFail'; })[0];
+  assert.strictEqual(fail.reason, 'guardDown');
+});
+
+test('区域关：只有高亮区内的击杀计数', function () {
+  var g = fresh(64);
+  g.progress.unlocked = 60;
+  g.startLevel(30);
+  assert.strictEqual(g.level.goal.type, 'zone');
+  clearWorld(g);
+  g.rng.chance = function () { return false; };
+  var outsideX = g.level.goal.zone.xMax + 0.6;
+  var outV = put(g, 'normal', outsideX, 2);
+  outV.hp = 1;
+  forceSlap(g, outsideX, 2);
+  assert.strictEqual(g.goalProgress, 0, '区域外击杀不应计数');
+  var inV = put(g, 'normal', 0, 2);
+  inV.hp = 1;
+  forceSlap(g, 0, 2);
+  assert.strictEqual(g.goalProgress, 1, '区域内击杀应计数');
+});
+
+test('连击关：达到目标连击并保持指定秒数才通关，断连重新计时', function () {
+  var g = fresh(65);
+  g.progress.unlocked = 60;
+  g.startLevel(40);
+  assert.strictEqual(g.level.goal.type, 'combo');
+  g.levelTime = 1;
+  g.levelBestCombo = g.level.goal.target;
+  g.combo = g.level.goal.target;
+  g.comboHold = g.level.goal.hold - 0.5;
+  assert.strictEqual(g.checkLevelGoal(), false, '保持时间不足不应通关');
+  g.comboHold = g.level.goal.hold;
+  assert.strictEqual(g.checkLevelGoal(), true);
+  assert.strictEqual(g.levelState, 'cleared');
+
+  var h = fresh(66);
+  h.progress.unlocked = 60;
+  h.startLevel(40);
+  h.combo = h.level.goal.target;
+  h.comboHold = 2;
+  h.combo = 0;
+  h.step(0.2);
+  assert.strictEqual(h.comboHold, 0, '断连应清空保持时间');
+});
+
+test('破盾关：护盾吸收伤害，重掌一次破 3 点，破盾后才掉血', function () {
+  var g = fresh(67);
+  g.progress.unlocked = 60;
+  g.startLevel(50);
+  assert.strictEqual(g.level.goal.type, 'bossShield');
+  var boss = g.boss;
+  assert.ok(boss && boss.shield > 0);
+  var hp = boss.hp;
+  g.damageAt(boss.x, boss.z, 1, 1, 5, { shieldDamage: 3 });
+  assert.strictEqual(boss.hp, hp, '破盾前不应掉血');
+  assert.strictEqual(boss.shield, g.level.boss.shield - 3);
+  boss.shield = 0;
+  g.damageAt(boss.x, boss.z, 1, 1, 5, {});
+  assert.strictEqual(boss.hp, hp - 5);
+});
+
+test('限时关：到点未达标直接判负 reason=deadline', function () {
+  var g = fresh(68);
+  g.progress.unlocked = 60;
+  g.startLevel(10);
+  assert.ok(g.level.goal.seconds > 0);
+  clearWorld(g);
+  g.levelTime = g.level.goal.seconds - 0.01;
+  g.step(0.02);
+  assert.strictEqual(g.levelState, 'failed');
+  var fail = g.drainEvents().filter(function (e) { return e.type === 'levelFail'; })[0];
+  assert.strictEqual(fail.reason, 'deadline');
+});
+
+/* ------------------------------------------------------------------ *
+ * 广告位：只发一次 / 与推进强相关
+ * ------------------------------------------------------------------ */
+
+test('广告位只剩 5 个推进位，奖励规则与频次上限齐全', function () {
+  var ids = Object.keys(CONFIG.ads.placements);
+  assert.deepStrictEqual(ids.sort(),
+    ['dailyFirstWin', 'failRetry', 'offlineCap', 'prestigeBoost', 'skinTrial'].sort());
+  for (var i = 0; i < ids.length; i++) {
+    var p = CONFIG.ads.placements[ids[i]];
+    assert.ok(p.title && p.rule && p.once, ids[i] + ' 缺少奖励规则 / 频次');
+  }
+  assert.strictEqual(CONFIG.ads.rewarded, undefined, '不应再有结算金币翻倍开关');
+  assert.strictEqual(CONFIG.ads.interstitialEveryClears, undefined, '不应再有结算插屏');
+});
+
+test('每日首胜只发一次 / 跨天重置', function () {
+  var g = fresh(69);
+  clearWorld(g);
+  var day = new Date(2026, 11, 17, 10, 0, 0).getTime();
+  assert.strictEqual(g.dailyWinStatus(day).available, true);
+  var first = g.claimDailyWinBonus(100, day);
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(first.amount, 100);
+  assert.strictEqual(g.claimDailyWinBonus(100, day).ok, false, '同一天不能领两次');
+  var next = new Date(2026, 11, 18, 10, 0, 0).getTime();
+  assert.strictEqual(g.dailyWinStatus(next).available, true, '跨天应重置');
+});
+
+test('失败「再来一次」：起始金币 +1 巴掌，只对下一次尝试生效', function () {
+  var g = fresh(70);
+  g.progress.unlocked = 60;
+  g.startLevel(0);
+  g.failLevel('timeout');
+  var preview = g.retryBoostPreview();
+  var armed = g.armRetryBoost(0);
+  assert.strictEqual(armed.ok, true);
+  assert.strictEqual(armed.gold, preview.gold);
+  g.startLevel(0);
+  assert.strictEqual(g.bonusPalm, 1);
+  assert.ok(g.gold >= preview.gold);
+  assert.strictEqual(g.retryBoost, null, '加成应被消费');
+  g.startLevel(0);
+  assert.strictEqual(g.bonusPalm, 0, '第二次尝试不应继续加成');
+  assert.strictEqual(g.retryBoost, null);
+});
+
+test('离线上限：基础 2 小时，广告分支可补到 8 小时差额', function () {
+  var g = fresh(71);
+  var now = 1700000000000;
+  var base = g.computeOffline(now - 10 * 3600 * 1000, now);
+  var cap = g.computeOffline(now - 10 * 3600 * 1000, now, CONFIG.offline.adCapSeconds);
+  assert.strictEqual(base.capSeconds, CONFIG.offline.capSeconds);
+  assert.strictEqual(cap.capSeconds, CONFIG.offline.adCapSeconds);
+  assert.ok(cap.gold > base.gold * 2, '8 小时上限应显著高于 2 小时');
+  assert.ok(cap.gold - base.gold > 0, '广告只补差额');
 });
 
 

@@ -62,10 +62,15 @@
       flash: {},
       toasts: [],
       offline: null,
-      offlineDoubled: false,
+      offlineCapReward: null,
+      offlineCapUsed: false,
+      failRetryUsed: false,
+      dailyWinClaimed: false,
+      prestigeAdUsed: false,
       time: 0,
       nowMs: nowMs(),
       selectedLevel: 0,
+      chapter: 1,
       levelResult: null,
       comboBanner: null,
       aim: null,
@@ -86,9 +91,7 @@
     this.energyWarnAt = 0;
     this.sessionStart = nowMs();
     this.bannerShown = false;
-    this.interstitialAt = 0;
-    this.resultsSinceAd = 0;
-    this.pendingInterstitial = false;
+    this.offlineSeen = 0;
 
     this.load();
     this.game.demo = true;
@@ -127,9 +130,15 @@
     if (!data) return;
     this.game.loadObject(data);
     this.state.selectedLevel = Math.max(0, Math.min(Levels.count - 1, this.game.progress.unlocked - 1));
+    this.state.chapter = Math.min(Levels.CHAPTERS.length,
+      Math.max(1, Math.ceil(this.game.progress.unlocked / 10)));
     this.state.mute = !!data.audioMuted;
     this.audio.setMuted(this.state.mute);
     var reward = this.game.computeOffline(data.lastSeen, nowMs());
+    var capReward = this.game.computeOffline(data.lastSeen, nowMs(), CONFIG.offline.adCapSeconds);
+    this.offlineLastSeen = data.lastSeen;
+    this.state.offlineCapReward = capReward;
+    this.state.offlineCapUsed = false;
     if (reward) {
       this.game.applyOffline(reward);
       this.offlineReward = reward;
@@ -157,9 +166,14 @@
     this.state.flash = {};
     this.state.comboBanner = null;
     this.state.selectedLevel = 0;
+    this.state.chapter = 1;
     this.state.levelResult = null;
     this.state.offline = null;
-    this.state.offlineDoubled = false;
+    this.state.offlineCapReward = null;
+    this.state.offlineCapUsed = false;
+    this.state.failRetryUsed = false;
+    this.state.dailyWinClaimed = false;
+    this.state.prestigeAdUsed = false;
     this.offlineReward = null;
     this.hold = null;
     this.pointers = {};
@@ -326,10 +340,16 @@
       } else if (starClaim.reason === 'locked') {
         this.pushToast('星星还不够', '还差 ' + (starClaim.need - starClaim.stars) + ' 颗星');
       }
-    } else if (b.action === 'adDouble') {
-      this.doubleClearReward();
-    } else if (b.action === 'adOffline') {
-      this.doubleOfflineReward();
+    } else if (b.action === 'adFailRetry') {
+      this.failRetryByAd();
+    } else if (b.action === 'adOfflineCap') {
+      this.offlineCapByAd();
+    } else if (b.action === 'adDailyWin') {
+      this.dailyWinByAd();
+    } else if (b.action === 'adPrestige') {
+      this.prestigeByAd();
+    } else if (b.action === 'doPrestige') {
+      this.doPrestige(0);
     } else if (b.action === 'skinTrial') {
       this.trialSkinByAd(String(b.data || ''));
     } else if (b.action === 'adCancel') {
@@ -360,6 +380,8 @@
         var def = this.game.skinDef();
         this.pushToast('已装备 ' + def.name, '巴掌外观焕然一新');
       }
+    } else if (b.action === 'chapter') {
+      this.state.chapter = Math.max(1, Math.min(Levels.CHAPTERS.length, Number(b.data) || 1));
     } else if (b.action === 'level') {
       this.startLevel(Number(b.data));
     } else if (b.action === 'backTitle') {
@@ -398,38 +420,31 @@
   };
 
   App.prototype.toLevels = function () {
-    var fromResult = this.state.modal === 'clear' || this.state.modal === 'fail';
     this.state.screen = 'levels';
     this.state.modal = this.offlineReward ? 'offline' : null;
     if (this.offlineReward) this.state.offline = this.offlineReward;
     this.state.selectedLevel = Math.max(0, this.game.progress.unlocked - 1);
+    this.state.chapter = Math.min(Levels.CHAPTERS.length,
+      Math.max(1, Math.ceil((this.state.selectedLevel + 1) / 10)));
     this.game.startEndless();
     this.game.demo = false;
-    if (fromResult && this.pendingInterstitial) {
-      this.pendingInterstitial = false;
-      this.maybeInterstitial();
-    }
     this.save();
   };
 
   App.prototype.toHome = function () {
-    var fromResult = this.state.modal === 'clear' || this.state.modal === 'fail';
     this.state.screen = 'home';
     this.state.modal = null;
     this.state.levelResult = null;
     this.state.comboBanner = null;
     this.state.offline = null;
-    this.state.offlineDoubled = false;
+    this.state.offlineCapReward = null;
+    this.state.offlineCapUsed = false;
     this.state.aim = null;
     this.pointers = {};
     this.hold = null;
     this.game.startEndless();
     this.game.demo = true;
     this.seedHomeScene();
-    if (fromResult && this.pendingInterstitial) {
-      this.pendingInterstitial = false;
-      this.maybeInterstitial();
-    }
     this.save();
   };
 
@@ -464,33 +479,95 @@
     return true;
   };
 
-  App.prototype.doubleClearReward = function () {
+  // 失败「再来一次」：只给起始金币 +1 只巴掌，不复活；每次失败仅 1 次。
+  App.prototype.failRetryByAd = function () {
     var self = this;
     var r = this.state.levelResult;
-    if (!r || r.adDoubled) return;
-    this.requestRewarded('repeatReward',
-      r.first ? '首通奖励翻倍' : '复刷奖励翻倍',
-      '+' + Economy.formatNumber(r.reward || 0) + ' 金币',
+    if (!r || this.state.failRetryUsed) return;
+    var preview = this.game.retryBoostPreview();
+    this.requestRewarded('failRetry', '再来一次 · 起始加成',
+      '+' + Economy.formatNumber(preview.gold) + ' 起始金币 · +1 只巴掌',
       function () {
-        self.game.grantGold(r.reward || 0, 'adDouble');
-        r.adDoubled = true;
-        self.pushToast('奖励已翻倍', '+' + Economy.formatNumber(r.reward || 0) + ' 金币到账');
+        var result = self.game.armRetryBoost(r.index);
+        if (!result.ok) return;
+        self.state.failRetryUsed = true;
+        self.pushToast('起始加成已就绪', '+' + Economy.formatNumber(result.gold) + ' 金币 · 多 1 只巴掌');
+        self.save();
+      });
+  };
+
+  // 离线上限提升：基础 2h → 8h，只补发差额；每次离线仅 1 次。
+  App.prototype.offlineCapByAd = function () {
+    var self = this;
+    var base = this.state.offline;
+    var cap = this.state.offlineCapReward;
+    if (!base || !cap || this.state.offlineCapUsed) return;
+    var extra = Math.max(0, (cap.gold || 0) - (base.gold || 0));
+    if (extra <= 0) {
+      this.pushToast('这次没有更多离线收益', '离线时长还没超过 2 小时上限');
+      return;
+    }
+    this.requestRewarded('offlineCap', '离线收益上限提升',
+      '补发 ' + Economy.formatNumber(extra) + ' 金币（上限 2h → 8h）',
+      function () {
+        self.game.grantGold(extra, 'adOfflineCap');
+        self.state.offlineCapUsed = true;
+        self.pushToast('离线上限已提升到 8 小时', '补发 +' + Economy.formatNumber(extra) + ' 金币');
         self.consumeEvents();
       });
   };
 
-  App.prototype.doubleOfflineReward = function () {
+  // 每日首胜：当天第一次通关结算奖励 ×2，每天仅 1 次。
+  App.prototype.dailyWinByAd = function () {
     var self = this;
-    var reward = this.state.offline;
-    if (!reward || this.state.offlineDoubled) return;
-    this.requestRewarded('offlineDouble', '离线收益翻倍',
-      '+' + Economy.formatNumber(reward.gold) + ' 金币',
+    var r = this.state.levelResult;
+    if (!r || this.state.dailyWinClaimed || !r.dailyWinAvailable) return;
+    this.requestRewarded('dailyFirstWin', '每日首胜 · 奖励 ×2',
+      '+' + Economy.formatNumber(r.reward || 0) + ' 金币',
       function () {
-        self.game.grantGold(reward.gold, 'adOffline');
-        self.state.offlineDoubled = true;
-        self.pushToast('离线收益已翻倍', '额外 +' + Economy.formatNumber(reward.gold) + ' 金币');
+        var result = self.game.claimDailyWinBonus(r.reward || 0);
+        if (!result.ok) {
+          self.pushToast('今天首胜奖励已领过', '明天再来');
+          return;
+        }
+        self.state.dailyWinClaimed = true;
+        r.dailyWinDoubled = true;
+        self.pushToast('每日首胜奖励已翻倍', '+' + Economy.formatNumber(result.amount) + ' 金币');
         self.consumeEvents();
       });
+  };
+
+  // 转生加速：本次转生额外 +1 层（+12%）；每次转生仅 1 次。
+  App.prototype.prestigeByAd = function () {
+    var self = this;
+    if (this.state.prestigeAdUsed) return;
+    this.requestRewarded('prestigeBoost', '转生加速',
+      '本次转生额外 +1 层（全局收益 +12%）',
+      function () {
+        self.state.prestigeAdUsed = true;
+        self.doPrestige(CONFIG.prestige.adExtraLevels);
+      });
+  };
+
+  App.prototype.doPrestige = function (bonusLevels) {
+    var result = this.game.prestige({ bonusLevels: bonusLevels || 0 });
+    if (!result.ok) {
+      this.pushToast(result.reason === 'not_max' ? '还没满级' : '关卡进行中不能转生',
+        result.reason === 'not_max' ? '五条升级线全部满级后才能转生' : '先打完这一关');
+      return false;
+    }
+    this.state.prestigeAdUsed = false;
+    this.state.modal = null;
+    this.state.levelResult = null;
+    this.state.screen = 'home';
+    this.game.startEndless();
+    this.game.demo = true;
+    this.seedHomeScene();
+    this.audio.play('clear');
+    this.pushToast('转生 ×' + result.level, '全局收益 +' + Math.round((result.multiplier - 1) * 100) + '% · 升级已清零');
+    this.consumeEvents();
+    this.save();
+    return true;
   };
 
   App.prototype.trialSkinByAd = function (id) {
@@ -503,21 +580,6 @@
         self.pushToast('试用 ' + def.name, '本关结束自动失效');
       }
     });
-  };
-
-  App.prototype.maybeInterstitial = function () {
-    var self = this;
-    if (!CONFIG.ads.enabled) return;
-    var every = Math.max(1, CONFIG.ads.interstitialEveryClears || 2);
-    if (this.resultsSinceAd < every) return;
-    var now = nowMs();
-    if (now - this.interstitialAt < (CONFIG.ads.interstitialCooldownMs || 60000)) return;
-    this.resultsSinceAd = 0;
-    this.interstitialAt = now;
-    this.ads.showInterstitial({
-      onDone: function () { self.state.ad = self.ads.state(); }
-    });
-    this.state.ad = this.ads.state();
   };
 
   App.prototype.startLevel = function (index) {
@@ -533,13 +595,24 @@
     this.state.levelResult = null;
     this.state.comboBanner = null;
     this.state.selectedLevel = index;
+    this.state.chapter = Math.min(Levels.CHAPTERS.length, Math.max(1, Math.floor(index / 10) + 1));
+    this.state.failRetryUsed = false;
+    this.state.dailyWinClaimed = false;
     this.state.aim = null;
     this.pointers = {};
     this.hold = null;
-    this.pushToast('第 ' + result.level.id + ' 关 · ' + result.level.name,
-      result.level.kind === 'boss' ? '击败 Boss 即可通关' :
-        (result.level.kind === 'challenge' ? '限时目标：' + Economy.formatNumber(this.game.goalTarget()) + ' 金币' :
-          '目标：拍扁 ' + this.game.goalTarget() + ' 个小人'));
+    var goal = result.level.goal;
+    var goalText;
+    if (goal.type === 'boss') goalText = '击败 Boss 即可通关';
+    else if (goal.type === 'bossShield') {
+      goalText = '破盾 ' + (result.level.boss ? result.level.boss.shield : 0) +
+        ' 点，再打掉 ' + (result.level.boss ? result.level.boss.hp : 0) + ' 血';
+    } else if (goal.type === 'protect') goalText = '护住牌坊 ' + goal.guardHp + ' 点血';
+    else if (goal.type === 'zone') goalText = '只在「' + (goal.zone ? goal.zone.name : '高亮区') + '」内拍';
+    else if (goal.type === 'combo') goalText = '限时内打到 ' + goal.target + ' 连';
+    else if (goal.seconds) goalText = goal.seconds + ' 秒内拍扁 ' + goal.target + ' 个';
+    else goalText = '拍扁 ' + goal.target + ' 个小人';
+    this.pushToast('第 ' + result.level.id + ' 关 · ' + result.level.name, '目标：' + goalText);
     if (result.level.kind === 'boss') this.audio.play('boss');
     this.save();
     return true;
@@ -712,9 +785,24 @@
       } else if (e.type === 'manual') {
         if (e.hits > 0) this.audio.play('slap');
       } else if (e.type === 'bossSpawn') {
-        this.pushToast('Boss 登场', '别让它走到台前');
+        this.pushToast('Boss 登场', e.boss && e.boss.shield > 0 ? '带 ' + e.boss.shield + ' 点护盾，重掌破盾' : '别让它走到台前');
         this.audio.play('boss');
         this.state.freeze = Math.max(this.state.freeze, 0.08);
+      } else if (e.type === 'bossShieldDown') {
+        this.pushToast('护盾已破', '现在所有巴掌都能打到本体');
+        this.audio.play('crit');
+        this.state.freeze = Math.max(this.state.freeze, 0.1);
+      } else if (e.type === 'guardHit') {
+        this.pushToast('牌坊受击', '剩 ' + e.hp + ' / ' + e.maxHp + ' 点血');
+        this.audio.play('fail');
+        this.state.freeze = Math.max(this.state.freeze, 0.06);
+      } else if (e.type === 'prestige') {
+        this.pushToast('转生 ×' + e.level, '全局收益 +' + Math.round((e.multiplier - 1) * 100) + '%');
+        this.audio.play('clear');
+      } else if (e.type === 'retryBoost') {
+        this.pushToast('起始加成生效', '+' + Economy.formatNumber(e.gold) + ' 金币 · 多 ' + e.extraPalm + ' 只巴掌');
+      } else if (e.type === 'dailyFirstWin') {
+        this.pushToast('每日首胜已翻倍', '+' + Economy.formatNumber(e.amount) + ' 金币');
       } else if (e.type === 'bossDown') {
         this.audio.play('crit');
         this.state.freeze = Math.max(this.state.freeze, 0.12);
@@ -723,16 +811,14 @@
       } else if (e.type === 'levelClear') {
         this.state.modal = 'clear';
         this.state.levelResult = e;
-        this.resultsSinceAd += 1;
-        this.pendingInterstitial = true;
+        this.state.dailyWinClaimed = false;
         this.audio.play('clear');
         this.pushToast('通关！', '获得 ' + Economy.formatNumber(e.reward) + ' 金币');
         this.save();
       } else if (e.type === 'levelFail') {
         this.state.modal = 'fail';
         this.state.levelResult = e;
-        this.resultsSinceAd += 1;
-        this.pendingInterstitial = true;
+        this.state.failRetryUsed = false;
         this.audio.play('fail');
         this.save();
       }
@@ -848,6 +934,9 @@
       tutorial: function () { return self.game.tutorialStatus(); },
       starRoad: function () { return self.game.starRoadStatus(); },
       claimStar: function (stars) { return self.game.claimStarReward(stars); },
+      prestige: function (bonus) { return self.doPrestige(bonus || 0); },
+      armRetry: function (index) { return self.game.armRetryBoost(index); },
+      dailyWin: function (amount) { return self.game.claimDailyWinBonus(amount || 0); },
       save: function () { self.save(); return true; },
       reset: function () { self.resetProgress(); },
       snapshot: function () { return self.game.snapshot(); },

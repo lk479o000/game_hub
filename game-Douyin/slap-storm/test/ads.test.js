@@ -1,5 +1,5 @@
 /**
- * 广告层单测：Mock 流程、tt 激励视频 isEnded 校验、插屏与 Banner。
+ * 广告层单测：Mock 流程、tt 激励视频 isEnded 校验、Banner，以及结算插屏已移除。
  * 运行：node test/ads.test.js
  */
 'use strict';
@@ -33,7 +33,6 @@ function mockPlatform() {
 var TT_ADS = JSON.parse(JSON.stringify(CONFIG.ads));
 TT_ADS.units = {
   rewarded: 'adunit-real-rewarded',
-  interstitial: 'adunit-real-inter',
   banner: 'adunit-real-banner'
 };
 
@@ -127,26 +126,11 @@ async function main() {
     assert.strictEqual(ads.busy, false);
   });
 
-  await test('tt 插屏：关闭回调完成，不阻塞主流程', async function () {
-    var handlers = {};
-    var fakeTT = {
-      createRewardedVideoAd: function () { return ttAdFactory({}); },
-      createInterstitialAd: function () {
-        return {
-          load: function () { return Promise.resolve(); },
-          show: function () { return Promise.resolve(); },
-          onClose: function (cb) { handlers.close = cb; },
-          onError: function (cb) { handlers.error = cb; }
-        };
-      }
-    };
-    var ads = new Ads({ isTT: true }, { config: TT_ADS, tt: fakeTT });
-    var done = new Promise(function (resolve) {
-      ads.showInterstitial({ onDone: function (ok) { resolve(ok); } });
-    });
-    await wait(10);
-    handlers.close();
-    assert.strictEqual(await done, true);
+  await test('结算插屏已移除：广告层不再暴露插屏入口', async function () {
+    var ads = new Ads({ isTT: true }, { config: TT_ADS, tt: { createRewardedVideoAd: function () { return ttAdFactory({}); } } });
+    assert.strictEqual(typeof ads.showInterstitial, 'undefined');
+    assert.strictEqual(ads.state().interstitial, undefined);
+    assert.strictEqual(TT_ADS.interstitialEveryClears, undefined);
   });
 
   await test('tt Banner：按首页底栏矩形创建并显示', async function () {

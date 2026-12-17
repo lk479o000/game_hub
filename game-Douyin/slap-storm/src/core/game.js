@@ -103,12 +103,20 @@
     this.phaseIndex = 0;
     this.phaseTime = 0;
     this.levelBestCombo = 0;
+    this.comboHold = 0;
     this.lastClear = null;
     this.progress = { cleared: {}, unlocked: 1 };
     this.daily = { lastDay: '', streak: 0, total: 0 };
     this.trialSkin = null;
     this.tutorial = {};
     this.starClaims = {};
+    this.prestigeLevel = 0;
+    this.dailyWinDay = '';
+    this.bonusPalm = 0;
+    this.retryBoost = null;
+    this.guardHp = 0;
+    this.guardMaxHp = 0;
+    this.zone = null;
     this.demo = false;
     this.manualEnergy = MANUAL.maxEnergy;
     this.startPalmSlot(0.35);
@@ -155,6 +163,7 @@
     this.levelGold = 0;
     this.goalProgress = 0;
     this.levelBestCombo = 0;
+    this.comboHold = 0;
     this.phaseIndex = 0;
     this.phaseTime = 0;
     this.lastClear = null;
@@ -167,6 +176,10 @@
     this.comboTimer = 0;
     this.manualEnergy = MANUAL.maxEnergy;
     this.crowdWarnAt = -10;
+    this.bonusPalm = 0;
+    this.zone = null;
+    this.guardHp = 0;
+    this.guardMaxHp = 0;
     this.levelGoalTarget = level.goal.target || 0;
     this.demo = false;
     if (level.goal.type === 'gold') {
@@ -178,6 +191,19 @@
         this.levelGoalTarget,
         Math.min(Math.round(this.levelGoalTarget * 1.5), dynamic)
       );
+    }
+    if (level.goal.type === 'protect') {
+      this.guardMaxHp = Math.max(1, level.goal.guardHp || 5);
+      this.guardHp = this.guardMaxHp;
+    }
+    if (level.goal.type === 'zone') this.zone = level.goal.zone || null;
+    // 失败广告「再来一次」：只在下一次尝试生效，用完即清
+    if (this.retryBoost && this.retryBoost.index === index) {
+      var boost = this.retryBoost;
+      this.retryBoost = null;
+      this.grantGold(boost.gold, 'retryBoost');
+      this.bonusPalm = boost.extraPalm || 0;
+      this.events.push({ type: 'retryBoost', gold: boost.gold, extraPalm: this.bonusPalm });
     }
     while (this.palms.length < this.palmCount()) this.startPalmSlot(0.3 + this.palms.length * 0.08);
     if (level.boss) this.spawnBoss(level);
@@ -204,6 +230,8 @@
       z: WORLD.spawnZ + 0.1,
       hp: level.boss.hp,
       maxHp: level.boss.hp,
+      shield: level.boss.shield || 0,
+      maxShield: level.boss.shield || 0,
       baseSpeed: VIL.walkSpeed * type.speedMul * (level.boss.speed / 0.3),
       speed: VIL.walkSpeed * type.speedMul * (level.boss.speed / 0.3),
       popT: 0,
@@ -228,7 +256,7 @@
   };
 
   Game.prototype.palmCount = function () {
-    return Economy.value('palmCount', this.upgrades.palmCount);
+    return Economy.value('palmCount', this.upgrades.palmCount) + (this.bonusPalm || 0);
   };
 
   Game.prototype.spawnInterval = function () {
@@ -243,7 +271,7 @@
   Game.prototype.spawnBatch = function () {
     var base = Economy.value('spawnCount', this.upgrades.spawnCount);
     if (this.mode !== 'level' || !this.level) return base;
-    return Math.min(9, this.level.spawn.batch + base - 1);
+    return Math.min(14, this.level.spawn.batch + base - 1);
   };
 
   Game.prototype.levelHp = function (type) {
@@ -292,6 +320,55 @@
 
   Game.prototype.comboMultiplier = function () {
     return 1 + Math.min(this.combo, CONFIG.combo.max) * CONFIG.combo.perStack;
+  };
+
+  Game.prototype.prestigeMultiplier = function () {
+    return 1 + CONFIG.prestige.bonus * (this.prestigeLevel || 0);
+  };
+
+  Game.prototype.inZone = function (x, z) {
+    var zone = this.zone;
+    if (!zone) return true;
+    return x >= zone.xMin && x <= zone.xMax && z >= zone.zMin && z <= zone.zMax;
+  };
+
+  Game.prototype.canPrestige = function () {
+    return Economy.allMaxed(this.upgrades);
+  };
+
+  // 五条线全满后清零升级与金币，换永久全局收益倍率；关卡 / 星星 / 皮肤 / 成就全部保留。
+  Game.prototype.prestige = function (options) {
+    options = options || {};
+    if (this.mode === 'level' && this.levelState === 'playing') {
+      return { ok: false, reason: 'playing' };
+    }
+    if (!this.canPrestige()) return { ok: false, reason: 'not_max' };
+    var extra = Math.max(0, Math.min(CONFIG.prestige.adExtraLevels,
+      Math.floor(Number(options.bonusLevels) || 0)));
+    var gained = 1 + extra;
+    this.prestigeLevel = Math.min(CONFIG.prestige.maxLevels, (this.prestigeLevel || 0) + gained);
+    this.upgrades = Economy.freshUpgrades();
+    this.gold = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.villagers = [];
+    this.palms = [];
+    while (this.palms.length < this.palmCount()) this.startPalmSlot(0.3);
+    this.events.push({
+      type: 'prestige',
+      level: this.prestigeLevel,
+      gained: gained,
+      bonusLevels: extra,
+      multiplier: this.prestigeMultiplier()
+    });
+    this.checkAchievements();
+    return {
+      ok: true,
+      level: this.prestigeLevel,
+      gained: gained,
+      bonusLevels: extra,
+      multiplier: this.prestigeMultiplier()
+    };
   };
 
   Game.prototype.costOf = function (key) {
@@ -433,8 +510,12 @@
     var base = this.villagerGold();
     var comboMul = this.comboMultiplier();
     var achMul = 1 + this.achievementBonus();
-    var gold = base * type.goldMul * comboMul * achMul * this.phaseGoldMul() * (bonus.goldMul || 1);
-    if (v.isBoss) gold = (v.goldReward || 200) * (1 + this.achievementBonus()) * (bonus.goldMul || 1);
+    var gold = base * type.goldMul * comboMul * achMul * this.phaseGoldMul() *
+      this.prestigeMultiplier() * (bonus.goldMul || 1);
+    if (v.isBoss) {
+      gold = (v.goldReward || 200) * (1 + this.achievementBonus()) *
+        this.prestigeMultiplier() * (bonus.goldMul || 1);
+    }
     if (crit) gold *= CONFIG.crit.multiplier;
     gold = Math.max(1, Math.round(gold));
 
@@ -455,13 +536,22 @@
     this.recentGold += gold;
     if (this.mode === 'level') {
       this.levelGold += gold;
-      if (this.level && this.level.goal.type === 'kills') this.goalProgress += 1;
+      var goalType = this.level ? this.level.goal.type : '';
+      if (goalType === 'kills' || goalType === 'protect') {
+        this.goalProgress += 1;
+      } else if (goalType === 'zone' && this.inZone(v.x, v.z)) {
+        this.goalProgress += 1;
+      }
     }
 
     var prevCombo = this.combo;
     this.combo = Math.min(CONFIG.combo.max, this.combo + 1);
     if (this.combo > this.stats.bestCombo) this.stats.bestCombo = this.combo;
     if (this.combo > this.levelBestCombo) this.levelBestCombo = this.combo;
+    if (this.mode === 'level' && this.level && this.level.goal.type === 'combo' &&
+        this.combo > this.goalProgress) {
+      this.goalProgress = this.combo;
+    }
     this.comboTimer = CONFIG.combo.window;
 
     for (var cm = 0; cm < CONFIG.comboMilestones.length; cm++) {
@@ -493,7 +583,8 @@
       // 关卡内由 completeLevel 统一记一次 Boss 通关；无限模式直接记击杀
       if (this.mode !== 'level') this.stats.bosses += 1;
       this.events.push({ type: 'bossDown', x: v.x, z: v.z, gold: gold });
-      if (this.mode === 'level' && this.level && this.level.goal.type === 'boss') {
+      if (this.mode === 'level' && this.level &&
+          (this.level.goal.type === 'boss' || this.level.goal.type === 'bossShield')) {
         this.completeLevel('boss');
       }
     } else if (this.mode === 'level') {
@@ -505,9 +596,18 @@
   Game.prototype.checkLevelGoal = function () {
     if (this.mode !== 'level' || this.levelState !== 'playing' || !this.level) return false;
     var goal = this.level.goal;
-    if (goal.type === 'kills' && this.goalProgress >= goal.target) {
-      this.completeLevel('kills');
-      return true;
+    if (goal.type === 'kills' || goal.type === 'protect' || goal.type === 'zone') {
+      if (this.goalProgress >= goal.target) {
+        this.completeLevel(goal.type);
+        return true;
+      }
+    }
+    if (goal.type === 'combo') {
+      var hold = goal.hold || 0;
+      if (hold <= 0 || this.comboHold >= hold) {
+        this.completeLevel('combo');
+        return true;
+      }
     }
     if (goal.type === 'gold' && this.levelGold >= this.goalTarget()) {
       this.completeLevel('gold');
@@ -530,6 +630,7 @@
     var reward = first
       ? Math.round(level.reward * (1 + 0.15 * (stars - 1))) + level.first
       : Math.round(level.reward * 0.25);
+    reward = Math.round(reward * this.prestigeMultiplier());
     this.levelState = 'cleared';
     this.gold += reward;
     this.stats.totalGold += reward;
@@ -565,6 +666,8 @@
       }
     }
     this.trialSkin = null;
+    this.bonusPalm = 0;
+    var dailyWin = this.dailyWinStatus();
     // 首通任务要求先完成两次手动掌：只靠自动掌通关的挂机玩家拿不到这份新手奖励
     var tutorial = first && this.tutorial.light && this.tutorial.heavy
       ? this.markTutorial('clear1')
@@ -580,7 +683,8 @@
       reward: reward,
       first: first,
       bestCombo: this.levelBestCombo,
-      tutorial: tutorial
+      tutorial: tutorial,
+      dailyWinAvailable: dailyWin.available
     };
     this.events.push({
       type: 'levelClear',
@@ -593,7 +697,8 @@
       reward: reward,
       first: first,
       bestCombo: this.levelBestCombo,
-      tutorial: tutorial
+      tutorial: tutorial,
+      dailyWinAvailable: dailyWin.available
     });
     this.checkAchievements();
     return this.lastClear;
@@ -604,6 +709,7 @@
     this.levelState = 'failed';
     this.stats.lastRate = this.levelTime > 0 ? this.levelGold / this.levelTime : 0;
     this.trialSkin = null;
+    this.bonusPalm = 0;
     var bossMax = this.level.boss ? this.level.boss.hp : 0;
     var bossHp = this.boss ? Math.max(0, this.boss.hp) : 0;
     var data = {
@@ -612,9 +718,15 @@
       reason: reason || 'timeout',
       time: this.levelTime,
       progress: this.goalProgress,
+      goalTarget: this.goalTarget(),
       levelGold: this.levelGold,
       bossHp: bossHp,
-      bossMaxHp: bossMax
+      bossMaxHp: bossMax,
+      guardHp: this.guardHp,
+      guardMaxHp: this.guardMaxHp,
+      zone: this.zone,
+      comboHold: this.comboHold || 0,
+      bestCombo: this.levelBestCombo
     };
     this.events.push({
       type: 'levelFail',
@@ -622,9 +734,13 @@
       index: this.levelIndex,
       reason: data.reason,
       progress: this.goalProgress,
+      goalTarget: this.goalTarget(),
       levelGold: this.levelGold,
       bossHp: bossHp,
-      bossMaxHp: bossMax
+      bossMaxHp: bossMax,
+      guardHp: this.guardHp,
+      guardMaxHp: this.guardMaxHp,
+      bestCombo: this.levelBestCombo
     });
     return data;
   };
@@ -737,8 +853,22 @@
       var dz = (v.z - z) / rz;
       if (dx * dx + dz * dz > 1) continue;
       hits += 1;
-      v.hp -= damage;
       v.hitT = VIL.hitFlashTime;
+      // Boss 护盾：破盾前只掉盾不掉血；重掌一次破 3 点，自动掌 / 轻掌 1 点
+      if (v.isBoss && v.shield > 0) {
+        var shieldDamage = bonus.shieldDamage || 1;
+        v.shield = Math.max(0, v.shield - shieldDamage);
+        if (v.shield <= 0) {
+          this.events.push({
+            type: 'bossShieldDown',
+            x: v.x,
+            z: v.z,
+            maxShield: v.maxShield || 0
+          });
+        }
+        continue;
+      }
+      v.hp -= damage;
       if (v.hp <= 0) {
         var before = this.stats.crits;
         var wasBoss = !!v.isBoss;
@@ -794,7 +924,8 @@
       heavy ? MANUAL.heavyDamage : MANUAL.lightDamage,
       {
         goldMul: heavy ? MANUAL.heavyGoldMul : 1,
-        critBonus: heavy ? MANUAL.heavyCritBonus : 0
+        critBonus: heavy ? MANUAL.heavyCritBonus : 0,
+        shieldDamage: heavy ? 3 : 1
       }
     );
     this.events.push({
@@ -886,6 +1017,11 @@
       if (this.boss && this.boss.baseSpeed) {
         this.boss.speed = this.boss.baseSpeed * (phase ? phase.speed : 1);
       }
+      if (this.level.goal.seconds && this.levelTime >= this.level.goal.seconds) {
+        this.levelTime = this.level.goal.seconds;
+        this.failLevel('deadline');
+        return this;
+      }
       if (this.levelTime >= this.levelDuration) {
         this.levelTime = this.levelDuration;
         this.failLevel('timeout');
@@ -913,6 +1049,20 @@
         this.stats.escaped += 1;
         this.events.push({ type: 'escape', x: v.x, z: v.z, typeId: v.type, boss: !!v.isBoss });
         this.villagers.splice(i, 1);
+        if (this.mode === 'level' && this.level &&
+            this.level.goal.type === 'protect' && !v.isBoss) {
+          this.guardHp = Math.max(0, this.guardHp - 1);
+          this.events.push({
+            type: 'guardHit',
+            hp: this.guardHp,
+            maxHp: this.guardMaxHp,
+            x: v.x
+          });
+          if (this.guardHp <= 0) {
+            this.failLevel('guardDown');
+            return this;
+          }
+        }
         if (v.isBoss && this.mode === 'level') {
           this.boss = null;
           this.failLevel('bossEscaped');
@@ -928,6 +1078,12 @@
         this.combo = 0;
         this.comboTimer = 0;
       }
+    }
+
+    // 连击锁：达到目标连击后还要保持一段时间，断连重新计时
+    if (this.mode === 'level' && this.level && this.level.goal.type === 'combo') {
+      if (this.combo >= this.level.goal.target) this.comboHold += dt;
+      else this.comboHold = 0;
     }
 
     this.updatePalms(dt);
@@ -1055,10 +1211,52 @@
   Game.prototype.grantGold = function (amount, reason) {
     var add = Math.max(0, Math.floor(Number(amount) || 0));
     if (!add) return 0;
+    add = Math.floor(add * this.prestigeMultiplier());
     this.gold += add;
     this.stats.totalGold += add;
     this.events.push({ type: 'grant', amount: add, reason: reason || 'ad' });
     return add;
+  };
+
+  // 每日首胜：当天第一次通关后可用广告把该次结算奖励 ×2，每天仅 1 次。
+  Game.prototype.dailyWinStatus = function (nowMs) {
+    var today = dayKey(nowMs === undefined ? Date.now() : nowMs);
+    return {
+      dayKey: today,
+      available: !this.demo && this.dailyWinDay !== today,
+      used: this.dailyWinDay === today
+    };
+  };
+
+  Game.prototype.claimDailyWinBonus = function (amount, nowMs) {
+    var status = this.dailyWinStatus(nowMs);
+    if (!status.available) return { ok: false, reason: 'claimed' };
+    this.dailyWinDay = status.dayKey;
+    var add = this.grantGold(amount, 'dailyFirstWin');
+    this.events.push({ type: 'dailyFirstWin', amount: add, dayKey: status.dayKey });
+    return { ok: true, amount: add, dayKey: status.dayKey };
+  };
+
+  // 失败广告「再来一次」：不复活，只给下一次尝试起始金币与 1 只额外巴掌。
+  Game.prototype.armRetryBoost = function (index) {
+    if (this.mode === 'level' && this.levelState === 'playing') {
+      return { ok: false, reason: 'playing' };
+    }
+    var target = index === undefined || index === null ? this.levelIndex : Number(index);
+    var gold = Math.max(1, Math.round(Economy.minCost(this.upgrades) * 2));
+    this.retryBoost = {
+      index: isFinite(target) ? target : this.levelIndex,
+      gold: gold,
+      extraPalm: 1
+    };
+    return { ok: true, gold: gold, extraPalm: 1, index: this.retryBoost.index };
+  };
+
+  Game.prototype.retryBoostPreview = function () {
+    return {
+      gold: Math.max(1, Math.round(Economy.minCost(this.upgrades) * 2)),
+      extraPalm: 1
+    };
   };
 
   /* ------------------------------------------------------------------ *
@@ -1203,20 +1401,24 @@
       CONFIG.offline.clearAssumption * achMul;
   };
 
-  Game.prototype.computeOffline = function (lastSeenMs, nowMs) {
+  Game.prototype.computeOffline = function (lastSeenMs, nowMs, capSeconds) {
     var last = Number(lastSeenMs);
     var now = Number(nowMs);
     if (!isFinite(last) || !isFinite(now) || last <= 0) return null;
     var elapsed = (now - last) / 1000;
     if (elapsed < CONFIG.offline.minSeconds) return null;
-    var capped = Math.min(elapsed, CONFIG.offline.capSeconds);
+    var cap = isFinite(Number(capSeconds)) && Number(capSeconds) > 0
+      ? Math.min(Number(capSeconds), CONFIG.offline.adCapSeconds)
+      : CONFIG.offline.capSeconds;
+    var capped = Math.min(elapsed, cap);
     var rate = this.estimateRate();
-    var gold = Math.floor(rate * capped * CONFIG.offline.efficiency);
+    var gold = Math.floor(rate * capped * CONFIG.offline.efficiency * this.prestigeMultiplier());
     if (gold <= 0) return null;
     return {
       seconds: Math.floor(elapsed),
       cappedSeconds: Math.floor(capped),
-      capped: elapsed > CONFIG.offline.capSeconds,
+      capSeconds: Math.floor(cap),
+      capped: elapsed > cap,
       rate: rate,
       gold: gold
     };
@@ -1242,7 +1444,7 @@
       }
     }
     return {
-      v: 4,
+      v: 5,
       gold: Math.floor(this.gold),
       upgrades: {
         palmSpeed: this.upgrades.palmSpeed,
@@ -1276,6 +1478,8 @@
       achievements: unlocked,
       tutorial: this.serializeTutorial(),
       starClaims: this.serializeStarClaims(),
+      prestigeLevel: Math.max(0, Math.floor(this.prestigeLevel || 0)),
+      dailyWinDay: this.dailyWinDay || '',
       lastSeen: isFinite(Number(nowMs)) ? Number(nowMs) : Date.now()
     };
   };
@@ -1320,6 +1524,13 @@
     this.stats.bosses = Math.max(0, Math.floor(Number(data.bosses) || 0));
     this.stats.challenges = Math.max(0, Math.floor(Number(data.challenges) || 0));
     this.stats.lastRate = Math.max(0, Number(data.lastRate) || 0);
+    this.prestigeLevel = 0;
+    this.dailyWinDay = '';
+    this.bonusPalm = 0;
+    this.retryBoost = null;
+    this.zone = null;
+    this.guardHp = 0;
+    this.guardMaxHp = 0;
 
     this.progress = { cleared: {}, unlocked: 1 };
     var progress = data.progress || {};
@@ -1381,6 +1592,9 @@
     for (var ci = 0; ci < CONFIG.starRoad.length; ci++) {
       if (claims.indexOf(CONFIG.starRoad[ci].stars) >= 0) this.starClaims[CONFIG.starRoad[ci].stars] = true;
     }
+    this.prestigeLevel = clamp(Math.floor(Number(data.prestigeLevel) || 0), 0, CONFIG.prestige.maxLevels);
+    this.dailyWinDay = typeof data.dailyWinDay === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(data.dailyWinDay) ? data.dailyWinDay : '';
     // 老存档可能漏记已有里程碑，按当前统计补齐
     this.checkAchievements();
     this.events = [];
@@ -1432,6 +1646,15 @@
       tutorialNext: tutorial.next ? tutorial.next.id : null,
       starClaimable: starRoad.claimable,
       starClaimed: starRoad.claimed,
+      prestigeLevel: this.prestigeLevel || 0,
+      prestigeMultiplier: this.prestigeMultiplier(),
+      canPrestige: this.canPrestige(),
+      guardHp: this.guardHp,
+      guardMaxHp: this.guardMaxHp,
+      zone: this.zone,
+      comboHold: this.comboHold || 0,
+      bonusPalm: this.bonusPalm || 0,
+      dailyWinAvailable: this.dailyWinStatus().available,
       cleared: Object.keys(this.progress.cleared).length,
       unlocked: this.progress.unlocked,
       upgrades: {

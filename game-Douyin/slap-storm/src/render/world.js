@@ -119,6 +119,31 @@
       this.addShake(11);
       this.flashScreen('#ffe9a8', 0.22, 0.26);
       this.confetti(this.layout.width / 2, this.layout.arena.y + this.layout.arena.h * 0.45, 30, '#ff9fb0');
+    } else if (event.type === 'bossShieldDown') {
+      this.addShake(8);
+      this.flashScreen('#bfe3ff', 0.24, 0.3);
+      var sp = this.camera.project(event.x, 0, event.z);
+      for (var q = 0; q < 16; q++) {
+        var ang = Math.PI * 2 * (q / 16);
+        this.particles.push({
+          x: sp.x + Math.cos(ang) * 12,
+          y: sp.y - 20,
+          vx: Math.cos(ang) * 60,
+          vy: Math.sin(ang) * 40 - 20,
+          g: 120,
+          r: 2,
+          life: 0.5,
+          max: 0.6,
+          color: '#bfe3ff'
+        });
+      }
+    } else if (event.type === 'guardHit') {
+      this.addShake(6);
+      this.flashScreen('#ff6f8f', 0.16, 0.22);
+    } else if (event.type === 'prestige') {
+      this.addShake(8);
+      this.flashScreen('#ffe9a8', 0.28, 0.4);
+      this.confetti(this.layout.width / 2, this.layout.arena.y + 60, 36, '#8fffd8');
     } else if (event.type === 'levelClear') {
       this.addShake(9);
       this.confetti(this.layout.width / 2, this.layout.arena.y + 46, 34, '#8fffd8');
@@ -543,6 +568,9 @@
       ctx.stroke();
     }
 
+    // 区域限定关：高亮可计分区域，区域外击杀不计进度
+    if (game && game.mode === 'level' && game.zone) this.drawZone(game.zone);
+
     // 中央暖光
     var center = cam.project(0, 0, 2.3);
     var spot = ctx.createRadialGradient(center.x, center.y, 4, center.x, center.y, this.layout.width * 0.46);
@@ -577,6 +605,96 @@
     ctx.moveTo(c.nearL.x + 4, c.nearL.y + 1);
     ctx.lineTo(c.nearR.x - 4, c.nearR.y + 1);
     ctx.stroke();
+  };
+
+  World.prototype.drawZone = function (zone) {
+    var ctx = this.ctx;
+    var cam = this.camera;
+    var x0 = Math.max(-WORLD.halfWidth, zone.xMin);
+    var x1 = Math.min(WORLD.halfWidth, zone.xMax);
+    var z0 = Math.max(0.05, zone.zMin);
+    var z1 = Math.min(WORLD.depth, zone.zMax);
+    var a = cam.project(x0, 0, z1);
+    var b = cam.project(x1, 0, z1);
+    var c = cam.project(x1, 0, z0);
+    var d = cam.project(x0, 0, z0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+    var pulse = 0.16 + 0.06 * Math.sin(this.time * 3.2);
+    ctx.fillStyle = 'rgba(255,207,92,' + pulse + ')';
+    ctx.fill();
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = 'rgba(255,220,130,0.85)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    var mid = cam.project((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    ctx.font = '800 9px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,238,190,0.9)';
+    ctx.fillText('计分区 · ' + (zone.name || ''), mid.x, mid.y - 4);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  };
+
+  World.prototype.drawGuard = function (game) {
+    var ctx = this.ctx;
+    var cam = this.camera;
+    var p = cam.project(0, 0, 0.5);
+    var s = p.s;
+    var h = 1.05 * s;
+    var w = 0.5 * s;
+
+    ctx.save();
+    var glow = ctx.createRadialGradient(p.x, p.y - h * 0.5, 2, p.x, p.y - h * 0.5, w * 2.2);
+    glow.addColorStop(0, 'rgba(127,255,224,0.22)');
+    glow.addColorStop(1, 'rgba(127,255,224,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(p.x - w * 2.2, p.y - h * 1.4, w * 4.4, h * 1.8);
+
+    ctx.fillStyle = '#2c3b45';
+    roundRect(ctx, p.x - w / 2, p.y - h, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(143,255,216,0.7)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(143,255,216,0.22)';
+    roundRect(ctx, p.x - w / 2 + 3, p.y - h + 3, w - 6, h - 6, 4);
+    ctx.fill();
+    ctx.fillStyle = '#8fffd8';
+    ctx.font = '800 ' + Math.max(9, Math.round(w * 0.5)) + 'px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('牌', p.x, p.y - h * 0.52);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    var max = Math.max(1, game.guardMaxHp || 1);
+    var hp = Math.max(0, game.guardHp || 0);
+    var bw = Math.max(42, w * 1.9);
+    var bx = p.x - bw / 2;
+    var by = p.y - h - 14;
+    ctx.fillStyle = 'rgba(12,20,26,0.85)';
+    roundRect(ctx, bx - 2, by - 2, bw + 4, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = hp > max * 0.4 ? '#8fffd8' : '#ff8fa8';
+    roundRect(ctx, bx, by, Math.max(2, bw * (hp / max)), 4, 2);
+    ctx.fill();
+    ctx.font = '700 8px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#dffcf2';
+    ctx.fillText('牌坊 ' + hp + '/' + max, p.x, by - 8);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   };
 
   World.prototype.drawGates = function (game) {
@@ -654,6 +772,18 @@
       ctx.beginPath();
       ctx.ellipse(p.x, p.y + 1, p.s * 0.85, p.s * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (v.shield > 0) {
+        var sr = p.s * (0.46 + 0.02 * Math.sin(this.time * 6));
+        ctx.strokeStyle = 'rgba(191,227,255,0.85)';
+        ctx.lineWidth = Math.max(1.2, p.s * 0.012);
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y - p.s * 0.34, sr, sr * 1.08, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(191,227,255,0.16)';
+        ctx.fill();
+      }
       this.drawBossBar(v, p, s);
     }
 
@@ -822,11 +952,19 @@
     roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 6);
     ctx.fill();
     var g = ctx.createLinearGradient(x, y, x + w, y);
-    g.addColorStop(0, '#ff5e78');
-    g.addColorStop(0.6, '#ff9f6a');
-    g.addColorStop(1, '#ffd45e');
+    if (v.shield > 0) {
+      g.addColorStop(0, '#7fc8ff');
+      g.addColorStop(1, '#bfe3ff');
+    } else {
+      g.addColorStop(0, '#ff5e78');
+      g.addColorStop(0.6, '#ff9f6a');
+      g.addColorStop(1, '#ffd45e');
+    }
     ctx.fillStyle = g;
-    roundRect(ctx, x, y, Math.max(2, w * Math.max(0, v.hp / v.maxHp)), h, 4);
+    var ratio = v.shield > 0
+      ? (v.maxShield > 0 ? v.shield / v.maxShield : 0)
+      : Math.max(0, v.hp / v.maxHp);
+    roundRect(ctx, x, y, Math.max(2, w * ratio), h, 4);
     ctx.fill();
     ctx.font = '800 8px ' + FONT;
     ctx.textAlign = 'left';
@@ -834,7 +972,9 @@
     ctx.fillStyle = '#ffe3ea';
     ctx.fillText('BOSS', x, y - 8);
     ctx.textAlign = 'right';
-    ctx.fillText(Math.ceil(v.hp) + ' / ' + v.maxHp, x + w, y - 8);
+    ctx.fillText(v.shield > 0
+      ? '盾 ' + Math.ceil(v.shield) + ' / ' + (v.maxShield || 0)
+      : Math.ceil(v.hp) + ' / ' + v.maxHp, x + w, y - 8);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   };
@@ -1293,6 +1433,9 @@
     ctx.translate(shakeX, shakeY);
     this.drawGround(game);
     this.drawGates(game);
+    if (game.mode === 'level' && game.level && game.level.goal.type === 'protect') {
+      this.drawGuard(game);
+    }
     this.drawGroundEffects();
     this.drawAim(state);
 

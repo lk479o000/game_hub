@@ -1,7 +1,7 @@
 /**
  * 浏览器端到端 + 截图断言（无第三方依赖，直接走 Chrome DevTools Protocol）。
  *
- * 覆盖：标题 → 章节选关（15 关 / 锁定态）→ 第 1 关 → 自动拍扁 → 真实点击升级 →
+ * 覆盖：标题 → 章节选关（60 关 / 锁定态）→ 第 1 关 → 自动拍扁 → 真实点击升级 →
  *       点按轻掌 / 长按重掌 → Boss 关 → 通关结算 → 失败弹窗 → 成就 / 皮肤 / 离线。
  * 断言：页面无异常、状态数值、按钮热区、PNG 尺寸、画布像素分布、截图差异。
  * 产物：screenshots/01-title.png ... 10-offline.png
@@ -267,7 +267,7 @@ async function main() {
     check('首页有每日奖励 / 关卡 / 星途 / 皮肤 / 成就入口',
       !!findBtn(homeButtons, 'homeDaily') && !!findBtn(homeButtons, 'home:关卡') &&
       !!findBtn(homeButtons, 'home:星途') &&
-      !!findBtn(homeButtons, 'home:皮肤') && !!findBtn(homeButtons, 'home:成就'), homeButtons.map(function (b) { return b.id; }));
+      !!findBtn(homeButtons, 'home:皮肤') && !!findBtn(homeButtons, 'home:转生'), homeButtons.map(function (b) { return b.id; }));
 
     // 首页领取每日奖励
     var dailyBefore = await evaluate('__SLAP_DEBUG__.game.gold');
@@ -284,7 +284,7 @@ async function main() {
 
     var list = await buttons();
     var nodes = list.filter(function (b) { return b.id.indexOf('level:') === 0; });
-    check('选关页展示 15 个关卡节点', nodes.length === 15, nodes.length);
+    check('选关页展示当前章 10 个关卡节点', nodes.length === 10, nodes.length);
     check('未解锁关卡被禁用', nodes.length > 1 && nodes[1].disabled === true);
     check('已解锁第 1 关可点', nodes[0] && nodes[0].disabled === false);
     var levelsStats = await canvasStats();
@@ -340,7 +340,7 @@ async function main() {
     check('推荐高亮截图与关卡截图不同', s4b.hash !== s3.hash);
 
     // 金币不足：每行显示缺口与购买力进度
-    await evaluate('__SLAP_DEBUG__.game.gold = 20; __SLAP_DEBUG__.render();');
+    await evaluate('__SLAP_DEBUG__.game.gold = 160; __SLAP_DEBUG__.render();');
     var afford = await state(`(function(){
       var g = __SLAP_DEBUG__.game;
       var out = {};
@@ -349,9 +349,9 @@ async function main() {
       });
       return out;
     })()`);
-    check('金币不足时只有最便宜一行可买',
-      afford.goldValue === true && afford.palmSpeed === false &&
-      afford.palmCount === false && afford.spawnRate === false, afford);
+    check('金币不足时只有最便宜档可买',
+      afford.palmCount === true && afford.palmSpeed === false &&
+      afford.goldValue === false, afford);
     var s4d = await shot('04d-upgrade-afford');
     check('缺口提示截图与推荐截图不同', s4d.hash !== s4b.hash);
     await evaluate('__SLAP_DEBUG__.game.gold = 4209; __SLAP_DEBUG__.render();');
@@ -406,7 +406,7 @@ async function main() {
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
       d.unlockAll();
-      d.startLevel(2);
+      d.startLevel(9);
       d.render();
     })()`);
     var bossState = await state(`{
@@ -416,7 +416,7 @@ async function main() {
       scale: __SLAP_DEBUG__.game.boss && __SLAP_DEBUG__.game.boss.scale,
       villagers: __SLAP_DEBUG__.game.villagers.length
     }`);
-    check('Boss 关生成放大 Boss', bossState.kind === 'boss' && bossState.bossHp === 40 && bossState.scale >= 1.8, bossState);
+    check('Boss 关生成放大 Boss', bossState.kind === 'boss' && bossState.bossHp > 0 && bossState.scale >= 1.8, bossState);
     await sleep(900);
     var bossStats = await canvasStats();
     check('Boss 场景红色与高亮占比更高', bossStats.pink > 20 && bossStats.warm > bossStats.dark * 0.3, bossStats);
@@ -441,16 +441,16 @@ async function main() {
     }`);
     check('击败 Boss 自动弹出通关结算', clear.modal === 'clear' && clear.state === 'cleared', clear);
     check('通关结算含星级、奖励并解锁下一关',
-      clear.stars >= 1 && clear.reward > 0 && clear.unlocked >= 4, clear);
+      clear.stars >= 1 && clear.reward > 0 && clear.unlocked >= 10, clear);
     check('首通结算带上新手任务完成（+250）', clear.tutorial === 'clear1', clear);
     var clearButtons = await buttons();
     check('通关弹窗提供下一关 / 重打 / 广告翻倍',
-      !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry') && !!findBtn(clearButtons, 'adDouble'));
+      !!findBtn(clearButtons, 'next') && !!findBtn(clearButtons, 'retry') && !!findBtn(clearButtons, 'adDailyWin'));
     var s6 = await shot('06-clear');
     check('通关截图与 Boss 截图不同', s6.hash !== s5.hash);
 
     // 激励视频 Mock：点击后出现明确标注的模拟广告，看完才发奖
-    var adBtn = findBtn(clearButtons, 'adDouble');
+    var adBtn = findBtn(clearButtons, 'adDailyWin');
     var goldBeforeAd = await evaluate('__SLAP_DEBUG__.game.gold');
     await mouseClick(adBtn.x + adBtn.w / 2, adBtn.y + adBtn.h / 2);
     await sleep(120);
@@ -473,7 +473,7 @@ async function main() {
     await sleep(120);
     var adDone = await state(`{
       gold: __SLAP_DEBUG__.game.gold,
-      doubled: __SLAP_DEBUG__.state.levelResult.adDoubled,
+      doubled: __SLAP_DEBUG__.state.levelResult.dailyWinDoubled,
       active: __SLAP_DEBUG__.adsState().active
     }`);
     check('看完广告后奖励翻倍入账且覆盖层关闭',
@@ -481,31 +481,27 @@ async function main() {
     var s6c = await shot('06c-clear-doubled');
     check('翻倍后结算截图与广告截图不同', s6c.hash !== s6b.hash);
 
-    // 插屏：结算后回选关触发一次 Mock 插屏
-    await evaluate('__SLAP_DEBUG__.app.resultsSinceAd = 2; __SLAP_DEBUG__.app.interstitialAt = 0;');
+    // 结算插屏已移除：回选关不应出现任何覆盖层
     var levelsBtn = findBtn(await buttons(), 'toLevels');
     await mouseClick(levelsBtn.x + levelsBtn.w / 2, levelsBtn.y + levelsBtn.h / 2);
     await sleep(120);
     var inter = await state('{screen:__SLAP_DEBUG__.state.screen,inter:__SLAP_DEBUG__.adsState().interstitial,active:__SLAP_DEBUG__.adsState().active}');
-    check('结算后回选关触发 Mock 插屏', inter.screen === 'levels' && inter.active === true && !!inter.inter, inter);
-    var s6d = await shot('06d-interstitial');
-    check('插屏截图与结算截图不同', s6d.hash !== s6c.hash);
-    await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
-    await sleep(100);
+    check('结算后回选关不再有插屏', inter.screen === 'levels' && inter.active === false && inter.inter === undefined, inter);
 
     // 失败弹窗
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
       d.state.modal = 'fail';
       d.state.levelResult = {
-        level: { id: 3, name: '夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 40 } },
-        index: 2, reason: 'bossEscaped', progress: 0, levelGold: 1200,
-        bossHp: 9, bossMaxHp: 40
+        level: { id: 10, name: 'BOSS·夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 160 } },
+        index: 9, reason: 'bossEscaped', progress: 0, levelGold: 1200,
+        bossHp: 9, bossMaxHp: 160
       };
       d.render();
     })()`);
     var failButtons = await buttons();
-    check('失败弹窗提供重试与选关', !!findBtn(failButtons, 'retry') && !!findBtn(failButtons, 'toLevels'));
+    check('失败弹窗提供重试 / 起始加成 / 选关',
+      !!findBtn(failButtons, 'retry') && !!findBtn(failButtons, 'adFailRetry') && !!findBtn(failButtons, 'toLevels'));
     var s7 = await shot('07-fail');
     check('失败截图与通关截图不同', s7.hash !== s6.hash);
 
@@ -531,23 +527,47 @@ async function main() {
     check('看完广告后试用皮肤生效', (await evaluate('__SLAP_DEBUG__.game.trialSkin')) === 'iron');
 
     await evaluate(`(function(){
+      var g = __SLAP_DEBUG__.game;
+      for (var i = 0; i < g.eco.ORDER.length; i++) {
+        var k = g.eco.ORDER[i];
+        g.upgrades[k] = g.eco.get(k).max;
+      }
+      __SLAP_DEBUG__.open('prestige');
+      __SLAP_DEBUG__.render();
+    })()`);
+    var prestigeShot = await shot('09b-prestige');
+    var prestigeBtns = await buttons();
+    check('转生弹窗满级后可转生且展示双层广告位',
+      !!findBtn(prestigeBtns, 'doPrestige') && !!findBtn(prestigeBtns, 'adPrestige') &&
+      findBtn(prestigeBtns, 'doPrestige').disabled === false);
+    check('转生截图与皮肤截图不同', prestigeShot.hash !== s9.hash);
+    await evaluate(`(function(){
+      var g = __SLAP_DEBUG__.game;
+      g.upgrades = g.eco.freshUpgrades();
+      __SLAP_DEBUG__.state.modal = null;
+      __SLAP_DEBUG__.render();
+    })()`);
+
+    await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
       d.open('offline');
-      d.state.offline = { seconds: 7200, cappedSeconds: 7200, capped: true, gold: 456780, rate: 100 };
+      d.state.offline = { seconds: 7200, cappedSeconds: 7200, capped: true, capSeconds: 7200, gold: 456780, rate: 100 };
+      d.state.offlineCapReward = { seconds: 7200, cappedSeconds: 7200, capped: false, capSeconds: 28800, gold: 900000, rate: 100 };
+      d.state.offlineCapUsed = false;
       d.render();
     })()`);
     check('离线收益弹窗可展示与领取', !!findBtn(await buttons(), 'collect'));
     var s10 = await shot('10-offline');
     check('离线截图与皮肤截图不同', s10.hash !== s9.hash);
-    var offBtn = findBtn(await buttons(), 'adOffline');
-    check('离线收益提供看广告翻倍', !!offBtn);
+    var offBtn = findBtn(await buttons(), 'adOfflineCap');
+    check('离线收益提供上限提升（只补差额）', !!offBtn);
     var goldBeforeOffline = await evaluate('__SLAP_DEBUG__.game.gold');
     await mouseClick(offBtn.x + offBtn.w / 2, offBtn.y + offBtn.h / 2);
     await sleep(120);
     await evaluate('__SLAP_DEBUG__.finishAd(); __SLAP_DEBUG__.render();');
     await sleep(120);
-    var offDone = await state('{doubled:__SLAP_DEBUG__.state.offlineDoubled,gold:__SLAP_DEBUG__.game.gold}');
-    check('离线收益看广告后翻倍入账', offDone.doubled === true && offDone.gold > goldBeforeOffline + 400000, offDone);
+    var offDone = await state('{used:__SLAP_DEBUG__.state.offlineCapUsed,gold:__SLAP_DEBUG__.game.gold}');
+    check('离线上限看广告后只补差额', offDone.used === true && offDone.gold >= goldBeforeOffline + 400000, offDone);
     var s10b = await shot('10b-offline-double');
     check('离线翻倍截图与原截图不同', s10b.hash !== s10.hash);
 
@@ -555,7 +575,7 @@ async function main() {
     await evaluate(`(function(){
       var d = __SLAP_DEBUG__;
       var g = d.game;
-      for (var i = 1; i <= 3; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
+      for (var i = 1; i <= 10; i++) g.progress.cleared[i] = { stars: 3, bestTime: 10 };
       g.stats.stars = g.starsTotal();
       d.home();
       d.render();
@@ -565,22 +585,22 @@ async function main() {
     await evaluate('__SLAP_DEBUG__.open("starRoad"); __SLAP_DEBUG__.render();');
     var roadButtons = await buttons();
     var roadTiers = roadButtons.filter(function (b) { return b.id.indexOf('star:') === 0; });
-    check('星途弹窗展示 5 档里程碑', roadTiers.length === 5, roadTiers.length);
-    var road8 = findBtn(roadButtons, 'star:8');
-    check('8 星星途已达成可领取', road8 && road8.disabled === false, road8);
+    check('星途弹窗展示 6 档里程碑', roadTiers.length === 6, roadTiers.length);
+    var road8 = findBtn(roadButtons, 'star:30');
+    check('30 星星途已达成可领取', road8 && road8.disabled === false, road8);
     var s15 = await shot('15-star-road');
     check('星途截图与离线截图不同', s15.hash !== s10b.hash);
     var roadGoldBefore = await evaluate('__SLAP_DEBUG__.game.gold');
     await mouseClick(road8.x + road8.w / 2, road8.y + road8.h / 2);
     await sleep(120);
     var roadDone = await state(`{
-      claimed: !!__SLAP_DEBUG__.game.starClaims[8],
+      claimed: !!__SLAP_DEBUG__.game.starClaims[30],
       gold: __SLAP_DEBUG__.game.gold,
-      disabled: (__SLAP_DEBUG__.buttons().filter(function (b) { return b.id === 'star:8'; })[0] || {}).disabled,
+      disabled: (__SLAP_DEBUG__.buttons().filter(function (b) { return b.id === 'star:30'; })[0] || {}).disabled,
       saved: !!JSON.parse(localStorage.getItem('slap-storm.save.v1') || '{}').starClaims
     }`);
     check('领取星途奖励真实入账并置灰',
-      roadDone.claimed === true && roadDone.gold >= roadGoldBefore + 600, roadDone);
+      roadDone.claimed === true && roadDone.gold >= roadGoldBefore + 1500, roadDone);
     check('星途领取记录写入存档', roadDone.saved === true, roadDone);
     await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
 
@@ -640,8 +660,8 @@ async function main() {
         return b.x >= 0 && b.y >= 0 && b.x + b.w <= levelLayout.w + 0.5 &&
           b.y + b.h <= levelLayout.h + 0.5 && b.h >= 44;
       });
-      check(size.name + ' 15 个关卡节点完整且在画布内（热区 ≥44）',
-        nodes2.length === 15 && nodesFit, {
+      check(size.name + ' 10 个关卡节点完整且在画布内（热区 ≥44）',
+        nodes2.length === 10 && nodesFit, {
           count: nodes2.length,
           minH: Math.min.apply(null, nodes2.map(function (b) { return b.h; })),
           layout: levelLayout
@@ -689,8 +709,8 @@ async function main() {
         var d = __SLAP_DEBUG__;
         d.state.modal = 'clear';
         d.state.levelResult = {
-          level: { id: 3, name: '夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 40 } },
-          index: 2, stars: 3, time: 18.2, killGold: 12000, reward: 404,
+          level: { id: 10, name: 'BOSS·夜市巨汉', kind: 'boss', goal: { type: 'boss' }, boss: { hp: 160 } },
+          index: 9, stars: 3, time: 18.2, killGold: 12000, reward: 404, dailyWinAvailable: true,
           bestCombo: 22, first: true
         };
         d.render();
@@ -700,7 +720,7 @@ async function main() {
         return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
           b.y + b.h <= playLayout.h + 0.5;
       });
-      check(size.name + ' 通关结算按钮不越界', modalFit && !!findBtn(modalButtons, 'adDouble'), {
+      check(size.name + ' 通关结算按钮不越界', modalFit && !!findBtn(modalButtons, 'adDailyWin'), {
         count: modalButtons.length
       });
       await evaluate('__SLAP_DEBUG__.state.modal = "skins"; __SLAP_DEBUG__.render();');
@@ -715,6 +735,25 @@ async function main() {
           b.y + b.h <= playLayout.h + 0.5;
       });
       check(size.name + ' 星途弹窗按钮不越界', roadFit);
+      await evaluate(`(function(){
+        var g = __SLAP_DEBUG__.game;
+        for (var i = 0; i < g.eco.ORDER.length; i++) {
+          var k = g.eco.ORDER[i];
+          g.upgrades[k] = g.eco.get(k).max;
+        }
+        __SLAP_DEBUG__.open('prestige');
+        __SLAP_DEBUG__.render();
+      })()`);
+      var prestigeFit = (await buttons()).every(function (b) {
+        return b.x >= 0 && b.y >= 0 && b.x + b.w <= playLayout.w + 0.5 &&
+          b.y + b.h <= playLayout.h + 0.5;
+      });
+      var prestigeBtns = await buttons();
+      check(size.name + ' 转生弹窗按钮不越界且可转生',
+        prestigeFit && !!findBtn(prestigeBtns, 'doPrestige') &&
+        findBtn(prestigeBtns, 'doPrestige').disabled === false, {
+          count: prestigeBtns.length
+        });
       await evaluate('__SLAP_DEBUG__.state.modal = null; __SLAP_DEBUG__.render();');
     }
 

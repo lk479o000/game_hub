@@ -160,19 +160,20 @@ test('每日奖励可领取，领取后按钮消失且金币入账', function ()
   assert.ok(!findButton('homeDaily'), '领取后不应再显示领取按钮');
 });
 
-test('首页二级入口进入章节选关：15 个关卡节点，未解锁不可点', function () {
+test('首页二级入口进入章节选关：当前章 10 个节点，未解锁不可点', function () {
   app.render();
   var b = findButton('home:关卡');
   tap(b.x + b.w / 2, b.y + b.h / 2);
   assert.strictEqual(app.state.screen, 'levels');
   app.render();
   var nodes = app.hud.buttons.filter(function (x) { return x.id.indexOf('level:') === 0; });
-  assert.strictEqual(nodes.length, 15, '关卡节点数量：' + nodes.length);
+  assert.strictEqual(nodes.length, 10, '当前章节关卡节点数量：' + nodes.length);
   var first = findButton('level:0');
   var second = findButton('level:1');
   assert.ok(first && !first.disabled, '第 1 关应可点');
   assert.ok(second && second.disabled, '第 2 关应锁定');
   assert.ok(findButton('backTitle') && findButton('open:achievements'), '选关页缺少入口');
+  assert.ok(findButton('chapter:2'), '选关页缺少章节 tab');
 });
 
 test('点击第 1 关进入游戏并铺开场小人与掌力', function () {
@@ -258,26 +259,30 @@ test('推进 20 秒后产生击杀 / 金币，关卡目标有进度', function (
   assert.ok(b && b.h >= 38, '金币收益热区过小');
 });
 
-test('激励视频 Mock：结算翻倍必须看完，覆盖层可取消', function () {
+test('激励视频 Mock：每日首胜必须看完，覆盖层可取消，每天只发一次', function () {
   app.state.modal = 'clear';
+  app.state.dailyWinClaimed = false;
   app.state.levelResult = {
     level: app.game.level, index: app.game.levelIndex, stars: 2, time: 10,
-    killGold: 500, reward: 320, bestCombo: 8, first: false
+    killGold: 500, reward: 320, bestCombo: 8, first: false, dailyWinAvailable: true
   };
   app.render();
-  var btn = findButton('adDouble');
-  assert.ok(btn, '结算缺少广告翻倍按钮');
+  var btn = findButton('adDailyWin');
+  assert.ok(btn, '结算缺少每日首胜广告按钮');
+  assert.ok(!findButton('adDouble'), '不应再有结算金币翻倍');
   var before = app.game.gold;
   tap(btn.x + btn.w / 2, btn.y + btn.h / 2);
   assert.strictEqual(app.state.ad.active, true, '模拟广告覆盖层未出现');
   assert.strictEqual(app.state.ad.mode, 'mock');
   app.debug().finishAd();
   app.render();
-  assert.strictEqual(app.state.levelResult.adDoubled, true);
-  assert.ok(app.game.gold >= before + 320, '广告奖励未入账');
+  assert.strictEqual(app.state.levelResult.dailyWinDoubled, true);
+  assert.strictEqual(app.state.dailyWinClaimed, true);
+  assert.ok(app.game.gold >= before + 320, '每日首胜奖励未入账');
+  assert.ok(!findButton('adDailyWin'), '领取后不应再出现按钮');
 });
 
-test('皮肤试用 / 离线翻倍：广告看完才生效', function () {
+test('皮肤试用 / 离线上限：广告看完才生效', function () {
   app.state.modal = 'skins';
   app.render();
   var trial = findButton('skin:iron');
@@ -288,25 +293,27 @@ test('皮肤试用 / 离线翻倍：广告看完才生效', function () {
   assert.strictEqual(app.game.trialSkin, 'iron');
 
   app.state.modal = 'offline';
-  app.state.offlineDoubled = false;
-  app.state.offline = { seconds: 3600, cappedSeconds: 3600, capped: false, gold: 5000, rate: 10 };
+  app.state.offlineCapUsed = false;
+  app.state.offline = { seconds: 3600, cappedSeconds: 3600, capped: false, capSeconds: 7200, gold: 5000, rate: 10 };
+  app.state.offlineCapReward = { seconds: 3600, cappedSeconds: 3600, capped: false, capSeconds: 28800, gold: 12000, rate: 10 };
   app.render();
-  var off = findButton('adOffline');
-  assert.ok(off, '离线弹窗缺少广告翻倍');
+  var off = findButton('adOfflineCap');
+  assert.ok(off, '离线弹窗缺少上限提升广告');
+  assert.ok(!findButton('adOffline'), '不应再有离线收益翻倍');
   var before = app.game.gold;
   tap(off.x + off.w / 2, off.y + off.h / 2);
   app.debug().finishAd();
-  assert.strictEqual(app.state.offlineDoubled, true);
-  assert.ok(app.game.gold >= before + 5000);
+  assert.strictEqual(app.state.offlineCapUsed, true);
+  assert.ok(app.game.gold >= before + 7000, '离线差额未补发');
   app.state.modal = null;
 });
 
-test('存档写入 tt 存储，版本 v4 且带关卡进度 / 新手任务 / 星途', function () {
+test('存档写入 tt 存储，版本 v5 且带关卡进度 / 新手任务 / 星途', function () {
   app.debug().save();
   var raw = store['slap-storm.save.v1'];
   assert.ok(raw, '未写入存档');
   var data = JSON.parse(raw);
-  assert.strictEqual(data.v, 4);
+  assert.strictEqual(data.v, 5);
   assert.ok(data.daily && typeof data.daily.lastDay === 'string');
   assert.ok(Array.isArray(data.tutorial), '缺少新手任务记录');
   assert.ok(Array.isArray(data.starClaims), '缺少星途领取记录');
@@ -332,18 +339,18 @@ test('tt 环境：新手任务推进与星途奖励领取，弹窗可绘制', fu
   assert.strictEqual(game.tutorial.heavy, true, '重掌未完成新手第 2 步');
   app.render();
 
-  for (var i = 1; i <= 3; i++) game.progress.cleared[i] = { stars: 3, bestTime: 10 };
+  for (var i = 1; i <= 10; i++) game.progress.cleared[i] = { stars: 3, bestTime: 10 };
   game.stats.stars = game.starsTotal();
   app.debug().open('starRoad');
   app.render();
-  var claim = findButton('star:8');
-  assert.ok(claim && claim.disabled === false, '8 星星途应可领取');
+  var claim = findButton('star:30');
+  assert.ok(claim && claim.disabled === false, '30 星星途应可领取');
   var before = game.gold;
   tap(claim.x + claim.w / 2, claim.y + claim.h / 2);
-  assert.strictEqual(game.starClaims[8], true);
-  assert.ok(game.gold >= before + 600, '星途金币未到账');
+  assert.strictEqual(game.starClaims[30], true);
+  assert.ok(game.gold >= before + app.game.cfg.starRoad[0].gold, '星途金币未到账');
   app.render();
-  assert.strictEqual(findButton('star:8').disabled, true, '领取后应置灰');
+  assert.strictEqual(findButton('star:30').disabled, true, '领取后应置灰');
   app.state.modal = null;
 });
 
@@ -358,7 +365,7 @@ test('切后台自动暂停并保存；暂停弹窗提供关卡地图', function
 });
 
 test('所有弹窗在 tt 画布下可绘制（含通关 / 失败结算）', function () {
-  var modals = ['achievements', 'skins', 'help', 'pause'];
+  var modals = ['achievements', 'skins', 'help', 'pause', 'prestige'];
   for (var i = 0; i < modals.length; i++) {
     app.debug().open(modals[i]);
     app.render();
@@ -391,7 +398,9 @@ test('皮肤按星星解锁，未达标拒绝', function () {
   var old = g.progress.cleared;
   g.progress.cleared = {};
   assert.strictEqual(g.setSkin('iron'), false);
-  g.progress.cleared = { 1: { stars: 3 }, 2: { stars: 3 }, 3: { stars: 3 } };
+  var eight = {};
+  for (var i = 1; i <= 8; i++) eight[i] = { stars: 3 };
+  g.progress.cleared = eight;
   assert.strictEqual(g.setSkin('iron'), true);
   assert.strictEqual(g.skin, 'iron');
   g.progress.cleared = old;
