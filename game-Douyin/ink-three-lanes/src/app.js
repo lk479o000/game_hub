@@ -26,6 +26,9 @@
   function App(platform, options) {
     options = options || {};
     this.platform = platform;
+    // 渲染层只认显式传入的画布/上下文：抖音由入口 tt.createCanvas() 建好后注入
+    this.canvas = options.canvas || platform.canvas;
+    this.ctx = options.ctx || (this.canvas && this.canvas.getContext ? this.canvas.getContext('2d') : platform.ctx);
     this.skins = options.skins || SkinList.list;
     this.time = 0;
     this.acc = 0;
@@ -641,7 +644,7 @@
   };
 
   App.prototype.render = function () {
-    var ctx = this.platform.ctx;
+    var ctx = this.ctx;
     var pal = this.skin.palette;
     var v = this.view;
     var view = this.bleedView();

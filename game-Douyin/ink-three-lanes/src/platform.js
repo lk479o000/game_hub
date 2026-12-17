@@ -13,8 +13,9 @@
 
   function clampDpr(v) { return Math.max(1, Math.min(2, Number(v) || 1)); }
 
-  function createWeb() {
-    var canvas = document.getElementById('game-canvas');
+  function createWeb(options) {
+    options = options || {};
+    var canvas = options.canvas || (typeof document !== 'undefined' ? document.getElementById('game-canvas') : null);
     if (!canvas) throw new Error('缺少 #game-canvas');
     var ctx = canvas.getContext('2d');
     var dpr = clampDpr(window.devicePixelRatio || 1);
@@ -126,9 +127,12 @@
     return state;
   }
 
-  function createTT(t) {
+  function createTT(t, options) {
+    options = options || {};
     var info = t.getSystemInfoSync();
-    var canvas = t.createCanvas();
+    // 抖音端没有 DOM：画布只能由 tt.createCanvas() 创建；
+    // 入口若已建好画布则显式传入，避免重复创建导致第二张画布不上屏。
+    var canvas = options.canvas || t.createCanvas();
     var ctx = canvas.getContext('2d');
     var dpr = clampDpr(info.pixelRatio || 1);
     var w = info.windowWidth;
@@ -204,10 +208,14 @@
     return state;
   }
 
-  function create() {
-    var tt = (typeof globalThis !== 'undefined' && globalThis.tt) ? globalThis.tt : null;
-    if (tt && typeof tt.createCanvas === 'function' && typeof document === 'undefined') return createTT(tt);
-    return createWeb();
+  function create(options) {
+    options = options || {};
+    var g = (typeof globalThis !== 'undefined') ? globalThis : this;
+    var ttApi = g && g.tt;
+    // 只要宿主提供了 tt.createCanvas，就是小游戏环境；不能再看 document，
+    // 抖音开发者工具的 helium 运行时可能注入 document 垫片，会把启动带进 web 分支。
+    if (ttApi && typeof ttApi.createCanvas === 'function') return createTT(ttApi, options);
+    return createWeb(options);
   }
 
   return { create: create, createWeb: createWeb, createTT: createTT };

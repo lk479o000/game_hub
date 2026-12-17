@@ -229,6 +229,8 @@ function connect(url) {
   await waitFor('!!window.__INK_LANES__', 8000, 'app boot');
   await sleep(400);
   check('页面无启动异常', pageErrors.length === 0, pageErrors);
+  check('浏览器路径使用 #game-canvas', await evaluate('!!document.getElementById("game-canvas") && __INK_LANES__.platform.canvas === document.getElementById("game-canvas")'));
+  check('浏览器路径不是小游戏分支', await evaluate('__INK_LANES__.platform.isTT') === false);
   check('停在题名页', await evaluate('__INK_LANES__.app.screen') === 'title');
   check('三套皮肤注册', await evaluate('InkLanes.SkinList.list.length') === 3);
   check('广告位明确标注 Mock', (await evaluate('__INK_LANES__.app.ads.short()')).indexOf('模拟广告') >= 0);

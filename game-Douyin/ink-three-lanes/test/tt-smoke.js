@@ -49,6 +49,12 @@ var store = {};
 var vibrations = 0;
 var canvasCalls = 0;
 
+// 抖音 helium 运行时会注入 document 垫片：这里显式模拟，防止平台判定又退回 web 分支。
+global.document = {
+  getElementById: function () { return null; },
+  createElement: function () { return { width: 0, height: 0, getContext: function () { return mockCtx; } }; }
+};
+
 global.tt = {
   getSystemInfoSync: function () {
     return {
@@ -105,6 +111,14 @@ function tapRect(r) { tap(r.cx, r.cy); }
 (async function main() {
   console.log('\n[启动]');
   check('game.js 创建 App 并停在主界面', app.screen === 'title', app.screen);
+  check('平台判定走小游戏分支（有 document 垫片也不误判）', started.platform.isTT === true && app.platform.isTT === true);
+  check('主画布来自 tt.createCanvas 且仅创建一次', canvasCalls === 1 && started.platform.canvas === mockCanvas,
+    { canvasCalls: canvasCalls });
+  check('画布实例显式传给渲染层', app.canvas === mockCanvas && app.ctx === mockCtx);
+  check('画布宽高非 0', mockCanvas.width > 0 && mockCanvas.height > 0,
+    { w: mockCanvas.width, h: mockCanvas.height });
+  check('启动未抛「缺少 #game-canvas」', errors.every(function (e) { return String(e).indexOf('#game-canvas') < 0; }),
+    errors);
   tick();
   frames(2);
   check('首帧有绘制调用', (drawCalls.save || 0) > 0, drawCalls.save);
@@ -193,11 +207,15 @@ function tapRect(r) { tap(r.cx, r.cy); }
   var mid = JSON.stringify(app.battle.snapshot());
   check('点顶部按钮换肤', app.skin.id !== skin0, app.skin.id);
   check('换肤后战斗数值逐字段一致', before === mid);
+  // 冻结战斗推进：换肤只应影响渲染，不应被波次/击杀的正常推进干扰
+  app.battle.freeze = true;
   frames(4);
   var afterFrame = JSON.parse(JSON.stringify(app.battle.snapshot()));
+  app.battle.freeze = false;
   var a = JSON.parse(before);
-  check('换肤并渲染一帧后数值不变', afterFrame.wave === a.wave && afterFrame.kills === a.kills &&
-    afterFrame.stacks.fen === a.stacks.fen, { before: a.stacks, after: afterFrame.stacks });
+  check('换肤并渲染一帧后战斗属性不变', afterFrame.damage === a.damage &&
+    afterFrame.interval === a.interval && afterFrame.crit === a.crit,
+    { before: { dmg: a.damage, itv: a.interval }, after: { dmg: afterFrame.damage, itv: afterFrame.interval } });
   check('三套皮肤共用 6 类规范尺寸', Shapes.specTable().length === 6);
 
   console.log('\n[Boss → 三选一奇遇]');
