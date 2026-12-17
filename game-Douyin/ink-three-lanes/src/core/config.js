@@ -29,26 +29,39 @@
     waveDuration: 20,
     levelWaveDuration: 16,
     adDoubleSeconds: 60,
-    vanguardY: 260,
-    vanguardDelay: 0.9,
+    /** 先锋只提前后从顶部入场，禁止中场凭空刷怪 */
+    vanguardDelay: 0.55,
     bossEvery: 5,
     reviveShield: 4,
     runTimeCap: 1800
   };
 
   var WAVE = {
+    /** 全局曲线（无尽/后期关）；第 1 章引导命中阶梯在 Battle.waveHp 覆盖 */
     hpBase: 14,
     hpGrowth: 1.50,
-    spawnBase: 1.30,
-    spawnDecay: 0.90,
-    spawnMin: 0.36,
-    speedBase: 34,
-    speedPerWave: 1.5,
-    speedMax: 52,
+    /** 引导章：第 w 波标准兵约需 w 发 baseDamage */
+    guideHitLadder: true,
+    guideChapters: 1,
+    spawnBase: 1.70,
+    spawnDecay: 0.91,
+    spawnMin: 0.40,
+    speedBase: 28,
+    speedPerWave: 1.4,
+    speedMax: 48,
     bossHpBase: 260,
     bossHpGrowth: 1.55,
     bossSpeed: 13,
-    bossSpawnDelay: 0.4
+    bossSpawnDelay: 0.4,
+    maxAliveBase: 3,
+    maxAlivePerWave: 1.0,
+    maxAliveCap: 14,
+    /** 第 2 波起可同帧多出；引导章延后到第 3 波，避免教学段翻车 */
+    extraSpawnFromWave: 2,
+    extraSpawnChance: 0.12,
+    extraSpawnChancePerWave: 0.05,
+    extraSpawnChanceMax: 0.38,
+    guideExtraFromWave: 3
   };
 
   /** 三类小怪：兵（均衡）/ 妖（快而脆）/ 鬼（慢而厚） */
@@ -111,27 +124,49 @@
   ];
 
   /**
-   * 道具队列：同侧按纵深排 3 个可见位（0 = 最下 = 唯一可击中），
-   * 更远的只是「未来道具」，打掉队首后整列下移补位。
+   * 道具队列：同侧按纵深排 ≥3 个可见位（0 = 最下 = 唯一可击中），
+   * 更远的是「未来道具」，打掉队首后整列下移补位。
+   * 队首不自动消失：等玩家打掉，避免中路缠斗时 FOMO 丢关键道具。
    */
   var PROP = {
-    firstDelay: 1.6,
-    spawnEvery: 4.2,
-    spawnEveryMin: 3.4,
-    spawnDecayPerWave: 0.06,
-    life: 7.0,
-    hpBase: 5,
-    hpPerWave: 1.5,
-    hpMax: 30,
+    firstDelay: 1.2,
+    spawnEvery: 5.0,
+    spawnEveryMin: 3.8,
+    spawnDecayPerWave: 0.08,
+    /** 0 = 不自动过期；打掉才消失 */
+    life: 0,
+    expireFront: false,
+    /** 指数血量：越往后越难打，早期 3 下有反馈 */
+    hpBase: 3,
+    hpGrowth: 1.55,
+    hpMax: 36,
     hitDamage: 1,
-    // 同侧可见位：0 最近（唯一可击中）→ 3 最远；到 4 即停止补货
+    // 同侧可见位：0 最近（唯一可击中）→ 3 最远
     queueDepth: 4,
     queueMax: 5,
-    slotGap: 62,
-    frontY: 540,
+    slotGap: 84,
+    frontY: 548,
     slideSpeed: 640,
-    // 破损分档：hp/maxHp 跌破 0.66 → 一档，跌破 0.33 → 二档
-    wearTiers: [0.66, 0.33]
+    wearTiers: [0.66, 0.33],
+    /**
+     * 每侧本局预算（有限）：不是无限刷。
+     * budget = clamp(budgetBase + budgetPerWave*(waves-1), min, cap)
+     * 无尽模式用 endlessBudget。
+     */
+    budgetBase: 4,
+    budgetPerWave: 1.0,
+    budgetMin: 4,
+    budgetCap: 7,
+    endlessBudget: 12,
+    /** 前几波偏「教学数值」；中后期权重偏向控场/爆发 */
+    earlyBuffs: {
+      left: ['fen', 'ji', 'su', 'han', 'dun'],
+      right: ['bei', 'bao', 'ju', 'po', 'hui']
+    },
+    lateBuffs: {
+      left: ['ting', 'qing', 'zhen', 'ya', 'shi', 'lang', 'fen', 'ji'],
+      right: ['lei', 'yuan', 'zhong', 'pofang', 'lian', 'bei', 'bao', 'jin']
+    }
   };
 
   /**
@@ -228,7 +263,7 @@
     rewardText: '看广告复活（每局 1 次）'
   };
 
-  /** 第 wave 波小怪 HP（单调递增） */
+  /** 第 wave 波小怪 HP（单调递增；引导章可被 Battle 覆盖为命中阶梯） */
   function waveHp(wave) {
     return WAVE.hpBase * Math.pow(WAVE.hpGrowth, Math.max(0, wave - 1));
   }
@@ -248,9 +283,17 @@
     return WAVE.bossHpBase * Math.pow(WAVE.bossHpGrowth, Math.max(0, index - 1));
   }
 
-  /** 道具 HP 曲线 */
+  /** 道具 HP：指数增长，越往后越难打出 */
   function propHp(wave) {
-    return Math.min(PROP.hpMax, PROP.hpBase + PROP.hpPerWave * Math.max(0, wave - 1));
+    var growth = PROP.hpGrowth || 1.5;
+    return Math.min(PROP.hpMax, PROP.hpBase * Math.pow(growth, Math.max(0, wave - 1)));
+  }
+
+  /** 某一侧本局道具预算 */
+  function propBudget(waves, endless) {
+    if (endless) return PROP.endlessBudget;
+    var n = Math.ceil(PROP.budgetBase + PROP.budgetPerWave * Math.max(0, (waves || 4) - 1));
+    return Math.max(PROP.budgetMin, Math.min(PROP.budgetCap, n));
   }
 
   /** 道具刷新间隔曲线 */
@@ -318,6 +361,7 @@
     waveSpeed: waveSpeed,
     bossHp: bossHp,
     propHp: propHp,
+    propBudget: propBudget,
     propInterval: propInterval,
     pressure: pressure
   };

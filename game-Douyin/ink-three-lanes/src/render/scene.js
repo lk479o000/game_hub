@@ -64,7 +64,9 @@
     ctx.scale(scale, scale);
     if (depth >= 2 && 'filter' in ctx) ctx.filter = 'blur(' + PROP_DEPTH.blur[depth] + 'px)';
     ctx.globalAlpha = alpha;
-    if (depth === 0 && p.life < 2.2) ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.abs(Math.sin(t * 8)));
+    if (depth === 0 && Config.PROP.expireFront && p.life > 0 && p.life < 2.2) {
+      ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.abs(Math.sin(t * 8)));
+    }
     if (!Assets.draw(ctx, skin.id, 'prop_' + p.buff, box)) skin.prop(ctx, box, p, t);
     if (Assets.enabled && p.flash > 0) {
       Draw.whiteFlashShape(ctx, box, p.flash, function () {
@@ -210,25 +212,24 @@
     }
   }
 
-  /** 三列分割：两侧道淡墨底纹 + 竖线刻度，让左右道具道与中路一眼可分 */
+  /** 三列分割：两侧道具道偏窄 + 中路加宽，竖线取 LAYOUT.laneLeft/Right */
   function drawLanes(ctx, skin, view) {
-    var pal = skin.palette || {};
     var y0 = view.y0;
     var h = view.h;
+    var left = L.laneLeft;
+    var right = L.laneRight;
     ctx.save();
-    // 两侧道底纹（左 0–160 / 右 320–480），明暗差拉大，中间保持通透
-    var g = ctx.createLinearGradient(0, 0, 160, 0);
+    var g = ctx.createLinearGradient(0, 0, left, 0);
     g.addColorStop(0, 'rgba(12,10,8,0.34)');
     g.addColorStop(1, 'rgba(12,10,8,0.06)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, y0, 160, h);
-    var g2 = ctx.createLinearGradient(320, 0, 480, 0);
+    ctx.fillRect(0, y0, left, h);
+    var g2 = ctx.createLinearGradient(right, 0, W, 0);
     g2.addColorStop(0, 'rgba(12,10,8,0.06)');
     g2.addColorStop(1, 'rgba(12,10,8,0.34)');
     ctx.fillStyle = g2;
-    ctx.fillRect(320, y0, 160, h);
-    // 道边界竖线：落在 x=160 / x=320，深墨实线 + 金色刻度
-    [160, 320].forEach(function (x) {
+    ctx.fillRect(right, y0, W - right, h);
+    [left, right].forEach(function (x) {
       ctx.strokeStyle = 'rgba(26,20,14,0.46)';
       ctx.lineWidth = 2.6;
       ctx.beginPath();
@@ -801,6 +802,66 @@
     ctx.restore();
   }
 
+  /* ---------------- 道具说明（点击暂停） ---------------- */
+
+  function propInspectLayout() {
+    return {
+      panel: rect(48, 220, 384, 340),
+      close: rect(96, 490, 288, 48)
+    };
+  }
+
+  function drawPropInspect(ctx, opts) {
+    var skin = opts.skin;
+    var pal = skin.palette;
+    var p = opts.prop;
+    var spec = (Config.BUFFS && Config.BUFFS[p.buff]) || {};
+    var lay = propInspectLayout();
+    var depth = p.slot || 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6,5,4,0.72)';
+    ctx.fillRect(0, 0, W, 854);
+    Draw.roundRect(ctx, lay.panel.x, lay.panel.y, lay.panel.w, lay.panel.h, 14);
+    ctx.fillStyle = 'rgba(28,23,17,0.96)';
+    ctx.fill();
+    ctx.strokeStyle = pal.accent || '#e2b34a';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = spec.color || '#e2b34a';
+    ctx.font = '700 42px ' + Draw.FONT;
+    ctx.fillText(spec.glyph || p.glyph || '?', 240, 278);
+    ctx.fillStyle = '#f4e7cf';
+    ctx.font = '700 24px ' + Draw.FONT;
+    ctx.fillText(spec.name || p.buff || '道具', 240, 318);
+    ctx.fillStyle = 'rgba(244,231,207,0.78)';
+    ctx.font = '500 14px ' + Draw.FONT;
+    ctx.fillText(spec.desc || '未知效果', 240, 352);
+
+    ctx.fillStyle = 'rgba(244,231,207,0.48)';
+    ctx.font = '500 11px ' + Draw.FONT;
+    var sideLabel = (p.side === 'left') ? '左侧 · 广度 / 控场' : '右侧 · 爆发 / 数值';
+    ctx.fillText(sideLabel, 240, 388);
+    if (depth === 0) {
+      ctx.fillText('队首 · 移到正下方即可击碎领取', 240, 414);
+    } else {
+      ctx.fillText('未来 · 再等 ' + depth + ' 个队首被打碎后轮到', 240, 414);
+    }
+    var stacks = opts.stacks;
+    if (stacks !== undefined && stacks !== null) {
+      ctx.fillText('本局已叠 ' + stacks + (spec.max ? ' / ' + spec.max : ''), 240, 438);
+    }
+
+    Draw.roundRect(ctx, lay.close.x, lay.close.y, lay.close.w, lay.close.h, 10);
+    ctx.fillStyle = 'rgba(226,179,74,0.92)';
+    ctx.fill();
+    ctx.fillStyle = '#1a1410';
+    ctx.font = '700 16px ' + Draw.FONT;
+    ctx.fillText('继续战斗', 240, lay.close.cy);
+    ctx.restore();
+  }
+
   /* ---------------- 三选一奇遇 ---------------- */
 
   function perkLayout() {
@@ -1107,6 +1168,7 @@
     drawMeta: drawMeta,
     drawCodex: drawCodex,
     drawPerk: drawPerk,
+    drawPropInspect: drawPropInspect,
     drawResult: drawResult,
     drawAdOverlay: drawAdOverlay,
     drawToast: drawToast,
@@ -1115,6 +1177,7 @@
     metaLayout: metaLayout,
     codexLayout: codexLayout,
     perkLayout: perkLayout,
+    propInspectLayout: propInspectLayout,
     resultLayout: resultLayout,
     drawProp: drawProp,
     drawSummons: drawSummons,

@@ -88,7 +88,7 @@
     ctx.globalAlpha = 0.09;
     ctx.lineWidth = 1;
     ctx.setLineDash([5, 11]);
-    [74, 240, 406].forEach(function (x) {
+    [54, 240, 426].forEach(function (x) {
       ctx.beginPath();
       ctx.moveTo(x, 140);
       ctx.lineTo(x, 700);
@@ -101,8 +101,8 @@
     ctx.fillStyle = C.red;
     ctx.font = '700 12px ' + Draw.FONT;
     ctx.textAlign = 'center';
-    ctx.fillText('广度', 74, 176);
-    ctx.fillText('爆发', 406, 176);
+    ctx.fillText('广度', 54, 176);
+    ctx.fillText('爆发', 426, 176);
     ctx.restore();
   }
 

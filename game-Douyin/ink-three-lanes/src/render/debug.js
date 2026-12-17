@@ -109,7 +109,7 @@
     // 三路分区
     ctx.setLineDash([6, 8]);
     ctx.strokeStyle = 'rgba(0,255,200,0.35)';
-    [74, 240, 406].forEach(function (x) {
+    [Shapes.LAYOUT.sideX.left, Shapes.LAYOUT.centerX, Shapes.LAYOUT.sideX.right].forEach(function (x) {
       ctx.beginPath();
       ctx.moveTo(x, 120);
       ctx.lineTo(x, 806);

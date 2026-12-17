@@ -49,6 +49,8 @@
     this.breakFlash = 0;
     this.runRewarded = false;
     this.resultCoins = 0;
+    /** 点击道具暂停查看说明 */
+    this.inspectProp = null;
 
     var loaded = Meta.load(platform.storage);
     this.meta = loaded.state;
@@ -130,6 +132,27 @@
     return x >= r.x - p && x <= r.x + r.w + p && y >= r.y - p && y <= r.y + r.h + p;
   };
 
+  /** 点中任意槽位道具（未来槽略小但仍可点，用于暂停查看说明） */
+  App.prototype.findPropAt = function (x, y) {
+    var props = this.battle.props || [];
+    var scales = [1, 0.84, 0.68, 0.54];
+    var best = null;
+    var bestD = 1e9;
+    for (var i = 0; i < props.length; i++) {
+      var p = props[i];
+      var sc = scales[Math.min(p.slot || 0, 3)];
+      var r = (Shapes.UNIT.prop.hit || 23) * sc * 1.35;
+      var dx = x - p.x;
+      var dy = y - p.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 <= r * r && d2 < bestD) {
+        best = p;
+        bestD = d2;
+      }
+    }
+    return best;
+  };
+
   App.prototype.setSkin = function (skin) {
     if (!skin) return;
     this.skin = skin;
@@ -174,12 +197,16 @@
     this.runGain = null;
     this.adUsed = false;
     this.resultCoins = 0;
+    this.inspectProp = null;
     this.toast = '';
     this.toastT = 0;
     this.debug.open = false;
     this.debug.slow = false;
     this.debug.showHit = false;
     this.audio.unlock();
+    if (this.levelId <= 5) {
+      this.showToast('中路清怪 · 空档打两侧道具（点道具可看说明）· 道具有限', 3.8);
+    }
   };
 
   /** 无尽模式：第 100 关通关后解锁，永久记录最高到达波数 */
@@ -209,6 +236,7 @@
     this.runGain = null;
     this.adUsed = false;
     this.resultCoins = 0;
+    this.inspectProp = null;
     this.toast = '';
     this.toastT = 0;
     this.debug.open = false;
@@ -311,6 +339,9 @@
       this.runRewarded = true;
     }
     this.screen = 'result';
+    // 失败瞬间 shake=14；结算页不再跑 battle.update，若不清零会一直抖
+    this.battle.shake = 0;
+    this.inspectProp = null;
     this.audio.play(battle.phase === 'victory' ? 'perk' : 'coin');
     if (battle.phase === 'victory') this.platform.vibrate();
     // 第 100 关通关演出：墨雨 + 结局题字
@@ -495,6 +526,13 @@
           }
           return;
         }
+        if (this.inspectProp) {
+          var il = Scene.propInspectLayout();
+          if (this.hit(il.close, x, y, 0) || !this.hit(il.panel, x, y, 0)) {
+            this.inspectProp = null;
+          }
+          return;
+        }
         var lay = Hud.layout();
         var dlay = DebugPanel.layout(this.debug.open);
         if (this.debug.open) {
@@ -510,6 +548,12 @@
         }
         if (this.hit(lay.skinButton, x, y, 4)) { this.switchSkin(); return; }
         if (this.hit(lay.debugButton, x, y, 4)) { this.debug.open = !this.debug.open; return; }
+        var tapped = this.findPropAt(x, y);
+        if (tapped) {
+          this.inspectProp = tapped;
+          this.audio.play('buff');
+          return;
+        }
         this.drag = { active: true };
         this.battle.dragHeroTo(x);
         return;
@@ -587,6 +631,14 @@
     if (this.battle.pendingPerk) {
       this.effects.update(dt * 0.2);
       return;
+    }
+    if (this.inspectProp) {
+      // 道具仍在场上才继续展示；已被打碎则自动关闭
+      if (this.battle.props.indexOf(this.inspectProp) < 0) this.inspectProp = null;
+      else {
+        this.effects.update(dt * 0.15);
+        return;
+      }
     }
     if (this.keys.left) this.battle.moveHeroBy(-Shapes.W * dt);
     if (this.keys.right) this.battle.moveHeroBy(Shapes.W * dt);
@@ -675,7 +727,7 @@
     } else if (this.screen === 'codex') {
       Scene.drawCodex(ctx, { skin: this.skin });
     } else {
-      var shake = this.battle.shake;
+      var shake = this.screen === 'result' ? 0 : this.battle.shake;
       ctx.save();
       if (shake > 0.1) {
         ctx.translate(Math.sin(this.time * 90) * shake * 0.5, Math.cos(this.time * 77) * shake * 0.35);
@@ -693,6 +745,13 @@
       DebugPanel.draw(ctx, this.debug, this.battle, this.skin, this.debug.open);
       if (this.battle.pendingPerk) {
         Scene.drawPerk(ctx, { skin: this.skin, battle: this.battle, options: this.battle.pendingPerk });
+      }
+      if (this.inspectProp && this.screen === 'battle') {
+        Scene.drawPropInspect(ctx, {
+          skin: this.skin,
+          prop: this.inspectProp,
+          stacks: this.battle.stacks[this.inspectProp.buff] || 0
+        });
       }
       if (this.screen === 'result') {
         Scene.drawResult(ctx, {

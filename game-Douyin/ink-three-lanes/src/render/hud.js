@@ -100,7 +100,14 @@
     ctx.fillText('第 ' + battle.wave + (opts.level ? '/' + opts.level.waves : '') + ' 波 · 压力 ' + Config.pressure(battle.wave).toFixed(1) + ' HP/s · 存活 ' + mmss(battle.time) + extra + best, 14, 53);
     ctx.globalAlpha = 0.92;
     ctx.font = '600 12px ' + Draw.FONT;
-    ctx.fillText('击破 ' + battle.kills + ' · 道具 ' + battle.propsBroken + ' · 评分 ' + battle.score + ' · DPS ' + st.dps.toFixed(1), 14, 68);
+    var budgetLeft = battle.propBudget
+      ? ((battle.propBudget.left || 0) + (battle.propBudget.right || 0))
+      : 0;
+    var budgetHint = battle.propBudget
+      ? (' · 余货 ' + budgetLeft)
+      : '';
+    ctx.fillText('击破 ' + battle.kills + ' · 道具 ' + battle.propsBroken + budgetHint +
+      ' · 评分 ' + battle.score + ' · DPS ' + st.dps.toFixed(1), 14, 68);
 
     // 生效中的增益：左右各最多 4 个，只显示真的拿到过的
     var leftIds = [];

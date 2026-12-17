@@ -81,6 +81,8 @@
     this.propT = Config.PROP.firstDelay;
     this.propSide = 'right';
     this.propCount = 0;
+    var budget = Config.propBudget(this.level ? this.level.waves : 10, !!this.endless);
+    this.propBudget = { left: budget, right: budget };
     this.bossCount = 0;
     this.bossSpawnedWave = 0;
     this.chapterBossSpawned = false;
@@ -175,6 +177,7 @@
       propsBroken: this.propsBroken,
       monsterCount: this.monsters.length,
       propCount: this.props.length,
+      propBudget: this.propBudget ? { left: this.propBudget.left, right: this.propBudget.right } : null,
       bulletCount: this.bullets.length,
       hpSum: +hpSum.toFixed(2),
       stacks: {
@@ -282,7 +285,14 @@
   };
 
   Battle.prototype.waveHp = function () {
-    return Config.waveHp(this.wave) * this.hpMul * this.endlessMods().hp;
+    var mul = this.hpMul * this.endlessMods().hp;
+    // 第 1 章引导：W1≈1 发、W2≈2 发…让玩家学会「先清怪再摸道具」
+    var guideCh = (this.Config.WAVE.guideChapters || 0);
+    if (this.Config.WAVE.guideHitLadder && this.level && this.level.chapter <= guideCh) {
+      var hits = Math.min(6, Math.max(1, this.wave));
+      return this.Config.BATTLE.baseDamage * hits * mul;
+    }
+    return Config.waveHp(this.wave) * mul;
   };
 
   Battle.prototype.waveInterval = function () {
@@ -346,7 +356,9 @@
     monster.elite = !!type.elite;
     monster.big = !!type.big;
     monster.x = opts.x === undefined
-      ? (type.dual ? (this.rng() < 0.5 ? 120 : 360) : L.centerX + this.rng.range(-L.centerSpread, L.centerSpread))
+      ? (type.dual
+        ? (this.rng() < 0.5 ? L.centerX - this.monsterSpread() * 0.88 : L.centerX + this.monsterSpread() * 0.88)
+        : L.centerX + this.rng.range(-this.monsterSpread(), this.monsterSpread()))
       : opts.x;
     monster.y = opts.y === undefined ? L.spawnY : opts.y;
     monster.unit = unit;
@@ -397,6 +409,10 @@
     var chapter = forceChapter || (this.level && this.wave >= this.level.waves && this.level.bossName);
     var mul = this.hpMul * (chapter ? (this.level.bossMul || 1) : 1);
     var hp = Config.bossHp(this.bossCount) * mul;
+    // 普通关末波「魔将」：前 10 关按关卡缩放，避免开局就被 260 血压垮
+    if (!chapter && this.level && this.level.id <= 10) {
+      hp = this.Config.BATTLE.baseDamage * (8 + this.level.id * 2.5) * Math.max(0.85, this.hpMul);
+    }
     var boss = this.monsterPool.acquire();
     boss.id = this.idSeq++;
     boss.kind = 'monster';
@@ -502,13 +518,31 @@
     this.propQueue = { left: [], right: [] };
   };
 
-  Battle.prototype.spawnProp = function (side, buffId, opts) {
-    if (!side) side = this.propSide;
+  /** 按波次挑道具池：前期教学数值，中后期控场/爆发权重更高 */
+  Battle.prototype.propPoolFor = function (side) {
+    var P = this.Config.PROP;
+    var late = this.wave >= 3;
+    var prefer = late
+      ? ((P.lateBuffs && P.lateBuffs[side]) || [])
+      : ((P.earlyBuffs && P.earlyBuffs[side]) || []);
     var pool = [];
+    var i;
+    for (i = 0; i < prefer.length; i++) {
+      if (this.Config.BUFFS[prefer[i]] && this.Config.BUFFS[prefer[i]].side === side) pool.push(prefer[i]);
+    }
+    if (pool.length) return pool;
     var order = this.Config.BUFF_ORDER;
-    for (var i = 0; i < order.length; i++) {
+    for (i = 0; i < order.length; i++) {
       if (this.Config.BUFFS[order[i]].side === side) pool.push(order[i]);
     }
+    return pool;
+  };
+
+  Battle.prototype.spawnProp = function (side, buffId, opts) {
+    if (!side) side = this.propSide;
+    if (!this.propBudget) this.propBudget = { left: 99, right: 99 };
+    if ((this.propBudget[side] || 0) <= 0) return null;
+    var pool = this.propPoolFor(side);
     var id = buffId || pool[Math.floor(this.rng() * pool.length)];
     var spec = this.Config.BUFFS[id];
     if (!spec || spec.side !== side) {
@@ -533,8 +567,8 @@
       r: Shapes.hitOf('prop'),
       hp: hp,
       maxHp: hp,
-      life: this.Config.PROP.life,
-      maxLife: this.Config.PROP.life,
+      life: this.Config.PROP.expireFront ? this.Config.PROP.life : 0,
+      maxLife: this.Config.PROP.expireFront ? this.Config.PROP.life : 0,
       flash: 0,
       phase: this.rng.range(0, Math.PI * 2),
       bob: 0
@@ -542,7 +576,11 @@
     this.props.push(prop);
     queue.push(prop);
     this.propCount++;
-    this.pushEvent({ type: 'propSpawn', side: side, id: prop.id, buff: id, x: prop.x, y: prop.y, slot: slot });
+    this.propBudget[side] = Math.max(0, (this.propBudget[side] || 0) - 1);
+    this.pushEvent({
+      type: 'propSpawn', side: side, id: prop.id, buff: id, x: prop.x, y: prop.y, slot: slot,
+      budgetLeft: this.propBudget[side]
+    });
     return prop;
   };
 
@@ -800,6 +838,50 @@
     if (this.fireT < 0) this.fireT = 0;
   };
 
+  /**
+   * 中路散布半宽：第 1 波压在自动火力命中圆内，之后逐步加满到宽中路。
+   * 子弹半径+怪半径≈25，开局散布须 ≤22，否则中路不动也会漏怪。
+   */
+  Battle.prototype.monsterSpread = function () {
+    var full = L.centerSpread;
+    var t = Math.min(1, 0.26 + 0.16 * Math.max(0, this.wave - 1));
+    // 引导章限制散布，避免「去打道具时中路边缘漏怪」过早劝退
+    if (this.level && this.level.chapter <= (this.Config.WAVE.guideChapters || 0)) {
+      t = Math.min(t, 0.42);
+    }
+    return full * t;
+  };
+
+  /** 场上存活小怪数（不含 Boss），用于软上限与并行出怪 */
+  Battle.prototype.aliveMobCount = function () {
+    var n = 0;
+    for (var i = 0; i < this.monsters.length; i++) {
+      var m = this.monsters[i];
+      if (m && !m.dead && !m.boss) n++;
+    }
+    return n;
+  };
+
+  Battle.prototype.maxAliveMobs = function () {
+    var w = this.Config.WAVE;
+    var n = Math.min(w.maxAliveCap, Math.floor(w.maxAliveBase + w.maxAlivePerWave * Math.max(0, this.wave - 1)));
+    if (this.level && this.level.chapter <= (w.guideChapters || 0)) {
+      n = Math.min(n, 2 + Math.floor(this.wave / 2));
+    }
+    return n;
+  };
+
+  Battle.prototype.extraSpawnChance = function () {
+    var w = this.Config.WAVE;
+    var from = w.extraSpawnFromWave;
+    if (this.level && this.level.chapter <= (w.guideChapters || 0)) {
+      from = Math.max(from, w.guideExtraFromWave || from);
+    }
+    if (this.wave < from) return 0;
+    return Math.min(w.extraSpawnChanceMax,
+      w.extraSpawnChance + w.extraSpawnChancePerWave * (this.wave - from));
+  };
+
   Battle.prototype.updateSpawn = function (dt) {
     if (this.freeze) return;
     if (this.awaitingVictory) return;
@@ -808,14 +890,29 @@
       this.vanguardT -= dt;
       if (this.vanguardT <= 0 && this.vanguardWave !== this.wave) {
         this.vanguardWave = this.wave;
-        this.spawnMonster(null, { y: this.Config.BATTLE.vanguardY });
+        // 先锋只提前从顶部入场，禁止中场凭空出现
+        if (this.aliveMobCount() < this.maxAliveMobs()) {
+          this.spawnMonster(null, { y: L.spawnY });
+        }
       }
     }
     this.spawnT -= dt;
     var guard = 0;
     while (this.spawnT <= 0 && guard < 4) {
       guard++;
-      this.spawnMonster();
+      if (this.aliveMobCount() >= this.maxAliveMobs()) {
+        this.spawnT += this.waveInterval() * 0.35;
+        break;
+      }
+      var first = this.spawnMonster();
+      // 中后期同帧额外一只：刻意错开 x，形成并行；第 1–2 波不加
+      if (this.aliveMobCount() < this.maxAliveMobs() && this.rng() < this.extraSpawnChance()) {
+        var ox = first ? first.x : L.centerX;
+        var spread = this.monsterSpread();
+        var side = ox <= L.centerX ? 1 : -1;
+        var x2 = Shapes.clamp(ox + side * Math.max(36, spread * 0.55), L.centerX - spread, L.centerX + spread);
+        this.spawnMonster(null, { x: x2 });
+      }
       this.spawnT += this.waveInterval() * this.rng.range(0.92, 1.08);
     }
   };
@@ -859,7 +956,8 @@
         if (Math.abs(dy) <= step) p.y = p.targetY;
         else p.y += dy > 0 ? step : -step;
       }
-      // 只有队首计时；更远的是「未来道具」，不会自己消失
+      // 默认不自动消失：等玩家打掉。仅 expireFront 开启时队首倒计时
+      if (!this.Config.PROP.expireFront) continue;
       if (p.slot !== 0) continue;
       p.life -= dt;
       if (p.life <= 0) {
@@ -1289,7 +1387,10 @@
   };
 
   Battle.prototype.debugSpawnProp = function (side) {
-    return this.spawnProp(side || (this.rng() < 0.5 ? 'left' : 'right'));
+    side = side || (this.rng() < 0.5 ? 'left' : 'right');
+    if (!this.propBudget) this.propBudget = { left: 1, right: 1 };
+    if ((this.propBudget[side] || 0) <= 0) this.propBudget[side] = 1;
+    return this.spawnProp(side);
   };
 
   Battle.prototype.debugKillAll = function () {

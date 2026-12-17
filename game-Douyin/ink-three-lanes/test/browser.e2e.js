@@ -304,9 +304,9 @@ function connect(url) {
     'function lum(x,y){var px=Math.round((x*v.scale+v.ox)*dpr),py=Math.round((y*v.scale+v.oy)*dpr);' +
     'var d=g.getImageData(px,py,1,1).data;return 0.299*d[0]+0.587*d[1]+0.114*d[2];}' +
     'function avg(x){var s=0,n=0;for(var y=200;y<=700;y+=10){s+=lum(x,y);n++;}return s/n;}' +
-    'return {line160:+avg(160).toFixed(1),mid185:+avg(185).toFixed(1),line320:+avg(320).toFixed(1),mid295:+avg(295).toFixed(1)};})()');
-  check('分割线在 x=160，比道内暗 ≥6', laneProbe.line160 < laneProbe.mid185 - 6, laneProbe);
-  check('分割线在 x=320，比道内暗 ≥6', laneProbe.line320 < laneProbe.mid295 - 6, laneProbe);
+    'return {line108:+avg(108).toFixed(1),mid140:+avg(140).toFixed(1),line372:+avg(372).toFixed(1),mid340:+avg(340).toFixed(1)};})()');
+  check('分割线在 x=108，比道内暗 ≥6', laneProbe.line108 < laneProbe.mid140 - 6, laneProbe);
+  check('分割线在 x=372，比道内暗 ≥6', laneProbe.line372 < laneProbe.mid340 - 6, laneProbe);
 
   console.log('\n[调试面板 + 击碎增益]');
   var hud = await evaluate('InkLanes.Hud.layout()');

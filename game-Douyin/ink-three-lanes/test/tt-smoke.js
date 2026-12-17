@@ -201,6 +201,11 @@ function tapRect(r) { tap(r.cx, r.cy); }
     lastBuff);
 
   console.log('\n[皮肤切换不影响数值]');
+  // 移回中路并暂停补货，避免冻结期间自动开火误碎下一枚道具改数值
+  app.battle.setHeroTarget(L.centerX);
+  app.battle.dragHeroTo(L.centerX);
+  app.battle.propT = 9999;
+  frames(6);
   var before = JSON.stringify(app.battle.snapshot());
   var hud2 = Hud.layout();
   tapQuiet(hud2.skinButton.cx, hud2.skinButton.cy);

@@ -22,11 +22,13 @@
       desc: '竹林小径，墨兵初动',
       types: ['bing', 'yao'],
       levels: [
-        { name: '竹影小径', waves: 4, hpMul: 0.708, spawnMul: 1.392, speedMul: 1.230, propMul: 0.95, target: [0.95, 0.96] },
-        { name: '溪桥', waves: 5, hpMul: 0.717, spawnMul: 1.150, speedMul: 1.207, propMul: 0.97, target: [0.96, 0.97] },
-        { name: '石灯巷', waves: 6, hpMul: 0.708, spawnMul: 0.980, speedMul: 1.148, propMul: 1.00, target: [0.97, 0.98] },
-        { name: '山门', waves: 7, hpMul: 0.620, spawnMul: 0.539, speedMul: 1.020, propMul: 1.02, target: [0.98, 0.99] },
-        { name: '山魈祭坛', waves: 8, hpMul: 0.272, spawnMul: 0.470, speedMul: 0.989, propMul: 1.04, target: [0.99, 1.00], bossName: '山魈', bossMul: 2.65 }
+        // 第 1 章：命中阶梯引导 + 有限道具；不打道具中后期会漏
+        // hpMul 乘在「发数」上：1.0 → W1 一发、W2 两发…
+        { name: '竹影小径', waves: 4, hpMul: 0.92, spawnMul: 0.58, speedMul: 0.90, propMul: 0.65, target: [0.95, 0.96] },
+        { name: '溪桥', waves: 5, hpMul: 0.98, spawnMul: 0.70, speedMul: 0.96, propMul: 0.75, target: [0.96, 0.97] },
+        { name: '石灯巷', waves: 6, hpMul: 1.02, spawnMul: 0.82, speedMul: 1.02, propMul: 0.85, target: [0.97, 0.98] },
+        { name: '山门', waves: 7, hpMul: 1.06, spawnMul: 0.92, speedMul: 1.06, propMul: 0.92, target: [0.98, 0.99] },
+        { name: '山魈祭坛', waves: 8, hpMul: 0.82, spawnMul: 0.80, speedMul: 1.02, propMul: 1.00, target: [0.99, 1.00], bossName: '山魈', bossMul: 2.70 }
       ]
     },
     {

@@ -43,7 +43,8 @@
     };
   });
 
-  /** 三路布局：英雄在底部一条线上左右滑动，子弹只向上 */
+  /** 三路布局：英雄在底部一条线上左右滑动，子弹只向上。
+   *  道具道偏窄（laneLeft / W-laneRight），中路加宽，小怪可在 centerSpread 内并行错位。 */
   var LAYOUT = {
     width: W,
     height: H,
@@ -54,10 +55,14 @@
     defenseY: 812,
     spawnY: -50,
     centerX: 240,
-    centerSpread: 14,
-    sideX: { left: 74, right: 406 },
-    propYMin: 214,
-    propYMax: 540,
+    /** 中路半宽散布上限（随波次在 Battle 内渐进放开，开局更窄） */
+    centerSpread: 78,
+    /** 道具道边界（竖分割线） */
+    laneLeft: 108,
+    laneRight: 372,
+    sideX: { left: 54, right: 426 },
+    propYMin: 260,
+    propYMax: 560,
     muzzleY: 746,
     laneHintTop: 132
   };

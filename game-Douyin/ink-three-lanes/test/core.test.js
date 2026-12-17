@@ -46,6 +46,11 @@ function advance(battle, seconds, onTick) {
   }
 }
 
+function refillPropBudget(b, n) {
+  n = n === undefined ? 12 : n;
+  b.propBudget = { left: n, right: n };
+}
+
 function fresh(seed) {
   var b = new Battle({ seed: seed === undefined ? 7 : seed });
   b.shieldUntil = 999999; // 单测默认不判负，专测机制
@@ -70,15 +75,40 @@ test('英雄只能左右滑动且被夹在边界内', function () {
   assert(b.hero.y === undefined, '英雄没有纵向位移字段');
 });
 
-test('中路出怪：全部落在中线 ±14 内', function () {
+test('中路出怪：落在当前波次散布半宽内', function () {
   var b = fresh(11);
   for (var i = 0; i < 40; i++) b.spawnMonster();
   equal(b.monsters.length, 40);
+  var spread = b.monsterSpread();
   b.monsters.forEach(function (m) {
-    assert(Math.abs(m.x - L.centerX) <= L.centerSpread + 1e-6, '怪物 x=' + m.x);
+    assert(Math.abs(m.x - L.centerX) <= spread + 1e-6, '怪物 x=' + m.x + ' spread=' + spread);
     equal(m.y, L.spawnY, '从顶部外入场');
     equal(m.r, Shapes.UNIT.monster.hit, '碰撞半径固定');
   });
+});
+
+test('先锋怪从顶部入场，不在中场凭空出现', function () {
+  var b = fresh(17);
+  b.spawnT = 9999;
+  b.vanguardT = 0.01;
+  b.vanguardWave = 0;
+  advance(b, 0.05);
+  assert(b.monsters.length >= 1, '先锋已刷出');
+  b.monsters.forEach(function (m) {
+    // 旧逻辑在 y=260 中场刷出；现应从顶部外（spawnY≈-50）走入
+    assert(m.y < 40, '先锋 y=' + m.y + ' 不应中场凭空出现');
+  });
+});
+
+test('道具预算有限：耗尽后不再刷新', function () {
+  var b = fresh(18);
+  b.clearProps();
+  b.propT = 9999;
+  b.propBudget = { left: 2, right: 0 };
+  assert(b.spawnProp('left', 'fen'), '第 1 个');
+  assert(b.spawnProp('left', 'ji'), '第 2 个');
+  equal(b.spawnProp('left', 'han'), null, '预算耗尽');
+  equal(b.propBudget.left, 0);
 });
 
 test('左右道具刷新在两侧固定线上，且只给对应侧增益', function () {
@@ -195,6 +225,7 @@ test('怪物触碰防线立即判负', function () {
 
 test('打碎道具抛出 break 事件并立刻生效', function () {
   var b = fresh(29);
+  b.propT = 9999;
   var p = b.spawnProp('left', 'fen');
   p.hp = 1;
   b.setHeroTarget(L.sideX.left);
@@ -212,6 +243,7 @@ group('道具纵深队列与破损层次');
 test('同侧纵深队列：只有队首可击中，远处子弹穿透', function () {
   var b = fresh(901);
   b.clearProps();
+  refillPropBudget(b);
   b.propT = 9999;
   var a = b.spawnProp('left', 'fen');
   var c = b.spawnProp('left', 'ji');
@@ -241,11 +273,16 @@ test('同侧纵深队列：只有队首可击中，远处子弹穿透', function
   equal(a.hp, a.maxHp - 1, '队首逐颗掉血且不吃暴击');
   advance(b, 3);
   equal(d.life, lifeD, '未来道具不计时、不会自己消失');
+  var frontLife = a.life;
+  advance(b, 12);
+  equal(a.life, frontLife, '队首默认也不自动消失（expireFront=false）');
+  assert(b.propQueueOf('left').indexOf(a) >= 0, '队首仍在队列');
 });
 
 test('打掉队首后整列下移补位并收敛到槽位', function () {
   var b = fresh(902);
   b.clearProps();
+  refillPropBudget(b);
   b.propT = 9999;
   var a = b.spawnProp('left', 'fen');
   var c = b.spawnProp('left', 'ji');
@@ -268,10 +305,13 @@ test('打掉队首后整列下移补位并收敛到槽位', function () {
 test('任意时刻每侧可击中道具恒为 1，队列长度不越界（60 秒）', function () {
   var b = new Battle({ seed: 903, level: Levels.get(12), autoPerk: true });
   b.shieldUntil = 999999;
+  // 有限预算下先守中路让队列堆起来，再去两侧，否则峰值永远是 1
+  b.propBudget = { left: 8, right: 8 };
   var bad = null;
   var maxLen = 0;
   for (var i = 0; i < 60 * 60 && !b.isTerminal(); i++) {
-    if (i % 42 === 0) b.setHeroTarget([L.sideX.left, L.centerX, L.sideX.right][Math.floor(i / 42) % 3]);
+    if (i < 18 * 60) b.setHeroTarget(L.centerX);
+    else if (i % 42 === 0) b.setHeroTarget([L.sideX.left, L.centerX, L.sideX.right][Math.floor(i / 42) % 3]);
     b.update(DT);
     if (b.hittableProps().length > 2) { bad = '全局可击中 ' + b.hittableProps().length; break; }
     for (var s = 0; s < 2; s++) {
@@ -505,6 +545,7 @@ group('道具纵深队列 4 层');
 test('同侧 4 层队列：只有队首可击中，到第 5 个停止补货', function () {
   var b = fresh(905);
   b.clearProps();
+  refillPropBudget(b);
   b.propT = 9999;
   var ids = ['fen', 'ji', 'han', 'fen'];
   var made = [];
@@ -526,6 +567,7 @@ test('同侧 4 层队列：只有队首可击中，到第 5 个停止补货', fu
 test('4 层队列打掉队首后整列下移，补位收敛到槽位', function () {
   var b = fresh(906);
   b.clearProps();
+  refillPropBudget(b);
   b.propT = 9999;
   var made = ['fen', 'ji', 'han', 'fen'].map(function (id) { return b.spawnProp('left', id); });
   made[0].hp = 1;
@@ -803,7 +845,8 @@ test('只守中路必输、抓两侧明显更久（4 种子）', function () {
   var center = seeds.map(function (s) { return run(false, s); });
   var greedy = seeds.map(function (s) { return run(true, s); });
   var avg = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
-  assert(avg(greedy) - avg(center) >= 2, '中路 ' + center + ' vs 两侧 ' + greedy);
+  // 道具有限后，抓两侧优势收敛，但仍应明显长于只守中路
+  assert(avg(greedy) - avg(center) >= 1, '中路 ' + center + ' vs 两侧 ' + greedy);
   center.forEach(function (w) { assert(w >= 3, '中路不会暴毙 W' + w); });
 });
 
@@ -984,13 +1027,25 @@ test('关卡胜利：第 1 关抓两侧可过，并触发 victory', function () 
     var safe = !nearest || (L.defenseY - (nearest.y + nearest.r)) > 180;
     if (b.props.length && safe) {
       var target = b.hittableProps()[0];
-      b.setHeroTarget(target.x);
+      if (target) b.setHeroTarget(target.x);
     } else b.setHeroTarget(L.centerX);
     b.update(DT);
     t += DT;
   }
   equal(b.phase, 'victory');
   equal(b.wave, 4);
+});
+
+test('第 1 关只守中路不能通关（必须碰道具）', function () {
+  var b = new Battle({ seed: 1001, level: Levels.get(1), autoPerk: true });
+  var t = 0;
+  while (!b.isTerminal() && t < 150) {
+    b.setHeroTarget(L.centerX);
+    b.update(DT);
+    t += DT;
+  }
+  equal(b.phase, 'defeat');
+  assert(b.propsBroken === 0, '未打碎任何道具');
 });
 
 test('存档：旧版皮肤迁移、购买升级、结算解锁', function () {
