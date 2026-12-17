@@ -612,8 +612,9 @@
 
   function bullet(ctx, box, b, t) {
     var upgraded = b.crit || b.pierce > 0 || b.dmg >= 9;
+    var power = Math.max(0, Math.min(3, b.power | 0));
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, upgraded ? C.gold : C.red, 0.24);
+      Draw.halo(ctx, box, upgraded ? C.gold : C.red, 0.20 + power * 0.08);
       ctx.save();
       ctx.translate(box.x, box.y);
       ctx.rotate(Math.sin(t * 16 + b.phase) * 0.04);

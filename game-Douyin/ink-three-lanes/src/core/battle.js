@@ -273,9 +273,15 @@
     return this.time < this.shieldUntil;
   };
 
-  /** 无尽模式：第 10 波后持续加码（不碰种子，纯倍率） */
+  /**
+   * 无尽倍率：前 4 波略让（给道具雪球窗口，对齐「能力曲线先抬一点」），
+   * 第 10 波后持续加码。
+   */
   Battle.prototype.endlessMods = function () {
     if (!this.endless) return { hp: 1, speed: 1, spawn: 1 };
+    if (this.wave <= 4) {
+      return { hp: 0.72, speed: 0.92, spawn: 0.82 };
+    }
     var w = Math.max(0, this.wave - 10);
     return {
       hp: Math.pow(1.08, w),
@@ -305,6 +311,19 @@
 
   Battle.prototype.propHp = function () {
     return Config.propHp(this.wave) * this.propMul;
+  };
+
+  /**
+   * 战鼓参数：第 1 章只挂机制皮（无加血/提速/减伤/登场爆发），先学「打 Boss」；
+   * 第 2 章起锯齿加压，对齐 TD「新机制首现要能学会」。
+   */
+  Battle.prototype.auraParams = function () {
+    var base = Config.BOSS_MECH.aura;
+    var ch = (this.level && this.level.chapter) || 99;
+    if (ch <= 1) return { speed: 1, hp: 1, dr: 1, burst: 0 };
+    if (ch <= 3) return { speed: 1.20, hp: 1.16, dr: 0.85, burst: 2 };
+    if (ch <= 5) return { speed: 1.26, hp: 1.22, dr: 0.78, burst: 3 };
+    return { speed: base.speed, hp: base.hp, dr: base.dr, burst: base.burst };
   };
 
   /** 当前在场且带 aura 机制的 Boss（战鼓光环） */
@@ -345,7 +364,7 @@
     var speed = (opts.speed || this.waveSpeed()) * type.speedMul;
     // 战鼓光环：Boss 在场时新出小怪额外加血（只加一次，不随帧变化）
     var aura = this.bossAura();
-    if (aura && !opts.partner) hp *= Config.BOSS_MECH.aura.hp;
+    if (aura && !opts.partner) hp *= this.auraParams().hp;
     var unit = type.elite ? 'elite' : 'monster';
     var monster = this.monsterPool.acquire();
     monster.id = this.idSeq++;
@@ -441,13 +460,14 @@
     boss.beamT = 0.6;
     // 登场即触发一次机制：战鼓擂响召来随行小怪 / 唤潮首波提前
     if (boss.mech === 'aura' && this.bossMechEnabled) {
-      for (var bi = 0; bi < 4; bi++) {
+      var burst = this.auraParams().burst;
+      for (var bi = 0; bi < burst; bi++) {
         this.spawnMonster(this.pickMonsterType(), {
           x: 120 + bi * 60, y: 180 + (bi % 2) * 22,
           hp: this.waveHp() * 0.9
         });
       }
-      this.pushEvent({ type: 'bossSummon', x: boss.x, y: boss.y, n: 4, aura: true });
+      this.pushEvent({ type: 'bossSummon', x: boss.x, y: boss.y, n: burst, aura: true });
     }
     boss.beamCharge = 0;
     boss.aimX = L.centerX;
@@ -622,6 +642,7 @@
       b.critMult = st.critMult;
       b.pierce = st.pierce;
       b.bossMul = st.bossMul;
+      b.power = Math.min(3, (st.bullets >= 5 ? 2 : (st.bullets >= 3 ? 1 : 0)) + (st.pierce > 0 ? 1 : 0));
       b.owner = 'hero';
       b.hit = {};
       b.dead = false;
@@ -813,7 +834,9 @@
     this.waveBannerT = 1.8;
     // 战鼓章节：Boss 提前一波压阵，章末两波都在光环下；其余章节仍在末波登场
     var mech = (this.level && this.level.bossName) ? Config.bossMechOf(this.level.chapter) : '';
-    var bossWave = this.level ? (mech === 'aura' ? Math.max(1, this.level.waves - 1) : this.level.waves) : 0;
+    // 战鼓通常提前 1 波登场；第 1 章教学关改末波登场，避免光环空窗劝退
+    var earlyAura = mech === 'aura' && !(this.level && this.level.chapter <= 1);
+    var bossWave = this.level ? (earlyAura ? Math.max(1, this.level.waves - 1) : this.level.waves) : 0;
     var lastWave = this.level && this.wave >= bossWave;
     if (lastWave) {
       // 每关最后一波必有 Boss：有章节 Boss 上章节 Boss，否则上魔将
@@ -866,7 +889,8 @@
     var w = this.Config.WAVE;
     var n = Math.min(w.maxAliveCap, Math.floor(w.maxAliveBase + w.maxAlivePerWave * Math.max(0, this.wave - 1)));
     if (this.level && this.level.chapter <= (w.guideChapters || 0)) {
-      n = Math.min(n, 2 + Math.floor(this.wave / 2));
+      // 引导章仍封顶，但要够「人挤人」扫射感（旧 2+wave/2 第三关只剩 3～5 只）
+      n = Math.min(n, 4 + Math.floor(this.wave / 2));
     }
     return n;
   };
@@ -985,7 +1009,7 @@
       // 减速场：全场持续减速，与命中减速取更强者
       if (this.time < this.slowFieldUntil) speed *= (1 - this.slowFieldPct);
       // 战鼓光环：Boss 在场时小怪持续提速
-      if (!m.boss && this.bossAura()) speed *= Config.BOSS_MECH.aura.speed;
+      if (!m.boss && this.bossAura()) speed *= this.auraParams().speed;
       // 章节 Boss 机制：唤潮（周期召唤）与墨罚射线（蓄力后宽射线压制）
       if (m.boss && m.mech === 'summon') {
         m.summonT -= dt;
@@ -1146,7 +1170,7 @@
     if (m.boss) dmg *= (b.bossMul || 1);
     else if (m.elite) dmg *= (b.bossMul || 1);
     // 战鼓光环：Boss 在场时小怪减伤（打 Boss 才是解法）
-    if (!m.boss && this.bossAura()) dmg *= Config.BOSS_MECH.aura.dr;
+    if (!m.boss && this.bossAura()) dmg *= this.auraParams().dr;
     m.flash = 1;
     var st = this.stats();
     // 护盾怪：先扣盾，盾破前不掉血
@@ -1185,7 +1209,7 @@
     if (m.dead) return;
     opts = opts || {};
     var allowExplode = opts.allowExplode !== false;
-    if (!m.boss && this.bossAura()) dmg *= Config.BOSS_MECH.aura.dr;
+    if (!m.boss && this.bossAura()) dmg *= this.auraParams().dr;
     m.flash = Math.max(m.flash, 0.35);
     if (m.shield > 0) {
       var absorbed = Math.min(m.shield, dmg);

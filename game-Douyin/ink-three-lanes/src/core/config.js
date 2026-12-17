@@ -16,9 +16,14 @@
     baseInterval: 0.30,
     fireIntervalMin: 0.10,
     baseBullets: 1,
-    maxBullets: 5,
+    /** 弹道上限：裂帛/远略/奇遇叠到此；再高屏幕会糊成一团 */
+    maxBullets: 7,
     bulletOffset: 12,
-    bulletSpeed: 980,
+    /**
+     * 弹速：过快会「看不见扫射、像打不到顶」；偏慢才能看出竖向弹幕与侧移时的斜列。
+     * 迅羽 / 连珠仍可叠乘加速。
+     */
+    bulletSpeed: 720,
     critBase: 0.05,
     critMult: 2.2,
     critMax: 0.65,
@@ -53,14 +58,14 @@
     bossHpGrowth: 1.55,
     bossSpeed: 13,
     bossSpawnDelay: 0.4,
-    maxAliveBase: 3,
-    maxAlivePerWave: 1.0,
-    maxAliveCap: 14,
-    /** 第 2 波起可同帧多出；引导章延后到第 3 波，避免教学段翻车 */
+    maxAliveBase: 4,
+    maxAlivePerWave: 1.15,
+    maxAliveCap: 16,
+    /** 第 2 波起可同帧多出；引导章仍从第 3 波放开，但场上人数上限更高 */
     extraSpawnFromWave: 2,
-    extraSpawnChance: 0.12,
-    extraSpawnChancePerWave: 0.05,
-    extraSpawnChanceMax: 0.38,
+    extraSpawnChance: 0.16,
+    extraSpawnChancePerWave: 0.06,
+    extraSpawnChanceMax: 0.45,
     guideExtraFromWave: 3
   };
 
@@ -129,19 +134,21 @@
    * 队首不自动消失：等玩家打掉，避免中路缠斗时 FOMO 丢关键道具。
    */
   var PROP = {
-    firstDelay: 1.2,
-    spawnEvery: 5.0,
-    spawnEveryMin: 3.8,
-    spawnDecayPerWave: 0.08,
+    firstDelay: 0.9,
+    spawnEvery: 4.2,
+    spawnEveryMin: 3.4,
+    spawnDecayPerWave: 0.1,
     /** 0 = 不自动过期；打掉才消失 */
     life: 0,
     expireFront: false,
-    /** 指数血量：越往后越难打，早期 3 下有反馈 */
-    hpBase: 3,
-    hpGrowth: 1.55,
-    hpMax: 36,
+    /**
+     * 指数血量：早期 2 下有反馈（短侧路窗口=更佳风险收益），
+     * 后期仍明显变肉；对齐 VS「侧路取物要快进快出」。
+     */
+    hpBase: 2,
+    hpGrowth: 1.42,
+    hpMax: 40,
     hitDamage: 1,
-    // 同侧可见位：0 最近（唯一可击中）→ 3 最远
     queueDepth: 4,
     queueMax: 5,
     slotGap: 84,
@@ -149,19 +156,19 @@
     slideSpeed: 640,
     wearTiers: [0.66, 0.33],
     /**
-     * 每侧本局预算（有限）：不是无限刷。
-     * budget = clamp(budgetBase + budgetPerWave*(waves-1), min, cap)
-     * 无尽模式用 endlessBudget。
+     * 每侧本局预算（有限）。随波次增长，避免短关与长关都卡在同一上限。
+     * 无尽用更高预算，让「抓两侧」能力曲线能追上压力曲线。
      */
-    budgetBase: 4,
-    budgetPerWave: 1.0,
-    budgetMin: 4,
-    budgetCap: 7,
-    endlessBudget: 12,
-    /** 前几波偏「教学数值」；中后期权重偏向控场/爆发 */
+    /** 每侧预算：短关也要撑到首个 Boss/奇遇前仍有货可摸 */
+    budgetBase: 6,
+    budgetPerWave: 1.5,
+    budgetMin: 6,
+    budgetCap: 14,
+    endlessBudget: 28,
+    /** 前几波加重裂帛/疾风/聚气（立刻体感变强）；中后期控场/爆发 */
     earlyBuffs: {
-      left: ['fen', 'ji', 'su', 'han', 'dun'],
-      right: ['bei', 'bao', 'ju', 'po', 'hui']
+      left: ['fen', 'fen', 'ji', 'ji', 'su', 'han', 'dun'],
+      right: ['ju', 'ju', 'bei', 'bei', 'po', 'bao', 'hui']
     },
     lateBuffs: {
       left: ['ting', 'qing', 'zhen', 'ya', 'shi', 'lang', 'fen', 'ji'],
@@ -314,14 +321,15 @@
    *   aura   战鼓：Boss 在场时全场小怪提速，新出小怪额外加血；Boss 一倒光环立散
    *   summon 唤潮：Boss 周期性召唤随行小怪，Boss 不死召唤不停
    *   beam   墨罚射线：Boss 蓄力 0.9s 后射宽射线，命中压制英雄射速
-   * 按章分组：1–7 章 aura、8–14 章 summon、15–20 章 beam。
+   * 按章分组：1–7 章 aura（第 1 章数值恒等，仅教学皮）、8–14 章 summon、15–20 章 beam。
    */
   var BOSS_MECH = {
     aura: {
       id: 'aura', name: '战鼓', glyph: '鼓',
-      desc: 'Boss 登场擂鼓：立即召来 4 只随行小怪；在场时小怪移速 +40%、新出小怪血量 +35%、且小怪受到的伤害 −35%。',
+      desc: 'Boss 登场擂鼓：立即召来随行小怪；在场时小怪提速、加血并减伤。早期章节倍率较温和，用于教学「先打 Boss」。',
       counter: '优先集火 Boss，拖得越久小怪越难清。',
-      speed: 1.40, hp: 1.35, dr: 0.65, burst: 4
+      // 全章基线（章节倍率见 Battle.bossMechScale）
+      speed: 1.32, hp: 1.28, dr: 0.72, burst: 3
     },
     summon: {
       id: 'summon', name: '唤潮', glyph: '潮',

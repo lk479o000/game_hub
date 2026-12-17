@@ -827,7 +827,7 @@ test('Boss 血量按 1.55 递增', function () {
 
 test('只守中路必输、抓两侧明显更久（4 种子）', function () {
   function run(greedy, seed) {
-    var b = new Battle({ seed: seed, autoPerk: true });
+    var b = new Battle({ seed: seed, autoPerk: true, endless: true });
     for (var i = 0; i < 900 * 60 && !b.isTerminal(); i++) {
       if (greedy) {
         var nearest = null;
@@ -845,8 +845,8 @@ test('只守中路必输、抓两侧明显更久（4 种子）', function () {
   var center = seeds.map(function (s) { return run(false, s); });
   var greedy = seeds.map(function (s) { return run(true, s); });
   var avg = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
-  // 道具有限后，抓两侧优势收敛，但仍应明显长于只守中路
-  assert(avg(greedy) - avg(center) >= 1, '中路 ' + center + ' vs 两侧 ' + greedy);
+  // 无尽双曲线：抓两侧应明显长于只守中路（≥ +2 波，与 tools/simulate.js 对齐）
+  assert(avg(greedy) - avg(center) >= 2, '中路 ' + center + ' vs 两侧 ' + greedy);
   center.forEach(function (w) { assert(w >= 3, '中路不会暴毙 W' + w); });
 });
 

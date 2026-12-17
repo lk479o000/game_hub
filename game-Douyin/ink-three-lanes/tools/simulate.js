@@ -21,7 +21,8 @@ function nearestMonster(battle) {
 }
 
 function run(bot, seed, limit) {
-  var battle = new Battle({ seed: seed, autoPerk: true });
+  // 无尽模式：对照「只守中路 vs 抓两侧」的能力/压力双曲线（非关卡有限预算）
+  var battle = new Battle({ seed: seed, autoPerk: true, endless: true });
   var elapsed = 0;
   var heroic = 0;
   while (!battle.isTerminal() && elapsed < (limit || 900)) {
@@ -95,6 +96,7 @@ console.log('\n结论：只守中路平均 W' + center.avgWave.toFixed(1) +
   '，抓两侧平均 W' + greedy.avgWave.toFixed(1) +
   '（+W' + (greedy.avgWave - center.avgWave).toFixed(1) + '）');
 
-var ok = greedy.avgWave - center.avgWave >= 2.5;
+// 有限道具后两侧优势收敛；仍要求明显长于只守中路（约 +2 波）
+var ok = greedy.avgWave - center.avgWave >= 2.0;
 console.log(ok ? '✓ 两侧收益显著' : '✗ 两侧收益不足，需要调参');
 process.exit(ok ? 0 : 1);

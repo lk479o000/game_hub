@@ -103,14 +103,15 @@
     this.rings.push({ x: x, y: y, r: 2, maxR: maxR, life: life || 0.4, maxLife: life || 0.4, color: color });
   };
 
-  Effects.prototype.text = function (x, y, str, color, size, pop) {
+  Effects.prototype.text = function (x, y, str, color, size, pop, life) {
     if (this.texts.length >= 30) {
       var old = this.texts.shift();
       this.textPool.release(old);
     }
     var t = this.textPool.acquire();
     t.x = x; t.y = y; t.text = str; t.color = color; t.size = size || 18;
-    t.life = 0.8; t.maxLife = 0.8; t.pop = pop === undefined ? 1 : pop;
+    var dur = life || 0.8;
+    t.life = dur; t.maxLife = dur; t.pop = pop === undefined ? 1 : pop;
     this.texts.push(t);
   };
 
@@ -180,7 +181,8 @@
       this.burst(hero.x, hero.y - 30, '#ffd66e', 12, 110);
       this.ring(hero.x, hero.y - 30, '#ffd66e', 44, 0.45);
     }
-    this.text(hero.x, 730, ev.name + ' · ' + (ev.desc || ''), color, 15, 1.15);
+    // 唯一飘字：名称 + 效果；比旧版更久，避免「两行叠字看不清」
+    this.text(hero.x, 728, ev.name + ' · ' + (ev.desc || ''), color, 16, 1.12, 1.55);
   };
 
   function Config_BuffColor(id) {
@@ -225,7 +227,7 @@
           color: st.absorb
         });
       }
-      this.text(hero.x, 736, ev.name || '增益', '#ffe3a0', 16, 1.2);
+      // 名称飘字交给随后的 buff 事件，避免「增益」与「裂帛 · 弹道+1」叠两行
     } else if (ev.type === 'fire') {
       this.push({
         kind: 'muzzle',

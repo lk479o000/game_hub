@@ -38,7 +38,7 @@
     var perk = state.perkStats || {};
     var interval = B.baseInterval *
       Math.pow(0.86, s.ji || 0) * Math.pow(0.90, s.lian || 0) * (perk.intervalMul || 1);
-    var bullets = Math.min(B.maxBullets + 2, B.baseBullets + (s.fen || 0) + (s.yuan || 0) + (perk.bullets || 0));
+    var bullets = Math.min(B.maxBullets, B.baseBullets + (s.fen || 0) + (s.yuan || 0) + (perk.bullets || 0));
     var crit = Math.min(B.critMax, B.critBase + 0.08 * (s.bao || 0) + 0.03 * (s.yuan || 0) + (meta.crit || 0) + (perk.crit || 0));
     var critMult = B.critMult + 0.5 * (s.zhong || 0);
     var doubleActive = (state.doubleUntil && state.time < state.doubleUntil) ||

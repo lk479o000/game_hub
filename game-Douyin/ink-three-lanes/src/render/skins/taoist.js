@@ -884,8 +884,9 @@
 
   function bullet(ctx, box, b, t) {
     var tier = b.crit ? 'thunder' : (b.pierce > 0 || b.dmg >= 9 ? 'sword' : 'talisman');
+    var power = Math.max(0, Math.min(3, b.power | 0));
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, tier === 'thunder' ? C.gold : (tier === 'sword' ? '#b07a46' : '#d8bd58'), 0.24);
+      Draw.halo(ctx, box, tier === 'thunder' ? C.gold : (tier === 'sword' ? '#b07a46' : '#d8bd58'), 0.20 + power * 0.08);
       ctx.save();
       ctx.translate(box.x, box.y);
       ctx.rotate(Math.sin(t * 14 + b.phase) * 0.05);

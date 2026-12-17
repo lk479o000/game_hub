@@ -653,24 +653,40 @@
     var tier = b.crit ? 'thunder' : (b.pierce > 0 || b.dmg >= 9 ? 'sword' : 'arrow');
     var glyph = tier === 'thunder' ? '雷' : (tier === 'sword' ? '剑' : '矢');
     var color = tier === 'thunder' ? C.gold : (tier === 'sword' ? C.red : C.ink);
+    var power = Math.max(0, Math.min(3, b.power | 0));
+    var scale = 1 + power * 0.12;
+    var haloA = 0.14 + power * 0.10 + (tier === 'arrow' ? 0 : 0.08);
+    var fat = box.w * (0.55 + power * 0.12);
     Draw.withBox(ctx, box, function () {
-      Draw.halo(ctx, box, color, tier === 'arrow' ? 0.16 : 0.24);
+      // 成长可见：叠弹道/穿透后加粗 + 光晕逐级变亮
+      if (power >= 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.10 + power * 0.07;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(box.x, box.y, fat * 1.35, box.h * (0.42 + power * 0.06), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      Draw.halo(ctx, box, color, haloA);
       if (tier === 'arrow') {
         ctx.save();
         ctx.fillStyle = C.ink;
         ctx.beginPath();
-        ctx.arc(box.x, box.y + 1, 2.4, 0, Math.PI * 2);
+        ctx.arc(box.x, box.y + 1, 2.2 + power * 0.55, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 0.5;
         ctx.strokeStyle = C.ink;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3 + power * 0.35;
         ctx.beginPath();
         ctx.moveTo(box.x, box.y + 4);
-        ctx.lineTo(box.x, box.y + 8);
+        ctx.lineTo(box.x, box.y + 8 + power);
         ctx.stroke();
         ctx.restore();
       }
-      Draw.brushGlyph(ctx, glyph, box, {
+      Draw.brushGlyph(ctx, glyph, {
+        x: box.x, y: box.y, w: box.w * scale, h: box.h * scale, key: box.key
+      }, {
         color: color,
         stretch: (box.h * 0.82) / (box.w * 0.99),
         rotate: Math.sin(t * 18 + b.phase) * 0.06

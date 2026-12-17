@@ -629,6 +629,8 @@
     }
     if (this.adBusy) return;
     if (this.battle.pendingPerk) {
+      // 奇遇弹窗期间不跑战斗逻辑，但必须清零 shake，否则击杀掉在峰值永不衰减
+      this.battle.shake = 0;
       this.effects.update(dt * 0.2);
       return;
     }
@@ -727,7 +729,7 @@
     } else if (this.screen === 'codex') {
       Scene.drawCodex(ctx, { skin: this.skin });
     } else {
-      var shake = this.screen === 'result' ? 0 : this.battle.shake;
+      var shake = (this.screen === 'result' || this.battle.pendingPerk) ? 0 : this.battle.shake;
       ctx.save();
       if (shake > 0.1) {
         ctx.translate(Math.sin(this.time * 90) * shake * 0.5, Math.cos(this.time * 77) * shake * 0.35);
