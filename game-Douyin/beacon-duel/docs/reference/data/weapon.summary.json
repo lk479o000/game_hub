@@ -1,0 +1,28 @@
+{
+  "type": "list",
+  "count": 46,
+  "sample": [
+    {
+      "id": 0,
+      "type": 0,
+      "txt": "短弓",
+      "rarity": 0,
+      "addAttPower": 1,
+      "scale": 1,
+      "anchorY": 0.5,
+      "intro": "一把朴实无华的短弓",
+      "fragmentNum": 1
+    },
+    {
+      "id": 1,
+      "type": 0,
+      "txt": "长弓",
+      "rarity": 1,
+      "addAttPower": 2,
+      "scale": 1,
+      "anchorY": 0.5,
+      "intro": "攻击距离+0.5",
+      "fragmentNum": 2
+    }
+  ]
+}

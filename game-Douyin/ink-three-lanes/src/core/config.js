@@ -43,30 +43,40 @@
 
   var WAVE = {
     /** 全局曲线（无尽/后期关）；第 1 章引导命中阶梯在 Battle.waveHp 覆盖 */
-    hpBase: 14,
-    hpGrowth: 1.50,
-    /** 引导章：第 w 波标准兵约需 w 发 baseDamage */
+    hpBase: 18,
+    hpGrowth: 1.55,
+    /**
+     * 引导章命中阶梯：W1≈4 发起跳（旧「1 发」导致不摸道具也能过），
+     * 之后按波加厚；叠裂帛/聚气后才能「秒清再摸侧路」——对齐 VS 能力/压力交叉。
+     */
     guideHitLadder: true,
+    guideHitBase: 4,
+    guideHitPerWave: 2,
+    guideHitCap: 20,
     guideChapters: 1,
-    spawnBase: 1.70,
-    spawnDecay: 0.91,
-    spawnMin: 0.40,
-    speedBase: 28,
-    speedPerWave: 1.4,
-    speedMax: 48,
-    bossHpBase: 260,
+    spawnBase: 1.35,
+    spawnDecay: 0.88,
+    spawnMin: 0.28,
+    speedBase: 30,
+    speedPerWave: 1.5,
+    speedMax: 52,
+    bossHpBase: 320,
     bossHpGrowth: 1.55,
     bossSpeed: 13,
     bossSpawnDelay: 0.4,
-    maxAliveBase: 4,
-    maxAlivePerWave: 1.15,
-    maxAliveCap: 16,
-    /** 第 2 波起可同帧多出；引导章仍从第 3 波放开，但场上人数上限更高 */
+    maxAliveBase: 8,
+    maxAlivePerWave: 2.0,
+    maxAliveCap: 28,
+    /** 波次开场潮汐：一波开始先灌一批，制造「人潮」而非滴水 */
+    burstBase: 5,
+    burstPerWave: 2.5,
+    burstCap: 18,
+    /** 第 2 波起可同帧多出；引导章从第 2 波放开 */
     extraSpawnFromWave: 2,
-    extraSpawnChance: 0.16,
-    extraSpawnChancePerWave: 0.06,
-    extraSpawnChanceMax: 0.45,
-    guideExtraFromWave: 3
+    extraSpawnChance: 0.22,
+    extraSpawnChancePerWave: 0.07,
+    extraSpawnChanceMax: 0.55,
+    guideExtraFromWave: 2
   };
 
   /** 三类小怪：兵（均衡）/ 妖（快而脆）/ 鬼（慢而厚） */
@@ -134,44 +144,47 @@
    * 队首不自动消失：等玩家打掉，避免中路缠斗时 FOMO 丢关键道具。
    */
   var PROP = {
-    firstDelay: 0.9,
-    spawnEvery: 4.2,
-    spawnEveryMin: 3.4,
-    spawnDecayPerWave: 0.1,
+    firstDelay: 1.2,
+    spawnEvery: 5.0,
+    spawnEveryMin: 3.6,
+    spawnDecayPerWave: 0.12,
     /** 0 = 不自动过期；打掉才消失 */
     life: 0,
     expireFront: false,
     /**
-     * 指数血量：早期 2 下有反馈（短侧路窗口=更佳风险收益），
-     * 后期仍明显变肉；对齐 VS「侧路取物要快进快出」。
+     * 道具血量：早期就要认真打几下（不能第一波扫 4 个），
+     * 后期明显变肉；叠弹道/射速后才能「清波→侧路快切」。
      */
-    hpBase: 2,
-    hpGrowth: 1.42,
-    hpMax: 40,
+    hpBase: 6,
+    hpGrowth: 1.48,
+    hpMax: 72,
     hitDamage: 1,
+    /**
+     * 队列揭示：开局每侧只露 1 个，随波加深到 queueDepth。
+     * 避免一上来就看见「未来一整列」。
+     */
+    queueStart: 1,
+    queueGrowEvery: 1,
     queueDepth: 4,
     queueMax: 5,
     slotGap: 84,
     frontY: 548,
     slideSpeed: 640,
     wearTiers: [0.66, 0.33],
-    /**
-     * 每侧本局预算（有限）。随波次增长，避免短关与长关都卡在同一上限。
-     * 无尽用更高预算，让「抓两侧」能力曲线能追上压力曲线。
-     */
-    /** 每侧预算：短关也要撑到首个 Boss/奇遇前仍有货可摸 */
-    budgetBase: 6,
-    budgetPerWave: 1.5,
-    budgetMin: 6,
-    budgetCap: 14,
-    endlessBudget: 28,
-    /** 前几波加重裂帛/疾风/聚气（立刻体感变强）；中后期控场/爆发 */
+    /** 每侧预算：够用但不至于余货堆到 18 还不缺 */
+    budgetBase: 5,
+    budgetPerWave: 1.2,
+    budgetMin: 5,
+    budgetCap: 12,
+    endlessBudget: 26,
+    /** 前中期就要摸到外援，弹幕通道才能「打满」 */
     earlyBuffs: {
-      left: ['fen', 'fen', 'ji', 'ji', 'su', 'han', 'dun'],
-      right: ['ju', 'ju', 'bei', 'bei', 'po', 'bao', 'hui']
+      // 裂帛加重：先保证弹道起来，再掺外援墨鸦（多英雄通道）
+      left: ['fen', 'fen', 'fen', 'ji', 'ji', 'ya', 'su', 'han'],
+      right: ['ju', 'ju', 'bei', 'po', 'bei', 'bao', 'yuan', 'hui']
     },
     lateBuffs: {
-      left: ['ting', 'qing', 'zhen', 'ya', 'shi', 'lang', 'fen', 'ji'],
+      left: ['ya', 'shi', 'lang', 'fen', 'ji', 'ting', 'qing', 'zhen'],
       right: ['lei', 'yuan', 'zhong', 'pofang', 'lian', 'bei', 'bao', 'jin']
     }
   };

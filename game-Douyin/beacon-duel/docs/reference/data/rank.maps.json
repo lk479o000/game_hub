@@ -1,0 +1,388 @@
+{
+  "maps": {
+    "巨鹿": 0,
+    "云梦泽": 10,
+    "虎牢关": 20,
+    "赤壁": 30
+  },
+  "rows": [
+    {
+      "id": 0,
+      "rank": "军士.一",
+      "map": "巨鹿",
+      "reward": 10,
+      "addRound": 0
+    },
+    {
+      "id": 1,
+      "rank": "军士.二",
+      "map": "巨鹿",
+      "reward": 14,
+      "addRound": 0
+    },
+    {
+      "id": 2,
+      "rank": "军士.三",
+      "map": "巨鹿",
+      "reward": 18,
+      "addRound": 0
+    },
+    {
+      "id": 3,
+      "rank": "军士.四",
+      "map": "巨鹿",
+      "reward": 22,
+      "addRound": 0
+    },
+    {
+      "id": 4,
+      "rank": "军士.五",
+      "map": "巨鹿",
+      "reward": 26,
+      "addRound": 0
+    },
+    {
+      "id": 5,
+      "rank": "校尉.一",
+      "map": "巨鹿",
+      "reward": 30,
+      "addRound": 25
+    },
+    {
+      "id": 6,
+      "rank": "校尉.二",
+      "map": "巨鹿",
+      "reward": 34,
+      "addRound": 25
+    },
+    {
+      "id": 7,
+      "rank": "校尉.三",
+      "map": "巨鹿",
+      "reward": 38,
+      "addRound": 25
+    },
+    {
+      "id": 8,
+      "rank": "校尉.四",
+      "map": "巨鹿",
+      "reward": 42,
+      "addRound": 25
+    },
+    {
+      "id": 9,
+      "rank": "校尉.五",
+      "map": "巨鹿",
+      "reward": 46,
+      "addRound": 25
+    },
+    {
+      "id": 10,
+      "rank": "少将.一",
+      "map": "云梦泽",
+      "reward": 50,
+      "addRound": 50
+    },
+    {
+      "id": 11,
+      "rank": "少将.二",
+      "map": "云梦泽",
+      "reward": 54,
+      "addRound": 50
+    },
+    {
+      "id": 12,
+      "rank": "少将.三",
+      "map": "云梦泽",
+      "reward": 58,
+      "addRound": 50
+    },
+    {
+      "id": 13,
+      "rank": "少将.四",
+      "map": "云梦泽",
+      "reward": 62,
+      "addRound": 50
+    },
+    {
+      "id": 14,
+      "rank": "少将.五",
+      "map": "云梦泽",
+      "reward": 66,
+      "addRound": 50
+    },
+    {
+      "id": 15,
+      "rank": "中将.一",
+      "map": "云梦泽",
+      "reward": 70,
+      "addRound": 75
+    },
+    {
+      "id": 16,
+      "rank": "中将.二",
+      "map": "云梦泽",
+      "reward": 74,
+      "addRound": 75
+    },
+    {
+      "id": 17,
+      "rank": "中将.三",
+      "map": "云梦泽",
+      "reward": 78,
+      "addRound": 75
+    },
+    {
+      "id": 18,
+      "rank": "中将.四",
+      "map": "云梦泽",
+      "reward": 82,
+      "addRound": 75
+    },
+    {
+      "id": 19,
+      "rank": "中将.五",
+      "map": "云梦泽",
+      "reward": 86,
+      "addRound": 75
+    },
+    {
+      "id": 20,
+      "rank": "上将.一",
+      "map": "虎牢关",
+      "reward": 90,
+      "addRound": 100
+    },
+    {
+      "id": 21,
+      "rank": "上将.二",
+      "map": "虎牢关",
+      "reward": 94,
+      "addRound": 100
+    },
+    {
+      "id": 22,
+      "rank": "上将.三",
+      "map": "虎牢关",
+      "reward": 98,
+      "addRound": 100
+    },
+    {
+      "id": 23,
+      "rank": "上将.四",
+      "map": "虎牢关",
+      "reward": 102,
+      "addRound": 100
+    },
+    {
+      "id": 24,
+      "rank": "上将.五",
+      "map": "虎牢关",
+      "reward": 106,
+      "addRound": 100
+    },
+    {
+      "id": 25,
+      "rank": "大将.一",
+      "map": "虎牢关",
+      "reward": 110,
+      "addRound": 125
+    },
+    {
+      "id": 26,
+      "rank": "大将.二",
+      "map": "虎牢关",
+      "reward": 114,
+      "addRound": 125
+    },
+    {
+      "id": 27,
+      "rank": "大将.三",
+      "map": "虎牢关",
+      "reward": 118,
+      "addRound": 125
+    },
+    {
+      "id": 28,
+      "rank": "大将.四",
+      "map": "虎牢关",
+      "reward": 122,
+      "addRound": 125
+    },
+    {
+      "id": 29,
+      "rank": "大将.五",
+      "map": "虎牢关",
+      "reward": 126,
+      "addRound": 125
+    },
+    {
+      "id": 30,
+      "rank": "都督.一",
+      "map": "赤壁",
+      "reward": 130,
+      "addRound": 150
+    },
+    {
+      "id": 31,
+      "rank": "都督.二",
+      "map": "赤壁",
+      "reward": 134,
+      "addRound": 150
+    },
+    {
+      "id": 32,
+      "rank": "都督.三",
+      "map": "赤壁",
+      "reward": 138,
+      "addRound": 150
+    },
+    {
+      "id": 33,
+      "rank": "都督.四",
+      "map": "赤壁",
+      "reward": 142,
+      "addRound": 150
+    },
+    {
+      "id": 34,
+      "rank": "都督.五",
+      "map": "赤壁",
+      "reward": 146,
+      "addRound": 150
+    },
+    {
+      "id": 35,
+      "rank": "诸侯.一",
+      "map": "赤壁",
+      "reward": 150,
+      "addRound": 175
+    },
+    {
+      "id": 36,
+      "rank": "诸侯.二",
+      "map": "赤壁",
+      "reward": 154,
+      "addRound": 175
+    },
+    {
+      "id": 37,
+      "rank": "诸侯.三",
+      "map": "赤壁",
+      "reward": 158,
+      "addRound": 175
+    },
+    {
+      "id": 38,
+      "rank": "诸侯.四",
+      "map": "赤壁",
+      "reward": 162,
+      "addRound": 175
+    },
+    {
+      "id": 39,
+      "rank": "诸侯.五",
+      "map": "赤壁",
+      "reward": 166,
+      "addRound": 175
+    },
+    {
+      "id": 40,
+      "rank": "霸主.一",
+      "map": "巨鹿",
+      "reward": 170,
+      "addRound": 200
+    },
+    {
+      "id": 41,
+      "rank": "霸主.二",
+      "map": "巨鹿",
+      "reward": 174,
+      "addRound": 200
+    },
+    {
+      "id": 42,
+      "rank": "霸主.三",
+      "map": "云梦泽",
+      "reward": 178,
+      "addRound": 200
+    },
+    {
+      "id": 43,
+      "rank": "霸主.四",
+      "map": "云梦泽",
+      "reward": 182,
+      "addRound": 200
+    },
+    {
+      "id": 44,
+      "rank": "霸主.五",
+      "map": "虎牢关",
+      "reward": 186,
+      "addRound": 200
+    },
+    {
+      "id": 45,
+      "rank": "君主.一",
+      "map": "虎牢关",
+      "reward": 190,
+      "addRound": 225
+    },
+    {
+      "id": 46,
+      "rank": "君主.二",
+      "map": "赤壁",
+      "reward": 194,
+      "addRound": 225
+    },
+    {
+      "id": 47,
+      "rank": "君主.三",
+      "map": "赤壁",
+      "reward": 198,
+      "addRound": 225
+    },
+    {
+      "id": 48,
+      "rank": "君主.四",
+      "map": "巨鹿",
+      "reward": 202,
+      "addRound": 225
+    },
+    {
+      "id": 49,
+      "rank": "君主.五",
+      "map": "巨鹿",
+      "reward": 206,
+      "addRound": 225
+    },
+    {
+      "id": 50,
+      "rank": "大帝",
+      "map": "云梦泽",
+      "reward": 250,
+      "addRound": 250
+    },
+    {
+      "id": 51,
+      "rank": "大帝",
+      "map": "云梦泽",
+      "reward": 250,
+      "addRound": 275
+    },
+    {
+      "id": 52,
+      "rank": "大帝",
+      "map": "云梦泽",
+      "reward": 250,
+      "addRound": 300
+    },
+    {
+      "id": 53,
+      "rank": "大帝",
+      "map": "云梦泽",
+      "reward": 250,
+      "addRound": 325
+    }
+  ]
+}

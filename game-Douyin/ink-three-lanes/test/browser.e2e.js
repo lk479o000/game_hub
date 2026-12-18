@@ -343,7 +343,7 @@ function connect(url) {
   await shot('05-prop-break');
 
   console.log('\n[道具纵深队列 + 破损层次]');
-  await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.clearProps();b.propT=1e9;' +
+  await evaluate('(function(){var a=__INK_LANES__.app;var b=a.battle;b.clearProps();b.propT=1e9;b.wave=4;' +
     'var p1=b.spawnProp("left","fen");var p2=b.spawnProp("left","ji");var p3=b.spawnProp("left","han");' +
     'var p4=b.spawnProp("left","fen");' +
     'p1.hp=p1.maxHp;p2.hp=Math.floor(p2.maxHp*0.5);p3.hp=Math.floor(p3.maxHp*0.3);p4.hp=Math.floor(p4.maxHp*0.15);' +

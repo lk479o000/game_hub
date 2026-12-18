@@ -1,0 +1,15 @@
+{
+  "name": "beacon-duel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "烽火对垒 —— 镜像半场汉字合成对战（抖音小游戏 + 浏览器预览）",
+  "scripts": {
+    "start": "python3 -m http.server 5174",
+    "test": "node tests/core.test.js && node tests/pvp-protocol.test.js && node tests/tt-smoke.test.js && node tests/audit-vs-ref.js",
+    "test:core": "node tests/core.test.js",
+    "test:pvp": "node tests/pvp-protocol.test.js",
+    "test:tt": "node tests/tt-smoke.test.js",
+    "audit": "node tests/audit-vs-ref.js",
+    "pvp": "python3 server/pvp_server.py"
+  }
+}

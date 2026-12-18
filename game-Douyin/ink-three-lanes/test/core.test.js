@@ -104,6 +104,7 @@ test('道具预算有限：耗尽后不再刷新', function () {
   var b = fresh(18);
   b.clearProps();
   b.propT = 9999;
+  b.wave = 3; // 队列深度够刷多个
   b.propBudget = { left: 2, right: 0 };
   assert(b.spawnProp('left', 'fen'), '第 1 个');
   assert(b.spawnProp('left', 'ji'), '第 2 个');
@@ -245,6 +246,7 @@ test('同侧纵深队列：只有队首可击中，远处子弹穿透', function
   b.clearProps();
   refillPropBudget(b);
   b.propT = 9999;
+  b.wave = 4; // 解锁满队列深度（开局仅 1 层）
   var a = b.spawnProp('left', 'fen');
   var c = b.spawnProp('left', 'ji');
   var d = b.spawnProp('left', 'han');
@@ -284,6 +286,7 @@ test('打掉队首后整列下移补位并收敛到槽位', function () {
   b.clearProps();
   refillPropBudget(b);
   b.propT = 9999;
+  b.wave = 4;
   var a = b.spawnProp('left', 'fen');
   var c = b.spawnProp('left', 'ji');
   var d = b.spawnProp('left', 'han');
@@ -547,6 +550,7 @@ test('同侧 4 层队列：只有队首可击中，到第 5 个停止补货', fu
   b.clearProps();
   refillPropBudget(b);
   b.propT = 9999;
+  b.wave = 4;
   var ids = ['fen', 'ji', 'han', 'fen'];
   var made = [];
   for (var i = 0; i < 4; i++) made.push(b.spawnProp('left', ids[i]));
@@ -560,8 +564,23 @@ test('同侧 4 层队列：只有队首可击中，到第 5 个停止补货', fu
   equal(b.frontProp('left'), made[0], '队首');
   equal(b.spawnProp('left', 'fen'), null, '第 5 个不再生成');
   equal(Config.PROP.queueDepth, 4, 'queueDepth');
+  equal(b.propQueueCap(), 4, 'W4 队列深度解锁满');
   console.log('  证据：同侧 4 层 y=' + made.map(function (p) { return p.y; }).join('/') +
     '，可击中 ' + b.hittableProps('left').length);
+});
+
+test('道具队列随波揭示：开局 1 层，其后加深', function () {
+  var b = fresh(907);
+  b.clearProps();
+  refillPropBudget(b);
+  b.propT = 9999;
+  b.wave = 1;
+  equal(b.propQueueCap(), 1);
+  assert(b.spawnProp('left', 'fen'), 'W1 可刷 1');
+  equal(b.spawnProp('left', 'ji'), null, 'W1 不能预览第 2');
+  b.wave = 2;
+  assert(b.spawnProp('left', 'ji'), 'W2 加深到 2');
+  equal(b.propQueueCap(), 2);
 });
 
 test('4 层队列打掉队首后整列下移，补位收敛到槽位', function () {
@@ -569,6 +588,7 @@ test('4 层队列打掉队首后整列下移，补位收敛到槽位', function 
   b.clearProps();
   refillPropBudget(b);
   b.propT = 9999;
+  b.wave = 4;
   var made = ['fen', 'ji', 'han', 'fen'].map(function (id) { return b.spawnProp('left', id); });
   made[0].hp = 1;
   b.damageProp(made[0], { dmg: 1, crit: true });
@@ -1021,11 +1041,12 @@ test('关卡表：每 5 关一个 Boss，章节与胜率带逐章下移', functi
 test('关卡胜利：第 1 关抓两侧可过，并触发 victory', function () {
   var b = new Battle({ seed: 1001, level: Levels.get(1), autoPerk: true });
   var t = 0;
-  while (!b.isTerminal() && t < 150) {
+  while (!b.isTerminal() && t < 200) {
     var nearest = null;
     b.monsters.forEach(function (m) { if (!nearest || m.y > nearest.y) nearest = m; });
-    var safe = !nearest || (L.defenseY - (nearest.y + nearest.r)) > 180;
-    if (b.props.length && safe) {
+    var dist = nearest ? (L.defenseY - (nearest.y + nearest.r)) : 999;
+    // 潮汐密度下安全窗更紧；优先保中路，空档摸道具
+    if (b.props.length && dist > 140) {
       var target = b.hittableProps()[0];
       if (target) b.setHeroTarget(target.x);
     } else b.setHeroTarget(L.centerX);
@@ -1205,6 +1226,7 @@ test('外援：射速/弹速/弹道/暴击/重击各自独立，持续 N 秒后�
 
 test('控制道具：止戈停出怪、缓阵全场减速、清墨清屏', function () {
   var b = fresh(531);
+  b.pendingBurst = 0;
   b.spawnT = 0;
   b.update(DT);
   var count0 = b.monsters.length;
@@ -1214,6 +1236,7 @@ test('控制道具：止戈停出怪、缓阵全场减速、清墨清屏', funct
   equal(b.monsters.length, count0, '止戈期间不出怪');
 
   var c = fresh(532);
+  c.pendingBurst = 0;
   c.spawnMonster('bing', { x: 240, y: 300, hp: 9999 });
   c.applyBuff('zhen');
   assert(c.slowFieldUntil > c.time, '缓阵计时器');
@@ -1224,7 +1247,10 @@ test('控制道具：止戈停出怪、缓阵全场减速、清墨清屏', funct
   equal(c.monsters.length, 1);
   assert(slowStep <= m.speed * DT * 0.7, '减速场生效，推进明显变慢');
 
-  var d = fresh(533);
+  // 第 2 章才有精英池；清墨测精英减伤
+  var d = new Battle({ seed: 533, level: Levels.get(6), autoPerk: true });
+  d.pendingBurst = 0;
+  d.monsters.length = 0;
   d.spawnMonster('bing', { x: 200, y: 300, hp: 999 });
   d.spawnMonster('yao', { x: 260, y: 340, hp: 999 });
   d.spawnMonster('elite', { x: 240, y: 380, hp: 999 });
@@ -1234,6 +1260,7 @@ test('控制道具：止戈停出怪、缓阵全场减速、清墨清屏', funct
   assert(d.monsters[0].hp < eliteBefore, '精英受 35% 最大生命');
 
   var e = fresh(534);
+  e.pendingBurst = 0;
   e.spawnMonster('bing', { x: 240, y: 300, hp: 999 });
   e.applyBuff('lei');
   assert(e.monsters[0].hp < 999, '雷罚造成全场伤害');

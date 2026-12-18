@@ -22,6 +22,7 @@
 | [`zi-bing-lin-cheng/`](./zi-bing-lin-cheng/) | 字兵临城 | 水墨字兵推进：每个兵是一个汉字，笔画即四肢；三兵道 16 关、临阵词条、激励视频/插屏/Banner（未发布 Mock）；自创字形动画 + 墨相消 + 占城 | 39 项核心单测 / 59 项 tt 冒烟 / 75 项截图 E2E（含 4 尺寸）通过；真机待验 |
 | [`ink-siege/`](./ink-siege/) | 墨临城下 | 水墨多人夺城：地图中间具名城池、2~5 势力同场、城池产兵/人口升级 a~d、圈选下令占城、12 张 I/II/III 分级卡（兵/塔/技）、看广告得卡；10 关人数 2~5 与 AI 同权限 | 69 项核心单测 / 53 项 tt 冒烟 / 54 项截图 E2E 通过；真机待验 |
 | [`ink-three-lanes/`](./ink-three-lanes/) | 墨守三路 | 9:16 三路塔防射击：英雄底部横滑自动开火，中路守怪、左右抢增益；30 关 / 6 章、Boss 后三选一奇遇、铜钱修炼存档、三皮肤严格同尺寸、Web Audio 音效、双广告位 | 39 项核心单测 / 53 项 tt 冒烟 / 74 项截图 E2E / 45 项尺寸测量通过；真机待验 |
+| [`beacon-duel/`](./beacon-duel/) | 烽火对垒 | 镜像半场汉字合成对战：人机 + 真人联机、征召合成、幼主血量、局内道具、体力 meta；Canvas 自研，美术路径 1:1 占位 | 核心/协议/tt 冒烟见子项目 `npm test`；联机本机 `npm run pvp` |
 
 验证证据与阻塞点见各子项目 `README.md` / `qa/`；小叠一把另见 [`xiaodie-yiba/docs/VERIFICATION.md`](./xiaodie-yiba/docs/VERIFICATION.md)。
 

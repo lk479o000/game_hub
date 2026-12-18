@@ -133,14 +133,47 @@
         ctx.fill();
       });
     }
+    // 状态可读：减速 / 灼烧必须一眼能认出（对齐 VS「反馈即信息」）
     if (m.slowT > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = '#8fd8e8';
-      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 5 + (m.phase || 0));
+      ctx.fillStyle = 'rgba(120, 200, 230, 0.22)';
       ctx.beginPath();
-      ctx.arc(m.x, m.y, m.r + 3, 0, Math.PI * 2);
+      ctx.ellipse(m.x, m.y, (m.r || 18) + 6, (m.r || 18) + 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = '#8fd8e8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, (m.r || 18) + 4, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = '#b8eaf5';
+      ctx.font = '600 9px ' + Draw.FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('缓', m.x, m.y - (m.r || 18) - 8);
+      ctx.restore();
+    }
+    if (m.burnT > 0 && m.burnDps > 0) {
+      ctx.save();
+      var pulse = 0.4 + 0.35 * Math.sin(t * 8 + (m.phase || 0));
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#c8452f';
+      ctx.beginPath();
+      ctx.arc(m.x - 6, m.y - (m.r || 18) - 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(m.x + 5, m.y - (m.r || 18) + 1, 1.8, 0, Math.PI * 2);
+      ctx.arc(m.x + 1, m.y - (m.r || 18) - 6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = '#e07040';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, (m.r || 18) + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#ffb080';
+      ctx.font = '600 9px ' + Draw.FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('灼', m.x, m.y - (m.r || 18) - 8);
       ctx.restore();
     }
     // 护盾怪：身前半圈铁盾光，盾破即消失

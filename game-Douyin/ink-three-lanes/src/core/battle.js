@@ -78,6 +78,7 @@
     this.spawnT = 1.2;
     this.vanguardT = Config.BATTLE.vanguardDelay;
     this.vanguardWave = 0;
+    this.pendingBurst = 0;
     this.propT = Config.PROP.firstDelay;
     this.propSide = 'right';
     this.propCount = 0;
@@ -128,6 +129,7 @@
 
     this.bulletPool = new Pool(function () { return {}; }, function (o) { o.dead = true; o.hit = null; }, 90);
     this.monsterPool = new Pool(function () { return {}; }, function (o) { o.dead = true; }, 80);
+    this.scheduleWaveBurst();
     return this;
   };
 
@@ -292,10 +294,14 @@
 
   Battle.prototype.waveHp = function () {
     var mul = this.hpMul * this.endlessMods().hp;
-    // 第 1 章引导：W1≈1 发、W2≈2 发…让玩家学会「先清怪再摸道具」
+    // 第 1 章引导：W1≈4 发起跳，再按波加厚 —— 无道具扛不住潮汐
     var guideCh = (this.Config.WAVE.guideChapters || 0);
     if (this.Config.WAVE.guideHitLadder && this.level && this.level.chapter <= guideCh) {
-      var hits = Math.min(6, Math.max(1, this.wave));
+      var w = this.Config.WAVE;
+      var hits = Math.min(
+        w.guideHitCap || 20,
+        (w.guideHitBase || 4) + (w.guideHitPerWave || 2) * Math.max(0, this.wave - 1)
+      );
       return this.Config.BATTLE.baseDamage * hits * mul;
     }
     return Config.waveHp(this.wave) * mul;
@@ -320,6 +326,7 @@
   Battle.prototype.auraParams = function () {
     var base = Config.BOSS_MECH.aura;
     var ch = (this.level && this.level.chapter) || 99;
+    // 第 1 章战鼓挂皮：潮汐密度已够难，数值光环放到第 2 章再长牙
     if (ch <= 1) return { speed: 1, hp: 1, dr: 1, burst: 0 };
     if (ch <= 3) return { speed: 1.20, hp: 1.16, dr: 0.85, burst: 2 };
     if (ch <= 5) return { speed: 1.26, hp: 1.22, dr: 0.78, burst: 3 };
@@ -503,6 +510,15 @@
     return this.propQueue[side];
   };
 
+  /** 当前波次允许的队列深度：开局 1，随波加深到 queueDepth */
+  Battle.prototype.propQueueCap = function () {
+    var P = this.Config.PROP;
+    var start = P.queueStart || 1;
+    var every = Math.max(1, P.queueGrowEvery || 1);
+    var grown = start + Math.floor(Math.max(0, this.wave - 1) / every);
+    return Math.min(P.queueDepth || 4, Math.max(start, grown));
+  };
+
   /** 第 slot 层的纵向位置：0 最近（最下），越大越远（越上） */
   Battle.prototype.propSlotY = function (slot) {
     return this.Config.PROP.frontY - this.Config.PROP.slotGap * slot;
@@ -570,7 +586,7 @@
       spec = this.Config.BUFFS[id];
     }
     var queue = this.propQueueOf(side);
-    if (queue.length >= this.Config.PROP.queueDepth) return null;
+    if (queue.length >= this.propQueueCap()) return null;
     if (queue.length >= this.Config.PROP.queueMax) return null;
     var slot = queue.length;
     var hp = this.propHp();
@@ -830,6 +846,7 @@
     this.waveT -= this.waveDuration;
     this.wave++;
     this.vanguardT = 0.35;
+    this.scheduleWaveBurst();
     this.pushEvent({ type: 'wave', wave: this.wave });
     this.waveBannerT = 1.8;
     // 战鼓章节：Boss 提前一波压阵，章末两波都在光环下；其余章节仍在末波登场
@@ -889,10 +906,22 @@
     var w = this.Config.WAVE;
     var n = Math.min(w.maxAliveCap, Math.floor(w.maxAliveBase + w.maxAlivePerWave * Math.max(0, this.wave - 1)));
     if (this.level && this.level.chapter <= (w.guideChapters || 0)) {
-      // 引导章仍封顶，但要够「人挤人」扫射感（旧 2+wave/2 第三关只剩 3～5 只）
-      n = Math.min(n, 4 + Math.floor(this.wave / 2));
+      // 引导章：仍封顶，但要够潮汐感（W1≈8，中后段贴近全局）
+      n = Math.min(n, 6 + this.wave * 2);
     }
     return n;
+  };
+
+  /** 波次开场潮汐数量 */
+  Battle.prototype.waveBurstCount = function () {
+    var w = this.Config.WAVE;
+    var n = Math.floor((w.burstBase || 0) + (w.burstPerWave || 0) * Math.max(0, this.wave - 1));
+    n = Math.min(w.burstCap || 22, n);
+    return Math.min(this.maxAliveMobs(), Math.max(0, n));
+  };
+
+  Battle.prototype.scheduleWaveBurst = function () {
+    this.pendingBurst = this.waveBurstCount();
   };
 
   Battle.prototype.extraSpawnChance = function () {
@@ -910,6 +939,13 @@
     if (this.freeze) return;
     if (this.awaitingVictory) return;
     if (this.time < this.spawnFreezeUntil) return;
+    // 开场潮汐：尽快把 pendingBurst 灌满场上
+    var burstGuard = 0;
+    while ((this.pendingBurst || 0) > 0 && this.aliveMobCount() < this.maxAliveMobs() && burstGuard < 8) {
+      burstGuard++;
+      this.pendingBurst--;
+      this.spawnMonster(null, { y: L.spawnY - this.rng.range(0, 40) });
+    }
     if (this.vanguardT > 0) {
       this.vanguardT -= dt;
       if (this.vanguardT <= 0 && this.vanguardWave !== this.wave) {

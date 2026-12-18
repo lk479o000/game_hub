@@ -1,0 +1,370 @@
+[
+  {
+    "id": 0,
+    "txt": "短弓",
+    "rarity": 0,
+    "addAttPower": 1,
+    "fragmentNum": 1,
+    "intro": "一把朴实无华的短弓"
+  },
+  {
+    "id": 1,
+    "txt": "长弓",
+    "rarity": 1,
+    "addAttPower": 2,
+    "fragmentNum": 2,
+    "intro": "攻击距离+0.5"
+  },
+  {
+    "id": 2,
+    "txt": "铁弓",
+    "rarity": 1,
+    "addAttPower": 2,
+    "fragmentNum": 2,
+    "intro": "10%概率击退"
+  },
+  {
+    "id": 3,
+    "txt": "角弓",
+    "rarity": 2,
+    "addAttPower": 3,
+    "fragmentNum": 3,
+    "intro": "攻击同一个单位时，每攻击一次，攻速+5%"
+  },
+  {
+    "id": 4,
+    "txt": "射雕弓",
+    "rarity": 3,
+    "addAttPower": 4,
+    "fragmentNum": 4,
+    "intro": "10%概率打出一只缓慢飞行的老鹰，对沿途敌人造成伤害"
+  },
+  {
+    "id": 5,
+    "txt": "铁胎弓",
+    "rarity": 3,
+    "addAttPower": 5,
+    "fragmentNum": 4,
+    "intro": "10%概率打出一道火龙，点燃路径；专属：黄忠的技能效果翻倍"
+  },
+  {
+    "id": 6,
+    "txt": "神臂弓",
+    "rarity": 3,
+    "addAttPower": 5,
+    "fragmentNum": 4,
+    "intro": "攻击同一个单位时，每攻击一次，攻速+15%"
+  },
+  {
+    "id": 7,
+    "txt": "霸王弓",
+    "rarity": 4,
+    "addAttPower": 6,
+    "fragmentNum": 5,
+    "intro": "每击中一个单位，有50%概率弹射一次"
+  },
+  {
+    "id": 8,
+    "txt": "落日弓",
+    "rarity": 4,
+    "addAttPower": 6,
+    "fragmentNum": 5,
+    "intro": "攻击距离翻倍，且攻击距离越远，伤害越高"
+  },
+  {
+    "id": 9,
+    "txt": "诸葛连弩",
+    "rarity": 4,
+    "addAttPower": 6,
+    "fragmentNum": 5,
+    "intro": "每射击10次，会射出10支火箭"
+  },
+  {
+    "id": 10,
+    "txt": "短枪",
+    "rarity": 0,
+    "addAttPower": 1,
+    "fragmentNum": 1,
+    "intro": "一把朴实无华的短枪"
+  },
+  {
+    "id": 11,
+    "txt": "长枪",
+    "rarity": 1,
+    "addAttPower": 2,
+    "fragmentNum": 2,
+    "intro": "攻击距离+0.5"
+  },
+  {
+    "id": 12,
+    "txt": "铁枪",
+    "rarity": 1,
+    "addAttPower": 3,
+    "fragmentNum": 2,
+    "intro": "首次攻击某个单位时，20%几率从地下戳出1个枪阵"
+  },
+  {
+    "id": 13,
+    "txt": "大戟",
+    "rarity": 2,
+    "addAttPower": 4,
+    "fragmentNum": 3,
+    "intro": "攻击距离+1"
+  },
+  {
+    "id": 14,
+    "txt": "钩镰枪",
+    "rarity": 2,
+    "addAttPower": 4,
+    "fragmentNum": 3,
+    "intro": "首次攻击某个单位时，20%几率使之跌倒"
+  },
+  {
+    "id": 15,
+    "txt": "点钢枪",
+    "rarity": 3,
+    "addAttPower": 5,
+    "fragmentNum": 4,
+    "intro": "每击杀一个敌人，攻速+50%，持续2秒"
+  },
+  {
+    "id": 16,
+    "txt": "梨花枪",
+    "rarity": 3,
+    "addAttPower": 6,
+    "fragmentNum": 4,
+    "intro": "每击杀一个敌人，飞出8朵旋转的梨花随机打击8个敌人"
+  },
+  {
+    "id": 17,
+    "txt": "虎头湛金枪",
+    "rarity": 3,
+    "addAttPower": 6,
+    "fragmentNum": 4,
+    "intro": "首次攻击某个单位时，20%几率从地下戳出3个枪阵；专属：马超可触发5个枪阵"
+  },
+  {
+    "id": 18,
+    "txt": "丈八蛇矛",
+    "rarity": 4,
+    "addAttPower": 9,
+    "fragmentNum": 5,
+    "intro": "初始释放一条灵蛇拦路攻击敌人，英雄每升一级，会释放一条新的灵蛇；专属：张飞释放大招后，所有灵蛇攻速翻倍，持续6秒。"
+  },
+  {
+    "id": 19,
+    "txt": "龙胆亮银枪",
+    "rarity": 4,
+    "addAttPower": 10,
+    "fragmentNum": 5,
+    "intro": "每次攻击有10%概率召唤飞枪，对所有敌人无差别打击；专属：赵云操纵飞枪技术高超"
+  },
+  {
+    "id": 20,
+    "txt": "短刀",
+    "rarity": 0,
+    "addAttPower": 1,
+    "fragmentNum": 1,
+    "intro": "一把朴实无华的短刀"
+  },
+  {
+    "id": 21,
+    "txt": "长刀",
+    "rarity": 1,
+    "addAttPower": 2,
+    "fragmentNum": 2,
+    "intro": "攻击距离+0.5"
+  },
+  {
+    "id": 22,
+    "txt": "铁刀",
+    "rarity": 1,
+    "addAttPower": 3,
+    "fragmentNum": 2,
+    "intro": "攻击同一个单位时，每攻击一次，攻速+5%"
+  },
+  {
+    "id": 23,
+    "txt": "狼牙棒",
+    "rarity": 2,
+    "addAttPower": 4,
+    "fragmentNum": 3,
+    "intro": "每次攻击有10%概率狼嚎，提升周围单位20%攻速，持续10秒"
+  },
+  {
+    "id": 24,
+    "txt": "三尖刀",
+    "rarity": 2,
+    "addAttPower": 4,
+    "fragmentNum": 3,
+    "intro": "每攻击10次释放刀气"
+  },
+  {
+    "id": 25,
+    "txt": "铁蒺藜骨朵",
+    "rarity": 2,
+    "addAttPower": 5,
+    "fragmentNum": 3,
+    "intro": "有10%概率造成晕眩"
+  },
+  {
+    "id": 26,
+    "txt": "古锭刀",
+    "rarity": 3,
+    "addAttPower": 6,
+    "fragmentNum": 4,
+    "intro": "首次攻击某单位可获得1金币"
+  },
+  {
+    "id": 27,
+    "txt": "虎啸战刀",
+    "rarity": 3,
+    "addAttPower": 7,
+    "fragmentNum": 4,
+    "intro": "每次攻击有10%概率虎啸，提升周围单位30%攻速，持续10秒"
+  },
+  {
+    "id": 28,
+    "txt": "七星刀",
+    "rarity": 3,
+    "addAttPower": 8,
+    "fragmentNum": 4,
+    "intro": "每次攻击有10%几率触发流星雨"
+  },
+  {
+    "id": 29,
+    "txt": "青龙偃月刀",
+    "rarity": 4,
+    "addAttPower": 10,
+    "fragmentNum": 5,
+    "intro": "武将每斩杀一个敌人，会释放数团刀气无差别攻击所有敌人；专属：关羽每次跳劈都会无差别释放刀气"
+  },
+  {
+    "id": 30,
+    "txt": "方天画戟",
+    "rarity": 4,
+    "addAttPower": 10,
+    "fragmentNum": 5,
+    "intro": "每次攻击有概率将敌人挑起扔在地上，造成5倍伤害，并砸倒一片敌人"
+  },
+  {
+    "id": 31,
+    "txt": "短剑",
+    "rarity": 0,
+    "addAttPower": 1,
+    "fragmentNum": 1,
+    "intro": "一把朴实无华的短剑"
+  },
+  {
+    "id": 32,
+    "txt": "长剑",
+    "rarity": 1,
+    "addAttPower": 2,
+    "fragmentNum": 2,
+    "intro": "攻击距离+0.5"
+  },
+  {
+    "id": 33,
+    "txt": "铁剑",
+    "rarity": 1,
+    "addAttPower": 3,
+    "fragmentNum": 2,
+    "intro": "攻击力+3"
+  },
+  {
+    "id": 34,
+    "txt": "巨阙剑",
+    "rarity": 2,
+    "addAttPower": 4,
+    "fragmentNum": 3,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 35,
+    "txt": "龙泉剑",
+    "rarity": 2,
+    "addAttPower": 5,
+    "fragmentNum": 3,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 36,
+    "txt": "龙渊剑",
+    "rarity": 3,
+    "addAttPower": 6,
+    "fragmentNum": 4,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 37,
+    "txt": "双股剑",
+    "rarity": 3,
+    "addAttPower": 6,
+    "fragmentNum": 4,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 38,
+    "txt": "青缸剑",
+    "rarity": 3,
+    "addAttPower": 7,
+    "fragmentNum": 4,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 39,
+    "txt": "七星剑",
+    "rarity": 3,
+    "addAttPower": 8,
+    "fragmentNum": 4,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 40,
+    "txt": "倚天剑",
+    "rarity": 4,
+    "addAttPower": 9,
+    "fragmentNum": 5,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 41,
+    "txt": "莫邪",
+    "rarity": 4,
+    "addAttPower": 9,
+    "fragmentNum": 5,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 42,
+    "txt": "干将",
+    "rarity": 4,
+    "addAttPower": 9,
+    "fragmentNum": 5,
+    "intro": "每攻击十次触发君子剑或小人剑效果"
+  },
+  {
+    "id": 43,
+    "txt": "轩辕剑",
+    "rarity": 4,
+    "addAttPower": 10,
+    "fragmentNum": 5,
+    "intro": "每击杀5名敌人召唤一柄圣剑飞越战场，有几率秒杀一切敌人。"
+  },
+  {
+    "id": 44,
+    "txt": "独孤九剑",
+    "rarity": 4,
+    "addAttPower": 9,
+    "fragmentNum": 5,
+    "intro": "每次击杀召唤一柄飞剑战场穿行，九剑后冷却10秒"
+  },
+  {
+    "id": 45,
+    "txt": "落月弓",
+    "rarity": 3,
+    "addAttPower": 4,
+    "fragmentNum": 4,
+    "intro": "月光笼罩的敌人5秒后被月牙处决，越近射速越快"
+  }
+]

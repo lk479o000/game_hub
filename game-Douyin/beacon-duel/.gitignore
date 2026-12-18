@@ -1,0 +1,10 @@
+# Runtime / local
+*.log
+.DS_Store
+__pycache__/
+server/server.pid
+
+# Never commit reference commercial binaries
+assets/resources/
+**/zyyad/**
+!docs/

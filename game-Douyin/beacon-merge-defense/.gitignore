@@ -1,3 +1,6 @@
 # 生成的产物：截图 / 录屏 / 交付包 / 依赖
 node_modules/
 artifacts/
+
+# 临时文件
+temp/
