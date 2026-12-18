@@ -253,7 +253,28 @@
     return Rig.pose('idle', unit.animT, { phase: unit.id * 0.43 });
   }
 
-  function drawUnit(ctx, unit, time, battle) {
+  /**
+   * 可合流提示：与 battle.mergePass 同条件（同侧/同字/同阶/同兵道/间距 ≤100）。
+   * 只做视觉预判，不改变任何战斗状态。
+   */
+  function mergeReadySet(units) {
+    var set = {};
+    for (var i = 0; i < units.length; i++) {
+      var a = units[i];
+      if (a.dead || a.state === 'die' || a.state === 'spawn') continue;
+      for (var j = i + 1; j < units.length; j++) {
+        var b = units[j];
+        if (b.dead || b.state === 'die' || b.state === 'spawn') continue;
+        if (a.side !== b.side || a.key !== b.key || a.tier !== b.tier || a.lane !== b.lane) continue;
+        if (Math.abs(a.x - b.x) > 100) continue;
+        set[a.id] = true;
+        set[b.id] = true;
+      }
+    }
+    return set;
+  }
+
+  function drawUnit(ctx, unit, time, battle, mergeReady) {
     var glyph = Glyphs.get(unit.glyph);
     if (!glyph) return;
     var x = Layout.worldToX(unit.x);
@@ -264,6 +285,62 @@
     var skin = unit.side === 'player' && battle && battle.skin === 'qing';
     var ink = unit.side === 'player' ? (skin ? '#20463c' : COLORS.playerInk) : COLORS.enemyInk;
     var size = 38 * (unit.size || 1) * Math.max(0.82, Math.min(1, Layout.density || 1));
+    var hpRatio = unit.maxHp > 0 ? Math.max(0, Math.min(1, unit.hp / unit.maxHp)) : 1;
+
+    // 脚下状态层：阵营形状码 / 字阶刻度 / 可合流金环 / 残血红弧。
+    // 颜色只作辅助，形状与位置在灰度、色盲、小屏下都能读。
+    if (unit.state !== 'die') {
+      var mx = x + size * 0.66;
+      var my = y + 2;
+      ctx.save();
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = ink;
+      ctx.fillStyle = ink;
+      ctx.lineWidth = 1.4;
+      if (unit.side === 'player') {
+        ctx.beginPath();
+        ctx.arc(mx, my, 4.1, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(mx - 4.4, my - 4.4);
+        ctx.lineTo(mx + 4.4, my);
+        ctx.lineTo(mx - 4.4, my + 4.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 字阶刻度：1~3 个实心点，空位淡显，替代「只看体型」。
+      var pips = Math.min(3, unit.tier || 1);
+      var px0 = x - size * 0.7;
+      for (var p = 0; p < 3; p++) {
+        ctx.globalAlpha = p < pips ? 0.78 : 0.18;
+        ctx.beginPath();
+        ctx.arc(px0 + p * 5.6, my, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (mergeReady) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(184,135,59,0.95)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, size * 0.6, size * 0.18, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (hpRatio > 0 && hpRatio < 0.35) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(157,43,31,' + (0.55 + 0.3 * Math.sin(time * 8 + unit.id)) + ')';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, size * 0.42, size * 0.14, 0, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (unit.state === 'die') {
       // 倒下的字：散架 + 墨迹
       ctx.save();
@@ -383,7 +460,8 @@
       return a.x - b.x;
     });
     for (var i = 0; i < battle.forts.length; i++) drawFort(ctx, battle.forts[i], time);
-    for (var u = 0; u < list.length; u++) drawUnit(ctx, list[u], time, battle);
+    var mergeReady = mergeReadySet(list);
+    for (var u = 0; u < list.length; u++) drawUnit(ctx, list[u], time, battle, !!mergeReady[list[u].id]);
     drawShots(ctx, battle.shots);
     if (effects) drawEffects(ctx, effects);
   }

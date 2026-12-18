@@ -690,6 +690,44 @@
     ctx.restore();
   }
 
+  /**
+   * 层级形状码：普通不画，精英菱形，首领六边冠。
+   * 颜色只作辅助 —— 灰度/红绿色盲下也能靠轮廓分出三档。
+   */
+  function drawTierMark(ctx, r, tier) {
+    if (tier === 'normal') return;
+    var boss = tier === 'boss';
+    var s = boss ? 6.2 : 4.9;
+    ctx.save();
+    ctx.translate(0, r * (boss ? 1.5 : 1.34));
+    ctx.fillStyle = boss ? '#d4573f' : '#e0a94f';
+    ctx.strokeStyle = 'rgba(20,14,8,0.88)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (boss) {
+      for (var i = 0; i < 6; i++) {
+        var a = -Math.PI / 2 + i * Math.PI / 3;
+        var px = Math.cos(a) * s * 1.25;
+        var py = Math.sin(a) * s;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    } else {
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.9, 0);
+      ctx.lineTo(0, s);
+      ctx.lineTo(-s * 0.9, 0);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,246,216,0.92)';
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawEnemy(ctx, app, enemy, sx, sy) {
     var t = app.time;
     var r = enemy.radius * UI.worldScale;
@@ -759,7 +797,12 @@
     else if (enemy.type === 'spore') drawSpore(ctx, r, enemy, t);
     else if (enemy.type === 'shaman') drawShaman(ctx, r, enemy, t);
     else if (enemy.type === 'treant') drawTreant(ctx, r, enemy, t);
+    else if (enemy.type === 'shieldling') drawShieldling(ctx, r, enemy, t);
+    else if (enemy.type === 'wisp') drawWisp(ctx, r, enemy, t);
     else drawMite(ctx, r, enemy, t);
+
+    // 层级形状码：精英菱形 / 首领六边冠（普通不画）
+    drawTierMark(ctx, r, tier);
 
     // 精英词缀标识（外圈环的补充：头顶一个单字，色弱也能靠字认）
     if (enemy.affix && C.ELITE_AFFIXES[enemy.affix]) {
@@ -1005,6 +1048,144 @@
     ctx.ellipse(-r * 0.5, r * 0.92, r * 0.24, r * 0.14, 0, 0, Math.PI * 2);
     ctx.ellipse(r * 0.5, r * 0.92, r * 0.24, r * 0.14, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /**
+   * 壳甲虫：慢速重甲。半圆甲壳 + 分节缝 + 前盾 + 六条短足。
+   * 与苔团（圆团 + 叶耳 + 大眼）刻意做成不同轮廓，远看先认「壳」再认数值。
+   */
+  function drawShieldling(ctx, r, enemy, t) {
+    var breathe = 1 + Math.sin(t * 3.2 + enemy.id) * 0.025;
+    ctx.save();
+    ctx.scale(1, breathe);
+    // 六条短足
+    ctx.strokeStyle = '#3d4a32';
+    ctx.lineWidth = Math.max(1.4, r * 0.14);
+    ctx.lineCap = 'round';
+    for (var l = 0; l < 3; l++) {
+      var ly = r * (0.2 + l * 0.26);
+      var spread = r * (1.05 + l * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.55, ly);
+      ctx.lineTo(-spread, ly + r * 0.22);
+      ctx.moveTo(r * 0.55, ly);
+      ctx.lineTo(spread, ly + r * 0.22);
+      ctx.stroke();
+    }
+    // 甲壳主体
+    var g = ctx.createLinearGradient(0, -r * 1.1, 0, r * 0.9);
+    g.addColorStop(0, '#c3cdb1');
+    g.addColorStop(0.55, '#93a68c');
+    g.addColorStop(1, '#5f6d55');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#2d3828';
+    ctx.lineWidth = Math.max(1.6, r * 0.12);
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.12, r * 1.12, r * 0.92, 0, Math.PI, 0);
+    ctx.lineTo(r * 1.12, r * 0.34);
+    ctx.quadraticCurveTo(0, r * 0.72, -r * 1.12, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 三条甲缝（横向分节）
+    ctx.strokeStyle = 'rgba(48,60,42,0.72)';
+    ctx.lineWidth = Math.max(1, r * 0.075);
+    for (var s = 0; s < 3; s++) {
+      var sy = -r * 0.52 + s * r * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(-r * (0.92 - s * 0.12), sy);
+      ctx.quadraticCurveTo(0, sy + r * 0.16, r * (0.92 - s * 0.12), sy);
+      ctx.stroke();
+    }
+    // 前盾：一块更亮的弧形护板
+    ctx.fillStyle = '#aab89b';
+    ctx.strokeStyle = '#35422e';
+    ctx.lineWidth = Math.max(1.2, r * 0.09);
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.2, r * 0.52, r * 0.34, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 眼睛：两只小点，藏在盾后
+    ctx.fillStyle = '#f4efd8';
+    ctx.beginPath();
+    ctx.arc(-r * 0.2, r * 0.12, r * 0.1, 0, Math.PI * 2);
+    ctx.arc(r * 0.2, r * 0.12, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1f2618';
+    ctx.beginPath();
+    ctx.arc(-r * 0.2, r * 0.12, r * 0.05, 0, Math.PI * 2);
+    ctx.arc(r * 0.2, r * 0.12, r * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    // 甲壳高光
+    ctx.strokeStyle = 'rgba(238,246,222,0.5)';
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.18, r * 0.78, Math.PI * 1.12, Math.PI * 1.62);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * 游魂：快速脆皮、站得远。半透明青魂 + 破碎下摆 + 无脚。
+   * 与苔团的「实心绿团 + 叶耳」形成轮廓反差，并保留悬浮感。
+   */
+  function drawWisp(ctx, r, enemy, t) {
+    var bob = Math.sin(t * 3.6 + enemy.id * 1.3) * r * 0.14;
+    ctx.save();
+    ctx.translate(0, bob);
+    // 外发光（不吃 shadowBlur，低端机友好）
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.22 + 0.06 * Math.sin(t * 4 + enemy.id);
+    ctx.fillStyle = '#9fd8e8';
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.15, r * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // 魂体：上圆 + 两侧下垂 + 波浪破碎下摆
+    ctx.globalAlpha = 0.82;
+    var g = ctx.createLinearGradient(0, -r * 1.2, 0, r * 1.1);
+    g.addColorStop(0, 'rgba(226,250,255,0.95)');
+    g.addColorStop(0.55, 'rgba(159,216,232,0.88)');
+    g.addColorStop(1, 'rgba(110,176,196,0.55)');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(226,250,255,0.9)';
+    ctx.lineWidth = Math.max(1.2, r * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.18, r * 0.86, Math.PI, 0);
+    ctx.lineTo(r * 0.86, r * 0.46);
+    ctx.quadraticCurveTo(r * 0.56, r * 0.16, r * 0.34, r * 0.62);
+    ctx.quadraticCurveTo(r * 0.08, r * 0.2, -r * 0.18, r * 0.66);
+    ctx.quadraticCurveTo(-r * 0.44, r * 0.2, -r * 0.66, r * 0.54);
+    ctx.quadraticCurveTo(-r * 0.82, r * 0.24, -r * 0.86, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 眼窝：两个深色空洞 + 一点冷光
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(24,52,62,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.3, -r * 0.28, r * 0.16, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.3, -r * 0.28, r * 0.16, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(206,248,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.28, -r * 0.32, r * 0.06, 0, Math.PI * 2);
+    ctx.arc(r * 0.32, -r * 0.32, r * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+    // 两条尾丝
+    ctx.strokeStyle = 'rgba(196,240,250,0.55)';
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    for (var w = 0; w < 2; w++) {
+      var wx = (w === 0 ? -1 : 1) * r * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(wx, r * 0.45);
+      ctx.quadraticCurveTo(wx + Math.sin(t * 5 + w) * r * 0.3, r * 0.9,
+        wx + Math.sin(t * 5 + w) * r * 0.16, r * 1.35);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawRunner(ctx, r, enemy, t) {
@@ -1438,6 +1619,53 @@
       }
     }
 
+    // 可合成配对：给「正交相邻」的一对画金色括号 + 左上小金点，回答「谁和谁合」。
+    // 非相邻对只画虚线，避免大框把别的格子一起圈进来。
+    // 同时可合的对可能很多（环廊 10 格），只画前 4 对，其余用右上角计数提示。
+    var shown = Math.min(4, pairs.length);
+    for (var cp = 0; cp < shown; cp++) {
+      var ia = pairs[cp][0];
+      var ib = pairs[cp][1];
+      var ra = UI.cellRect(ia);
+      var rb = UI.cellRect(ib);
+      var ca = UI.cellCenter(ia);
+      var cb = UI.cellCenter(ib);
+      var dc = Math.abs((ia % battle.layout.cols) - (ib % battle.layout.cols));
+      var dr = Math.abs(Math.floor(ia / battle.layout.cols) - Math.floor(ib / battle.layout.cols));
+      ctx.save();
+      if (dc + dr === 1) {
+        var bx = Math.min(ra.x, rb.x) - 3;
+        var by = Math.min(ra.y, rb.y) - 3;
+        var bw = Math.max(ra.x + ra.w, rb.x + rb.w) - bx + 6;
+        var bh = Math.max(ra.y + ra.h, rb.y + rb.h) - by + 6;
+        strokeRoundRect(ctx, bx, by, bw, bh, 15, 'rgba(255,226,150,0.8)', 3);
+        // 左上角一个小金点：不写字，避免压住相邻格的等级/充能标签
+        ctx.fillStyle = '#ffe6a0';
+        ctx.beginPath();
+        ctx.arc(bx, by, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        var dx = cb.x - ca.x;
+        var dy = cb.y - ca.y;
+        ctx.strokeStyle = 'rgba(255,226,150,0.42)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(ca.x + dx * 0.3, ca.y + dy * 0.3);
+        ctx.lineTo(cb.x - dx * 0.3, cb.y - dy * 0.3);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+    if (pairs.length > shown) {
+      var boardTop = UI.board.y - 14;
+      fillRoundRect(ctx, UI.board.x + UI.board.w - 62, boardTop - 9, 62, 16, 8,
+        'rgba(34,25,12,0.9)');
+      txt(ctx, '可合 ' + pairs.length, UI.board.x + UI.board.w - 31, boardTop,
+        8.5, '#ffe6a0', 'center', '700');
+    }
+
     // 余烬祭坛：指定格上第一次买下的符印直接 2 阶（用掉后变暗）
     if (battle.altarIndex >= 0 && battle.altarIndex !== undefined) {
       var altarRect = UI.cellRect(battle.altarIndex);
@@ -1653,8 +1881,8 @@
     fillRoundRect(ctx, rect.x + 4, rect.y + 4, levelW, levelH, 7 * k,
       rarity ? alphaColor(rarity.color, 0.28) : 'rgba(20,15,9,0.82)');
     txt(ctx, (rarity ? rarity.name : '') + item.level + '阶',
-      rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(6, 8 * k),
-      rarity ? rarity.ring : def.accent, 'center', '700');
+      rect.x + 4 + levelW / 2, rect.y + 4 + levelH / 2, Math.max(7.5, 9.5 * k),
+      rarity ? rarity.ring : def.accent, 'center', '700', 'rgba(16,12,7,0.85)');
 
     // 充能进度：need 段小格 + 右上角 x/need
     var need = stats.need;
@@ -1669,15 +1897,15 @@
     for (var s = 0; s < need; s++) {
       var filled = s < charge;
       fillRoundRect(ctx, barX + s * (segW + gap), barY, segW, 5, 2.5,
-        filled ? (full ? '#ffe27a' : def.accent) : 'rgba(64,58,44,0.75)');
+        filled ? (full ? '#a8e2ff' : def.accent) : 'rgba(64,58,44,0.75)');
     }
     var chargeW = 24 * k;
     var chargeH = 14 * k;
     fillRoundRect(ctx, rect.x + rect.w - chargeW - 5, rect.y + 4, chargeW, chargeH, 7 * k,
       'rgba(20,15,9,0.8)');
     txt(ctx, charge + '/' + need, rect.x + rect.w - chargeW / 2 - 5,
-      rect.y + 4 + chargeH / 2, Math.max(6.5, 8.5 * k),
-      full ? '#ffe9a8' : 'rgba(198,232,246,0.92)', 'center', '700');
+      rect.y + 4 + chargeH / 2, Math.max(7.5, 9.8 * k),
+      full ? '#c8ecff' : 'rgba(198,232,246,0.92)', 'center', '700', 'rgba(12,10,6,0.8)');
 
     // 被空投箱压住：整格变暗 + 倒计时，明确告诉玩家「这枚暂时不充能」
     if (item.lockTimer > 0) {
@@ -1690,11 +1918,11 @@
         rect.y + rect.h / 2, Math.max(7, 9 * k), '#ffd79a', 'center', '700');
     }
 
-    // 满充待发：整格描边呼吸
+    // 满充待发：整格描边呼吸（青色，与「可合成」的金色区分）
     if (full) {
       ctx.save();
       ctx.lineWidth = 2.2;
-      ctx.strokeStyle = 'rgba(255,226,120,' + (0.35 + 0.3 * Math.sin(t * 6)) + ')';
+      ctx.strokeStyle = 'rgba(150,225,255,' + (0.35 + 0.3 * Math.sin(t * 6)) + ')';
       roundRectPath(ctx, rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, 12);
       ctx.stroke();
       ctx.restore();
@@ -1707,7 +1935,7 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = (1 - pk) * (cp.full ? 0.85 : 0.5);
-      ctx.strokeStyle = cp.full ? '#ffe27a' : def.accent;
+      ctx.strokeStyle = cp.full ? '#bfe9ff' : def.accent;
       ctx.lineWidth = cp.full ? 3 : 2;
       ctx.beginPath();
       ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, (10 + pk * 26) * k, 0, Math.PI * 2);
